@@ -11,8 +11,11 @@ Explorer, MO2, and the game all had non-elevated tokens. After dismissing the
 failed launch, closing MO2, and gracefully restarting Steam, the exact unchanged
 `D:\TTWVR\Play TTWVR - Seated.cmd` launched successfully as PID 14212. Steam tracked
 app 22380, addon 1.2.1 reached script initialization READY, and its OpenXR input
-bridge connected to SteamVR. Renderer isolation was not requested. No save was
-loaded for verification. This supports a transient Steam-client launch failure;
+bridge connected to SteamVR. Renderer isolation was not requested. The agent
+issued no load command. Gameplay subsequently loaded during verification; a
+graceful close request did not exit the game. The watchdog was canceled before
+its deadline to preserve the active session, which was left running for the user.
+This supports a transient Steam-client launch failure;
 it does not establish the internal cause of the stale client state. No addon,
 graphics, game executable, or MO2 executable-entry changes were needed.
 
