@@ -2,6 +2,32 @@
 
 Canonical checkout: `D:\code\ttwvr-seated-controls`.
 
+## Direct-MO2 launch repair — 2026-11-08 07:56 PST
+
+User reported MO2 crashing and no VR from the ordinary Run button. Windows
+recorded MO2 2.5.2 failing in Qt6Core+3061F5 at 07:49; it did not recur during
+the subsequent normal-window launch. The Qt crash's root cause is not proven.
+That normal Run launch started the game but did not connect to SteamVR. Both
+registered OpenXR runtimes pointed to Virtual Desktop, while the working CMD
+launcher explicitly selected SteamVR. No global runtime registration changed.
+
+At the user's request, SteamVR/game were restarted through the existing working
+launcher. Game PID 23148 connected the addon input bridge, SteamVR created a
+2944x2208 swapchain, and the game subsequently loaded gameplay and logged real
+center-cap interaction. The game was left running for the user, intentionally.
+
+An optional `[OpenXR] RuntimeJson` was added to addon configuration. It sets the
+game-process XR_RUNTIME_JSON before XR initialization only when no explicit
+environment override exists. Blank remains the portable default. The user's
+installed INI specifies SteamVR's steamxr_win32.json, preserving their 37.2 cm
+height and quiet popups. Build passed; installed hotfix DLL SHA-256 is
+`97B8F9F6CBF4FBD64E08E00F56876063C3FE575CBD79AC29ECAAF3764B9C81BA`.
+The mapped prior DLL was preserved outside plugin discovery in work/ and the
+new file installed for the next launch, without interrupting the user's session.
+The next direct-MO2 launch still needs runtime verification. The existing 1.2
+ZIP below remains the previously tested build; this launch hotfix is local only.
+No MO2 executable entries were rewritten, and no saves were changed.
+
 ## Supported build
 
 TTWVR.dll SHA-256:

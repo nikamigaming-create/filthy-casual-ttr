@@ -93,6 +93,11 @@ If MO2 has placed a generated `SeatedControls.ini` in **Overwrite** or a separat
 profile output mod, that copy may take priority over the packaged defaults.
 Check those locations when a reset or update appears not to take effect.
 
+If starting directly from MO2 chooses a different runtime than your working
+launcher, set `[OpenXR] RuntimeJson` in `SeatedControls.ini` to that runtime's
+absolute JSON path. This applies only to the game process; it does not change
+Windows' registered runtime. An explicit launcher's `XR_RUNTIME_JSON` wins.
+
 To disable the addon, close the game and untick **TTWVR - Seated Controls** in
 MO2. Keep the base TTWVR mod enabled. If you reset a previous runtime height
 offset when installing, restore your preferred adjustment separately.
