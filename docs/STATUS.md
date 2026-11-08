@@ -2,6 +2,20 @@
 
 Canonical checkout: `D:\code\ttwvr-seated-controls`.
 
+## Folder-launch failure — 2026-11-08 09:22 PST
+
+The user's folder launcher produced a native Steam Error dialog containing
+`Application load error 5:0000065434`. Game PID 13292 was blocked before addon
+initialization; the addon log still belonged to the previous QA run. Steam,
+Explorer, MO2, and the game all had non-elevated tokens. After dismissing the
+failed launch, closing MO2, and gracefully restarting Steam, the exact unchanged
+`D:\TTWVR\Play TTWVR - Seated.cmd` launched successfully as PID 14212. Steam tracked
+app 22380, addon 1.2.1 reached script initialization READY, and its OpenXR input
+bridge connected to SteamVR. Renderer isolation was not requested. No save was
+loaded for verification. This supports a transient Steam-client launch failure;
+it does not establish the internal cause of the stale client state. No addon,
+graphics, game executable, or MO2 executable-entry changes were needed.
+
 ## Revision 1.2.1 — final headset test candidate
 
 Built and installed SeatedControls.dll SHA-256:
