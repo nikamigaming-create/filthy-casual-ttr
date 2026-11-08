@@ -91,6 +91,15 @@ and live-Stim clearance with unchanged dose count. Caps001 resolved to 0000000F;
 GetModelPath supplies its locally owned mesh for a collisionless preview only.
 The cap is not dropped, activated, equipped, or removed from inventory.
 
+Revision 1.2.1 selected-weapon resume
+No new native addresses or calling conventions. Uses the existing verified
+requestHandDraw(1) and native SetWeaponOut 1, with the same equipped form ID.
+GetDialogueTarget, GetPlayerControlsDisabled combat flag, GetDead, and MenuMode
+guard the request. Only in-memory intent is retained, cleared on explicit empty
+selection, replacement, and pre-load/exit. Final weapon-resume.ps1 passed 10
+assertions, including native A reload, pause-menu return, combat-control guards,
+and cap clearing. Actual NPC conversation remains a physical acceptance check.
+
 Simulator boundary
 Tests use the local bvr-xrsim32 development runtime and isolated QA saves.
 SC_TEST_NO_UPSCALER=1 enables a hash-guarded test-only default override at

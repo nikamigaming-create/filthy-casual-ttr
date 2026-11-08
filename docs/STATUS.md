@@ -2,6 +2,44 @@
 
 Canonical checkout: `D:\code\ttwvr-seated-controls`.
 
+## Revision 1.2.1 — final headset test candidate
+
+Built and installed SeatedControls.dll SHA-256:
+`747ED7E1B8B1FD84DB37FFD2C7D951F236EB463CE4804D539973CE27033CE880`.
+SeatedInput.dll SHA-256:
+`6676DEBACABAF42091A08BD15AEEB287F6BAA14E312EEEF96F22C17A4B18D68D`.
+
+The selected weapon is remembered in memory and native draw is requested again
+after native holstering, only while the same weapon is equipped and gameplay,
+dialogue, death, and combat-control guards permit it. Cap selection and retouch
+holstering cancel this intent. No save hooks, inventory recovery, or native
+adapter addresses were added. A reloads the right-hand weapon with panels closed.
+
+The final installed build passed all 10 assertions in tests/weapon-resume.ps1:
+draw, A reload from 5 to 12 rounds, actual pause-menu open/close, same-weapon
+return, combat-disable inhibition/resume, and persistent explicit cap clearing.
+Actual NPC dialogue was not reproduced by the fixture; that physical test remains
+pending. The bounded runner closed the game. No full legacy suite was rerun.
+
+A direct MO2 launch without a launcher runtime environment was also verified:
+the configured process-local SteamVR runtime applied, input bridge connected,
+and SteamVR created the swapchain. That check reached the menu, not a performance
+benchmark. It supersedes the pending startup verification in the historical entry.
+
+Graphics are local and separate. The installed TTWVR.ini override was moved from
+the addon into `TTWVR - Local Graphics`, enabled above the addon in both local
+profiles. Package inputs exclude it, FalloutPrefs, and SteamVR settings. Native
+rendering remains UNVERIFIED: even Upscaler=Off and DLSS/bEnabled=0 still started
+the helper. The normal launcher does not enable SC_TEST_NO_UPSCALER. The simulator
+uses that explicit test-only override. Local MSAA is 2, per-game SteamVR scale is
+67 with global 1.5 (about 100% effective), Meta ASW reports off, and SteamVR reports
+motion smoothing unsupported/off. No native-frame-rate or headset clarity claim.
+
+Production height remains 37.2 cm and popups remain off. Package defaults remain
+height zero and no runtime path. Version 1.2.1 is the current package candidate;
+earlier ZIPs and guide footage are historical. No Git remote or public repository
+has been configured. Publication awaits the user's final headset test and approval.
+
 ## Direct-MO2 launch repair — 2026-11-08 07:56 PST
 
 User reported MO2 crashing and no VR from the ordinary Run button. Windows

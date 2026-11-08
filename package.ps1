@@ -31,7 +31,7 @@ $sourceChanges = @(git -C $repo status --porcelain --untracked-files=normal)
 if ($LASTEXITCODE -ne 0) { throw 'Could not identify source working-tree state.' }
 $manifest = [ordered]@{
     addon = 'TTWVR Seated Controls'
-    version = '1.2'
+    version = '1.2.1'
     architecture = 'x86'
     supportedTTWVR = 'C9D047D4199C0458281D341AC9DC438A7C928999E19CDAD6F327F8A439A7F9EB'
     sourceCommit = "$sourceCommit".Trim()
@@ -47,7 +47,7 @@ $manifestText = ($manifest | ConvertTo-Json -Depth 5) + "`n"
 $utf8 = New-Object System.Text.UTF8Encoding($false)
 Add-Type -AssemblyName System.IO.Compression
 New-Item -ItemType Directory -Force -Path $out | Out-Null
-$destination = Join-Path $out 'TTWVR-Seated-Controls-1.2.zip'
+$destination = Join-Path $out 'TTWVR-Seated-Controls-1.2.1.zip'
 $temporary = Join-Path $out ('package-' + [guid]::NewGuid().ToString('N') + '.tmp')
 # Fixed ordering and timestamps make identical inputs produce identical ZIPs
 # under the same compression runtime. No file creation times enter the archive.

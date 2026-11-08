@@ -2,7 +2,7 @@
 
 [Back to the controls and overview](../README.md)
 
-Revision 1.2 is a local review build. The existing guide demonstrates 1.1;
+Revision 1.2.1 is a final headset test candidate. The existing guide demonstrates 1.1;
 the center cap and popup toggle are documented here and in the README.
 
 ## Before installing
@@ -35,7 +35,7 @@ xNVSE, JIP LN NVSE, or game content.
 
 1. Close the game. Open the MO2 instance and profile you normally use for TTWVR.
 2. Choose **Install a new mod from an archive** and select
-   `TTWVR-Seated-Controls-1.2.zip`.
+   `TTWVR-Seated-Controls-1.2.1.zip`.
 3. Name the new mod **TTWVR - Seated Controls** and complete installation. The
    archive's data root contains `NVSE`; no enclosing mod folder needs to be selected.
 4. Enable the new mod in MO2's left pane. Place it below the enabled base TTWVR
@@ -63,6 +63,10 @@ NVSE/
 Documentation, original SVG artwork, license notices, and a package manifest are
 also included. The test runtime and machine-specific development launchers are
 excluded.
+
+DLSS, anti-aliasing, render resolution, and reprojection are separate local
+graphics preferences. This archive contains no TTWVR graphics INI, FalloutPrefs,
+or SteamVR settings, and does not change those settings during normal play.
 
 ## First session
 

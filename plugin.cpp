@@ -41,6 +41,8 @@ namespace {
  std::vector<Item> items;Item heldAid;Form* selectedRef=nullptr;std::atomic<bool> aidGripLatch{false};
  bool pendingAid=false,aidDropPending=false;ULONGLONG aidDeadline=0;
  Item pendingWeapon;int pendingHand=-1,pendingStage=0;ULONGLONG pendingAt=0;
+ u32 selectedWeaponID=0;ULONGLONG redrawAfter=0;
+ Script *dialogueTarget=nullptr,*combatDisabled=nullptr,*playerDead=nullptr;
  struct Preview {std::string holder,attachment;bool inserted=false,attached=false;scene::WorldPin pin;std::vector<scene::Box> mesh;};
  Preview previews[previewCount];
  bool touchMustLeave[2][previewCount]{};
@@ -104,6 +106,9 @@ namespace {
   rootScale=compile("tracked root scale","player.GetNifBlockScale \"Scene Root\" 1",true);
   getEquipped=compile("equipped","player.GetEquippedObject 5",true);
   weaponOut=compile("weapon out","player.IsWeaponOut",true);
+  dialogueTarget=compile("dialogue target","GetDialogueTarget",true);
+  combatDisabled=compile("combat controls disabled","GetPlayerControlsDisabled 0 1 0 0 0 0 0",true);
+  playerDead=compile("player dead","player.GetDead",true);
   holster=compile("holster","begin function {}\nplayer.SetWeaponOut 0\nSetFunctionValue 1\nend");
   draw=compile("draw","begin function {}\nplayer.SetWeaponOut 1\nSetFunctionValue 1\nend");
   getWeapons=compile("weapons","player.GetAllItems 40 1",true);getAid=compile("aid","player.GetAllItems 47 1",true);
@@ -166,7 +171,7 @@ namespace {
   constexpr int hand=1; // Either hand may touch; selected items always go right.
   if(index<0||index>=int(items.size()))return;Item chosen=items[index];bool weapon=openHand==1;close();
   if(number(getCount,chosen.form)<=0){tell("Item no longer in inventory");return;}
-  clearAid();Element e;u32 equippedID=0;if(call(getEquipped,e)&&e.type==2&&e.value.form)equippedID=e.value.form->id;release(e);
+  clearAid();selectedWeaponID=0;Element e;u32 equippedID=0;if(call(getEquipped,e)&&e.type==2&&e.value.form)equippedID=e.value.form->id;release(e);
   build_adapter::clearStim(playerForm());build_adapter::stowGrab(playerForm());
   if(weapon&&equippedID==chosen.id&&number(weaponOut)){weaponHand=-1;number(holster);log("TOUCH HOLSTER %08X",chosen.id);tell("Holstered: "+chosen.name);return;}
   // Give TTWVR a native holster frame before replacing its held scene object.
@@ -175,7 +180,7 @@ namespace {
   weaponHand=-1;number(holster);pendingWeapon=chosen;pendingAid=!weapon;pendingHand=hand;pendingStage=1;pendingAt=GetTickCount64()+100;weaponTransition=true;
  }
  void selectNone(){
-  close();weaponTransition=false;pendingWeapon={};pendingAid=false;
+  close();weaponTransition=false;pendingWeapon={};pendingAid=false;selectedWeaponID=0;
   clearAid();build_adapter::clearStim(playerForm());build_adapter::stowGrab(playerForm());
   weaponHand=-1;number(holster);log("TOUCH NEUTRAL: native holster/stow");tell("Hands empty");
  }
@@ -229,7 +234,7 @@ namespace {
   if(!ready||!loaded){enabled=false;return;}auto now=GetTickCount64();if(now-lastLoop<10)return;lastLoop=now;
   Input current;{std::lock_guard<std::mutex> lock(inputMutex);current=input;}
   auto player=playerForm();auto root=scene::root(player);bool usable=root&&number(getMenu)==0&&now-current.time<500&&current.h[0].active&&current.h[1].active;
-  enabled=usable;if(!usable){if(selectorOpen)close();if(aidDropPending)forgetHeldAid();heightMenu=false;chordSince=0;weaponTransition=false;pendingWeapon={};previous=current;return;}
+  enabled=usable;if(!usable){redrawAfter=now+250;if(selectorOpen)close();if(aidDropPending)forgetHeldAid();heightMenu=false;chordSince=0;weaponTransition=false;pendingWeapon={};previous=current;return;}
   if(weaponTransition){
    if(now>=pendingAt){
     if(pendingAid){
@@ -245,8 +250,21 @@ namespace {
      }
     }else if(pendingStage==1){double result=number(equip,pendingWeapon.form,0);number(holster);log("TOUCH EQUIP %08X hand=%d result=%.0f",pendingWeapon.id,pendingHand,result);
      if(!result){weaponTransition=false;tell("Weapon could not be equipped");}else{pendingStage=2;pendingAt=now+100;}
-    }else{weaponHand=pendingHand;log("Draw request: %s",build_adapter::requestHandDraw(pendingHand));number(draw);weaponTransition=false;tell("Equipped: "+pendingWeapon.name);pendingWeapon={};}
+    }else{weaponHand=pendingHand;selectedWeaponID=pendingWeapon.id;redrawAfter=now+1000;log("Draw request: %s",build_adapter::requestHandDraw(pendingHand));number(draw);weaponTransition=false;tell("Equipped: "+pendingWeapon.name);pendingWeapon={};}
    }previous=current;return;
+  }
+  // Remember only selection intent, never an inventory copy or save record.
+  // TTWVR may holster on dialogue/menu teardown after our forced grip stops.
+  // Resume its native draw only for the same equipped weapon in live gameplay.
+  if(selectedWeaponID&&weaponHand==1&&now>=redrawAfter&&dialogueTarget&&combatDisabled&&playerDead){
+   Element equipped;u32 id=0;if(call(getEquipped,equipped)&&equipped.type==2&&equipped.value.form)id=equipped.value.form->id;release(equipped);
+   if(id!=selectedWeaponID){selectedWeaponID=0;weaponHand=-1;}
+   else if(!selectorOpen&&!heightMenu&&!number(weaponOut)){
+    Element target;bool talking=call(dialogueTarget,target)&&target.type==2&&target.value.form;release(target);
+    if(!talking&&!number(combatDisabled)&&!number(playerDead)){
+     log("RESUME selected weapon %08X: %s",id,build_adapter::requestHandDraw(1));number(draw);redrawAfter=now+1000;
+    }
+   }
   }
   const auto& l=current.h[0];const auto& r=current.h[1];const auto& oldL=previous.h[0];const auto& oldR=previous.h[1];
   bool b=r.secondary&&!oldR.secondary,a=r.primary&&!oldR.primary,x=l.primary&&!oldL.primary,y=l.secondary&&!oldL.secondary;
@@ -320,7 +338,7 @@ namespace {
   if(m->type==NewGame){loaded=true;forgetHeldAid();log("NewGame");return;}
   // Native TTWVR owns held-item save/load and teardown. Only discard addon
   // pointers here; never activate/stow a native object during lifecycle events.
-  if(m->type==PreLoadGame||m->type==ExitMenu||m->type==ExitGame){enabled=false;weaponHand=-1;weaponTransition=false;pendingWeapon={};if(selectorOpen)close();forgetHeldAid();heightMenu=false;loaded=false;return;}
+  if(m->type==PreLoadGame||m->type==ExitMenu||m->type==ExitGame){enabled=false;weaponHand=-1;selectedWeaponID=0;weaponTransition=false;pendingWeapon={};if(selectorOpen)close();forgetHeldAid();heightMenu=false;loaded=false;return;}
   if(m->type==MainLoop){testMailbox();tick();}
  }
 }
@@ -351,7 +369,7 @@ extern "C" __declspec(dllexport) bool __cdecl NVSEPlugin_Load(const NVSE* nvse){
  std::string path=std::string(nvse->runtimeDirectory())+"SeatedControls.log";logfile=_fsopen(path.c_str(),"w",_SH_DENYNO);
  scripts=static_cast<Scripts*>(nvse->queryInterface(6));arrays=static_cast<Arrays*>(nvse->queryInterface(5));consoleApi=static_cast<Console*>(nvse->queryInterface(1));auto messaging=static_cast<Messaging*>(nvse->queryInterface(2));
  if(auto data=static_cast<DataInterface*>(nvse->queryInterface(7)))inventoryRef=reinterpret_cast<InventoryRef*(__cdecl*)(u32)>(data->function(2));
- log("SeatedControls 1.2; runtime %08X; nvse %u",nvse->runtime,nvse->version);
+ log("SeatedControls 1.2.1; runtime %08X; nvse %u",nvse->runtime,nvse->version);
  if(!scripts||!arrays||!messaging||!inventoryRef||!build_adapter::verifiedTTWVR(GetModuleHandleW(L"TTWVR.dll")))return false;
  if(!enableInputLayer()){log("Input layer missing; reinstall the complete addon archive");return false;}
  log("OpenXR input layer enabled for this process");

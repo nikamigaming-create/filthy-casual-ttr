@@ -8,10 +8,11 @@ and set a comfortable seated eye height. An independent addon for an existing
 
 <p align="center"><img src="docs/assets/controls-strip.svg" alt="Right stick: weapons. Left stick: aid. Hold both sticks: seated height." width="100%"></p>
 
-**Revision 1.2 · Local review build.** Adds a center bottle cap to clear your
-hand and a selector-popup toggle. The previous selection/handoff revision was
-tested by the user in a headset. The new controls have separate simulator checks;
-their physical reach still needs a headset check.
+**Revision 1.2.1 · Final headset test candidate.** Includes the center cap,
+quiet selector messages, and selected-weapon resume after native menu holstering.
+Focused simulator checks passed; actual NPC dialogue still needs a headset check.
+Graphics tuning (DLSS, anti-aliasing, resolution, or reprojection) is separate
+from this addon and is not included in its package.
 
 ## Install through Mod Organizer 2
 
@@ -20,7 +21,7 @@ requirements. This addon supports one exact TTWVR build; check the
 [supported DLL and detailed installation guide](docs/INSTALL.md).
 
 1. In MO2, choose **Install a new mod from an archive** and select
-   `TTWVR-Seated-Controls-1.2.zip`.
+   `TTWVR-Seated-Controls-1.2.1.zip`.
 2. Install it as **TTWVR - Seated Controls** and tick its checkbox in the left pane.
 3. Place it **below the base TTWVR mod in the left pane**, so the addon has higher
    file priority. Keep the base TTWVR mod enabled.
@@ -45,6 +46,7 @@ selector closes.
 | Choose an item | Touch its preview with either hand |
 | Select nothing / clear your hand | Touch the large center bottle cap |
 | Holster the drawn weapon | Touch that weapon in the selector again |
+| Reload the right-hand gun | A, with the selector and height panel closed |
 | Change page | A / X |
 | Close the selector | B, or move away |
 | Open seated-height settings | Hold both stick buttons for 0.6 seconds, then release |
@@ -52,6 +54,11 @@ selector closes.
 An item already touching your resting hand when the selector opens is ignored
 until you move away and touch it again. Weapon changes use TTWVR's own
 holster/equip/draw handoff. The selected item stays held without a grip press.
+
+If a native menu holsters your selected gun, the addon requests its normal draw
+again when gameplay and combat controls return, provided the same gun is still
+equipped. The center cap and touching the drawn gun again cancel that selection.
+This selection memory lasts only for the current session; it adds no save data.
 
 The center cap appears on every page, including empty inventory categories.
 Touch it to holster a drawn weapon or return held aid through the native stow
