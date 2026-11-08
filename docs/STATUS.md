@@ -9,9 +9,49 @@ TTWVR.dll SHA-256:
 PE32 timestamp `6AF014A8`. Unknown hashes are refused. Current adapter addresses
 and their validation boundary are recorded in `adapter-evidence.txt`.
 
-Current selection-only SeatedControls.dll SHA-256:
+Revision 1.1 selection-only SeatedControls.dll SHA-256:
 `128723EFB7F2B8019E0B492DF5CE80D1BF13511D10748ED2B01C3841AB5A90B3`.
-The build output matches the coordinator-verified installed/package binary.
+This was the previously installed/package binary.
+
+Revision 1.2 SeatedControls.dll SHA-256:
+`294DD126BD2CE934430DD0DD9852A4F7876663C83C0C00FF39C90784E8B54475`.
+
+## Revision 1.2 — center cap, quiet messages, local graphics setting
+
+The user tested 1.1 in the physical headset and reported that interaction seemed
+okay. Their supplied 222-second recording was reviewed with a coarse contact
+sheet spanning the recording; the original file was preserved. This is not a
+claim of complete frame-by-frame acceptance or acceptance of the new 1.2 cap.
+
+- Both selectors now have a 12 cm center cap on every page, including empty
+  inventory. It uses the owned game's Caps001 model, turned face-forward and
+  scaled from rendered mesh bounds. No game asset or currency is copied/spent.
+- Touching the cap closes the selector, holsters weapons, clears live-Stim, and
+  returns grabbed aid via the existing native full-stow path. No save changes.
+- `[UI] ShowSelectorPopups=0` suppresses addon hints and selection/dismissal
+  notices in both MessageExAlt and the XR panel. Y in the height panel toggles
+  and immediately persists this preference. All height messages remain enabled.
+- The user's active MO2-generated TTWVR.ini was set to DLSS Performance. Only
+  its `Upscaler Level` changed to Quality, backed up in ignored work/. Resolution
+  remains 100%, sharpening 75%, SteamVR scale 150%. This local graphics change
+  is not shipped in the addon. Headset clarity/frame timing still need checking;
+  the isolated simulator deliberately disables upscaling.
+- The user's 37.2 cm height offset is preserved; package defaults stay zero.
+
+Focused validation: build.cmd succeeded. The first center-cap run passed 25
+checks covering weapon/aid/Stimpak clearing, counts, both touch hands, paging,
+quiet messages, the Y toggle, and height messages. It exposed a null-array
+empty-inventory bug, then closed the game. After fixing that path, empty-cap.ps1
+passed 10 checks for populated and empty wheels, paging, and cap dismissal.
+Final popup-panel.ps1 passed five checks after shortening a clipped label.
+No broad legacy acceptance suite was rerun. Every bounded QA session exited.
+
+Stereo final-eye captures in evidence/cap-* show face-forward caps with spacing
+from the outer previews and quiet selectors. The final height-panel captures
+show the full Y toggle/status text in three readable lines, ON and OFF. The
+existing guide video remains a labelled revision-1.1 demonstration; it does not
+show the new controls. New cap reach and DLSS Quality need physical confirmation.
+The 1.2 ZIP and installed DLLs match the current build. Nothing is published.
 
 ## Current behavior
 
@@ -19,6 +59,9 @@ The build output matches the coordinator-verified installed/package binary.
   Either hand can touch; selection goes to the native right hand and closes it.
 - World-fixed, compact previews use mesh touch tests. A/X page, B closes, and
   moving away dismisses the selector.
+- Center bottle cap selects nothing through native holster/stow. Selector
+  notifications default off; Y in the height panel toggles them. Height messages
+  always remain visible.
 - Weapons use staged native holster/equip/draw, retained grip, and the verified
   automatic-reload default. Retouching the drawn weapon holsters it.
 - Ordinary aid transfers one actual inventory instance through the engine drop
@@ -60,7 +103,7 @@ the final demonstration below covers the narrowed selection-only binary.
 Experimental recovery tests do not establish native save behavior and are not
 release acceptance evidence. The abandoned combined save/pose test was removed.
 
-## Final local deliverables and recorded checks
+## Revision 1.1 local deliverables and recorded checks (historical)
 
 The installed binary and the MO2 ZIP match the SHA-256 above. Actual MO2 archive
 installation succeeded in the normal `TTWVR - Seated Custom` profile with the QA
@@ -86,7 +129,7 @@ Local deliverables are in `outputs/`: the ZIP, MP4, and `guide/mo2-installed.png
 Capture metadata/timelines remain beside the source clips. Every test session
 closed the game; the runner also has a PID/creation-time/path watchdog.
 
-The earlier selector interaction was accepted in a headset; the final native
-handoff revision still needs physical-headset comfort and reach confirmation.
-Simulator results and builds alone do not establish that acceptance. Preserve
-user saves and the original mod rollback archive.
+At this earlier checkpoint physical confirmation was pending. The user has
+since tested the native-handoff revision and reported it seemed okay, as noted
+in the 1.2 section above. Simulator results alone do not establish physical
+acceptance. Preserve user saves and the original mod rollback archive.

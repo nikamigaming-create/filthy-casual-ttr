@@ -2,8 +2,8 @@
 
 [Back to the controls and overview](../README.md)
 
-Revision 1.1 is a local review build. Final guide video and visual/headset review
-are pending.
+Revision 1.2 is a local review build. The existing guide demonstrates 1.1;
+the center cap and popup toggle are documented here and in the README.
 
 ## Before installing
 
@@ -35,7 +35,7 @@ xNVSE, JIP LN NVSE, or game content.
 
 1. Close the game. Open the MO2 instance and profile you normally use for TTWVR.
 2. Choose **Install a new mod from an archive** and select
-   `TTWVR-Seated-Controls-1.1.zip`.
+   `TTWVR-Seated-Controls-1.2.zip`.
 3. Name the new mod **TTWVR - Seated Controls** and complete installation. The
    archive's data root contains `NVSE`; no enclosing mod folder needs to be selected.
 4. Enable the new mod in MO2's left pane. Place it below the enabled base TTWVR
@@ -68,12 +68,16 @@ excluded.
 
 Click and release the right stick to open weapons, or the left stick to open
 aid. Touch a preview with either hand; the native item goes to the right hand.
-Press B to dismiss the selector.
+Touch the large center bottle cap to clear your hand without consuming anything.
+Press B to dismiss the selector without changing your selection.
 
 For seated height, sit in your normal position, hold both stick buttons for
 0.6 seconds, then release. A calibrates to a default target of 165 cm; right stick
 up/down adjusts by 5 cm; X resets the offset; B saves and closes. A fresh package
 starts with a zero height offset.
+
+Selector popups default off. Inside the height panel, press Y to toggle them.
+All height messages stay visible regardless of this setting.
 
 See [the full control reference](../README.md#reach-touch-equip) for Stimpak use,
 other aid, page changes, holstering, and stowing.

@@ -50,10 +50,10 @@ inline void boxes(void* node,std::vector<Box>& out,int depth=0){
  auto n=field<unsigned short>(node,0xA6);auto children=field<void**>(node,0xA0);if(!children||n>4096)return;
  for(unsigned i=0;i<n;i++)boxes(children[i],out,depth+1);
 }
-inline Vec boxCenter(const std::vector<Box>& mesh){
+inline Vec boxCenter(const std::vector<Box>& mesh,Vec* extent=nullptr){
  Vec lo{1e20f,1e20f,1e20f},hi{-1e20f,-1e20f,-1e20f};
  for(auto& b:mesh){auto t=world(b.node);for(int i=0;i<8;i++){Vec v{(i&1)?b.hi.x:b.lo.x,(i&2)?b.hi.y:b.lo.y,(i&4)?b.hi.z:b.lo.z};auto p=t.p+rotate(t,v)*t.scale;lo={std::min(lo.x,p.x),std::min(lo.y,p.y),std::min(lo.z,p.z)};hi={std::max(hi.x,p.x),std::max(hi.y,p.y),std::max(hi.z,p.z)};}}
- return (lo+hi)*.5f;
+ if(extent)*extent=hi-lo;return (lo+hi)*.5f;
 }
 inline float touchDistance(const std::vector<Box>& mesh,Vec point){
  float nearest=1e20f;for(auto& b:mesh){auto t=world(b.node);if(std::abs(t.scale)<.001f)continue;auto p=inverseRotate(t,point-t.p)*(1/t.scale);Vec on{std::clamp(p.x,b.lo.x,b.hi.x),std::clamp(p.y,b.lo.y,b.hi.y),std::clamp(p.z,b.lo.z,b.hi.z)};nearest=std::min(nearest,distance(p,on)*std::abs(t.scale));}return nearest;

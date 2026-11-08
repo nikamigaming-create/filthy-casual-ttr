@@ -83,6 +83,14 @@ preview nodes; menu/focus loss and opening height controls do not stow native
 held aid. The game and TTWVR own native held-reference saving/loading. A lower
 inventory count while an actual item is in the world is not proof of item loss.
 
+Revision 1.2 neutral selection
+No new native addresses or calling conventions. Center selection reuses the
+verified clearStim, full stowGrab, and SetWeaponOut 0 paths above. Runtime checks
+confirmed weapon holstering, native grabbed aid returned without consumption,
+and live-Stim clearance with unchanged dose count. Caps001 resolved to 0000000F;
+GetModelPath supplies its locally owned mesh for a collisionless preview only.
+The cap is not dropped, activated, equipped, or removed from inventory.
+
 Simulator boundary
 Tests use the local bvr-xrsim32 development runtime and isolated QA saves.
 SC_TEST_NO_UPSCALER=1 enables a hash-guarded test-only default override at

@@ -8,10 +8,10 @@ and set a comfortable seated eye height. An independent addon for an existing
 
 <p align="center"><img src="docs/assets/controls-strip.svg" alt="Right stick: weapons. Left stick: aid. Hold both sticks: seated height." width="100%"></p>
 
-**Revision 1.1 · Local review build.** The MO2 package and captioned guide are
-prepared for review. Touch selection, native right-hand handoff, stowing,
-automatic reload, and height controls were exercised in the recorded demo.
-Physical headset comfort and reach still require headset confirmation.
+**Revision 1.2 · Local review build.** Adds a center bottle cap to clear your
+hand and a selector-popup toggle. The previous selection/handoff revision was
+tested by the user in a headset. The new controls have separate simulator checks;
+their physical reach still needs a headset check.
 
 ## Install through Mod Organizer 2
 
@@ -20,7 +20,7 @@ requirements. This addon supports one exact TTWVR build; check the
 [supported DLL and detailed installation guide](docs/INSTALL.md).
 
 1. In MO2, choose **Install a new mod from an archive** and select
-   `TTWVR-Seated-Controls-1.1.zip`.
+   `TTWVR-Seated-Controls-1.2.zip`.
 2. Install it as **TTWVR - Seated Controls** and tick its checkbox in the left pane.
 3. Place it **below the base TTWVR mod in the left pane**, so the addon has higher
    file priority. Keep the base TTWVR mod enabled.
@@ -43,6 +43,7 @@ selector closes.
 | Open weapons | Click the right stick |
 | Open aid | Click the left stick |
 | Choose an item | Touch its preview with either hand |
+| Select nothing / clear your hand | Touch the large center bottle cap |
 | Holster the drawn weapon | Touch that weapon in the selector again |
 | Change page | A / X |
 | Close the selector | B, or move away |
@@ -51,6 +52,12 @@ selector closes.
 An item already touching your resting hand when the selector opens is ignored
 until you move away and touch it again. Weapon changes use TTWVR's own
 holster/equip/draw handoff. The selected item stays held without a grip press.
+
+The center cap appears on every page, including empty inventory categories.
+Touch it to holster a drawn weapon or return held aid through the native stow
+path, without consuming it. It is a preview of the game's own bottle-cap model;
+it does not spend or require any currency. Its default diameter is 12 cm,
+adjustable with `CenterCapSizeCm` in `SeatedControls.ini`.
 
 ### Aid stays native
 
@@ -73,7 +80,14 @@ release them, press **A** to calibrate, then **B** to save and close.
 | A | Calibrate to the target eye height; default **165 cm** |
 | Right stick up / down | Adjust by **5 cm** |
 | X | Reset the height offset |
+| Y | Toggle selector popups on / off; remembered immediately |
 | B | Save and close |
+
+Selector hints and selection/dismissal notices default to **off**. To see them,
+hold both sticks to open this panel and press **Y**. **All height messages stay
+on**, including calibration, adjustment, reset, and saving. The equivalent INI
+setting is `[UI] ShowSelectorPopups=0` (quiet) or `1` (show). This controls the
+addon's messages, not notifications from the game or other mods.
 
 A fresh installation starts at zero offset. If you previously added a seated
 height offset in SteamVR or another runtime tool, reset that offset first if you
@@ -84,7 +98,8 @@ want this addon to handle the entire adjustment. See the
 
 The companion **TTWVR-Seated-Controls-Guide.mp4** covers MO2 ZIP installation,
 weapon and aid touch selection, native right-hand holding/stowing, and seated
-height. It is a silent, captioned guide with actual game rendering and explicitly
+height. The existing video shows revision 1.1, before the center cap and popup
+toggle were added. It is a silent, captioned guide with actual game rendering and explicitly
 labelled simulated controllers. The installation shots use the normal play
 profile; the development helper is not included in the addon.
 
