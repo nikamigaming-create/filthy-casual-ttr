@@ -49,6 +49,8 @@ inline XrResult XRAPI_CALL onLocateViews(XrSession s,const XrViewLocateInfo* inf
  if(XR_SUCCEEDED(result)&&cap>=2&&*count>=2&&(state->viewStateFlags&XR_VIEW_STATE_POSITION_VALID_BIT)){
   lastHead=views[0].pose;lastHead.position.x=(views[0].pose.position.x+views[1].pose.position.x)*.5f;lastHead.position.y=(views[0].pose.position.y+views[1].pose.position.y)*.5f;lastHead.position.z=(views[0].pose.position.z+views[1].pose.position.z)*.5f;lastBase=info->space;
   auto r=refs.find(info->space);if(r!=refs.end()&&adjustable(r->second))if(auto f=bridge())f(lastHead.position.y-applied);
+  using Head=void(__cdecl*)(float,float,float);auto module=GetModuleHandleA("SeatedControls.dll");auto publish=module?reinterpret_cast<Head>(GetProcAddress(module,"SC_Head")):nullptr;
+  if(publish)publish(lastHead.position.x,lastHead.position.y,lastHead.position.z);
  }return result;
 }
 inline XrResult XRAPI_CALL onEndFrame(XrSession s,const XrFrameEndInfo* info){

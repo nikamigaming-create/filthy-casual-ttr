@@ -8,5 +8,5 @@ set "XR_API_LAYER_PATH=D:\TTWVR\MO2\mods\TTWVR - Seated Controls\NVSE\Plugins\Se
 set "XR_ENABLE_API_LAYERS=XR_APILAYER_LOCAL_seated_controls"
 start "" "C:\Program Files (x86)\Steam\steamapps\common\SteamVR\bin\win64\vrstartup.exe"
 cd /d "D:\TTWVR\MO2"
-"D:\TTWVR\MO2\ModOrganizer.exe" -p "TTWVR - Seated Custom" "D:\SteamLibrary\steamapps\common\Fallout New Vegas\FalloutNV.exe"
+"D:\TTWVR\MO2\ModOrganizer.exe" -p "TTWVR - Seated Custom" "Tale of Two Wastelands"
 endlocal

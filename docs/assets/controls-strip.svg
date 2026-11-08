@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 126" role="img" aria-labelledby="title desc">
+  <title id="title">Three controls to get started</title>
+  <desc id="desc">Click right stick for weapons. Click left stick for aid. Hold both stick buttons for seated height.</desc>
+  <rect width="1200" height="126" rx="10" fill="#101e17"/>
+  <path d="M400 22v82M800 22v82" stroke="#87d899" stroke-opacity=".3"/>
+  <g fill="none" stroke="#a5eab3" stroke-width="2">
+    <circle cx="64" cy="61" r="24"/><circle cx="64" cy="61" r="13"/><path d="M64 20v12m-5-5 5 5 5-5"/>
+    <circle cx="464" cy="61" r="24"/><circle cx="464" cy="61" r="13"/><path d="M464 20v12m-5-5 5 5 5-5"/>
+    <path d="M858 33v55m-7-7 7 7 7-7m-14-41 7-7 7 7M877 33h16m-16 55h16M885 33v55" stroke="#edbe70"/>
+  </g>
+  <g font-family="Consolas, 'Liberation Mono', monospace">
+    <g fill="#a5eab3" font-size="22" font-weight="700"><text x="108" y="54">WEAPONS</text><text x="508" y="54">AID</text><text x="910" y="54">SEATED HEIGHT</text></g>
+    <g fill="#c9d8cc" font-size="17"><text x="108" y="83">Click right stick</text><text x="508" y="83">Click left stick</text><text x="910" y="83">Hold both · 0.6 s</text></g>
+  </g>
+</svg>

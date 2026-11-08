@@ -531,6 +531,7 @@ void apply_line(const char* line) {
     }
 
     // --- capture ------------------------------------------------------------
+    if (a.is(0, "video")) { g.videoCapture.store(a.is(1,"on")); return; }
     if (a.is(0, "capture")) {
         if (a.is(1, "next")) g.captureCountdown.store(a.u(2, 1));
         else if (a.is(1, "every")) g.captureEvery.store(a.u(2, 0));

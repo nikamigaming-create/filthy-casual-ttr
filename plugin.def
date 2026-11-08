@@ -5,4 +5,5 @@ EXPORTS
  SC_Input
  SC_UI
  SC_Height
+SC_Head
  SC_UIState

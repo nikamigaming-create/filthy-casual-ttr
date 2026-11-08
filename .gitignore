@@ -20,3 +20,5 @@
 *.nvse
 /.vs/
 /CMakeUserPresets.json
+__pycache__/
+*.pyc

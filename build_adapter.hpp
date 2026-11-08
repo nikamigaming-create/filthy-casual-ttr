@@ -5,9 +5,7 @@
 #include <cstring>
 #include <vector>
 #pragma comment(lib,"bcrypt.lib")
-// TTWVR build 6AF014A8 only. Evidence: settings reader RVA 9E2A0 uses
-// a built-in defaults table at 77DF38 after consulting 13 visible VR options.
-// Reload/bManual is absent from those visible options. Entry RVA 7443C8:
+// TTWVR build 6AF014A8 only. Verified built-in default entry RVA 7443C8:
 // {section="Reload", key="bManual", value="1"}. The cached setting then
 // controls the original mod's reload path; we change only this default pointer.
 namespace build_adapter {
@@ -64,10 +62,9 @@ inline const char* requestHandDraw(int hand=1) {
  if(!m)return "refused module absent";
  if(verified!=m){if(!verifiedTTWVR(m))return "refused build mismatch";verified=m;}
  auto b=reinterpret_cast<unsigned char*>(m);
- // Verified original holster draw transition, RVA 204639..20469F:
- // clear the released-weapon latch, choose the right-hand convention,
+ // Verified original holster draw transition, RVA 1ED055..1ED0A6:
+ // clear the released-weapon latch, choose the requested hand convention,
  // set draw timestamp/pending hand, and reset release timeout.
- // RVA 20401F..204034 subsequently adopts the equipped weapon into that hand.
  *reinterpret_cast<void**>(b+0x11EF6C8)=nullptr;
  reinterpret_cast<void(__cdecl*)(bool,const char*)>(b+0x1E17B0)(hand==0,"SeatedControls selection");
  *reinterpret_cast<ULONGLONG*>(b+0x11EF6D0)=GetTickCount64();
@@ -75,5 +72,59 @@ inline const char* requestHandDraw(int hand=1) {
  *reinterpret_cast<unsigned char*>(b+0x11EF6A5)=0;
  *reinterpret_cast<float*>(b+0x11EF6E0)=0;
  return "hand draw armed";
+}
+// Native held-item entry points for the exact hash above. These execute on the
+// game's main thread. The selector does not clone aid meshes or consume items.
+inline unsigned char* heldModule() {
+ auto m=GetModuleHandleW(L"TTWVR.dll");static HMODULE verified=nullptr;
+ if(!m)return nullptr;if(verified!=m){if(!verifiedTTWVR(m))return nullptr;verified=m;}
+ return reinterpret_cast<unsigned char*>(m);
+}
+inline void* grabbedItem() {
+ auto b=heldModule();if(!b)return nullptr;
+ if(b[0x11142E4]&&*reinterpret_cast<int*>(b+0x11142E8)==1)return *reinterpret_cast<void**>(b+0x11142EC);
+ return b[0x1114215]?*reinterpret_cast<void**>(b+0x11146D0):nullptr;
+}
+inline int grabbedHand() {auto b=heldModule();if(!b)return -1;if(b[0x11142E4]&&*reinterpret_cast<int*>(b+0x11142E8)==1)return 1;return b[0x1114215]?*reinterpret_cast<int*>(b+0xDC53E8):-1;}
+inline int stimHand() {auto b=heldModule();return b?*reinterpret_cast<int*>(b+0xDCE99C):-1;}
+inline void releaseGrab() {if(auto b=heldModule())reinterpret_cast<void(__cdecl*)(const char*)>(b+0x193130)("selector replacement");}
+inline void clearStim(void* player) {if(auto b=heldModule())reinterpret_cast<void(__cdecl*)(void*,const char*)>(b+0x315E40)(player,"selector replacement");}
+inline void stowGrab(void* player) {
+ auto b=heldModule();if(!b||!player)return;
+ void* first=b[0x1114215]?*reinterpret_cast<void**>(b+0x11146D0):nullptr;
+ void* second=b[0x11142E4]?*reinterpret_cast<void**>(b+0x11142EC):nullptr;
+ // The native dual-hand cleanup swaps/releases both slots and cancels pulls.
+ // Releasing only the primary slot can leave an already-stowed ref in slot two.
+ reinterpret_cast<void(__cdecl*)(const char*)>(b+0x1930E0)("selector replacement");
+ // Same TESObjectREFR::Activate call used by TTWVR's backpack at RVA 19C4DD.
+ if(first)reinterpret_cast<void(__thiscall*)(void*,void*,int,int,int)>(0x00573170)(first,player,0,0,1);
+ if(second&&second!=first)reinterpret_cast<void(__thiscall*)(void*,void*,int,int,int)>(0x00573170)(second,player,0,0,1);
+}
+inline int grabSelected(void* player,const float* head,void* item) {
+ auto b=heldModule();if(!b||!player||!head||!item)return 0;
+ // cdecl(player, world head position, right-hand bool, required reference).
+ // Required reference restricts native proximity picking to the selected item.
+ return reinterpret_cast<int(__cdecl*)(void*,const float*,bool,void*)>(b+0x19AE90)(player,head,true,item);
+}
+inline void* dropOneAid(void* player,void* form,void* extra) {
+ if(!player||!form)return nullptr;
+ // TESObjectREFR::RemoveItem virtual 0x17C, JIP LN GameObjects.h. Returns the
+ // actual dropped reference; GetDroppedRefs is not populated for player aid.
+ using Drop=void*(__thiscall*)(void*,void*,void*,unsigned,bool,bool,void*,unsigned,unsigned,bool,bool);
+ auto vt=*reinterpret_cast<void***>(player);
+ return reinterpret_cast<Drop>(vt[0x17C/4])(player,form,extra,1,true,true,nullptr,0,0,true,false);
+}
+inline bool selectStim(void* player) {
+ auto b=heldModule();if(!b||!player)return false;
+ if(reinterpret_cast<int(__cdecl*)(void*)>(b+0x7D3D)(player)<=0)return false;
+ auto bone=reinterpret_cast<void*(__cdecl*)(void*,int)>(b+0x315680)(player,1);
+ if(!bone||!reinterpret_cast<bool(__cdecl*)(void*,int)>(b+0x315800)(bone,1))return false;
+ // Reproduce only the successful native neck-selection transition (316641).
+ *reinterpret_cast<ULONGLONG*>(b+0x122B920)=GetTickCount64();
+ *reinterpret_cast<int*>(b+0xDCE99C)=1;b[0x122B87D]=0;b[0x122B87E]=0;b[0xDCE9A0]=1;
+ *reinterpret_cast<int*>(b+0x122BC28)=0;*reinterpret_cast<void**>(b+0x122BC2C)=nullptr;
+ *reinterpret_cast<int*>(b+0x122BCF0)=0;*reinterpret_cast<void**>(b+0x122BCF4)=nullptr;b[0x122B87F]=0;
+ reinterpret_cast<void(__cdecl*)(bool,const void*,int)>(b+0xC16C)(true,b+0x8FD330,0);
+ return true;
 }
 }

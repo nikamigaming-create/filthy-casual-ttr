@@ -121,6 +121,7 @@ struct Globals {
     // Capture request, consumed by xrEndFrame.
     std::atomic<uint32_t> captureCountdown{0};
     std::atomic<uint32_t> captureEvery{0};
+    std::atomic<bool> videoCapture{false};
     std::atomic<uint32_t> captureSeq{0};
     std::atomic<bool> captureLayers{true};
     std::atomic<bool> composeAlways{false};

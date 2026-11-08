@@ -147,6 +147,39 @@ struct EncodeJob {
     std::string json;
 };
 
+// Bounded latest-frame transport for the development recorder. The consumer
+// encodes at wall-clock cadence and logs source frame IDs and duplicated frames.
+// This contains FINAL composited stereo pixels, not the desktop game mirror.
+struct VideoHeader {
+    volatile LONG sequence; uint32_t magic,version,width,height,stride,pid,pad;
+    uint64_t frame,qpc,frequency; uint32_t layers,projectionViews;
+};
+static_assert(sizeof(VideoHeader)==64);
+HANDLE videoMap=nullptr;VideoHeader* videoView=nullptr;
+constexpr size_t videoCapacity=32*1024*1024;
+void publish_video(const EncodeJob& job,const SimSubmission& sub) {
+    const size_t bytes=size_t(job.width)*job.height*8;
+    if(bytes+sizeof(VideoHeader)>videoCapacity)return;
+    if(!videoMap){
+        wchar_t name[96];swprintf_s(name,L"Local\\TTWVR_Seated_FinalEyes_%lu",GetCurrentProcessId());
+        videoMap=CreateFileMappingW(INVALID_HANDLE_VALUE,nullptr,PAGE_READWRITE,0,videoCapacity,name);
+        if(videoMap)videoView=static_cast<VideoHeader*>(MapViewOfFile(videoMap,FILE_MAP_ALL_ACCESS,0,0,videoCapacity));
+    }
+    if(!videoView)return;
+    InterlockedIncrement(&videoView->sequence); // odd: writing
+    auto pixels=reinterpret_cast<uint8_t*>(videoView+1);
+    for(uint32_t y=0;y<job.height;y++)for(unsigned eye=0;eye<2;eye++)
+        memcpy(pixels+(size_t(y)*job.width*2+eye*job.width)*4,job.pixels[eye].data()+size_t(y)*job.width*4,job.width*4);
+    LARGE_INTEGER qpc,freq;QueryPerformanceCounter(&qpc);QueryPerformanceFrequency(&freq);
+    videoView->magic=0x53435631;videoView->version=1;videoView->width=job.width*2;videoView->height=job.height;
+    videoView->stride=job.width*8;videoView->pid=GetCurrentProcessId();videoView->frame=sub.frameIndex;
+    uint32_t projectionViews=0;
+    for(uint32_t i=0;i<sub.layerCount;i++)
+        if(sub.layers[i].type==XR_TYPE_COMPOSITION_LAYER_PROJECTION)projectionViews+=sub.layers[i].viewCount;
+    videoView->qpc=qpc.QuadPart;videoView->frequency=freq.QuadPart;videoView->layers=sub.layerCount;videoView->projectionViews=projectionViews;
+    MemoryBarrier();InterlockedIncrement(&videoView->sequence);
+}
+
 std::mutex g_qMutex;
 std::condition_variable g_qCv;
 std::deque<EncodeJob> g_queue;
@@ -453,6 +486,8 @@ void compositor_init(ID3D11Device* device, ID3D11DeviceContext* context) {
 }
 
 void compositor_shutdown() {
+    if(videoView){UnmapViewOfFile(videoView);videoView=nullptr;}
+    if(videoMap){CloseHandle(videoMap);videoMap=nullptr;}
     if (g_encodeRunning.exchange(false)) {
         g_qCv.notify_all();
         if (g_encodeThread.joinable()) g_encodeThread.join();
@@ -838,7 +873,8 @@ void compositor_on_end_frame(const SimSubmission& sub, bool capture) {
     // A runtime must submit the app's immediate-context writes even on frames
     // without a requested screenshot (TTWVR shares resources across devices).
     if (g_ctx) g_ctx->Flush();
-    if (!capture || !g_ready || g_disabled) return;
+    const bool video=g.videoCapture.load();
+    if ((!capture&&!video) || !g_ready || g_disabled) return;
     if (!ensure_targets(g.captureWidth.load(), g.captureHeight.load())) {
         XRSIM_LOG_ONCE("xrsim: capture targets could not be created - captures disabled");
         g_disabled = true;
@@ -872,7 +908,7 @@ void compositor_on_end_frame(const SimSubmission& sub, bool capture) {
         for (uint32_t y = 0; y < g_rtH; ++y) {
             const uint8_t* row = src + static_cast<size_t>(y) * m.RowPitch;
             memcpy(&job.pixels[eye][static_cast<size_t>(y) * g_rtW * 4], row, g_rtW * 4);
-            for (uint32_t x = 0; x < g_rtW; ++x) {
+            for (uint32_t x = 0; capture&&x < g_rtW; ++x) {
                 const uint32_t b = row[x * 4 + 0], gg = row[x * 4 + 1], rr = row[x * 4 + 2];
                 const uint32_t l = (rr * 77 + gg * 151 + b * 28) >> 8;
                 lumaSum += l;
@@ -885,6 +921,8 @@ void compositor_on_end_frame(const SimSubmission& sub, bool capture) {
         nonBlack[eye] = 100.0 * nonBlackCount / total;
     }
 
+    if(video)publish_video(job,sub);
+    if(!capture)return;
     char baseName[128];
     if (g.captureTag[0])
         sprintf_s(baseName, "%s", g.captureTag);
@@ -898,7 +936,7 @@ void compositor_on_end_frame(const SimSubmission& sub, bool capture) {
     EncodeJob raw;raw.diagnostic=true;raw.baseName=std::string(baseName)+"-source";
     raw.json="{\"diagnostic\":\"raw projection textures, not composited eyes\"}";
     bool rawOK=false;
-    for(uint32_t li=0;li<sub.layerCount;li++) {
+    for(uint32_t li=0;g.captureLayers.load()&&li<sub.layerCount;li++) {
         const auto& L=sub.layers[li];if(L.type!=XR_TYPE_COMPOSITION_LAYER_PROJECTION||L.viewCount!=2)continue;
         rawOK=true;
         for(int eye=0;eye<2;eye++) {

@@ -1,55 +1,92 @@
 # Development checkpoint — 2026-11-08
 
-## Source migration
+Canonical checkout: `D:\code\ttwvr-seated-controls`.
 
-Canonical checkout: `D:\code\ttwvr-seated-controls`. All 99 files from the original
-chat workspace were SHA-256 compared before replacing that folder with a location
-pointer. Ignored local test state, build output, evidence, and the previous source
-snapshot were preserved. The initial commit records existing development work;
-it does not imply that the revision has passed runtime acceptance.
+## Supported build
 
-Both `build.cmd` and `xrsim/build.cmd` successfully rebuilt from this location
-using the vendored OpenXR 1.1.60 headers on 2026-11-08. This verifies the source
-relocation and build dependencies, not the pending in-game interaction checks.
-
-## Base mod
-
-Downloaded archive: `C:\Users\nbrys\Downloads\TTWVR (1).zip`.
-Supported TTWVR.dll SHA-256:
+TTWVR.dll SHA-256:
 `C9D047D4199C0458281D341AC9DC438A7C928999E19CDAD6F327F8A439A7F9EB`.
-PE32 timestamp `6AF014A8`. The base DLL and two updated helpers were installed in
-MO2, preserving the existing TTWVR.ini preferences. Other hashes are refused.
+PE32 timestamp `6AF014A8`. Unknown hashes are refused. Current adapter addresses
+and their validation boundary are recorded in `adapter-evidence.txt`.
 
-`adapter-evidence.txt` describes the previous `6AEEFDD8` build. It is historical
-evidence, **not runtime proof for 1.1**; its replacement is still pending.
+Current selection-only SeatedControls.dll SHA-256:
+`128723EFB7F2B8019E0B492DF5CE80D1BF13511D10748ED2B01C3841AB5A90B3`.
+The build output matches the coordinator-verified installed/package binary.
 
-## Implemented, awaiting live acceptance
+## Current behavior
 
-- Touch equip/holster in either hand; selection closes the wheel.
-- Fixed world scene attachment for floating previews.
-- Latched opening, B cancel, distance dismissal, input draining.
-- Held consumables with a separate fresh trigger to consume.
-- Height panel and saved offset through OpenXR reference spaces.
-- Reload and retained-grip adapter for the newer downloaded base mod.
+- Left stick opens aid; right stick opens weapons. Release leaves the wheel open.
+  Either hand can touch; selection goes to the native right hand and closes it.
+- World-fixed, compact previews use mesh touch tests. A/X page, B closes, and
+  moving away dismisses the selector.
+- Weapons use staged native holster/equip/draw, retained grip, and the verified
+  automatic-reload default. Retouching the drawn weapon holsters it.
+- Ordinary aid transfers one actual inventory instance through the engine drop
+  path into TTWVR's native grab. Instance extra data is passed through; the held
+  object retains authored scale. There is no custom consume action.
+- Stimpaks use native live-Stim selection and native trigger/body-stab use.
+- Explicit item replacement uses native full two-slot grab cleanup and returns
+  grabbed items to inventory. This can also stow a left-hand grabbed object.
+- Height calibration uses OpenXR reference-space offsets. Opening its panel does
+  not stow held aid. The shipped offset is zero.
+- The input layer is discovered/enabled for the game process by the addon;
+  no global OpenXR runtime or registry change is required.
 
-## Remaining checks and known concerns
+## Save/lifecycle boundary
 
-1. Diagnose the existing idle MO2 instance before launching another. The QA launch
-   did not reach the game; optional custom INIs were missing. Observe the prompt.
-2. Verify hash acceptance, native equip/fire/reload, either-hand selection, and
-   toggle-to-holster in the isolated QA profile.
-3. Capture both eyes: preview visibility and world stability during head/hand
-   motion, absence of first-person duplicates, and cleanup on close/save/load.
-4. Verify held aid follows the correct hand, does not consume on touch, consumes
-   once on a fresh trigger, and B cancels unused.
-5. Check control conflicts and joystick walk-away dismissal; current modal
-   filtering may suppress locomotion while the wheel is open.
-6. Keep text anchored across page changes. Its epoch currently changes when
-   building pages; it is stage-relative rather than game-world-relative.
-7. Verify height, hand/world alignment, persistence, and reset. Do not leave a
-   simulator-derived calibration in the user's play configuration.
-8. Update configuration comments, adapter evidence, and release package after
-   verification. Prior captures and packages only demonstrate revision 1.0.
+The addon has no SaveGame handler, AuxVar marker, custom co-save data, item
+recovery, or AddItem fallback. TTWVR and the game own native held-item saving.
+Pre-load/exit discard addon pointers and previews without activating/stowing
+native objects. Menu/focus loss does not automatically stow native held aid.
+An interrupted pre-handoff transfer relinquishes addon tracking of its world
+reference. Selection replacement and failed-handoff rollback remain supported.
 
-Physical headset comfort/reach still needs user acceptance. Preserve all user
-saves and the original mod rollback archive.
+A held ordinary item is already outside inventory as an actual world reference.
+Inventory count alone after loading does not establish item loss. This addon
+does not promise automatic inventory restoration across native save/load.
+
+## Verification at this checkpoint
+
+The prior native-handoff revision passed all 27 checks in `tests/acceptance.ps1`
+in the isolated QA profile: touch equip/holster, native pistol fire/reload,
+right-hand aid and authored scale, one-instance transfer, replacement/backpack
+return, native Stimpak consumption, physical walk-away dismissal, and height
+calibration/reset/input isolation. The two-slot release fix was included.
+
+After removing custom save handling and automatic menu/focus/height stow,
+`build.cmd` completed successfully. Source audit found no remaining save marker
+or recovery path. Those 27 earlier checks are not a rerun of this final binary;
+the final demonstration below covers the narrowed selection-only binary.
+Experimental recovery tests do not establish native save behavior and are not
+release acceptance evidence. The abandoned combined save/pose test was removed.
+
+## Final local deliverables and recorded checks
+
+The installed binary and the MO2 ZIP match the SHA-256 above. Actual MO2 archive
+installation succeeded in the normal `TTWVR - Seated Custom` profile with the QA
+helper disabled. The ZIP has `NVSE` at its root and does not contain that helper,
+the private runtime, launchers, game assets, or save files.
+
+`tests/capture-guide.ps1` passed 13 assertions on the final binary, covering
+touch closure, intended/right-hand pistol selection, automatic reload, native
+right-hand aid at scale 1, backpack stowing, native Stimpak handoff, height
+calibration/reset, and recording completion. A targeted natural-pose weapon
+take passed two additional weapon/reload checks. No save/load commands were
+used in the recordings after loading the isolated fixture.
+
+Source captures: 2,100 frames / 70.052 wall seconds and 510 frames / 17.076 wall
+seconds at 30 fps, 2064x1104 final composited stereo, zero repeated source frames.
+The guide retains the complete right eye and uses a reviewed upright wrist
+pose. It is a captioned/silent guide; simulated controllers are labelled. This
+demonstrates natural demonstration poses, not a change to TTWVR's hand rig.
+Final source and visual reviews used two independent reviewers. No publication
+has occurred; the user retains final approval.
+
+Local deliverables are in `outputs/`: the ZIP, MP4, and `guide/mo2-installed.png`.
+Capture metadata/timelines remain beside the source clips. Every test session
+closed the game; the runner also has a PID/creation-time/path watchdog.
+
+The earlier selector interaction was accepted in a headset; the final native
+handoff revision still needs physical-headset comfort and reach confirmation.
+Simulator results and builds alone do not establish that acceptance. Preserve
+user saves and the original mod rollback archive.

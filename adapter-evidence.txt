@@ -1,62 +1,92 @@
-Seated Controls adapter evidence — TTWVR PE32 timestamp 6AEEFDD8
-SHA-256: 924ECA21C3DD32A67B8C918F3EE9DD4813E73ABDD6D5C736F815045F0E044849
+Seated Controls 1.1 adapter record — TTWVR PE32 timestamp 6AF014A8
+TTWVR SHA-256: C9D047D4199C0458281D341AC9DC438A7C928999E19CDAD6F327F8A439A7F9EB
+Selection-only addon SHA-256: 128723EFB7F2B8019E0B492DF5CE80D1BF13511D10748ED2B01C3841AB5A90B3
 
-Method: bounded local PE parsing and 32-bit Capstone disassembly, cross-checked
-against the original mod's diagnostic strings and native simulator behavior.
-Ghidrust's x86 decode was unsuitable for this binary; no guessed decompile was used.
-All RVAs below refer only to this exact TTWVR module, image base 10000000.
+Scope and evidence
+This replaces the stale address record for TTWVR timestamp 6AEEFDD8. TTWVR
+addresses below are RVAs for the supported hash only, as recorded in the current
+build adapter. Native entry-point calling conventions were established during
+the bounded local binary investigation and corroborated by the isolated native
+handoff tests. This documentation update is a source audit, not a fresh binary
+disassembly or a new physical-headset acceptance run.
 
-Reload setting
-Settings reader RVA 9E2A0 consults the visible VR settings map, then the built-in
-defaults table (77DF38..77EF88). Reload/bManual is not in the 13 visible options.
-Entry 77E748 is {section="Reload", key="bManual", value="1"}. The adapter verifies
-the SHA, timestamp, architecture, exact entry pointers and text before replacing
-only the value pointer with a process-lifetime "0" string. No disk patch.
-Runtime corroboration: TTWVR reports bManual=0. Native trigger input fires,
-empties/reloads a pistol and fires afterward; Varmint rifle shots cycle normally.
+The prior native-handoff revision passed all 27 tests/acceptance.ps1 assertions,
+including the full two-slot release correction. The final selection-only binary
+above rebuilt successfully after save-handling removal; the prior 27-check run
+does not certify those subsequent lifecycle edits. See docs/STATUS.md for the
+current test/capture boundary.
 
-Draw and retained grip
-Original holster transition RVA 204639..20469F resets the release latch, chooses
-the hand convention, records a GetTickCount64 timestamp, sets pending hand and
-clears the release timeout. Original draw-complete path 20401F..204034 adopts
-the equipped weapon into that hand. Hand values: 0 left, 1 right, -1 none.
-The right-hand convention function is cdecl RVA 1F8100(bool left, const char* why),
-with caller stack cleanup; original call site is RVA 204674 via thunk F399.
-State used by the bounded adapter: 12ACC98 released-weapon latch, 12ACCA0 draw
-timestamp, E361D0 pending hand, 12ACC75 abort flag, 12ACCB0 release timer.
-The original engine EquipItemAlt/SetWeaponOut path remains responsible for equipping
-and drawing. The OpenXR companion retains right squeeze only after explicit
-selection/draw, while raw input still reaches selector grab detection.
-Observed result: "[holster] drawn: the right hand has it", correct visible gun,
-native ammunition decrement with physical squeeze state zero.
+Hash guard and reload default
+The addon hashes the loaded TTWVR file and refuses every other hash. The reload
+adapter also checks PE32 architecture/timestamp and the exact default-table
+pointers/text. RVA 7443C8 is {section="Reload", key="bManual", value="1"}; its
+expected pointers are 745E08, 745E10, and 745064. Only value is replaced with a
+process-lifetime "0" string. No TTWVR disk patch is made. Prerequisites and
+message registration complete before publishing this pointer; no plugin-load
+failure return follows a successful patch.
+Runtime corroboration on this base hash: native pistol ammunition reaches empty,
+reloads to 12, then decreases to 11 on the next shot.
 
-Scene-graph contract
-JIP LN InsertNode/AttachModel on the game's main thread creates collisionless
-preview clones; removal uses JIP's corresponding registration/removal path.
-No world references or inventory items are spawned by production code.
-GetNifBlockTranslation must compile with literal block names in this xNVSE build;
-the earlier string-variable query returned no array. Cached literal queries work.
-TTWVR tracks the third-person rig (pcNode=1). Legacy first-person pcNode=2 still
-exists but reports incorrect seated head/hand positions for this purpose.
-Root local scale is compensated when positioning/scaling preview children.
-Native save/load and focus-loss tests verify cleanup and subsequent reopening.
+Weapon draw
+Native holster-draw transition RVA 1ED055..1ED0A6 supplies the adapter contract.
+RVA 1E17B0 is cdecl(bool left, const char* reason). The adapter clears released
+weapon pointer 11EF6C8, records GetTickCount64 at 11EF6D0, sets pending hand at
+DC71B8, clears byte 11EF6A5, and zeros release timeout float 11EF6E0.
+Hand values: left 0, right 1. Either-hand wheel contact selects right hand.
+The game still performs EquipItemAlt/SetWeaponOut; separate holster/equip/draw
+frames prevent native weapon-change cleanup from canceling the draw request.
 
-Presentation contract
-The input companion is an explicit OpenXR layer, enabled only by the play launcher.
-The text panel owns a D3D11 swapchain and VIEW reference space; original projection
-and quad layers pass through unchanged. Raw controller input is observed before
-filtering. Unknown actions and menu input pass through. D3D11 context protection
-is enabled while the layer owns resources and restored during session cleanup.
+Native ordinary aid
+xNVSE GetInvRefsForItem and DataInterface function 2 provide the owned inventory
+instance. InventoryRef layout is 0x30 bytes; extra data is at 08, container at
+0C, and removed at 2D, checked against public xNVSE InventoryRef.h.
+TESObjectREFR::RemoveItem virtual slot 17C, using the JIP LN GameObjects.h ABI,
+drops one actual instance and returns its world reference. The original extra
+data is passed through. The selector verifies inventory decreased by exactly
+one, marks the temporary inventory reference removed, positions the dropped
+reference, and requests the native grab. It does not clone a held aid mesh.
+RVA 19AE90: cdecl(player, world-head-position, right-hand-bool, required-ref).
+The required reference limits proximity picking to the selected actual item.
+Native primary state: active byte 1114215, reference 11146D0, hand DC53E8.
+Secondary state: active byte 11142E4, hand 11142E8, reference 11142EC.
+Explicit replacement uses cdecl release-all RVA 1930E0, which releases both
+slots and cancels pulls. Releasing only the primary slot left a stale secondary
+reference and caused a crash; that partial-release path is not used for stow.
+After release, captured distinct references use game Activate at VA 00573170,
+matching TTWVR's backpack call at RVA 19C4DD. Both hands can therefore be stowed
+by replacement. No custom eat/trigger consumption is introduced.
 
-Simulator-specific corrections
-The public bvr-xrsim32 test runtime needed per-hand subaction bindings, row-major
-quad transforms and corrected view-rotation matrix layout. The test-only DLSS
-default override at 77E244 disables the unsupported upscaler path that produced
-stale submitted projection textures. This override requires SC_TEST_NO_UPSCALER=1
-and is explicitly cleared by the play launcher. It is not a headset setting.
+Native Stimpak
+Form 00015169 takes the native live-Stim path: count helper RVA 7D3D, right-hand
+bone RVA 315680, model attachment RVA 315800, and successful neck-selection
+state transition corresponding to RVA 316641. Native state at DCE99C records
+right hand. Replacement clears live-Stim with cdecl RVA 315E40(player, reason).
+The selector chooses the native object; TTWVR retains trigger/body-stab use and
+consumption. Prior QA verified selection leaves five doses and one native stab
+leaves four, with native Stim hand reset to -1.
 
-Disproof / compatibility boundary
-A changed TTWVR hash refuses the addon. Future builds need new evidence, not reused
-addresses. A settings log alone is not firing proof. Scene-node presence alone
-is not visible-model proof. See evidence/acceptance.json for actual captures,
-native state transitions, sparse-motion limits and the untested physical headset.
+Preview and input contract
+JIP InsertNode/AttachModel creates collisionless preview scene nodes. WorldPin
+retains their source/home/world-root references and restores them before detach.
+Previews use compact scales; the actual held world item uses authored scale.
+Tracked third-person rig positions and cached literal GetNifBlockTranslation
+queries drive touch tests, including palm and fingertip bounds.
+SeatedControls enables the packaged explicit OpenXR layer via process-local
+XR_API_LAYER_PATH and XR_ENABLE_API_LAYERS before TTWVR creates its XR instance.
+Raw controller values reach selector detection before input filtering. Height
+offsets remap reference spaces consistently for locate and frame submission.
+
+Native lifecycle ownership
+There is no addon SaveGame callback, AuxVar marker, save recovery, co-save
+registration, or AddItem fallback. PreLoad/exit only discard addon state and
+preview nodes; menu/focus loss and opening height controls do not stow native
+held aid. The game and TTWVR own native held-reference saving/loading. A lower
+inventory count while an actual item is in the world is not proof of item loss.
+
+Simulator boundary
+Tests use the local bvr-xrsim32 development runtime and isolated QA saves.
+SC_TEST_NO_UPSCALER=1 enables a hash-guarded test-only default override at
+RVA 743EC4 for DLSS/bEnabled. It is not a headset setting. Final-eye captures
+must accompany visible-model claims; native IDs and scale alone do not prove
+visual correctness. Physical comfort/reach for the final revision remains a
+user headset acceptance item.
