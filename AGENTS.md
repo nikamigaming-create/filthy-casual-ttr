@@ -14,3 +14,26 @@
   in Git. Preserve third-party license notices.
 - Update status, build compatibility evidence, and controls documentation when
   behavior changes. Keep commits focused and distinguish WIP from verified work.
+
+## User storage direction - 15 November 2026
+
+This direction supersedes earlier requirements to archive historical local
+screenshots, recordings, logs, test runs, or KEEP-marked proof. The user wants
+greenfield development with source and a way to produce new builds/evidence.
+
+- Preserve canonical source, Git history and uncommitted work, build/dependency
+  and import recipes, unique authored assets, required owned inputs, personal
+  settings/saves, and the project's current runnable build slots.
+- Historical logs, screenshots, recordings, test-run snapshots, superseded
+  generated exports and compiler intermediates are disposable. Do not create
+  dated build copies or automatically pin/archive every test run.
+- Bound each capture before starting. Inspect the necessary result, then delete
+  generated scratch/media/logs in cleanup/finally paths, including failed runs.
+  Keep raw test scratch below 1 GB and return it near zero after the task.
+- Use fixed current output directories. Replace superseded output rather than
+  accumulating versions. Retain extra evidence only when the user requests it.
+- A retired capture/log is unavailable evidence. Reproduce it before making a
+  new acceptance claim; stale document links are not proof that it still exists.
+- Do not classify personal app/chat history, unique authored media, or saves as
+  disposable project logs. Preserve unique source before retiring old checkouts
+  and use the owning worktree tool when applicable.

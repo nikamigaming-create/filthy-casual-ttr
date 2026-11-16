@@ -1,3 +1,54 @@
+Projected flashlight adapter — local candidate, 15 November 2026
+Exact TTR1.1.6 SHA256 guard remains 503266C4F4C2350B357C8C15021D8BDE28973254745D9302B8E3CFDE66489A27.
+FalloutNV native world-end call 0x874418 -> 0x872DD0. Live x86 disassembly
+PID15472: two stack arguments, cdecl plain RET, caller adds 8; call-site and
+target prefix checked before patch. Device singleton 0x11F4748 +0x288.
+Main camera graph 0x11DEB7C +0xAC: basis +0x68, position +0x8C, frustum +0xDC.
+PID14104 native vertex matrices establish actual asymmetric projection; cached
+camera+0x9C is stale for the current eye at this boundary and must NOT be used.
+Native WVP times inverse eye-relative object transform agreed with live basis/
+frustum reconstruction (x scale .853945, eye offset +/- .173648 along forward).
+Standard D3D9 vtable: SetDepthStencilSurface 39, Reset 16, owning device only.
+Select actual matching non-MSAA HDR world target, no hardcoded eye resolution.
+Unknown build/signature or unsupported depth fails to native fallback. Reset
+releases retained DEFAULT resources. No depth readback in production adapter.
+Rendering limitations and current acceptance: docs/STATUS.md.
+
+TTR 1.1.6 compatibility (2026-11-14; supersedes installed-version entries below)
+Host SHA256 503266C4F4C2350B357C8C15021D8BDE28973254745D9302B8E3CFDE66489A27.
+PE32 x86 timestamp 6AF8F8EC. Strict host guards reject prior/unknown builds.
+Mapped-image guards pass for core/fingers/presentation/world magazines/vehicle
+publication and private simulator projection. Original FalloutNV absolute engine
+calls are preserved; do not translate those as TTWVR RVAs.
+Native contact update RVA 167D40 through thunk 1F4A1, cdecl arguments unchanged.
+Hand history 12D67C8 + hand*81C. New object history 12D7800 + hand*5700:
+count +143C (<=320), points +538 (12-byte stride), pose-valid +47A0,
+translation +47A4, rotation +47B0. Guards validate native instruction fields;
+finite/count checks precede transforming both hands into the carrier frame.
+Native yaw global 12E3328. Retired physical-ammo creation hooks stay disabled.
+Native runtime PIDs8080,11328,28324 cover core, food/glass, builder persistence,
+recovered manual magazines, current shortcuts, Roadster and Vertibird.
+Frozen candidate and installed hash evidence: work/ttr116/install-candidate,
+evidence/ttr116-installed.json. Runtime visual/physical limits: docs/STATUS.md.
+TTR 1.1.5 compatibility (2026-11-14)
+Host E14567BC1C7D183130F902F9489B8CFFE6269DE06EEA0D79BF8D1D3098C595B1
+PE timestamp 6AF8509E, x86 SizeOfImage 01D12000.
+Mapped-image guards plus isolated native runtime exercised; see docs/VALIDATION.md.
+Native pose manager head position 20, rotation 2C, raw grips 60; late yaw/history unchanged.
+World-to-tracking 6C7D50, grip 6C19F0, manager thunk 13C73.
+Settings manual 4A0, discard 4A1, spare pouch 4C0, scope-in-frame 53D.
+Original FalloutNV executable addresses are not host RVAs: free 401030,
+stow 573170, seat animation 4F0180/A3FDB0 retained unchanged.
+Core accepts only byte-verified original tracking entry or exact owned Vehicles
+hook/trampoline, not an arbitrary third-party detour.
+
+Controls editor addition � 2026-11-13
+Current tested TTWVR: 7EB72860D209D9B9BDD774607220EE63323367AA9FA525F6EB1B23184F30F91E.
+This change adds no native RVAs or consumer hooks. It routes the host's observed
+OpenXR action names and passes identity bindings through unchanged. Native
+semantic actions sharing a channel remain grouped and documented. Raw physical
+finger samples are independent. Historical adapter records follow unchanged.
+
 Seated Controls 1.1 adapter record — TTWVR PE32 timestamp 6AF014A8
 TTWVR SHA-256: C9D047D4199C0458281D341AC9DC438A7C928999E19CDAD6F327F8A439A7F9EB
 Selection-only addon SHA-256: 128723EFB7F2B8019E0B492DF5CE80D1BF13511D10748ED2B01C3841AB5A90B3
@@ -71,6 +122,17 @@ retains their source/home/world-root references and restores them before detach.
 Previews use compact scales; the actual held world item uses authored scale.
 Tracked third-person rig positions and cached literal GetNifBlockTranslation
 queries drive touch tests, including palm and fingertip bounds.
+
+1.4.0 empty-hand finger extension (same exact TTWVR SHA-256 above):
+RVA1E01B8 call ->1C4870, cdecl(root,hand,float); EBX preserves outer argument
+frame, +10 byte posed-object and +14 object pointer. Five-argument assembly bridge
+captures both before C++ and always invokes the native pose first. Either context
+flag/pointer, either held slot1114215/11142E4, or stim hand DCE99C>=0 rejects edits.
+Native1DF020 cdecl(root,table,count,curls15) uses80-byte rows, group+72/joint+76;
+first6 rows at8F0BE0(left)/8F0730(right) target thumb/index only. Exact relocated
+name-pointer guards include Finger1 names at743388/743374. Native1CE5E0 smooths
+and publishes after this call. Full file hash and surrounding instructions guarded.
+Runtime PID22800 proves both hands' distinct poses and native weapon/aid veto.
 SeatedControls enables the packaged explicit OpenXR layer via process-local
 XR_API_LAYER_PATH and XR_ENABLE_API_LAYERS before TTWVR creates its XR instance.
 Raw controller values reach selector detection before input filtering. Height
@@ -100,6 +162,22 @@ selection, replacement, and pre-load/exit. Final weapon-resume.ps1 passed 10
 assertions, including native A reload, pause-menu return, combat-control guards,
 and cap clearing. Actual NPC conversation remains a physical acceptance check.
 
+Revision 1.2.2 aid menu retention and explicit Y use
+No new native offsets. The existing active-action grip latch is maintained
+before the gameplay/menu input gate; inactive XR actions are not forced active.
+The pre-fix pause transition changed nativeGrabRef from FF002D70 to zero. The
+fixed transition retained the identical reference and latch. Explicit grip
+release still drops normally. Y is owned only for selected ordinary aid, drained
+through release, and defers to height/selector panels. Native full stow returns
+held references; normal EquipItemAlt uses one aid with its engine effects.
+The count guard allows one or two matching native stow returns and verifies a
+single decrement from the post-stow count. No SaveGame, co-save, recovery,
+AddItem, or direct health/effect writes were added to the addon. QA-only test
+setup uses fixture inventory/health commands. A 17-assertion runtime pass
+covered retention, food healing/count, explicit release, Y/Pause separation,
+native Stimpak use, and full-stick IsRunning=1. The subsequent two-slot count
+guard fix was source-reviewed; dual-hand same-food runtime remains unverified.
+
 Simulator boundary
 Tests use the local bvr-xrsim32 development runtime and isolated QA saves.
 SC_TEST_NO_UPSCALER=1 enables a hash-guarded test-only default override at
@@ -107,3 +185,316 @@ RVA 743EC4 for DLSS/bEnabled. It is not a headset setting. Final-eye captures
 must accompany visible-model claims; native IDs and scale alone do not prove
 visual correctness. Physical comfort/reach for the final revision remains a
 user headset acceptance item.
+
+2026-11-08 native Quest Menu binding audit (no new native hook):
+Exact TTWVR hash remains C9D047D4199C0458281D341AC9DC438A7C928999E19CDAD6F327F8A439A7F9EB.
+menu_click created at RVA53AB80/53AB85, backend action at+2AD8/+2ADC.
+Touch left menu path assigned53AE03, Touch suggestions53AE54/53AE5F.
+Polling54C692/54C698 publishes byte+22 at54C6A4. Y is separate+21.
+Menu's downstream gameplay effect unverified; 1.4.1 intentionally overrides
+left Menu in live gameplay for user-requested tap reload/hold settings.
+
+1.4.2 independent-hand correction (same verified base hash):
+Native caller passes shared weapon object to both pose dispatches1E852A/1E8570.
+Pure cdecl bool policy1DB4C0(hand,objectPresent) supplies per-hand posedObject.
+Pure cdecl bool18A630(hand): primary1114215+DC53E8, secondary11142E4+11142E8,
+additional per-hand active1114590+hand*98. StimpakDCE99C compared to hand.
+Thumb table row layout: name0, NiTransform4, bend axis56, degrees68,group72,joint76.
+Native Apply1DF020 reads curl[group*3+joint], left-multiplies parent-axis bend.
+Final added thumb lift uses root12degree limit and MCP extension in authored
+parent frames before native smoothing/publication. No hand/root/mesh scaling.
+2026-11-08 combined local presentation adapters (C9D047D4...9EB only):
+  World HUD manager+3040 descriptor is published to SubmitInfo+B50 by56EFE7.
+  Info108060 and loot111E20 call native target bounds1929B0 (cdecl3 args,
+  bool/plainret), world->tracking572320 (thiscall,ret8), world orientation
+  ->tracking572010 (thiscall,ret8,output quaternion pointer).
+  Calls:10846F/1133ED->25D1;108925/113854->218A5;
+        10894C/11387B->16FE;112273->123460.
+  Selection123460 is cdecl(List*,formID,int[2]); entry stride160. Native caller
+  publishes selected form/index/auxiliary identity after the adapter returns.
+  Top-level loot E7E318; detail mode E7D95B; visible top D8CD30; selected E7E32C.
+  Shared-page call installation writes all sites before reverse protection
+  restoration. tests/check-presentation.cmd covers this startup regression.
+  Dialogue56BE82->12FD->568BA0 is cdecl5args. Last float is DOWNWARD PITCH,
+  not yaw. Rotate horizontal input instead; keep pose and direction paired.
+  Scope3394AB E8 30 2E FF FF ->32C2E0 is cdecl9args; third is D3D9 device.
+  Scope buffer copy adapter is owned by local graphics in ordinary launches.
+
+
+2026-11-09 optional Filthy Casual Pool local build:
+  Exact TTR SHA256 C9D047D4199C0458281D341AC9DC438A7C928999E19CDAD6F327F8A439A7F9EB.
+  FNV1.4.0.525, xNVSE6.4.9. Public xNVSE events interface8 / scripts6 / arrays5.
+  ExtraPackage backup link reads: actor extra list48, extra type4,next8,packageC;
+  type19 is backup, not current script package. JIP GetCurrentStablePackage
+  identifies the current package. Only owned package802 is removed.
+  Native world-to-tracking uses already verified TTR manager101E0 / method572320.
+  Optional input wrappers observe xrCreateActionSpace/xrLocateSpace/DestroySpace
+  through original dispatch and height layer, preserving instance/session flow.
+  Tracking invalidation resets stroke history. No new camera/render/save hook.
+  Native dialogue INFO owns new topic; first greeting00104E7E augmented via
+  JohnnyGuitar DialogResponseAddRelatedTopic with duplicate guard. Link From
+  GREETING on own INFO; no original records overridden.
+  Bounded final tests: Sunny visual PID26204; repeat/practice PID31472.
+
+2026-11-09 tested local revision:
+Native dual-grab alias: RVA194E00 compares active references and context pointers;
+equal NULL contexts are valid. Native197479..1974A3 caches alias state, releases
+primary193130, swaps195D10, releases, swaps back, activates once00573170.
+Final PID48664 verifies one food consumed, native healing, X/A no duplication,
+and native grip mode excludes mouth use. Pool uses actual hand/cue world contact,
+read-only owned idle time, measured0.95rigscale and public GetDialogueTarget
+settle gate. PID40920 repeat challenge/player stroke/tracking-loss/B exit PASS;
+PID48664 complete final Sunny stroke PASS. Exact supported TTR hash unchanged.
+
+2026-11-10 physical reload parts (same supported TTWVR SHA256):
+- Guarded sites288B96,2868FD,258F90,283C8D,284005,284032; native success
+  continuations preserve reload cleanup. No global hook on ammo debit280450.
+- Preserve flags/registers/SIMD/x87 at mid-frame bridges, current thread only.
+- Native spare momentum255A40 at288AAE, valid onlyF001/F003; preserve native toss.
+- Native dynamic carrier requiresBSFadeNode,BSX66; original fitted box and0.15mass.
+  NiStream Havok export normalized from our own canonical payload, no shared live
+  shape mutation. Private generated meshes are never distributable assets.
+- JIP per-reference model path is nonpersistent through destruction (hooks.h4399);
+  reapply after native cell return, defer while no root, preserve native position.
+- Pickup uses native triangle test1A92C0 and native grab; no new grab/throw hook.
+- Installed interaction diagnostics: hand25C610, contact1DBAF0, parent26AD10;
+  native axisDCE340, endpoint offset -0.95*radius or121F11C scale override.
+  These only support isolated observation; gameplay input remains native.
+- Independent review found/fixed pending-placement and early-held object edges.
+  Representative physics/inventory/video coverage documented in PHYSICAL_PARTS.md.
+2026-11-10 recovered manual magazines, same supported TTWVR hash:
+RVA28A422 original CMP [EBP-1592],0 is bridged with GPR/flags/FX preservation.
+Eligible actual world refs use native selected-slot release + Activate exactly
+once with verified inventory delta; original empty MISC carriers are consumed
+without manufacturing ammunition. Source weapon/ammo use JIP RefMapSetRef.
+ESI carries exact recovered count into FULL native initializer28C491..28C92A.
+Native states2/3/0 retain authored grip, alignment, insertion and chamber behavior.
+Zero-count never enters spare max(1,count) routes. No direct clip write.
+Installed rest geometry uses26AD10 +257DE0(restPosition121EFE8,rotation121EB5C).
+Spatial eligibility is qualified once per published scene, with ref/hand/weapon
+identity and50ms freshness, instead of mixing intermediate reload transforms.
+Pouch return requires intentional fresh grip release and active gameplay;
+feature-disabled appearance restoration cannot perform a return transaction.
+
+Consumed-part metadata cleanup: all three own RefMap keys are erased while
+the exact live ref exists, before native Activate. Failed transfer restores only
+if original ID still resolves the same nondeleted ref. No blanket validation of
+unloaded references. Final native smoke verified all3map sizes0 after recovery.
+Gameplay/focus gate explicitly applies to contact qualification and handoff.
+
+2026-11-10 world-part material correction:
+NiGeometryData UV+2C is purged in live carbine clone; serialized cache had zero
+UV sets. Winning TTW source ##Clip:0 matched276positions, normals and strip
+indices; source UV restored without clamp. Private clone geometryData replaced
+only after exact type/vertices/normals/colors/topology validation.
+World shader flags2 FirstPerson0x40 cleared; runtime Data\ texture prefix stripped.
+Raw NiStream cannot safely read collision-bearing sources; isolatedPID35148
+asserted. Final source loader uses verified BSStream ctor43CFD0 / vtable1016904 /
+size5D4 / virtualDestroy(false). Ctor/destructor verified from live isolated
+process bytes. Carrier migration uses native ModelLoader; no raw Havok load.
+PID36548 passed carbine old-cache save/load migration, reinsertion+pouch,
+plasma gravity/reinsertion+pouch and10mm reinsertion+pouch with exact counts.
+Final core078D84C82F3149FF34163A784B84BEB55007019DB76F5186677CF8F0C32948D4, PID43720 passed rifle migration+pouch / plasma+pouch /9mm+pouch. Normal profile installed; input and personal INI preserved.
+
+2026-11-13 native recovered-magazine handoff, current 7EB72860 build/PE 6AF60DF2:
+Native world-mag registry RVA 18C68A8/18C68AC, record stride 1E8.
+Guarded hooks 34DD22/34E861; native installed-held initializer 350852, spare 34E90F.
+Installed-held pouch basis 18B3E80/local center 18B3E84; nativeGripTracking contact.
+Exact hash/byte tests and C++ identity/arithmetic guards passed. Live pistol/carbine
+normal pickup, insertion, pouch return: 4 commits, 0 failures, exact ammo deltas.
+No native spawn/drop/save hooks, clip count writes, or native registry writes.
+
+2026-11-13 mounted hand/input correction (private current TTR 7EB72860)
+- Native corrected-grip consumer RVA694BAF reads manager19FC+hand*12.
+- RVA694A1F computes rotation manager1A14+hand*36. 19F8 belongs to native
+  input, reset at RVA68B9C8. Previous four-byte-earlier transport corrupted it.
+- vehicle_contact verifies those exact instruction bytes before any hooks.
+  Bounded transport unit leaves sentinels19F8/1A5C unchanged.
+- JIP public ln_fn_gamepad.h exposes execute AND eval for axes/triggers/buttons.
+  Both entries now bridge only the mounted dependency reference; other contexts
+  call through. xNVSE CommandInfo layout and eval calling convention checked.
+- Upstream PVHVertibirdCreatureScript issues default DisablePlayerControls every
+  tick. Only that exact script, while piloting, uses default locks with fighting
+  excluded. Explicit/custom calls and all other scripts pass through untouched.
+- Bottle handoff reads raw right-grip694CD0, guarded exact prefix and build hash.
+  SetAngleEx/SetPosEx publishes replacement pose through native reference/Havok
+  before native pickup. No old body/ref pointers copied, no per-frame held pin.
+
+2026-11-13 tutorial publication: uses existing exact-7EB72860 native_pose_dispatch
+completed callback at 3F52D0. No new native offsets. FC_VehicleTutorialFrame
+exports the current FCCockpitCarrier/FCWheelCarrier transform only on the main
+thread with a committed mounted publication. Card uses carrier-local anchor;
+part boxes use the completed native weapon nodes in that same transaction.
+No game commands, asset attachment or inventory changes inside the callback.
+
+2026-11-13 mounted selector: FC_VehicleTutorialFrame now returns a copy of the
+carrier transform captured at completed native publication, rather than reading
+a mutable scene transform from a later MainLoop call. Selector opening records
+local item/basis/head coordinates; each completed publication reconstructs the
+native scene previews with that carrier. Native hand and preview tracking
+diagnostics are sampled together. No new native offsets or instruction hooks.
+
+2026-11-13 controllers: OpenXR public input-profile bindings only; no new game offsets. Supported upstream hash remains 7EB72860D209D9B9BDD774607220EE63323367AA9FA525F6EB1B23184F30F91E. Extra physical hardware unverified; community test.
+
+2026-11-13 creature duration configuration: game-start INI read and pure challenge
+state change only; no new native offsets/hooks. 30/60 defaults, 0 immediate control
+after existing valid-mount gate. Focused test and x86 build pass; no fresh headset
+acceptance for this timing revision. See docs/CREATURE-RIDES.md.
+
+2026-11-13 installed food/glass candidate: native runtime PID15460 with personal
+66.5cm offset; four ingestibles each consumed once. LAND projected Block (3, 0)
+4v/2t, road 9v/7t; final stereo 2s/12s reviewed. Existing adapter correction,
+no additional offsets introduced during installation repair. Frozen payload
+manifest in outputs/food-glass-candidate-20261113; installed hashes recorded there.
+
+RobCo Workshop entry: original aaaActivatorBessSCRIPT moves SpawningMarker to player +500 Z before construction. Call aaaWFBuildCatFN alone leaves previews in the anchor's prior cell. The device performs the same native MoveTo before calling the original category function. No original script redistributed.
+
+
+2026-11-14 current vehicle candidate (not published)
+Exact TTR E14567BC: native movement entry FNV VA494390 jumps to TTR+23F3D0.
+Preserve TTR's native caller-sensitive player return address by tail-jumping
+untouched actors. Owned-car bool thiscall(AnimData*, Vec*, Actor*, bool, bool)
+ret10h path calls prior adapter, then replaces full authored displacement before
+native Havok movement. Time getter 84D030 verified reads TimeGlobal+0C at11F6394.
+Evidence: fleet-runtime-results-full-vector.json PID21360, owned-car trace,
+van-stop-probe PID16712; one intermittent Van stop failure remains unresolved.
+Four-wheel presentation fit: no new engine hook; existing exact-build publication
+callback and NiAVObject transforms. Guard missing/collinear/cliff/far support;
+restore matching presentation transform before the next native tick or teardown.
+Math fixtures: tests/vehicle-road-fit.cpp. Runtime Roadster PID7764.
+Do not infer physical-headset comfort or all-model contact from this evidence.
+
+2026-11-14 Sprint: exact TTR1.1.6 SHA503266C4...89A27 epilogue RVA2429C9.
+Verified original bytes 8A C7 8B 4D F0 64 89 0D 00 00 00 00. ESI actor,
+EDI output displacement, BH original success, EBP+4 original caller. Only player
+and return sites 009E9F1B/009E9F34 receive XY scale; preserves Z, XMM0, flags,
+original return and SEH teardown. Runs after existing TTR locomotion, before
+retail collision. Vehicle extract hook remains independently chained.
+Private Capstone fallback used because Ghidrust stopped decoding at prologue.
+PID32804 native movement executed, AP decreased, SpeedMult remained100.
+Wrist-light adapter is WIP: no release acceptance yet.
+
+2026-11-14 death/reload correction: no new native hook addresses. Existing
+TTR1.1.6 guarded sprint adapter and native light adapter unchanged. Native
+combined test PID11644, work/death-reload-runtime.log, passed AP exhaustion,
+regen latch, neutral rearm, death/load reset, wrist pose direction and beam
+reattachment/light state. evidence/death-reload-installed.json records exact
+installed hashes; physical headset check still required.
+2026-11-14 lamp: existing guarded hook only. Actual PipBoy mesh-parent socket; sampled case bands and wrist capsule clearance. PID37636 seven-roll/save-reload/off test passed. Physical final fit pending. evidence/lamp-release-audit.json verifies candidate package.
+2026-11-15 both-grip Wait: physical input modifier only, no native hook/offset change. PID6760 native Wait screenshot + no/left/right-grip click regressions passed. Local install only; published RC unchanged.
+
+Wrist fill 2026-11-15: independently observed live x86 ABI in PID19772. NiPointLight factory cdecl A7D6E0 (JIP 0x110 allocation); NiAlloc cdecl AA1070; ShadowSceneLight ctor thiscall B9FDA0 (0x250); queue thiscall B5ECA0 ret4; cache refresh thiscall B5D300. See lamp_light_adapter.hpp exact byte guards. Runtime PID29012 reused three process-lifetime light/record pairs through reload. Primary reference headers corroborate field layouts; no FlashlightNVSE implementation copied.
+
+Soft beam 2026-11-15: no ABI changes; native BSShaderNoLightingProperty plus original feathered DDS, 48-triangle crossed haze. PID25160 verified movement, reload, off; same ray-contact native lights.
+
+Vehicle glazing WIP 2026-11-15: no new executable hooks or patch offsets.
+xNVSE PluginAPI EventManager prefix (interface 8) and EventManager.cpp classic
+callback contract: onhit parameters {victim, attacker}, null thisObj.
+JIP GetHit3DData 2 returns position then direction, six array numbers.
+ShowOff public Events/ShowOffEvents.h dispatches OnProjectileCreate/Impact/Destroy
+with projectile as thisObj; creation/destruction args source actor and weapon;
+impact adds struck reference. These events flush on load, so re-register then.
+Source: https://github.com/Demorome/ShowOff-NVSE/blob/main/SHOWOFF-NVSE/Events/ShowOffEvents.h
+New code consumes events only, does not copy or install ShowOff's hooks.
+Exact supported TTR hash guard unchanged. Experimental gate default off.
+Finite segment triangle unit test passes. PID7540 subsequently confirmed one
+native bat strike and twelve native collision-surface decal landings. This does
+not certify bullet penetration, fleet-wide panes or multiplayer authority.
+Scatter uses the already verified TES ray at 458440 through
+glass_decal_adapter::traceSegment, with finite hit fraction and normal guards.
+No executable patches or collision-layer writes were added. The bat sweep uses
+the displayed melee mesh and tracking-space motion, including shaft contacts.
+
+15 November 2026: world-lighting adapter
+Exact supported TTR DLL SHA256 remains
+503266C4F4C2350B357C8C15021D8BDE28973254745D9302B8E3CFDE66489A27.
+Existing guarded world-end call 0x874418 -> cdecl 0x872DD0 is reused.
+No additional executable hook. D3D state, MRTs, depth and viewport restored.
+NiAVObject bound is a POINTER at +0x20, world transform +0x68, flags +0x30.
+Native FNV layouts cross-checked in local JIP netimmerse headers. Immutable
+TriShape/Strips data retained through native refs for bounded GPU caching;
+skinned casters rebuilt from bone world transforms and skin-to-bone weights.
+Scene graph 0x11DEB7C; TES 0x11DEA10/worldspace +0x88; Sky 0x11DEA20/sun +0x28,
+sun directional light +0x1C, direction +0xF0, colour +0xD4. Unknown layouts
+are skipped. Off/reset clears owned cache; native game data is never modified.
+First actual run PID27556 passed all four combinations, sun/lamp maps, zero
+caster overflow and zero render failures. GPU mean 1.004 ms per measured hook,
+max 6.615 ms, CPU mean 1.136 ms. These are not total frame times or 90 Hz proof.
+
+Final PID33868: player singleton0x11DEA3C -> parentCell+0x40, interior flag+0x24 bit1. Sun rejected indoors, lamp retained. Zero failures. DXVK and Vulkan DLLs observed loaded in isolated process.
+
+15 November 2026 indoor lighting: native ShadowSceneNode *0x11F91C8, registry
+list +0xB4, entry value +0xF8 light pointer. NiPointLight effect type +0x9D=2,
+enabled +0x9C, world position +0x8C, fade +0xC4, diffuse +0xD4, radius +0xE0.
+Layouts checked against local netimmerse.h and existing lamp adapter; bounded
+1024-entry registry scan, two copied light values, no retained native pointers.
+Saloon PID33716: two room maps, zero failures/overflow; normal exit and shared
+calibration restore. Caption opt-out/re-enable passed PID34700.
+
+2026-11-15 head visibility, exact TTR 503266C4 / FNV 1.4.0.525:
+Private x86 disassembly identifies 0x69DAC and 0x69F80 shrinking Neck1/Head
+local scale to .001. Tracked bone 5 at RVA 0x10C9D7C; saved locals at
+0x10C9DD8 (0x34 stride), validity at 0x10CA180. Neck original at 0x10CA4FC,
+node 0x10CA4F8, validity 0x10CA530. Head shadow adapter copies poses only.
+Runtime PID18488: original eye-facing neck/head scales remain .001/1e-6;
+shadow copy ready with 15 poses. No renderer/read/overflow failures.
+Death-camera PID4376 showed original tables released, local scales=1 but
+world scales=.001/1e-6. Camera-only fallback corrects scales while preserving
+current ragdoll world positions. Requires native death/kill state, camera >35
+units from head, exact module guard and no ExtraDismemberedLimbs presence.
+All node mutations are retained/restored in the native pose transaction.
+
+Final PID28204: camera-only local AND world pose publication is necessary;
+calling NiAVObject update on bones re-applies selective transforms. Restore
+both transforms before each native pass. For death, retain authored head and
+neck offsets from the pre-hide tables, use current ragdoll rotations, then
+refresh FaceGen geometry bounds. Stereo side capture shows attached head;
+reload and Shadows-off gates passed. Normal eye-facing head stays culled.
+
+2026-11-15 native grass and GPU-only LOD, FNV 1.4.0.525 / TTR 503266C4:
+Read-only observations PID35644 and PID11348, public GameNi/netimmerse layout
+cross-check. NiGeometryData+34 -> buffer VT10F017C. Declaration+10, vertex
+count+18, streams+20, stride array+24, chip array+28, IB+34, base vertex+38,
+topology+3C, triangles+40, arrays+48. NiVBChip+08 is VB, +0C offset zero.
+PPLighting flags2 +24: bit2 terrain LOD, bit4 building LOD. Live terrain
+stride24, merged building stride72, one stream, list topology, CPU positions
+null. GPU declarations are queried and must expose uncompressed POSITION0;
+buffer descriptors/counts/ranges checked. COM references only in render snapshot.
+No retail mesh/shader/code bytes are included in the package. Disproof:
+unknown host hash, buffer VT mismatch, compressed position, unexpected stream,
+nonzero chip offset, invalid declaration/range, skin or alpha-tested GPU-only
+mesh must reject the packet rather than reinterpret it. Confidence: verified
+layout and live 97-batch submission in both-eye full-turn fixture PID23496.
+
+Grass adapter: TallGrassTriStrips VT10BCC90, grass property VT10ADEA8.
+Native instance group prop+7C, capacity ushort+10, active ushort+12 <=228,
+float4 positions+14. Extra per-vertex instance stream data+30, format+14,
+block+20 validated. Scale flag prop+24 bit800; texture prop+84. Wind direction
+and magnitude 0x1200550, native clock0x11F940C and group frequency+34.
+Position/wind equations authored independently; vertex alpha bends blades,
+texture alpha masks coverage. Only active instance index prefixes rendered.
+Unknown layouts and inconsistent index ordering reject, never opaque cards.
+
+TTR 1.1.7 compatibility adapter, 15 November 2026
+- Exact host SHA256: 119A085A5B0101F0618B8E076A421B4B89E30D72D9B6EAE874F4E5AF7BD3FB27.
+  PE timestamp 6AFA9B4F; image size 01D84000. Unknown hosts fail before patching.
+- Port recipe and resolved mapping: work/ttr117/port.py and port-mapping.json.
+  Method: normalized instruction windows, relative-call targets, relocation
+  references and explicit byte guards, followed by isolated native execution.
+- Native manager hand translation is +1A14 (12-byte stride), rotation +1A2C
+  (36-byte stride), verified at native query 70ACB0 and reads 70AE9F/70AD0F.
+- Settings base 10EAAD0; manual reload byte +4A4, verified native INI store
+  A4EA6 (88 87 A4 04 00 00). The prior +4A0 caused the first reload test to fail.
+  Corrected settings offsets passed native automatic reload and manual recovered
+  magazine insertion without automatic chambering in PID22928.
+- Native head/neck writes 6A481 and 6A654 store variable scale, no longer the
+  old constant hide scale. Snapshot adapter checks the new instructions.
+- PID22928 passed native weapon/aid selection, automatic reload, recovered
+  magazines and gripped flight controls. Stale remapping navigation and a car
+  fixture losing terrain support failed and require the separate current tests.
+- Renderer telemetry passed, but the user rejected outdoor temporal stability.
+  RC6 therefore masks world effects before rendering, hides their settings and
+  gates the related kill-camera head feature. Preferences and renderer source
+  are retained. Independent wrist-lamp shadows are not gated by world options.
+
+2026-11-16 book cache warmup: use installed JIP ModelHasBlock on the book's authored STAT801, through compiled native script. Verified source D:/code/jip-public-review/functions_jip/jip_fn_misc_ref.h Cmd_ModelHasBlock_Execute and nvse/GameTasks.h ModelLoader::LoadModel. No new raw offsets or TTR clone. PID32044 warmup ready1, 2375ms; first-draw multi-second stall absent. PID19020 native world pickup/save/load/opt-out passed.

@@ -544,7 +544,7 @@ void compose_eye(int eye, const SimSubmission& sub, std::vector<LayerStat>& stat
     const Rig& rig = sub.snap.rig;
     Pose eyeOffset = pose_identity();
     eyeOffset.p.x = (eye == 0 ? -0.5f : 0.5f) * rig.ipdM;
-    const Pose eyeWorld = pose_mul(sub.snap.headWorld, eyeOffset);
+    const Pose eyeWorld = pose_mul(rig.spectator ? rig.spectatorPose : sub.snap.headWorld, eyeOffset);
     const Fov eyeFov = rig.fov[eye];
 
     const float clear[4] = {0.0f, 0.0f, 0.0f, 1.0f};
@@ -673,7 +673,7 @@ std::string build_json(const SimSubmission& sub, const std::vector<LayerStat>& s
     for (int e = 0; e < 2; ++e) {
         Pose off = pose_identity();
         off.p.x = (e == 0 ? -0.5f : 0.5f) * r.ipdM;
-        eyeW[e] = pose_mul(sub.snap.headWorld, off);
+        eyeW[e] = pose_mul(r.spectator ? r.spectatorPose : sub.snap.headWorld, off);
     }
     const float eyeSep = v3_len(v3_sub(eyeW[1].p, eyeW[0].p));
 
@@ -762,8 +762,8 @@ std::string build_json(const SimSubmission& sub, const std::vector<LayerStat>& s
                            "\"premultiplied\": %s, \"pixelsCoveredL\": %u, \"pixelsCoveredR\": %u}%s\n",
                       i, spaceName, L.size.width, L.size.height, L.pose.position.x,
                       L.pose.position.y, L.pose.position.z,
-                      (L.flags & XR_COMPOSITION_LAYER_BLEND_TEXTURE_SOURCE_ALPHA_BIT) ? "true"
-                                                                                      : "false",
+                      ((L.flags & XR_COMPOSITION_LAYER_BLEND_TEXTURE_SOURCE_ALPHA_BIT) &&
+                       !(L.flags & XR_COMPOSITION_LAYER_UNPREMULTIPLIED_ALPHA_BIT)) ? "true" : "false",
                       st.pixelsCovered[0], st.pixelsCovered[1],
                       (i + 1 < sub.layerCount) ? "," : "");
         }

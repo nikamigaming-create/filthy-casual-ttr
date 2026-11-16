@@ -1,123 +1,120 @@
-# Install TTWVR Seated Controls
+# Install Filthy Casual TTR
 
-[Back to the controls and overview](../README.md)
+Start with TTR already working in VR through Mod Organizer 2, including its
+xNVSE, JIP LN NVSE and other upstream requirements. This addon does not install
+the original games or TTR. [Overview](../README.md) Â· [Controls](CONTROLS-EDITOR.md).
 
-Revision 1.2.1 is a final headset test candidate. The existing guide demonstrates 1.1;
-the center cap and popup toggle are documented here and in the README.
+## Candidate limitations
 
-## Before installing
+RC6 is a local TTR 1.1.7 test candidate. World shadows and volumetrics are withdrawn after strobing; the wrist flashlight remains available. Car road-contact verification is unresolved. This is not a fully accepted public release.
 
-Use a working Tale of Two Wastelands VR setup in Mod Organizer 2. Verify that your
-usual MO2 executable already launches TTWVR in VR. The base setup must include
-its required xNVSE and JIP LN NVSE dependencies.
+## Supported base
 
-The addon accepts only the following **TTWVR.dll SHA-256**:
+This build targets upstream **TTR 1.1.7** and accepts only TTWVR.dll SHA-256:
 
 ```text
-C9D047D4199C0458281D341AC9DC438A7C928999E19CDAD6F327F8A439A7F9EB
+119A085A5B0101F0618B8E076A421B4B89E30D72D9B6EAE874F4E5AF7BD3FB27
 ```
 
-The associated PE timestamp is `6AF014A8`. The DLL hash is the compatibility
-check; matching a filename or archive label is insufficient. Integration with
-other TTWVR builds is refused.
-
-To check your DLL, locate the `TTWVR.dll` supplied by the enabled base TTWVR mod
-in MO2. In PowerShell, replace the example path with that file's actual path:
+PE timestamp: `6AFA9B4F`. Unknown builds refuse integration. Check the DLL from
+the enabled base mod, rather than an unrelated copy outside MO2:
 
 ```powershell
-Get-FileHash -Algorithm SHA256 -LiteralPath 'C:\path\to\your\TTWVR.dll'
+Get-FileHash -Algorithm SHA256 -LiteralPath 'C:\path\to\TTWVR.dll'
 ```
 
-Keep your current working base installation. This addon does not include TTWVR,
-xNVSE, JIP LN NVSE, or game content.
+The prior TTR 1.1.2 host needs [Filthy Casuals beta 1](https://github.com/nikamigaming-create/filthy-casual-ttr/releases/tag/v1.8.0-beta.1). Do not mix core/Vehicle binaries from different compatibility releases.
 
-## Install the ZIP
+## Install or update
 
-1. Close the game. Open the MO2 instance and profile you normally use for TTWVR.
-2. Choose **Install a new mod from an archive** and select
-   `TTWVR-Seated-Controls-1.2.1.zip`.
-3. Name the new mod **TTWVR - Seated Controls** and complete installation. The
-   archive's data root contains `NVSE`; no enclosing mod folder needs to be selected.
-4. Enable the new mod in MO2's left pane. Place it below the enabled base TTWVR
-   mod so the addon has higher file priority. This is left-pane mod priority,
-   not an ESP/ESM load-order change.
-5. Start your headset/runtime as you normally would. Launch the same TTWVR
-   executable entry through MO2 that worked before installing the addon.
+1. Quit the game. Back up your personal `SeatedControls.ini` when updating.
+2. In MO2 choose **Install a new mod from an archive**, selecting
+   the current Filthy Casual TTR release ZIP (or the supplied local test ZIP).
+3. Enable **Filthy Casual TTR** below the base TTR mod in the left pane, so the
+   addon wins its own file conflicts. Leave base TTR and its dependencies enabled.
+4. Preserve the personal INI, especially height and reload preferences.
+5. Start your headset/runtime normally and use the same working TTR executable
+   entry in MO2. No new launcher or global OpenXR registration is required.
 
-The addon loads its companion OpenXR layer for this game process. Use your
-existing working OpenXR runtime. No new launcher, environment-variable setup,
-or system-wide OpenXR registration is part of installation.
+The current ZIP includes the optional Vehicles DLL and local import recipes.
+Driving, Flight and Riding remain separate opt-ins and require their original
+dependencies. See [vehicle installation](../vehicle-vr/INSTALL.md). Pool is not
+included. The legacy
+`Filthy Casual Reload Parts.esp` and original carrier are retained for existing
+saves: keep the ESP if your saves already depend on it. Current native TTR owns
+world-magazine creation and save records; the old addon drop hooks stay disabled.
 
-The runtime files installed under the mod's data root are:
+## Files that must remain together
 
 ```text
-NVSE/
-  Plugins/
-    SeatedControls.dll
-    SeatedControls.ini
-    SeatedControls/
-      SeatedInput.dll
-      SeatedInput.json
+NVSE/Plugins/SeatedControls.dll
+NVSE/Plugins/SeatedControls.ini
+NVSE/Plugins/SeatedControls/SeatedInput.dll
+NVSE/Plugins/SeatedControls/SeatedInput.json
+NVSE/Plugins/SeatedControls/Controls/
+meshes/FilthyCasual/tutorial.nif
+textures/FilthyCasual/Tutorial/
+meshes/FilthyCasual/wrist-beam.nif
+textures/FilthyCasual/lamp-*.dds
+textures/FilthyCasual/wrist-beam.dds
+tools/controls-editor.html
 ```
 
-Documentation, original SVG artwork, license notices, and a package manifest are
-also included. The test runtime and machine-specific development launchers are
-excluded.
+The Controls directory includes the licensed Quest models and textures and
+original RobCo artwork. Install the complete archive. Documentation, licenses
+and a per-file SHA-256 manifest are included. No original game/TTR files, test
+runtime, personal save or machine-specific launcher is included.
 
-DLSS, anti-aliasing, render resolution, and reprojection are separate local
-graphics preferences. This archive contains no TTWVR graphics INI, FalloutPrefs,
-or SteamVR settings, and does not change those settings during normal play.
+## First use
 
-## First session
+Hold the opposite separate thumbrest and double-tap the right thumbrest for
+weapons or left for consumables. Touch a preview; it goes to the right hand.
+The center cap clears the hand. B closes. A deliberate right-grip squeeze returns
+holding behavior to TTR. Stimpaks use native trigger plus body stab. Ordinary food
+in sticky mode can be brought to the mouth; A/X stows it without eating.
 
-Click and release the right stick to open weapons, or the left stick to open
-aid. Touch a preview with either hand; the native item goes to the right hand.
-Touch the large center bottle cap to clear your hand without consuming anything.
-Press B to dismiss the selector without changing your selection.
+Tap left-stick click to switch manual/automatic reload. Double-click it for the
+optional tutorial; hold it for one second for seated height. Hold both grips
+before clicking for native Wait. The headset Menu button stays with the runtime.
+In seated-height settings:
+A calibrates, right stick adjusts, B saves for next run, Y toggles routine hints.
+Click the left stick there to open the RobCo controls editor. Fixed recovery:
+physical left Menu + right stick click for one second.
 
-For seated height, sit in your normal position, hold both stick buttons for
-0.6 seconds, then release. A calibrates to a default target of 165 cm; right stick
-up/down adjusts by 5 cm; X resets the offset; B saves and closes. A fresh package
-starts with a zero height offset.
+Profiles are separate from game saves:
+`%LOCALAPPDATA%\FilthyCasualTTR\Controls\profile-1.fcp` through `profile-8.fcp`.
+The folder also contains `catalog.json` for offline editing. [Full instructions](CONTROLS-EDITOR.md).
 
-Selector popups default off. Inside the height panel, press Y to toggle them.
-All height messages stay visible regardless of this setting.
+Graphics, DLSS, Link/Air Link and texture settings are separate from this addon.
+The installer does not alter them. [Validation](VALIDATION.md).
 
-See [the full control reference](../README.md#reach-touch-equip) for Stimpak use,
-other aid, page changes, holstering, and stowing.
+## Bottle effects
 
-## Update or remove
+This local update includes `Filthy Casual Glass.esp` and original glass textures.
+Enable that plugin alongside Filthy Casual TTR. It adds only a texture-set record
+and depends on FalloutNV.esm; no third-party game assets are bundled.
+Existing INI preferences are retained during the local upgrade. Gentle impacts
+leave tracked empties intact. Hard collisions shatter them with native sound,
+particles and a timed glass decal. This release candidate includes the glass plugin and textures.
 
-Before updating, back up your existing `NVSE/Plugins/SeatedControls.ini` if you
-want to preserve its settings. Close the game, install the new archive in MO2,
-and replace the previous addon mod. Keep only one copy enabled. Compare your
-saved settings with the new defaults before restoring them.
+## Sprint and wrist light
 
-If MO2 has placed a generated `SeatedControls.ini` in **Overwrite** or a separate
-profile output mod, that copy may take priority over the packaged defaults.
-Check those locations when a reset or update appears not to take effect.
+Both are included in the core archive. See [settings and test steps](SPRINT-WRIST-LIGHT.md).
+Keep your existing INI when updating; missing keys use defaults. Do not overwrite
+your saved preferences with the archive defaults just to add these features.
+## Current local candidate: 1.8.0-beta.4-rc.4
 
-If starting directly from MO2 chooses a different runtime than your working
-launcher, set `[OpenXR] RuntimeJson` in `SeatedControls.ini` to that runtime's
-absolute JSON path. This applies only to the game process; it does not change
-Windows' registered runtime. An explicit launcher's `XR_RUNTIME_JSON` wins.
+Install the complete RC2 archive through MO2. Keep your existing INI, feature
+selection file and controller profiles when updating. Enable the included
+`Filthy Casual Controls Book.esp`, `Filthy Casual Glass.esp`, and
+`Filthy Casual Reload Parts.esp`. They do not enable optional gameplay features
+by themselves; choose those on the RobCo feature screen.
 
-To disable the addon, close the game and untick **TTWVR - Seated Controls** in
-MO2. Keep the base TTWVR mod enabled. If you reset a previous runtime height
-offset when installing, restore your preferred adjustment separately.
+New installations start unchecked. Controller remapping and the controls book
+are separate choices. Pool, Workshop and Command are locked in this candidate.
+Normal drink-to-empty integration requires the included
+`NVSE/user_defined_functions/FilthyCasual/Empty*.txt` scripts. Install the whole
+archive, not just its DLL. The support logger remains a separate optional mod.
 
-## Troubleshooting
+See [book controls](CONTROLS-BOOK.md) and [final headset test](FINAL-TEST.md).
 
-| Symptom | Check |
-| --- | --- |
-| TTWVR does not launch without the addon | Restore the working base setup first; this package depends on it. |
-| Addon controls do not appear | Confirm the addon is enabled in the active MO2 profile, all four runtime files are present, and you launched through that MO2 instance. |
-| Compatibility is refused | Hash the active base `TTWVR.dll` and compare it with the supported SHA-256 above. |
-| Touch does nothing immediately after opening | Move your hand away from the preview, then touch it again. Resting overlaps are deliberately ignored. |
-| Touching with the left hand equips the right | This is expected: either hand selects; native item handoff always targets the right hand. |
-| Ordinary aid does not consume on trigger | This is expected. Use the normal inventory controls; only Stimpaks use the native live-Stimpak action. |
-| Seated height is too high | Check for a second height adjustment in your runtime, then use X in the addon height panel to reset and recalibrate. |
-
-If reporting a problem, include the addon version, your TTWVR DLL hash, runtime,
-and the action that triggered it. Describe whether you observed it in a simulator
-or a physical headset.

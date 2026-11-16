@@ -1,0 +1,60 @@
+FILTHY CASUALS — CURRENT HEADSET TEST
+For the current vehicle candidate, connect through Virtual Desktop and run
+Play Vehicles Test.cmd. Use your vehicle test save. Workshop/Command remain locked.
+
+LEFT STICK CLICK
+One click: reload mode. Two clicks: tutorial. Hold one second: settings.
+Hold both grips first, then click the left stick: original Wait.
+Inside settings: point + trigger, or stick up/down to select and left/right to adjust.
+A/X selects; B or the visible Back button returns. Select Controller mapping to remap.
+
+CAR
+Left stick left/right steers. Right trigger accelerates; left brakes then reverses.
+Release to coast. Draw a gun to free both triggers for native weapons/items.
+Release the triggers before accelerating again after holstering. Wheel grips remain.
+Native idle/drive engine sounds restored, including loading while seated.
+
+VERTIBIRD
+Left stick left/right rotates; up/down climbs/descends. Right stick translates with pitch/bank.
+Right cyclic grip controls pitch/bank; left collective grip controls climb/descent.
+Each hand releases independently. Empty-hand triggers fire native aircraft weapons.
+With a gun drawn, triggers and A/X are native. Release before returning to aircraft fire.
+A climbs and X descends when those hands are free; native held-item actions take priority.
+Hold left-stick click while aboard to adjust/save that vehicle's seat height.
+
+FIELD KIT
+EC-Command Radio in Pip-Boy Apparel opens the device. Its switches select Workshop/Command.
+Grip the probe to move a preview in 3D; held right stick up/down changes reach,
+left/right rotates. Release grip freezes it; A confirms; B backs out.
+Ground snap remains an option on the device; it starts off for free placement.
+A first enters native review; the next A confirms construction. Quick confirmation
+is queued through the original cooldown. Original costs/relocation prompts apply.
+Long lists use full-width pages on the device; the stick moves through all entries.
+
+Hands/body were confirmed working by your physical test. Device grip/readability
+and restored audio still need physical acceptance; this is not a public release.
+SPRINT (built in, default ON)
+Push the left stick to its forward tip (97%) to sprint. Ease below90% to stop.
+AP cost defaults to15 points/second. At empty AP, ease off before starting again.
+On foot only; not in vehicles, menus, sneaking, swimming or over-encumbered.
+Settings > Sprint. Point + trigger or stick up/down selects a row.
+Stick left/right or the visible -/+ buttons adjust it. A/X toggles the selected
+switch. B or Back returns. Changes save automatically.
+
+WRIST LIGHT POSITION / RELOAD
+Beam now aims with the left wrist and starts toward the knuckles.
+Settings > Wrist flashlight. Same row controls as Sprint.
+Select Lamp position for Forward offset and Upward offset rows.
+Saved as [WristLight] ForwardCm and AboveCm.
+Normal light toggle is unchanged. An active light reconnects after a reload
+within the same running session. A deliberately switched-off light stays off.
+After death/loading, release the movement stick before starting sprint again.
+AP exhaustion stays latched until the stick is eased below the sprint threshold.
+
+UPDATED SPRINT / WRIST LAMP
+Sprint: push the forward rim (including forward diagonals). Default 2x speed.
+Ease below 90% to stop. After AP exhaustion, release below 65% briefly to rearm.
+Settings > Sprint > Sprint speed: use stick left/right or the visible -/+ buttons.
+AP cost remains adjustable. No controller click needed to sprint.
+Lamp: fixed socket stays on the Pip-Boy; a coiled lead connects the wrist-aimed head.
+Existing native flashlight toggle unchanged. No flat plate. Extreme-angle headset fit needs final approval.

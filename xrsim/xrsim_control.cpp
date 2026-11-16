@@ -68,8 +68,11 @@ struct Motion {
     uint32_t durMs = 0;
     bool linear = false;
     bool isAim = false;   // hand motions only: which pose slot is being driven
+    bool curved = false;
+    Vec3 arc = v3(0,0,0); // cubic Bezier control-point offset, metres
 };
 Motion g_headMotion;
+Motion g_spectatorMotion;
 Motion g_handMotion[2];
 
 // `head orbit`
@@ -208,6 +211,28 @@ void apply_line(const char* line) {
     Rig& rig = g_staging;
     g_dirty = true;
 
+    // Private view-only camera for cinematic shots / exterior contact checks.
+    // All tracked spaces and input continue to describe the player unchanged.
+    if (a.is(0, "spectator")) {
+        if (a.is(1, "off")) {
+            rig.spectator = false; g_spectatorMotion.active = false;
+        } else if (a.is(1, "pose") || a.is(1, "to")) {
+            Pose target = pose_identity();
+            target.p = v3(a.f(2), a.f(3), a.f(4));
+            target.q = quat_from_ypr(deg2rad(a.f(5)), deg2rad(a.f(6)), deg2rad(a.f(7)));
+            if (a.is(1, "to")) {
+                g_spectatorMotion.active = true;
+                g_spectatorMotion.from = rig.spectator ? rig.spectatorPose : rig.head;
+                g_spectatorMotion.to = target;
+                g_spectatorMotion.startMs = now_ms();
+                g_spectatorMotion.durMs = a.u(8, 1500);
+            } else { rig.spectatorPose = target; g_spectatorMotion.active = false; }
+            rig.spectator = true;
+            XRSIM_LOG("xrsim: cinematic camera enabled; tracked spaces unchanged");
+        } else set_error("unknown spectator subcommand '%s'", a.s(1));
+        return;
+    }
+
     // --- head ---------------------------------------------------------------
     if (a.is(0, "head")) {
         if (a.is(1, "pos")) {
@@ -288,7 +313,7 @@ void apply_line(const char* line) {
             rig.aimTrimPitch[h] = a.f(4);
         } else if (a.is(2, "valid")) {
             rig.handValid[h] = !a.is(3, "off");
-        } else if (a.is(2, "to")) {
+        } else if (a.is(2, "to") || a.is(2, "curve")) {
             // hand <h> to grip|aim <x> <y> <z> <yaw> <pitch> <roll> <ms>
             //
             // A smooth sweep, which is what the coupling tests need: to tell
@@ -297,6 +322,8 @@ void apply_line(const char* line) {
             // several frames. A teleport between two poses cannot show that.
             const bool isAim = a.is(3, "aim");
             Motion& m = g_handMotion[h];
+            m.curved = a.is(2, "curve");
+            m.arc = m.curved ? v3(a.f(11),a.f(12),a.f(13)) : v3(0,0,0);
             m.active = true;
             m.isAim = isAim;
             m.from = isAim ? rig.aim[h] : rig.grip[h];
@@ -354,6 +381,12 @@ void apply_line(const char* line) {
         else { set_control(rig, c, true); arm_hold(c, a, 3, 150); }
         return;
     }
+    if (a.is(0, "touch")) {
+        const int h=hand_arg(a,1);
+        int sensor=a.is(2,"index")?0:a.is(2,"primary")?1:a.is(2,"secondary")?2:a.is(2,"stick")?3:-1;
+        if(h<0||sensor<0){set_error("touch needs l/r index/primary/secondary/stick on/off");return;}
+        rig.touch[h][sensor]=a.is(3,"on");return;
+    }
     if (a.is(0, "thumbrest")) {
         const int h = hand_arg(a, 1);
         if (h < 0) { set_error("thumbrest needs l or r"); return; }
@@ -393,6 +426,7 @@ void apply_line(const char* line) {
         rig.btnA = rig.btnB = rig.btnX = rig.btnY = rig.menu = false;
         for (int h = 0; h < 2; ++h) {
             rig.click[h] = rig.rest[h] = false;
+            for(auto& t:rig.touch[h])t=false;
             rig.trigger[h] = rig.squeeze[h] = 0.0f;
             rig.stick[h][0] = rig.stick[h][1] = 0.0f;
         }
@@ -555,13 +589,15 @@ void apply_line(const char* line) {
     // --- misc ---------------------------------------------------------------
     if (a.is(0, "runtimename")) { strncpy_s(g.runtimeName, a.s(1), _TRUNCATE); return; }
     if (a.is(0, "systemname")) { strncpy_s(g.systemName, a.s(1), _TRUNCATE); return; }
-    if (a.is(0, "profile")) { actions_set_profile(a.is(1, "simple")); return; }
+    if(a.is(0,"source")){int i=atoi(a.s(1));if(i>=0&&i<70)g_staging.extra[i]=float(atof(a.s(2)));return;}
+    if (a.is(0, "profile")) { actions_set_profile(a.s(1)); return; }
     if (a.is(0, "log")) { XRSIM_LOG("xrsim: MARK %s", line + 3); return; }
     if (a.is(0, "note")) { return; }
     if (a.is(0, "reset")) {
         rig_defaults(g_staging);
         for (auto& h : g_holds) h.active = false;
         g_headMotion.active = false;
+        g_spectatorMotion.active = false;
         g_handMotion[0].active = g_handMotion[1].active = false;
         g_orbit.active = false;
         g.pacing.mode = PaceMode::Free;
@@ -821,6 +857,13 @@ void control_apply_pending() {
         g_dirty = true;
     }
 
+    if (g_spectatorMotion.active) {
+        const uint64_t el = nowMs - g_spectatorMotion.startMs;
+        float t = g_spectatorMotion.durMs ? static_cast<float>(el) / g_spectatorMotion.durMs : 1.0f;
+        if (t >= 1.0f) { t = 1.0f; g_spectatorMotion.active = false; }
+        g_staging.spectatorPose = pose_lerp(g_spectatorMotion.from, g_spectatorMotion.to, ease_smooth(t));
+        g_dirty = true;
+    }
     if (g_headMotion.active) {
         const uint64_t el = nowMs - g_headMotion.startMs;
         float t = g_headMotion.durMs ? static_cast<float>(el) / g_headMotion.durMs : 1.0f;
@@ -836,7 +879,12 @@ void control_apply_pending() {
         const uint64_t el = nowMs - m.startMs;
         float t = m.durMs ? static_cast<float>(el) / m.durMs : 1.0f;
         if (t >= 1.0f) { t = 1.0f; m.active = false; }
-        const Pose p = pose_lerp(m.from, m.to, m.linear ? t : ease_smooth(t));
+        // Minimum-jerk timing gives zero velocity AND acceleration at the ends.
+        // The cubic's two control points are offset from the straight chord,
+        // so a human reach lifts/curves around the torso instead of sliding.
+        const float u = m.curved ? t*t*t*(10.f+t*(-15.f+6.f*t)) : (m.linear ? t : ease_smooth(t));
+        Pose p = pose_lerp(m.from, m.to, u);
+        if(m.curved) p.p = v3_add(p.p,v3_scale(m.arc,3.f*u*(1.f-u)));
         if (m.isAim) g_staging.aim[h] = p; else g_staging.grip[h] = p;
         g_dirty = true;
     }

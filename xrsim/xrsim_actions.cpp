@@ -20,223 +20,373 @@ SimAction g_actions[kMaxActions];
 bool g_attached = false;
 XrPath g_profileTouch = XR_NULL_PATH;
 XrPath g_profileSimple = XR_NULL_PATH;
-bool g_useSimpleProfile = false;
+int g_selectedProfile = 0;
 uint64_t g_lastSyncFrame = 0;
 
 struct BindingEntry {
     const char* path;
     VirtualControl control;  // VC_NONE = a real profile path we accept but do not drive
     int hand;
+    XrActionType type;
 };
 
-// The full oculus/touch_controller component set. Order does not matter; this is
-// a lookup table, not a priority list.
-const BindingEntry kTouch[] = {
-    {"/user/hand/left/input/thumbstick", VC_STICK_L, 0},
-    {"/user/hand/right/input/thumbstick", VC_STICK_R, 1},
-    {"/user/hand/left/input/trigger/value", VC_TRIGGER_L, 0},
-    {"/user/hand/right/input/trigger/value", VC_TRIGGER_R, 1},
-    {"/user/hand/left/input/squeeze/value", VC_SQUEEZE_L, 0},
-    {"/user/hand/right/input/squeeze/value", VC_SQUEEZE_R, 1},
-    {"/user/hand/right/input/a/click", VC_BTN_A, 1},
-    {"/user/hand/right/input/b/click", VC_BTN_B, 1},
-    {"/user/hand/left/input/x/click", VC_BTN_X, 0},
-    {"/user/hand/left/input/y/click", VC_BTN_Y, 0},
-    {"/user/hand/left/input/menu/click", VC_MENU, 0},
-    {"/user/hand/left/input/thumbstick/click", VC_CLICK_L, 0},
-    {"/user/hand/right/input/thumbstick/click", VC_CLICK_R, 1},
-    {"/user/hand/left/input/thumbrest/touch", VC_REST_L, 0},
-    {"/user/hand/right/input/thumbrest/touch", VC_REST_R, 1},
-    {"/user/hand/left/input/grip/pose", VC_POSE_GRIP_L, 0},
-    {"/user/hand/right/input/grip/pose", VC_POSE_GRIP_R, 1},
-    {"/user/hand/left/input/aim/pose", VC_POSE_AIM_L, 0},
-    {"/user/hand/right/input/aim/pose", VC_POSE_AIM_R, 1},
-    // Accepted, not driven. Present so the profile is honest about what a real
-    // Touch controller exposes.
-    {"/user/hand/left/input/thumbstick/x", VC_NONE, 0},
-    {"/user/hand/left/input/thumbstick/y", VC_NONE, 0},
-    {"/user/hand/right/input/thumbstick/x", VC_NONE, 1},
-    {"/user/hand/right/input/thumbstick/y", VC_NONE, 1},
-    {"/user/hand/left/input/thumbstick/touch", VC_NONE, 0},
-    {"/user/hand/right/input/thumbstick/touch", VC_NONE, 1},
-    {"/user/hand/left/input/trigger/touch", VC_NONE, 0},
-    {"/user/hand/right/input/trigger/touch", VC_NONE, 1},
-    {"/user/hand/right/input/a/touch", VC_NONE, 1},
-    {"/user/hand/right/input/b/touch", VC_NONE, 1},
-    {"/user/hand/left/input/x/touch", VC_NONE, 0},
-    {"/user/hand/left/input/y/touch", VC_NONE, 0},
-    {"/user/hand/left/input/system/click", VC_NONE, 0},
-    {"/user/hand/left/output/haptic", VC_NONE, 0},
-    {"/user/hand/right/output/haptic", VC_NONE, 1},
+// Component validity comes from Khronos XML and Valve Frame definitions.
+const BindingEntry k_touch[]={
+{"/user/hand/left/input/x/click",VC_BTN_X,0,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/left/input/x/touch",VC_TOUCH_PRIMARY_L,0,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/left/input/y/click",VC_BTN_Y,0,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/left/input/y/touch",VC_TOUCH_SECONDARY_L,0,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/left/input/menu/click",VC_MENU,0,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/right/input/a/click",VC_BTN_A,1,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/right/input/a/touch",VC_TOUCH_PRIMARY_R,1,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/right/input/b/click",VC_BTN_B,1,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/right/input/b/touch",VC_TOUCH_SECONDARY_R,1,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/right/input/system/click",VC_NONE,1,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/left/input/squeeze/value",VC_SQUEEZE_L,0,XR_ACTION_TYPE_FLOAT_INPUT},
+{"/user/hand/right/input/squeeze/value",VC_SQUEEZE_R,1,XR_ACTION_TYPE_FLOAT_INPUT},
+{"/user/hand/left/input/trigger/value",VC_TRIGGER_L,0,XR_ACTION_TYPE_FLOAT_INPUT},
+{"/user/hand/right/input/trigger/value",VC_TRIGGER_R,1,XR_ACTION_TYPE_FLOAT_INPUT},
+{"/user/hand/left/input/trigger/touch",VC_TOUCH_INDEX_L,0,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/right/input/trigger/touch",VC_TOUCH_INDEX_R,1,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/left/input/thumbstick",VC_STICK_L,0,XR_ACTION_TYPE_VECTOR2F_INPUT},
+{"/user/hand/right/input/thumbstick",VC_STICK_R,1,XR_ACTION_TYPE_VECTOR2F_INPUT},
+{"/user/hand/left/input/thumbstick/x",VC_NONE,0,XR_ACTION_TYPE_FLOAT_INPUT},
+{"/user/hand/right/input/thumbstick/x",VC_NONE,1,XR_ACTION_TYPE_FLOAT_INPUT},
+{"/user/hand/left/input/thumbstick/y",VC_NONE,0,XR_ACTION_TYPE_FLOAT_INPUT},
+{"/user/hand/right/input/thumbstick/y",VC_NONE,1,XR_ACTION_TYPE_FLOAT_INPUT},
+{"/user/hand/left/input/thumbstick/click",VC_CLICK_L,0,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/right/input/thumbstick/click",VC_CLICK_R,1,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/left/input/thumbstick/touch",VC_TOUCH_STICK_L,0,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/right/input/thumbstick/touch",VC_TOUCH_STICK_R,1,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/left/input/thumbrest/touch",VC_REST_L,0,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/right/input/thumbrest/touch",VC_REST_R,1,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/left/input/grip/pose",VC_POSE_GRIP_L,0,XR_ACTION_TYPE_POSE_INPUT},
+{"/user/hand/right/input/grip/pose",VC_POSE_GRIP_R,1,XR_ACTION_TYPE_POSE_INPUT},
+{"/user/hand/left/input/aim/pose",VC_POSE_AIM_L,0,XR_ACTION_TYPE_POSE_INPUT},
+{"/user/hand/right/input/aim/pose",VC_POSE_AIM_R,1,XR_ACTION_TYPE_POSE_INPUT},
+{"/user/hand/left/output/haptic",VC_NONE,0,XR_ACTION_TYPE_VIBRATION_OUTPUT},
+{"/user/hand/right/output/haptic",VC_NONE,1,XR_ACTION_TYPE_VIBRATION_OUTPUT},
 };
-
-// khr/simple_controller: the fallback the mod suggests best-effort, so the
-// "unknown runtime" path stays exercisable.
-const BindingEntry kSimple[] = {
-    {"/user/hand/left/input/select/click", VC_BTN_X, 0},
-    {"/user/hand/right/input/select/click", VC_BTN_A, 1},
-    {"/user/hand/left/input/menu/click", VC_MENU, 0},
-    {"/user/hand/right/input/menu/click", VC_MENU, 1},
-    {"/user/hand/left/input/grip/pose", VC_POSE_GRIP_L, 0},
-    {"/user/hand/right/input/grip/pose", VC_POSE_GRIP_R, 1},
-    {"/user/hand/left/input/aim/pose", VC_POSE_AIM_L, 0},
-    {"/user/hand/right/input/aim/pose", VC_POSE_AIM_R, 1},
-    {"/user/hand/left/output/haptic", VC_NONE, 0},
-    {"/user/hand/right/output/haptic", VC_NONE, 1},
+const BindingEntry k_plus[]={
+{"/user/hand/left/input/x/click",VC_BTN_X,0,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/left/input/x/touch",VC_TOUCH_PRIMARY_L,0,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/left/input/y/click",VC_BTN_Y,0,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/left/input/y/touch",VC_TOUCH_SECONDARY_L,0,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/left/input/menu/click",VC_MENU,0,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/right/input/a/click",VC_BTN_A,1,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/right/input/a/touch",VC_TOUCH_PRIMARY_R,1,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/right/input/b/click",VC_BTN_B,1,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/right/input/b/touch",VC_TOUCH_SECONDARY_R,1,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/right/input/system/click",VC_NONE,1,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/left/input/squeeze/value",VC_SQUEEZE_L,0,XR_ACTION_TYPE_FLOAT_INPUT},
+{"/user/hand/right/input/squeeze/value",VC_SQUEEZE_R,1,XR_ACTION_TYPE_FLOAT_INPUT},
+{"/user/hand/left/input/trigger/value",VC_TRIGGER_L,0,XR_ACTION_TYPE_FLOAT_INPUT},
+{"/user/hand/right/input/trigger/value",VC_TRIGGER_R,1,XR_ACTION_TYPE_FLOAT_INPUT},
+{"/user/hand/left/input/trigger/touch",VC_TOUCH_INDEX_L,0,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/right/input/trigger/touch",VC_TOUCH_INDEX_R,1,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/left/input/thumbstick",VC_STICK_L,0,XR_ACTION_TYPE_VECTOR2F_INPUT},
+{"/user/hand/right/input/thumbstick",VC_STICK_R,1,XR_ACTION_TYPE_VECTOR2F_INPUT},
+{"/user/hand/left/input/thumbstick/x",VC_NONE,0,XR_ACTION_TYPE_FLOAT_INPUT},
+{"/user/hand/right/input/thumbstick/x",VC_NONE,1,XR_ACTION_TYPE_FLOAT_INPUT},
+{"/user/hand/left/input/thumbstick/y",VC_NONE,0,XR_ACTION_TYPE_FLOAT_INPUT},
+{"/user/hand/right/input/thumbstick/y",VC_NONE,1,XR_ACTION_TYPE_FLOAT_INPUT},
+{"/user/hand/left/input/thumbstick/click",VC_CLICK_L,0,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/right/input/thumbstick/click",VC_CLICK_R,1,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/left/input/thumbstick/touch",VC_TOUCH_STICK_L,0,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/right/input/thumbstick/touch",VC_TOUCH_STICK_R,1,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/left/input/thumbrest/touch",VC_REST_L,0,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/right/input/thumbrest/touch",VC_REST_R,1,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/left/input/grip/pose",VC_POSE_GRIP_L,0,XR_ACTION_TYPE_POSE_INPUT},
+{"/user/hand/right/input/grip/pose",VC_POSE_GRIP_R,1,XR_ACTION_TYPE_POSE_INPUT},
+{"/user/hand/left/input/aim/pose",VC_POSE_AIM_L,0,XR_ACTION_TYPE_POSE_INPUT},
+{"/user/hand/right/input/aim/pose",VC_POSE_AIM_R,1,XR_ACTION_TYPE_POSE_INPUT},
+{"/user/hand/left/output/haptic",VC_NONE,0,XR_ACTION_TYPE_VIBRATION_OUTPUT},
+{"/user/hand/right/output/haptic",VC_NONE,1,XR_ACTION_TYPE_VIBRATION_OUTPUT},
+{"/user/hand/left/input/thumb_meta/proximity_meta",VC_NONE,0,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/right/input/thumb_meta/proximity_meta",VC_NONE,1,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/left/input/trigger/proximity_meta",VC_NONE,0,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/right/input/trigger/proximity_meta",VC_NONE,1,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/left/input/trigger/curl_meta",VC_NONE,0,XR_ACTION_TYPE_FLOAT_INPUT},
+{"/user/hand/right/input/trigger/curl_meta",VC_NONE,1,XR_ACTION_TYPE_FLOAT_INPUT},
+{"/user/hand/left/input/trigger/slide_meta",VC_NONE,0,XR_ACTION_TYPE_FLOAT_INPUT},
+{"/user/hand/right/input/trigger/slide_meta",VC_NONE,1,XR_ACTION_TYPE_FLOAT_INPUT},
+{"/user/hand/left/input/trigger/force",VC_NONE,0,XR_ACTION_TYPE_FLOAT_INPUT},
+{"/user/hand/right/input/trigger/force",VC_NONE,1,XR_ACTION_TYPE_FLOAT_INPUT},
 };
-
-// valve/index_controller: full component set (s62). Driven controls mirror the
-// mod's native Index table: A/B exist on BOTH hands (left a/b feed X/Y), menu
-// is a firm left-trackpad press (boolean action on the float force component),
-// no thumbrest exists so VC_REST never resolves on this profile.
-const BindingEntry kIndex[] = {
-    {"/user/hand/left/input/thumbstick", VC_STICK_L, 0},
-    {"/user/hand/right/input/thumbstick", VC_STICK_R, 1},
-    {"/user/hand/left/input/trigger/value", VC_TRIGGER_L, 0},
-    {"/user/hand/right/input/trigger/value", VC_TRIGGER_R, 1},
-    {"/user/hand/left/input/squeeze/value", VC_SQUEEZE_L, 0},
-    {"/user/hand/right/input/squeeze/value", VC_SQUEEZE_R, 1},
-    {"/user/hand/right/input/a/click", VC_BTN_A, 1},
-    {"/user/hand/right/input/b/click", VC_BTN_B, 1},
-    {"/user/hand/left/input/a/click", VC_BTN_X, 0},
-    {"/user/hand/left/input/b/click", VC_BTN_Y, 0},
-    {"/user/hand/left/input/thumbstick/click", VC_CLICK_L, 0},
-    {"/user/hand/right/input/thumbstick/click", VC_CLICK_R, 1},
-    {"/user/hand/left/input/trackpad/force", VC_MENU, 0},
-    {"/user/hand/left/input/grip/pose", VC_POSE_GRIP_L, 0},
-    {"/user/hand/right/input/grip/pose", VC_POSE_GRIP_R, 1},
-    {"/user/hand/left/input/aim/pose", VC_POSE_AIM_L, 0},
-    {"/user/hand/right/input/aim/pose", VC_POSE_AIM_R, 1},
-    // Accepted, not driven - what a real Index controller exposes.
-    {"/user/hand/left/input/system/click", VC_NONE, 0},
-    {"/user/hand/right/input/system/click", VC_NONE, 1},
-    {"/user/hand/left/input/system/touch", VC_NONE, 0},
-    {"/user/hand/right/input/system/touch", VC_NONE, 1},
-    {"/user/hand/left/input/a/touch", VC_NONE, 0},
-    {"/user/hand/right/input/a/touch", VC_NONE, 1},
-    {"/user/hand/left/input/b/touch", VC_NONE, 0},
-    {"/user/hand/right/input/b/touch", VC_NONE, 1},
-    {"/user/hand/left/input/squeeze/force", VC_NONE, 0},
-    {"/user/hand/right/input/squeeze/force", VC_NONE, 1},
-    {"/user/hand/left/input/trigger/click", VC_NONE, 0},
-    {"/user/hand/right/input/trigger/click", VC_NONE, 1},
-    {"/user/hand/left/input/trigger/touch", VC_NONE, 0},
-    {"/user/hand/right/input/trigger/touch", VC_NONE, 1},
-    {"/user/hand/left/input/thumbstick/x", VC_NONE, 0},
-    {"/user/hand/left/input/thumbstick/y", VC_NONE, 0},
-    {"/user/hand/right/input/thumbstick/x", VC_NONE, 1},
-    {"/user/hand/right/input/thumbstick/y", VC_NONE, 1},
-    {"/user/hand/left/input/thumbstick/touch", VC_NONE, 0},
-    {"/user/hand/right/input/thumbstick/touch", VC_NONE, 1},
-    {"/user/hand/left/input/trackpad", VC_NONE, 0},
-    {"/user/hand/right/input/trackpad", VC_NONE, 1},
-    {"/user/hand/left/input/trackpad/x", VC_NONE, 0},
-    {"/user/hand/left/input/trackpad/y", VC_NONE, 0},
-    {"/user/hand/right/input/trackpad/x", VC_NONE, 1},
-    {"/user/hand/right/input/trackpad/y", VC_NONE, 1},
-    {"/user/hand/right/input/trackpad/force", VC_NONE, 1},
-    {"/user/hand/left/input/trackpad/touch", VC_NONE, 0},
-    {"/user/hand/right/input/trackpad/touch", VC_NONE, 1},
-    {"/user/hand/left/output/haptic", VC_NONE, 0},
-    {"/user/hand/right/output/haptic", VC_NONE, 1},
+const BindingEntry k_pro[]={
+{"/user/hand/left/input/x/click",VC_BTN_X,0,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/left/input/x/touch",VC_TOUCH_PRIMARY_L,0,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/left/input/y/click",VC_BTN_Y,0,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/left/input/y/touch",VC_TOUCH_SECONDARY_L,0,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/left/input/menu/click",VC_MENU,0,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/right/input/a/click",VC_BTN_A,1,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/right/input/a/touch",VC_TOUCH_PRIMARY_R,1,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/right/input/b/click",VC_BTN_B,1,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/right/input/b/touch",VC_TOUCH_SECONDARY_R,1,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/right/input/system/click",VC_NONE,1,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/left/input/squeeze/value",VC_SQUEEZE_L,0,XR_ACTION_TYPE_FLOAT_INPUT},
+{"/user/hand/right/input/squeeze/value",VC_SQUEEZE_R,1,XR_ACTION_TYPE_FLOAT_INPUT},
+{"/user/hand/left/input/trigger/value",VC_TRIGGER_L,0,XR_ACTION_TYPE_FLOAT_INPUT},
+{"/user/hand/right/input/trigger/value",VC_TRIGGER_R,1,XR_ACTION_TYPE_FLOAT_INPUT},
+{"/user/hand/left/input/trigger/touch",VC_TOUCH_INDEX_L,0,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/right/input/trigger/touch",VC_TOUCH_INDEX_R,1,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/left/input/thumbstick",VC_STICK_L,0,XR_ACTION_TYPE_VECTOR2F_INPUT},
+{"/user/hand/right/input/thumbstick",VC_STICK_R,1,XR_ACTION_TYPE_VECTOR2F_INPUT},
+{"/user/hand/left/input/thumbstick/x",VC_NONE,0,XR_ACTION_TYPE_FLOAT_INPUT},
+{"/user/hand/right/input/thumbstick/x",VC_NONE,1,XR_ACTION_TYPE_FLOAT_INPUT},
+{"/user/hand/left/input/thumbstick/y",VC_NONE,0,XR_ACTION_TYPE_FLOAT_INPUT},
+{"/user/hand/right/input/thumbstick/y",VC_NONE,1,XR_ACTION_TYPE_FLOAT_INPUT},
+{"/user/hand/left/input/thumbstick/click",VC_CLICK_L,0,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/right/input/thumbstick/click",VC_CLICK_R,1,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/left/input/thumbstick/touch",VC_TOUCH_STICK_L,0,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/right/input/thumbstick/touch",VC_TOUCH_STICK_R,1,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/left/input/thumbrest/touch",VC_REST_L,0,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/right/input/thumbrest/touch",VC_REST_R,1,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/left/input/grip/pose",VC_POSE_GRIP_L,0,XR_ACTION_TYPE_POSE_INPUT},
+{"/user/hand/right/input/grip/pose",VC_POSE_GRIP_R,1,XR_ACTION_TYPE_POSE_INPUT},
+{"/user/hand/left/input/aim/pose",VC_POSE_AIM_L,0,XR_ACTION_TYPE_POSE_INPUT},
+{"/user/hand/right/input/aim/pose",VC_POSE_AIM_R,1,XR_ACTION_TYPE_POSE_INPUT},
+{"/user/hand/left/output/haptic",VC_NONE,0,XR_ACTION_TYPE_VIBRATION_OUTPUT},
+{"/user/hand/right/output/haptic",VC_NONE,1,XR_ACTION_TYPE_VIBRATION_OUTPUT},
+{"/user/hand/left/input/thumbrest/force",VC_NONE,0,XR_ACTION_TYPE_FLOAT_INPUT},
+{"/user/hand/right/input/thumbrest/force",VC_NONE,1,XR_ACTION_TYPE_FLOAT_INPUT},
+{"/user/hand/left/input/stylus_fb/force",VC_NONE,0,XR_ACTION_TYPE_FLOAT_INPUT},
+{"/user/hand/right/input/stylus_fb/force",VC_NONE,1,XR_ACTION_TYPE_FLOAT_INPUT},
+{"/user/hand/left/input/trigger/curl_fb",VC_NONE,0,XR_ACTION_TYPE_FLOAT_INPUT},
+{"/user/hand/right/input/trigger/curl_fb",VC_NONE,1,XR_ACTION_TYPE_FLOAT_INPUT},
+{"/user/hand/left/input/trigger/slide_fb",VC_NONE,0,XR_ACTION_TYPE_FLOAT_INPUT},
+{"/user/hand/right/input/trigger/slide_fb",VC_NONE,1,XR_ACTION_TYPE_FLOAT_INPUT},
+{"/user/hand/left/input/thumb_fb/proximity_fb",VC_NONE,0,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/right/input/thumb_fb/proximity_fb",VC_NONE,1,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/left/input/trigger/proximity_fb",VC_NONE,0,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/right/input/trigger/proximity_fb",VC_NONE,1,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/left/output/haptic_trigger_fb",VC_NONE,0,XR_ACTION_TYPE_VIBRATION_OUTPUT},
+{"/user/hand/right/output/haptic_trigger_fb",VC_NONE,1,XR_ACTION_TYPE_VIBRATION_OUTPUT},
+{"/user/hand/left/output/haptic_thumb_fb",VC_NONE,0,XR_ACTION_TYPE_VIBRATION_OUTPUT},
+{"/user/hand/right/output/haptic_thumb_fb",VC_NONE,1,XR_ACTION_TYPE_VIBRATION_OUTPUT},
 };
-
-// htc/vive_controller: wands. Trackpad parent path feeds the sticks; squeeze
-// is a CLICK (boolean) that the mod binds to its FLOAT grip actions - the sim
-// maps it onto the analog squeeze rig channel, mirroring the runtime's 0/1
-// conversion closely enough for the flat fence. Right menu/click feeds BTN_A
-// (the mod's use/interact) - table-local mapping, deliberately different from
-// kSimple's right menu.
-const BindingEntry kVive[] = {
-    {"/user/hand/left/input/trackpad", VC_STICK_L, 0},
-    {"/user/hand/right/input/trackpad", VC_STICK_R, 1},
-    {"/user/hand/left/input/trigger/value", VC_TRIGGER_L, 0},
-    {"/user/hand/right/input/trigger/value", VC_TRIGGER_R, 1},
-    {"/user/hand/left/input/squeeze/click", VC_SQUEEZE_L, 0},
-    {"/user/hand/right/input/squeeze/click", VC_SQUEEZE_R, 1},
-    {"/user/hand/right/input/menu/click", VC_BTN_A, 1},
-    {"/user/hand/left/input/menu/click", VC_MENU, 0},
-    {"/user/hand/left/input/trackpad/click", VC_CLICK_L, 0},
-    {"/user/hand/right/input/trackpad/click", VC_CLICK_R, 1},
-    {"/user/hand/left/input/grip/pose", VC_POSE_GRIP_L, 0},
-    {"/user/hand/right/input/grip/pose", VC_POSE_GRIP_R, 1},
-    {"/user/hand/left/input/aim/pose", VC_POSE_AIM_L, 0},
-    {"/user/hand/right/input/aim/pose", VC_POSE_AIM_R, 1},
-    // Accepted, not driven.
-    {"/user/hand/left/input/system/click", VC_NONE, 0},
-    {"/user/hand/right/input/system/click", VC_NONE, 1},
-    {"/user/hand/left/input/trigger/click", VC_NONE, 0},
-    {"/user/hand/right/input/trigger/click", VC_NONE, 1},
-    {"/user/hand/left/input/trackpad/x", VC_NONE, 0},
-    {"/user/hand/left/input/trackpad/y", VC_NONE, 0},
-    {"/user/hand/right/input/trackpad/x", VC_NONE, 1},
-    {"/user/hand/right/input/trackpad/y", VC_NONE, 1},
-    {"/user/hand/left/input/trackpad/touch", VC_NONE, 0},
-    {"/user/hand/right/input/trackpad/touch", VC_NONE, 1},
-    {"/user/hand/left/output/haptic", VC_NONE, 0},
-    {"/user/hand/right/output/haptic", VC_NONE, 1},
+const BindingEntry k_index[]={
+{"/user/hand/left/input/system/click",VC_NONE,0,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/right/input/system/click",VC_NONE,1,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/left/input/system/touch",VC_NONE,0,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/right/input/system/touch",VC_NONE,1,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/left/input/a/click",VC_BTN_X,0,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/right/input/a/click",VC_BTN_A,1,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/left/input/a/touch",VC_TOUCH_PRIMARY_L,0,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/right/input/a/touch",VC_TOUCH_PRIMARY_R,1,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/left/input/b/click",VC_BTN_Y,0,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/right/input/b/click",VC_BTN_B,1,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/left/input/b/touch",VC_TOUCH_SECONDARY_L,0,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/right/input/b/touch",VC_TOUCH_SECONDARY_R,1,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/left/input/squeeze/value",VC_SQUEEZE_L,0,XR_ACTION_TYPE_FLOAT_INPUT},
+{"/user/hand/right/input/squeeze/value",VC_SQUEEZE_R,1,XR_ACTION_TYPE_FLOAT_INPUT},
+{"/user/hand/left/input/squeeze/force",static_cast<VirtualControl>(64+42),0,XR_ACTION_TYPE_FLOAT_INPUT},
+{"/user/hand/right/input/squeeze/force",static_cast<VirtualControl>(64+43),1,XR_ACTION_TYPE_FLOAT_INPUT},
+{"/user/hand/left/input/trigger/click",static_cast<VirtualControl>(64+66),0,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/right/input/trigger/click",static_cast<VirtualControl>(64+67),1,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/left/input/trigger/value",VC_TRIGGER_L,0,XR_ACTION_TYPE_FLOAT_INPUT},
+{"/user/hand/right/input/trigger/value",VC_TRIGGER_R,1,XR_ACTION_TYPE_FLOAT_INPUT},
+{"/user/hand/left/input/trigger/touch",VC_TOUCH_INDEX_L,0,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/right/input/trigger/touch",VC_TOUCH_INDEX_R,1,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/left/input/thumbstick",VC_STICK_L,0,XR_ACTION_TYPE_VECTOR2F_INPUT},
+{"/user/hand/right/input/thumbstick",VC_STICK_R,1,XR_ACTION_TYPE_VECTOR2F_INPUT},
+{"/user/hand/left/input/thumbstick/x",VC_NONE,0,XR_ACTION_TYPE_FLOAT_INPUT},
+{"/user/hand/right/input/thumbstick/x",VC_NONE,1,XR_ACTION_TYPE_FLOAT_INPUT},
+{"/user/hand/left/input/thumbstick/y",VC_NONE,0,XR_ACTION_TYPE_FLOAT_INPUT},
+{"/user/hand/right/input/thumbstick/y",VC_NONE,1,XR_ACTION_TYPE_FLOAT_INPUT},
+{"/user/hand/left/input/thumbstick/click",VC_CLICK_L,0,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/right/input/thumbstick/click",VC_CLICK_R,1,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/left/input/thumbstick/touch",VC_TOUCH_STICK_L,0,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/right/input/thumbstick/touch",VC_TOUCH_STICK_R,1,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/left/input/trackpad",static_cast<VirtualControl>(64+34),0,XR_ACTION_TYPE_VECTOR2F_INPUT},
+{"/user/hand/right/input/trackpad",static_cast<VirtualControl>(64+38),1,XR_ACTION_TYPE_VECTOR2F_INPUT},
+{"/user/hand/left/input/trackpad/x",VC_NONE,0,XR_ACTION_TYPE_FLOAT_INPUT},
+{"/user/hand/right/input/trackpad/x",VC_NONE,1,XR_ACTION_TYPE_FLOAT_INPUT},
+{"/user/hand/left/input/trackpad/y",VC_NONE,0,XR_ACTION_TYPE_FLOAT_INPUT},
+{"/user/hand/right/input/trackpad/y",VC_NONE,1,XR_ACTION_TYPE_FLOAT_INPUT},
+{"/user/hand/left/input/trackpad/force",static_cast<VirtualControl>(64+44),0,XR_ACTION_TYPE_FLOAT_INPUT},
+{"/user/hand/right/input/trackpad/force",static_cast<VirtualControl>(64+45),1,XR_ACTION_TYPE_FLOAT_INPUT},
+{"/user/hand/left/input/trackpad/touch",static_cast<VirtualControl>(64+32),0,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/right/input/trackpad/touch",static_cast<VirtualControl>(64+33),1,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/left/input/grip/pose",VC_POSE_GRIP_L,0,XR_ACTION_TYPE_POSE_INPUT},
+{"/user/hand/right/input/grip/pose",VC_POSE_GRIP_R,1,XR_ACTION_TYPE_POSE_INPUT},
+{"/user/hand/left/input/aim/pose",VC_POSE_AIM_L,0,XR_ACTION_TYPE_POSE_INPUT},
+{"/user/hand/right/input/aim/pose",VC_POSE_AIM_R,1,XR_ACTION_TYPE_POSE_INPUT},
+{"/user/hand/left/output/haptic",VC_NONE,0,XR_ACTION_TYPE_VIBRATION_OUTPUT},
+{"/user/hand/right/output/haptic",VC_NONE,1,XR_ACTION_TYPE_VIBRATION_OUTPUT},
 };
-
-// microsoft/motion_controller: thumbstick + trackpad, digital squeeze (same
-// analog-channel mapping argument as Vive), no face buttons - trackpad clicks
-// feed BTN_A (right) and BTN_X (left).
-const BindingEntry kWmr[] = {
-    {"/user/hand/left/input/thumbstick", VC_STICK_L, 0},
-    {"/user/hand/right/input/thumbstick", VC_STICK_R, 1},
-    {"/user/hand/left/input/trigger/value", VC_TRIGGER_L, 0},
-    {"/user/hand/right/input/trigger/value", VC_TRIGGER_R, 1},
-    {"/user/hand/left/input/squeeze/click", VC_SQUEEZE_L, 0},
-    {"/user/hand/right/input/squeeze/click", VC_SQUEEZE_R, 1},
-    {"/user/hand/right/input/trackpad/click", VC_BTN_A, 1},
-    {"/user/hand/left/input/trackpad/click", VC_BTN_X, 0},
-    {"/user/hand/left/input/thumbstick/click", VC_CLICK_L, 0},
-    {"/user/hand/right/input/thumbstick/click", VC_CLICK_R, 1},
-    {"/user/hand/left/input/menu/click", VC_MENU, 0},
-    {"/user/hand/left/input/grip/pose", VC_POSE_GRIP_L, 0},
-    {"/user/hand/right/input/grip/pose", VC_POSE_GRIP_R, 1},
-    {"/user/hand/left/input/aim/pose", VC_POSE_AIM_L, 0},
-    {"/user/hand/right/input/aim/pose", VC_POSE_AIM_R, 1},
-    // Accepted, not driven.
-    {"/user/hand/right/input/menu/click", VC_NONE, 1},
-    {"/user/hand/left/input/thumbstick/x", VC_NONE, 0},
-    {"/user/hand/left/input/thumbstick/y", VC_NONE, 0},
-    {"/user/hand/right/input/thumbstick/x", VC_NONE, 1},
-    {"/user/hand/right/input/thumbstick/y", VC_NONE, 1},
-    {"/user/hand/left/input/trackpad", VC_NONE, 0},
-    {"/user/hand/right/input/trackpad", VC_NONE, 1},
-    {"/user/hand/left/input/trackpad/x", VC_NONE, 0},
-    {"/user/hand/left/input/trackpad/y", VC_NONE, 0},
-    {"/user/hand/right/input/trackpad/x", VC_NONE, 1},
-    {"/user/hand/right/input/trackpad/y", VC_NONE, 1},
-    {"/user/hand/left/input/trackpad/touch", VC_NONE, 0},
-    {"/user/hand/right/input/trackpad/touch", VC_NONE, 1},
-    {"/user/hand/left/output/haptic", VC_NONE, 0},
-    {"/user/hand/right/output/haptic", VC_NONE, 1},
+const BindingEntry k_vive[]={
+{"/user/hand/left/input/system/click",VC_NONE,0,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/right/input/system/click",VC_NONE,1,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/left/input/squeeze/click",VC_SQUEEZE_L,0,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/right/input/squeeze/click",VC_SQUEEZE_R,1,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/left/input/menu/click",VC_MENU,0,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/right/input/menu/click",static_cast<VirtualControl>(64+29),1,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/left/input/trigger/click",static_cast<VirtualControl>(64+66),0,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/right/input/trigger/click",static_cast<VirtualControl>(64+67),1,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/left/input/trigger/value",VC_TRIGGER_L,0,XR_ACTION_TYPE_FLOAT_INPUT},
+{"/user/hand/right/input/trigger/value",VC_TRIGGER_R,1,XR_ACTION_TYPE_FLOAT_INPUT},
+{"/user/hand/left/input/trackpad",VC_STICK_L,0,XR_ACTION_TYPE_VECTOR2F_INPUT},
+{"/user/hand/right/input/trackpad",VC_STICK_R,1,XR_ACTION_TYPE_VECTOR2F_INPUT},
+{"/user/hand/left/input/trackpad/x",VC_NONE,0,XR_ACTION_TYPE_FLOAT_INPUT},
+{"/user/hand/right/input/trackpad/x",VC_NONE,1,XR_ACTION_TYPE_FLOAT_INPUT},
+{"/user/hand/left/input/trackpad/y",VC_NONE,0,XR_ACTION_TYPE_FLOAT_INPUT},
+{"/user/hand/right/input/trackpad/y",VC_NONE,1,XR_ACTION_TYPE_FLOAT_INPUT},
+{"/user/hand/left/input/trackpad/click",VC_CLICK_L,0,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/right/input/trackpad/click",VC_CLICK_R,1,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/left/input/trackpad/touch",static_cast<VirtualControl>(64+32),0,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/right/input/trackpad/touch",static_cast<VirtualControl>(64+33),1,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/left/input/grip/pose",VC_POSE_GRIP_L,0,XR_ACTION_TYPE_POSE_INPUT},
+{"/user/hand/right/input/grip/pose",VC_POSE_GRIP_R,1,XR_ACTION_TYPE_POSE_INPUT},
+{"/user/hand/left/input/aim/pose",VC_POSE_AIM_L,0,XR_ACTION_TYPE_POSE_INPUT},
+{"/user/hand/right/input/aim/pose",VC_POSE_AIM_R,1,XR_ACTION_TYPE_POSE_INPUT},
+{"/user/hand/left/output/haptic",VC_NONE,0,XR_ACTION_TYPE_VIBRATION_OUTPUT},
+{"/user/hand/right/output/haptic",VC_NONE,1,XR_ACTION_TYPE_VIBRATION_OUTPUT},
 };
-
-// Profile registry. `authoritative` marks the ONE profile whose bindings may
-// overwrite an already-resolved control - the sim presents as a Quest 3, so
-// touch stays the profile the rig actually drives; every other table only
-// fills VC_NONE slots (first-writer), preserving the s62 typo-catcher without
-// letting a SteamVR-family suggestion steal a resolved touch control.
-struct ProfileEntry {
-    const char* profile;
-    const char* shortName;
-    const BindingEntry* table;
-    size_t n;
-    bool authoritative;
+const BindingEntry k_wmr[]={
+{"/user/hand/left/input/menu/click",VC_MENU,0,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/right/input/menu/click",static_cast<VirtualControl>(64+29),1,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/left/input/squeeze/click",VC_SQUEEZE_L,0,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/right/input/squeeze/click",VC_SQUEEZE_R,1,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/left/input/trigger/value",VC_TRIGGER_L,0,XR_ACTION_TYPE_FLOAT_INPUT},
+{"/user/hand/right/input/trigger/value",VC_TRIGGER_R,1,XR_ACTION_TYPE_FLOAT_INPUT},
+{"/user/hand/left/input/thumbstick",VC_STICK_L,0,XR_ACTION_TYPE_VECTOR2F_INPUT},
+{"/user/hand/right/input/thumbstick",VC_STICK_R,1,XR_ACTION_TYPE_VECTOR2F_INPUT},
+{"/user/hand/left/input/thumbstick/x",VC_NONE,0,XR_ACTION_TYPE_FLOAT_INPUT},
+{"/user/hand/right/input/thumbstick/x",VC_NONE,1,XR_ACTION_TYPE_FLOAT_INPUT},
+{"/user/hand/left/input/thumbstick/y",VC_NONE,0,XR_ACTION_TYPE_FLOAT_INPUT},
+{"/user/hand/right/input/thumbstick/y",VC_NONE,1,XR_ACTION_TYPE_FLOAT_INPUT},
+{"/user/hand/left/input/thumbstick/click",VC_CLICK_L,0,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/right/input/thumbstick/click",VC_CLICK_R,1,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/left/input/trackpad",static_cast<VirtualControl>(64+34),0,XR_ACTION_TYPE_VECTOR2F_INPUT},
+{"/user/hand/right/input/trackpad",static_cast<VirtualControl>(64+38),1,XR_ACTION_TYPE_VECTOR2F_INPUT},
+{"/user/hand/left/input/trackpad/x",VC_NONE,0,XR_ACTION_TYPE_FLOAT_INPUT},
+{"/user/hand/right/input/trackpad/x",VC_NONE,1,XR_ACTION_TYPE_FLOAT_INPUT},
+{"/user/hand/left/input/trackpad/y",VC_NONE,0,XR_ACTION_TYPE_FLOAT_INPUT},
+{"/user/hand/right/input/trackpad/y",VC_NONE,1,XR_ACTION_TYPE_FLOAT_INPUT},
+{"/user/hand/left/input/trackpad/click",static_cast<VirtualControl>(64+30),0,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/right/input/trackpad/click",static_cast<VirtualControl>(64+31),1,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/left/input/trackpad/touch",static_cast<VirtualControl>(64+32),0,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/right/input/trackpad/touch",static_cast<VirtualControl>(64+33),1,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/left/input/grip/pose",VC_POSE_GRIP_L,0,XR_ACTION_TYPE_POSE_INPUT},
+{"/user/hand/right/input/grip/pose",VC_POSE_GRIP_R,1,XR_ACTION_TYPE_POSE_INPUT},
+{"/user/hand/left/input/aim/pose",VC_POSE_AIM_L,0,XR_ACTION_TYPE_POSE_INPUT},
+{"/user/hand/right/input/aim/pose",VC_POSE_AIM_R,1,XR_ACTION_TYPE_POSE_INPUT},
+{"/user/hand/left/output/haptic",VC_NONE,0,XR_ACTION_TYPE_VIBRATION_OUTPUT},
+{"/user/hand/right/output/haptic",VC_NONE,1,XR_ACTION_TYPE_VIBRATION_OUTPUT},
 };
-const ProfileEntry kProfiles[] = {
-    {"/interaction_profiles/oculus/touch_controller", "touch", kTouch,
-     sizeof(kTouch) / sizeof(kTouch[0]), true},
-    {"/interaction_profiles/khr/simple_controller", "simple", kSimple,
-     sizeof(kSimple) / sizeof(kSimple[0]), false},
-    {"/interaction_profiles/valve/index_controller", "index", kIndex,
-     sizeof(kIndex) / sizeof(kIndex[0]), false},
-    {"/interaction_profiles/htc/vive_controller", "vive", kVive,
-     sizeof(kVive) / sizeof(kVive[0]), false},
-    {"/interaction_profiles/microsoft/motion_controller", "wmr", kWmr,
-     sizeof(kWmr) / sizeof(kWmr[0]), false},
+const BindingEntry k_pico[]={
+{"/user/hand/left/input/x/click",VC_BTN_X,0,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/left/input/x/touch",VC_TOUCH_PRIMARY_L,0,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/left/input/y/click",VC_BTN_Y,0,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/left/input/menu/click",VC_MENU,0,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/left/input/y/touch",VC_TOUCH_SECONDARY_L,0,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/right/input/a/click",VC_BTN_A,1,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/right/input/a/touch",VC_TOUCH_PRIMARY_R,1,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/right/input/b/click",VC_BTN_B,1,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/right/input/b/touch",VC_TOUCH_SECONDARY_R,1,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/left/input/system/click",VC_NONE,0,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/right/input/system/click",VC_NONE,1,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/left/input/squeeze/click",static_cast<VirtualControl>(64+68),0,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/right/input/squeeze/click",static_cast<VirtualControl>(64+69),1,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/left/input/squeeze/value",VC_SQUEEZE_L,0,XR_ACTION_TYPE_FLOAT_INPUT},
+{"/user/hand/right/input/squeeze/value",VC_SQUEEZE_R,1,XR_ACTION_TYPE_FLOAT_INPUT},
+{"/user/hand/left/input/trigger/click",static_cast<VirtualControl>(64+66),0,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/right/input/trigger/click",static_cast<VirtualControl>(64+67),1,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/left/input/trigger/touch",VC_TOUCH_INDEX_L,0,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/right/input/trigger/touch",VC_TOUCH_INDEX_R,1,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/left/input/trigger/value",VC_TRIGGER_L,0,XR_ACTION_TYPE_FLOAT_INPUT},
+{"/user/hand/right/input/trigger/value",VC_TRIGGER_R,1,XR_ACTION_TYPE_FLOAT_INPUT},
+{"/user/hand/left/input/thumbstick",VC_STICK_L,0,XR_ACTION_TYPE_VECTOR2F_INPUT},
+{"/user/hand/right/input/thumbstick",VC_STICK_R,1,XR_ACTION_TYPE_VECTOR2F_INPUT},
+{"/user/hand/left/input/thumbstick/x",VC_NONE,0,XR_ACTION_TYPE_FLOAT_INPUT},
+{"/user/hand/right/input/thumbstick/x",VC_NONE,1,XR_ACTION_TYPE_FLOAT_INPUT},
+{"/user/hand/left/input/thumbstick/y",VC_NONE,0,XR_ACTION_TYPE_FLOAT_INPUT},
+{"/user/hand/right/input/thumbstick/y",VC_NONE,1,XR_ACTION_TYPE_FLOAT_INPUT},
+{"/user/hand/left/input/thumbstick/click",VC_CLICK_L,0,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/right/input/thumbstick/click",VC_CLICK_R,1,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/left/input/thumbstick/touch",VC_TOUCH_STICK_L,0,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/right/input/thumbstick/touch",VC_TOUCH_STICK_R,1,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/left/input/grip/pose",VC_POSE_GRIP_L,0,XR_ACTION_TYPE_POSE_INPUT},
+{"/user/hand/right/input/grip/pose",VC_POSE_GRIP_R,1,XR_ACTION_TYPE_POSE_INPUT},
+{"/user/hand/left/input/aim/pose",VC_POSE_AIM_L,0,XR_ACTION_TYPE_POSE_INPUT},
+{"/user/hand/right/input/aim/pose",VC_POSE_AIM_R,1,XR_ACTION_TYPE_POSE_INPUT},
+{"/user/hand/left/output/haptic",VC_NONE,0,XR_ACTION_TYPE_VIBRATION_OUTPUT},
+{"/user/hand/right/output/haptic",VC_NONE,1,XR_ACTION_TYPE_VIBRATION_OUTPUT},
+};
+const BindingEntry k_frame[]={
+{"/user/hand/left/input/trigger/value",VC_TRIGGER_L,0,XR_ACTION_TYPE_FLOAT_INPUT},
+{"/user/hand/left/input/squeeze/value",VC_SQUEEZE_L,0,XR_ACTION_TYPE_FLOAT_INPUT},
+{"/user/hand/left/input/dpad_down/click",static_cast<VirtualControl>(64+49),0,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/left/input/dpad_left/click",static_cast<VirtualControl>(64+50),0,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/left/input/thumbstick/click",VC_CLICK_L,0,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/right/input/trigger/value",VC_TRIGGER_R,1,XR_ACTION_TYPE_FLOAT_INPUT},
+{"/user/hand/right/input/squeeze/value",VC_SQUEEZE_R,1,XR_ACTION_TYPE_FLOAT_INPUT},
+{"/user/hand/right/input/a/click",VC_BTN_A,1,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/right/input/b/click",VC_BTN_B,1,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/right/input/thumbstick/click",VC_CLICK_R,1,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/left/input/view/click",VC_MENU,0,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/left/input/thumbstick",VC_STICK_L,0,XR_ACTION_TYPE_VECTOR2F_INPUT},
+{"/user/hand/right/input/thumbstick",VC_STICK_R,1,XR_ACTION_TYPE_VECTOR2F_INPUT},
+{"/user/hand/left/input/thumbstick/touch",VC_TOUCH_STICK_L,0,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/right/input/thumbstick/touch",VC_TOUCH_STICK_R,1,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/left/input/dpad_down/touch",VC_TOUCH_PRIMARY_L,0,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/left/input/dpad_left/touch",VC_TOUCH_SECONDARY_L,0,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/right/input/a/touch",VC_TOUCH_PRIMARY_R,1,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/right/input/b/touch",VC_TOUCH_SECONDARY_R,1,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/left/input/trigger/touch",VC_TOUCH_INDEX_L,0,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/right/input/trigger/touch",VC_TOUCH_INDEX_R,1,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/right/input/menu/click",static_cast<VirtualControl>(64+29),1,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/left/input/shoulder/click",static_cast<VirtualControl>(64+46),0,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/right/input/shoulder/click",static_cast<VirtualControl>(64+47),1,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/left/input/dpad_up/click",static_cast<VirtualControl>(64+48),0,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/left/input/dpad_right/click",static_cast<VirtualControl>(64+51),0,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/right/input/x/click",static_cast<VirtualControl>(64+52),1,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/right/input/y/click",static_cast<VirtualControl>(64+53),1,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/left/input/squeeze/touch",static_cast<VirtualControl>(64+54),0,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/right/input/squeeze/touch",static_cast<VirtualControl>(64+55),1,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/left/input/shoulder/touch",static_cast<VirtualControl>(64+56),0,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/right/input/shoulder/touch",static_cast<VirtualControl>(64+57),1,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/left/input/dpad_up/touch",static_cast<VirtualControl>(64+58),0,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/left/input/dpad_right/touch",static_cast<VirtualControl>(64+61),0,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/right/input/x/touch",static_cast<VirtualControl>(64+62),1,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/right/input/y/touch",static_cast<VirtualControl>(64+63),1,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/left/input/view/touch",static_cast<VirtualControl>(64+64),0,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/right/input/menu/touch",static_cast<VirtualControl>(64+65),1,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/left/input/trigger/click",static_cast<VirtualControl>(64+66),0,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/right/input/trigger/click",static_cast<VirtualControl>(64+67),1,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/left/input/squeeze/click",static_cast<VirtualControl>(64+68),0,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/right/input/squeeze/click",static_cast<VirtualControl>(64+69),1,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/left/input/grip/pose",VC_POSE_GRIP_L,0,XR_ACTION_TYPE_POSE_INPUT},
+{"/user/hand/left/input/aim/pose",VC_POSE_AIM_L,0,XR_ACTION_TYPE_POSE_INPUT},
+{"/user/hand/left/output/haptic",VC_NONE,0,XR_ACTION_TYPE_VIBRATION_OUTPUT},
+{"/user/hand/right/input/grip/pose",VC_POSE_GRIP_R,1,XR_ACTION_TYPE_POSE_INPUT},
+{"/user/hand/right/input/aim/pose",VC_POSE_AIM_R,1,XR_ACTION_TYPE_POSE_INPUT},
+{"/user/hand/right/output/haptic",VC_NONE,1,XR_ACTION_TYPE_VIBRATION_OUTPUT},
+};
+const BindingEntry k_simple[]={
+{"/user/hand/left/input/select/click",VC_TRIGGER_L,0,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/right/input/select/click",VC_TRIGGER_R,1,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/left/input/menu/click",VC_MENU,0,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/right/input/menu/click",static_cast<VirtualControl>(64+29),1,XR_ACTION_TYPE_BOOLEAN_INPUT},
+{"/user/hand/left/input/grip/pose",VC_POSE_GRIP_L,0,XR_ACTION_TYPE_POSE_INPUT},
+{"/user/hand/right/input/grip/pose",VC_POSE_GRIP_R,1,XR_ACTION_TYPE_POSE_INPUT},
+{"/user/hand/left/input/aim/pose",VC_POSE_AIM_L,0,XR_ACTION_TYPE_POSE_INPUT},
+{"/user/hand/right/input/aim/pose",VC_POSE_AIM_R,1,XR_ACTION_TYPE_POSE_INPUT},
+{"/user/hand/left/output/haptic",VC_NONE,0,XR_ACTION_TYPE_VIBRATION_OUTPUT},
+{"/user/hand/right/output/haptic",VC_NONE,1,XR_ACTION_TYPE_VIBRATION_OUTPUT},
+};
+struct ProfileEntry {const char* profile;const char* shortName;const BindingEntry* table;size_t n;};
+const ProfileEntry kProfiles[]={
+{"/interaction_profiles/oculus/touch_controller","touch",k_touch,sizeof(k_touch)/sizeof(BindingEntry)},
+{"/interaction_profiles/meta/touch_controller_plus","plus",k_plus,sizeof(k_plus)/sizeof(BindingEntry)},
+{"/interaction_profiles/facebook/touch_controller_pro","pro",k_pro,sizeof(k_pro)/sizeof(BindingEntry)},
+{"/interaction_profiles/valve/index_controller","index",k_index,sizeof(k_index)/sizeof(BindingEntry)},
+{"/interaction_profiles/htc/vive_controller","vive",k_vive,sizeof(k_vive)/sizeof(BindingEntry)},
+{"/interaction_profiles/microsoft/motion_controller","wmr",k_wmr,sizeof(k_wmr)/sizeof(BindingEntry)},
+{"/interaction_profiles/bytedance/pico4_controller","pico",k_pico,sizeof(k_pico)/sizeof(BindingEntry)},
+{"/interaction_profiles/valve/frame_controller_valve","frame",k_frame,sizeof(k_frame)/sizeof(BindingEntry)},
+{"/interaction_profiles/khr/simple_controller","simple",k_simple,sizeof(k_simple)/sizeof(BindingEntry)},
 };
 
 const BindingEntry* find_binding(const BindingEntry* table, size_t n, const char* path) {
@@ -252,6 +402,7 @@ bool control_is_pose(VirtualControl c) {
 // Read a control out of the committed rig. One place, so xrGetActionState* is a
 // table read and cannot disagree with what the capture JSON reports.
 float control_float(const Rig& rig, VirtualControl c) {
+    if(int(c)>=64&&int(c)<134)return rig.extra[int(c)-64];
     switch (c) {
     case VC_TRIGGER_L: return rig.trigger[0];
     case VC_TRIGGER_R: return rig.trigger[1];
@@ -262,6 +413,8 @@ float control_float(const Rig& rig, VirtualControl c) {
 }
 
 bool control_bool(const Rig& rig, VirtualControl c) {
+    if(int(c)>=64&&int(c)<134)return rig.extra[int(c)-64]>.55f;
+    if(c==VC_TRIGGER_L||c==VC_TRIGGER_R||c==VC_SQUEEZE_L||c==VC_SQUEEZE_R)return control_float(rig,c)>.55f;
     switch (c) {
     case VC_BTN_A: return rig.btnA;
     case VC_BTN_B: return rig.btnB;
@@ -272,6 +425,14 @@ bool control_bool(const Rig& rig, VirtualControl c) {
     case VC_CLICK_R: return rig.click[1];
     case VC_REST_L: return rig.rest[0];
     case VC_REST_R: return rig.rest[1];
+    case VC_TOUCH_INDEX_L: return rig.touch[0][0];
+    case VC_TOUCH_INDEX_R: return rig.touch[1][0];
+    case VC_TOUCH_PRIMARY_L: return rig.touch[0][1];
+    case VC_TOUCH_PRIMARY_R: return rig.touch[1][1];
+    case VC_TOUCH_SECONDARY_L: return rig.touch[0][2];
+    case VC_TOUCH_SECONDARY_R: return rig.touch[1][2];
+    case VC_TOUCH_STICK_L: return rig.touch[0][3];
+    case VC_TOUCH_STICK_R: return rig.touch[1][3];
     default: return false;
     }
 }
@@ -308,9 +469,13 @@ void actions_reset_session() {
         if (s.used) s.attached = false;
 }
 
-void actions_set_profile(bool simple) {
+void actions_set_profile(const char* name) {
     std::lock_guard<std::mutex> lock(g_mutex);
-    g_useSimpleProfile = simple;
+    for(int i=0;i<9;i++)if(!strcmp(name,kProfiles[i].shortName)){
+        g_selectedProfile=i;
+        for(auto&a:g_actions)if(a.used){a.handControl[0]=a.profileControls[i][0];a.handControl[1]=a.profileControls[i][1];a.control=a.handControl[a.hand==1?1:0];}
+        XRSIM_LOG("xrsim: active controller profile %s",name);return;
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -422,14 +587,12 @@ static XrResult impl_SuggestInteractionProfileBindings(
         SimAction* a = action_get(b.action);
         if (!a) return XR_ERROR_HANDLE_INVALID;
 
-        // The touch profile is the one the mod actually runs on; no other
-        // profile's suggestion may overwrite a resolved control.
-        if (pe->authoritative || a->control == VC_NONE) {
-            a->control = e->control;
-            a->hand = e->hand;
-        }
-        if(e->hand>=0&&e->hand<2&&(pe->authoritative||a->handControl[e->hand]==VC_NONE))
-            a->handControl[e->hand]=e->control;
+        const bool scalar=e->type==XR_ACTION_TYPE_BOOLEAN_INPUT||e->type==XR_ACTION_TYPE_FLOAT_INPUT;
+        const bool actionScalar=a->type==XR_ACTION_TYPE_BOOLEAN_INPUT||a->type==XR_ACTION_TYPE_FLOAT_INPUT;
+        if(a->type!=e->type&&!(scalar&&actionScalar))return XR_ERROR_ACTION_TYPE_MISMATCH;
+        const int profileIndex=int(pe-kProfiles);
+        a->profileControls[profileIndex][e->hand]=e->control;
+        if(profileIndex==g_selectedProfile){a->handControl[e->hand]=e->control;a->control=e->control;a->hand=e->hand;}
         if (e->control != VC_NONE) ++bound;
     }
 
@@ -477,7 +640,7 @@ static XrResult impl_GetCurrentInteractionProfile(XrSession session, XrPath,
         g_profileTouch = path_intern("/interaction_profiles/oculus/touch_controller");
     if (g_profileSimple == XR_NULL_PATH)
         g_profileSimple = path_intern("/interaction_profiles/khr/simple_controller");
-    state->interactionProfile = g_useSimpleProfile ? g_profileSimple : g_profileTouch;
+    state->interactionProfile = path_intern(kProfiles[g_selectedProfile].profile);
     return XR_SUCCESS;
 }
 
@@ -558,7 +721,7 @@ static XrResult impl_GetActionStateFloat(XrSession session, const XrActionStateG
     const bool live = inputs_live() && control != VC_NONE;
     state->type = XR_TYPE_ACTION_STATE_FLOAT;
     state->isActive = live ? XR_TRUE : XR_FALSE;
-    state->currentState = live ? control_float(rig, control) : 0.0f;
+    state->currentState = live ? ((control==VC_BTN_X||control==VC_BTN_A)?float(control_bool(rig,control)):control_float(rig,control)) : 0.0f;
     state->changedSinceLastSync = XR_FALSE;
     state->lastChangeTime = snapshot().displayTime;
     return XR_SUCCESS;
@@ -574,14 +737,15 @@ static XrResult impl_GetActionStateVector2f(XrSession session, const XrActionSta
 
     const Rig& rig = committed_rig();
     const auto control=subaction_control(*a,info->subactionPath);
-    const bool live = inputs_live() && (control == VC_STICK_L || control == VC_STICK_R);
+    const bool extra=int(control)==98||int(control)==102;
+    const bool live = inputs_live() && (control == VC_STICK_L || control == VC_STICK_R || extra);
     const int hand = (control == VC_STICK_R) ? 1 : 0;
     state->type = XR_TYPE_ACTION_STATE_VECTOR2F;
     state->isActive = live ? XR_TRUE : XR_FALSE;
     // Raw, pre-deadzone. The mod applies its own radial deadzone and would
     // double-apply if the runtime helped.
-    state->currentState.x = live ? rig.stick[hand][0] : 0.0f;
-    state->currentState.y = live ? rig.stick[hand][1] : 0.0f;
+    state->currentState.x = live ? (extra?rig.extra[int(control)-64+1]-rig.extra[int(control)-64]:rig.stick[hand][0]) : 0.0f;
+    state->currentState.y = live ? (extra?rig.extra[int(control)-64+3]-rig.extra[int(control)-64+2]:rig.stick[hand][1]) : 0.0f;
     state->changedSinceLastSync = XR_FALSE;
     state->lastChangeTime = snapshot().displayTime;
     return XR_SUCCESS;

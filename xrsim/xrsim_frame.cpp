@@ -416,7 +416,7 @@ static XrResult impl_LocateViews(XrSession session, const XrViewLocateInfo* info
     for (uint32_t eye = 0; eye < 2; ++eye) {
         Pose offset = pose_identity();
         offset.p.x = (eye == 0 ? -0.5f : 0.5f) * snap.rig.ipdM;
-        const Pose eyeWorld = pose_mul(snap.headWorld, offset);
+        const Pose eyeWorld = pose_mul(snap.rig.spectator ? snap.rig.spectatorPose : snap.headWorld, offset);
 
         views[eye].type = XR_TYPE_VIEW;
         views[eye].next = nullptr;

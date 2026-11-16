@@ -101,7 +101,7 @@ constexpr uint32_t kMaxSpaces = 32;
 constexpr uint32_t kMaxSwapchains = 16;
 constexpr uint32_t kMaxSwapchainImages = 4;
 constexpr uint32_t kMaxActionSets = 8;
-constexpr uint32_t kMaxActions = 64;
+constexpr uint32_t kMaxActions = 256;
 constexpr uint32_t kMaxPaths = 256;
 constexpr uint32_t kMaxEvents = 64;
 constexpr uint32_t kMaxBindings = 128;
@@ -123,6 +123,10 @@ enum VirtualControl : uint8_t {
     VC_REST_L,    VC_REST_R,       // thumbrest touch
     VC_POSE_GRIP_L, VC_POSE_GRIP_R,
     VC_POSE_AIM_L,  VC_POSE_AIM_R,
+    VC_TOUCH_INDEX_L, VC_TOUCH_INDEX_R,
+    VC_TOUCH_PRIMARY_L, VC_TOUCH_PRIMARY_R,
+    VC_TOUCH_SECONDARY_L, VC_TOUCH_SECONDARY_R,
+    VC_TOUCH_STICK_L, VC_TOUCH_STICK_R,
     VC_COUNT
 };
 
@@ -133,8 +137,12 @@ enum VirtualControl : uint8_t {
 // frame path swaps it in at a single point inside xrWaitFrame, so a multi-line
 // command file lands as one instantaneous change and never tears across a frame.
 struct Rig {
+    float extra[70]{};
     Pose head;
     bool headValid;
+    // Private cinematic camera. Never changes tracked head or controller poses.
+    bool spectator = false;
+    Pose spectatorPose = pose_identity();
 
     Pose grip[2];   // 0 = left, 1 = right
     Pose aim[2];
@@ -150,6 +158,7 @@ struct Rig {
     bool  btnA, btnB, btnX, btnY, menu;
     bool  click[2];
     bool  rest[2];
+    bool  touch[2][4]; // index, primary, secondary, stick capacitive sensors
 
     float ipdM;
     float worldScale;

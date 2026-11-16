@@ -1,0 +1,10 @@
+EXPORTS
+NVSEPlugin_Query
+NVSEPlugin_Load
+FC_SettlementInput
+FC_ControlsProviderV1
+
+FC_SettlementUI
+FC_SettlementPointer
+
+FC_SettlementAction

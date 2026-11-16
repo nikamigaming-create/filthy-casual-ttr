@@ -62,6 +62,7 @@ struct SimAction {
     char name[XR_MAX_ACTION_NAME_SIZE] = {};
     VirtualControl control = VC_NONE;  // resolved at suggest-binding time
     VirtualControl handControl[2] = {VC_NONE,VC_NONE};
+    VirtualControl profileControls[9][2]{};
     int hand = -1;
 };
 
@@ -172,7 +173,7 @@ const FrameSnapshot& snapshot();
 void snapshot_copy(FrameSnapshot& out);
 void snapshot_set_rig(const Rig& rig);
 void recenter_local_space();
-void actions_set_profile(bool simple);
+void actions_set_profile(const char* name);
 
 // Frame gate counters, for state.json and for asserting the mod's 1:1 discipline.
 struct FrameGate {

@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 340" role="img" aria-labelledby="title desc">
-  <title id="title">TTWVR Seated Controls</title>
+  <title id="title">Filthy Casual TTR</title>
   <desc id="desc">Original green and amber terminal artwork with concentric selector rings and a seated-height scale.</desc>
   <defs>
     <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse"><path d="M32 0H0V32" fill="none" stroke="#8de4a0" stroke-opacity=".06"/></pattern>
@@ -10,9 +10,9 @@
   <rect x="14" y="14" width="1172" height="312" rx="8" fill="none" stroke="#84d999" stroke-opacity=".4"/>
   <path d="M40 63V40H63M1137 40h23v23M40 277v23h23M1137 300h23v-23" fill="none" stroke="#edbe70" stroke-width="3"/>
   <g font-family="Consolas, 'Liberation Mono', monospace">
-    <text x="66" y="74" fill="#edbe70" font-size="16" letter-spacing="4">FIELD TERMINAL / 01.1</text>
-    <text x="62" y="148" fill="#b0f1bc" font-size="64" font-weight="700" letter-spacing="2">TTWVR</text>
-    <text x="64" y="197" fill="#b0f1bc" font-size="36" letter-spacing="2">SEATED CONTROLS</text>
+    <text x="66" y="74" fill="#edbe70" font-size="16" letter-spacing="4">COUCH SURVIVAL / 01.2.2</text>
+    <text x="62" y="148" fill="#b0f1bc" font-size="56" font-weight="700" letter-spacing="2">FILTHY CASUAL</text>
+    <text x="64" y="197" fill="#b0f1bc" font-size="36" letter-spacing="2">TTR / SEATED CONTROLS</text>
     <path d="M66 222H674" stroke="#84d999" stroke-opacity=".4"/>
     <text x="66" y="255" fill="#c9d8cc" font-size="18">Reach your inventory.</text>
     <text x="66" y="281" fill="#c9d8cc" font-size="18">Settle into the wasteland.</text>

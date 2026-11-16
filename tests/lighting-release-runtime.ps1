@@ -1,0 +1,24 @@
+# Independent lighting switches, interior occlusion, then caption opt-out.
+& "$PSScriptRoot\world-lighting-runtime.ps1"
+. "$PSScriptRoot\runtime-helpers.ps1"
+Send-Game 'load SC_QA_fixture'|Out-Null
+Start-Sleep -Seconds 12
+for($i=0;$i -lt 5 -and (Get-Addon).menu;$i++){Send-XR 'btn a press 150';Start-Sleep -Milliseconds 350}
+Park-Hands
+Send-Game @('player.SetGhost 1','player.MoveTo 00104C79 110 0 0','player.SetAngle z 270')|Out-Null
+Start-Sleep -Seconds 2
+Send-Game 'expr Call ({ref actor} => actor.Activate player) (StringToRef "00104C79")'|Out-Null
+Start-Sleep -Seconds 3
+Assert-Equal (Get-Addon).nativeTopMenu 1009 'Caption check has a live conversation'
+Assert-Equal (Get-Addon).speakerNameActive $true 'Enabled captions publish the native speaker name'
+foreach($enabled in @($false,$true)){
+ Send-Game 'sc_features'|Out-Null;Start-Sleep -Milliseconds 450
+ Send-Game 'sc_feature_event 5'|Out-Null;Start-Sleep -Milliseconds 200
+ Send-Game 'sc_feature_event 24'|Out-Null;Start-Sleep -Seconds 1
+ $a=Get-Addon
+ Assert-Equal (($a.featureMask -band 32) -ne 0) $enabled 'Caption feature switch applied'
+ Assert-Equal $a.speakerNameActive $enabled 'Speaker anchor follows caption opt-in during dialogue'
+ if(!$enabled){Assert-Equal $a.speakerSourceId 0 'Opt-out clears the previous speaker immediately';Assert-Equal $a.speakerNameCrop.ready $false 'Opt-out restores the uncut native dialogue surface'}
+}
+Send-Game 'CloseAllMenus'|Out-Null
+Write-Output 'PASS independent lighting and live caption opt-out/re-enable'

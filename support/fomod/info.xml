@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<fomod>
+  <Name>Filthy Casuals Support Logger</Name>
+  <Author>Filthy Casuals</Author>
+  <Version>0.1.1</Version>
+  <Description>Separate diagnostic addon. Keep the main Filthy Casuals mod installed and enabled. Enable this logger only while collecting a support log.</Description>
+</fomod>

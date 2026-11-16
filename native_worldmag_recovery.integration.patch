@@ -1,0 +1,91 @@
+--- a/plugin.cpp
++++ b/plugin.cpp
+@@ -19,6 +19,7 @@
+ #include "nvse_api.hpp"
+ #include "build_adapter.hpp"
+ #include "reload_adapter.hpp"
++#include "native_worldmag_recovery.hpp"
+ #include "reload_trace_adapter.hpp"
+ #include "scene_adapter.hpp"
+ #include "physical_reload_adapter.hpp"
+@@ -199,6 +200,24 @@
+  }
+ 
+  Form* playerForm(){Element e;Form* p=nullptr;if(call(getPlayer,e)&&e.type==2)p=e.value.form;release(e);return p;}
++ // WIP native-worldmag bridge: existing scripts only, no per-drop compilation.
++ void* __cdecl worldmagPlayer() noexcept {
++  if(!ready||!loaded||!gestureGameplayAllowed||!enabled||selectorOpen||heightMenu||weaponTransition||controlsEditor||selectedRef)return nullptr;
++  auto vehicleModule=GetModuleHandleW(L"FilthyCasualVehicles.dll");
++  auto vehicleActive=vehicleModule?reinterpret_cast<bool(__cdecl*)()>(GetProcAddress(vehicleModule,"FC_VehicleActive")):nullptr;
++  if(vehicleModule&&(!vehicleActive||vehicleActive()))return nullptr;
++  {std::lock_guard<std::mutex> lock(inputMutex);if(GetTickCount64()-input.time>=500||!input.h[0].active||!input.h[1].active)return nullptr;}
++  Element menu;bool ok=call(getMenu,menu)&&menu.type==1&&menu.value.number==0;release(menu);
++  return ok?playerForm():nullptr;
++ }
++ bool __cdecl worldmagInventory(void* player,void* ammo,int* out) noexcept {
++  if(!ready||!getCount||!player||!ammo||!out)return false;
++  Element e;bool ok=call(getCount,e,static_cast<Form*>(ammo));
++  double count=ok&&e.type==1?e.value.number:-1;release(e);
++  if(!std::isfinite(count)||count<0||count>INT_MAX||std::floor(count)!=count)return false;
++  *out=int(count);return true;
++ }
++
+ 
+  // First physical-magazine slice. World references retain engine collision;
+  // only their visible geometry is replaced by a separately retained clone.
+@@ -781,6 +800,7 @@
+   out<<"]}";
+  }
+  void tick(){
++  native_worldmag_recovery::tick(ready&&loaded&&gestureGameplayAllowed&&!selectorOpen&&!heightMenu&&!weaponTransition&&!controlsEditor);
+   if(!ready||!loaded){enabled=false;gestureGameplayAllowed=false;return;}auto now=GetTickCount64();if(now-lastLoop<10)return;lastLoop=now;
+   if(presentation_adapter::base){
+    unsigned id=0;Vec namePoint{};
+@@ -799,6 +819,7 @@
+   auto player=playerForm();auto root=scene::root(player);bool usable=root&&number(getMenu)==0&&now-current.time<500&&current.h[0].active&&current.h[1].active;
+   enabled=usable;
+   gestureGameplayAllowed=usable&&!weaponTransition;
++  native_worldmag_recovery::tick(usable&&!selectorOpen&&!heightMenu&&!weaponTransition&&!controlsEditor);
+   static ULONGLONG nextGestureLog=0;static unsigned gestureLogs=0;
+   if(now>=nextGestureLog&&gestureLogs<90){nextGestureLog=now+2000;++gestureLogs;
+    std::lock_guard<std::mutex> lock(inputMutex);
+@@ -983,6 +1004,22 @@
+     auto grab=static_cast<Form*>(build_adapter::grabbedItem());auto grabRoot=scene::root(grab);
+     state<<",\"nativeStimHand\":"<<build_adapter::stimHand()<<",\"nativeGrabHand\":"<<build_adapter::grabbedHand()<<",\"nativeGrabRef\":"<<(grab?grab->id:0)<<",\"nativeGrabScale\":"<<(grabRoot?scene::world(grabRoot).scale:0)<<",\"aidGripLatch\":"<<(aidGripLatch?"true":"false");
+     state<<",\"heldFood\":"<<(heldFood?"true":"false")<<",\"mouthDistance\":"<<mouthDistance<<",\"mouthArmed\":"<<(mouthGate.armed?"true":"false")<<",\"freePoseWeight\":["<<finger_adapter::freePoseWeight[0].load()<<","<<finger_adapter::freePoseWeight[1].load()<<"]";
++    {native_worldmag_recovery::WorldRef refs[256]{};unsigned count=native_worldmag_recovery::readWorldRefs(refs,256);
++     state<<",\"nativeWorldMags\":[";
++     for(unsigned i=0;i<count;i++){const auto& r=refs[i];if(i)state<<",";
++      state<<"{\"ref\":"<<r.id<<",\"ammo\":"<<r.ammoID<<",\"count\":"<<r.recordedCount<<",\"actualCount\":"<<r.actualCount
++           <<",\"valid\":"<<int(r.valid)<<",\"rootValid\":"<<int(r.rootValid)<<",\"boundValid\":"<<int(r.boundValid)
++           <<",\"center\":["<<r.rootCenter[0]<<","<<r.rootCenter[1]<<","<<r.rootCenter[2]<<"],\"bound\":["<<r.bound[0]<<","<<r.bound[1]<<","<<r.bound[2]<<","<<r.bound[3]<<"]";
++      if(r.boundValid){auto point=physical_reload_adapter::trackingPoint({r.bound[0],r.bound[1],r.bound[2]});
++       if(std::isfinite(point.x)&&std::isfinite(point.y)&&std::isfinite(point.z))state<<",\"tracking\":["<<point.x<<","<<point.y<<","<<point.z<<"]";}
++      state<<"}";}
++     state<<"]";}
++    {const auto& d=native_worldmag_recovery::diagnostics;
++     state<<",\"worldmagRecovery\":{\"installed\":"<<int(d.installed)<<",\"poisoned\":"<<int(d.poisoned)
++          <<",\"candidate\":"<<d.candidate<<",\"transferred\":"<<d.transferred<<",\"rounds\":"<<d.rounds<<",\"hand\":"<<d.hand
++          <<",\"firstEntries\":"<<d.firstEntries<<",\"secondEntries\":"<<d.secondEntries<<",\"prepared\":"<<d.prepared
++          <<",\"attempts\":"<<d.attempts<<",\"committed\":"<<d.committed<<",\"failures\":"<<d.failures
++          <<",\"inventoryBefore\":"<<d.inventoryBefore<<",\"inventoryAfter\":"<<d.inventoryAfter<<",\"reason\":\""<<d.reason<<"\"}";}
+     bool manual=false;bool reloadKnown=build_adapter::readManualReload(manual);state<<",\"manualReloadKnown\":"<<(reloadKnown?"true":"false")<<",\"manualReload\":"<<(manual?"true":"false")<<",\"seatedPouchApplied\":"<<(pouchApplied?"true":"false");
+     build_adapter::PouchDiagnostics pouch;
+     if(build_adapter::readPouchDiagnostics(pouch)){
+@@ -1027,6 +1064,7 @@
+   if(m->type==DeferredInit){init();log("RELOAD TRACE %s",reload_trace_adapter::install());log("PHYSICAL RELOAD %s",installPhysicalParts());if(fingerGestures)log("FINGERS %s",finger_adapter::install(queryGesture));log("PRESENTATION %s",presentation_adapter::install(GetPrivateProfileIntA("Presentation","StableWorldPanels",0,settingsPath)!=0));return;}
+   // xNVSE Serialization.cpp sends the boolean value cast to void*, not a pointer.
+   if(m->type==PostLoadGame){loaded=m->data!=nullptr;log("PostLoadGame loaded=%d",loaded);return;}
++  if(m->type==NewGame||m->type==PreLoadGame||m->type==ExitMenu||m->type==ExitGame)native_worldmag_recovery::reset();
+   if(m->type==NewGame){clearPhysicalMags();clearWrist();loaded=true;forgetHeldAid();log("NewGame");return;}
+   // Native TTWVR owns held-item save/load and teardown. Only discard addon
+   // pointers here; never activate/stow a native object during lifecycle events.
+@@ -1086,6 +1124,8 @@
+  if(!messaging->listen(nvse->getPluginHandle(),"NVSE",message))return false;
+  log("Reload preference: %s (applied after native initialization)",automaticReload?"automatic":"manual");
+  log("Renderer isolation: %s",build_adapter::testDisableUpscaler());
++ // Install only at startup after all load-failure paths. Default off until native QA passes.
++ if(GetPrivateProfileIntA("Reload","RecoverWorldMagazines",0,settingsPath))log("WORLD MAG RECOVERY %s",native_worldmag_recovery::install({worldmagPlayer,worldmagInventory}));
+  return true;
+ }
+ extern "C" __declspec(dllexport) u32 __cdecl SC_UI(char* text,u32 capacity){

@@ -1,0 +1,29 @@
+ref car
+ref shooter
+int action
+float x
+float y
+float z
+float yaw
+begin function {car,shooter,action,x,y,z,yaw}
+if action == 0
+ shooter.AddItem Weap10mmPistol 1
+ shooter.AddItem Ammo10mm 100
+ shooter.EquipItem Weap10mmPistol 1
+ shooter.SetWeaponOut 1
+ shooter.SetAV Aggression 3
+ shooter.StartCombat car
+elseif action == 1
+ shooter.FireWeaponEx Weap10mmPistol
+elseif action == 2
+ shooter.StopCombat
+elseif action == 3
+ shooter.StopCombat
+ shooter.SetRestrained 1
+ shooter.SetPosEx x y z
+ shooter.SetAngle Z yaw
+ shooter.SetAngle X 0
+ shooter.SetWeaponOut 1
+endif
+SetFunctionValue 1
+end

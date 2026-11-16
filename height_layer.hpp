@@ -9,10 +9,13 @@
 namespace height_layer {
 inline PFN_xrCreateReferenceSpace create=nullptr;inline PFN_xrDestroySpace destroy=nullptr;
 inline PFN_xrLocateViews locateViews=nullptr;inline PFN_xrLocateSpace locateSpace=nullptr;
+inline PFN_xrLocateBodyJointsFB locateBody=nullptr;inline PFN_xrLocateHandJointsEXT locateHand=nullptr;
 inline PFN_xrWaitFrame waitFrame=nullptr;inline PFN_xrEndFrame realEnd=nullptr,forwardEnd=nullptr;
 inline PFN_xrDestroySession realDestroySession=nullptr,forwardDestroySession=nullptr;
 struct Ref {XrSession session;XrReferenceSpaceCreateInfo original;XrSpace current;};
 inline std::recursive_mutex mutex;inline std::unordered_map<XrSpace,Ref> refs;
+inline std::atomic<int64_t> frameTime{0};
+inline unsigned bodyCalls=0,bodyActive=0,traceSamples=0;inline float bodyHeadY=0,bodyHipsY=0;
 inline float applied=0;inline XrPosef lastHead{{0,0,0,1},{0,0,0}};inline XrSpace lastBase=XR_NULL_HANDLE;
 using Height=float(__cdecl*)(float);
 inline Height bridge(){auto m=GetModuleHandleA("SeatedControls.dll");return m?reinterpret_cast<Height>(GetProcAddress(m,"SC_Height")):nullptr;}
@@ -33,24 +36,57 @@ inline XrResult XRAPI_CALL onCreate(XrSession session,const XrReferenceSpaceCrea
 inline XrResult XRAPI_CALL onDestroy(XrSpace s){
  std::lock_guard<std::recursive_mutex> lock(mutex);auto i=refs.find(s);if(i!=refs.end()){if(i->second.current!=s)destroy(i->second.current);refs.erase(i);}return destroy(s);
 }
-inline void applyPending(){
- auto f=bridge();if(!f)return;float target=f(0);if(!std::isfinite(target)||std::abs(target-applied)<.0001f)return;
+inline void applyTarget(float target){
+ if(!std::isfinite(target)||std::abs(target-applied)<.0001f)return;
  std::vector<std::pair<XrSpace,XrSpace>> pending;
  for(auto& e:refs){if(!adjustable(e.second))continue;auto ci=e.second.original;ci.poseInReferenceSpace.position.y-=target;XrSpace fresh=XR_NULL_HANDLE;
   if(XR_FAILED(create(e.second.session,&ci,&fresh))){for(auto& p:pending)destroy(p.second);return;}pending.push_back({e.first,fresh});}
  for(auto& p:pending){auto& ref=refs[p.first];if(ref.current!=p.first)destroy(ref.current);ref.current=p.second;}applied=target;
 }
+inline void applyPending(){if(auto f=bridge())applyTarget(f(0));}
 inline XrResult XRAPI_CALL onWaitFrame(XrSession s,const XrFrameWaitInfo* i,XrFrameState* out){
- {std::lock_guard<std::recursive_mutex> lock(mutex);applyPending();}return waitFrame(s,i,out);
+ {std::lock_guard<std::recursive_mutex> lock(mutex);applyPending();}auto result=waitFrame(s,i,out);if(XR_SUCCEEDED(result))frameTime=out->predictedDisplayTime;return result;
 }
 inline XrResult XRAPI_CALL onLocateSpace(XrSpace space,XrSpace base,XrTime time,XrSpaceLocation* out){std::lock_guard<std::recursive_mutex> lock(mutex);return locateSpace(resolve(space),resolve(base),time,out);}
+// Extension joints must follow the same replacement origin as eyes/action spaces.
+// Forward the runtime's joints, confidence, flags and next chains unchanged.
+inline XrResult XRAPI_CALL onLocateBody(XrBodyTrackerFB tracker,const XrBodyJointsLocateInfoFB* info,XrBodyJointLocationsFB* out){
+ std::lock_guard<std::recursive_mutex> lock(mutex);auto translated=*info;translated.baseSpace=resolve(info->baseSpace);auto result=locateBody(tracker,&translated,out);++bodyCalls;
+ bodyActive=XR_SUCCEEDED(result)&&out->isActive;
+ if(bodyActive&&out->jointLocations&&out->jointCount>XR_BODY_JOINT_HEAD_FB){
+  const auto& head=out->jointLocations[XR_BODY_JOINT_HEAD_FB];const auto& hips=out->jointLocations[XR_BODY_JOINT_HIPS_FB];
+  bodyHeadY=(head.locationFlags&XR_SPACE_LOCATION_POSITION_VALID_BIT)?head.pose.position.y:NAN;
+  bodyHipsY=(hips.locationFlags&XR_SPACE_LOCATION_POSITION_VALID_BIT)?hips.pose.position.y:NAN;
+ }return result;
+}
+inline XrResult XRAPI_CALL onLocateHand(XrHandTrackerEXT tracker,const XrHandJointsLocateInfoEXT* info,XrHandJointLocationsEXT* out){
+ std::lock_guard<std::recursive_mutex> lock(mutex);auto translated=*info;translated.baseSpace=resolve(info->baseSpace);return locateHand(tracker,&translated,out);
+}
 inline XrResult XRAPI_CALL onLocateViews(XrSession s,const XrViewLocateInfo* info,XrViewState* state,uint32_t cap,uint32_t* count,XrView* views){
  std::lock_guard<std::recursive_mutex> lock(mutex);auto translated=*info;translated.space=resolve(info->space);auto result=locateViews(s,&translated,state,cap,count,views);
- if(XR_SUCCEEDED(result)&&cap>=2&&*count>=2&&(state->viewStateFlags&XR_VIEW_STATE_POSITION_VALID_BIT)){
+ auto base=refs.find(info->space);bool gameplayBase=base!=refs.end()&&adjustable(base->second);
+ if(gameplayBase&&XR_SUCCEEDED(result)&&cap>=2&&*count>=2&&(state->viewStateFlags&XR_VIEW_STATE_POSITION_VALID_BIT)){
   lastHead=views[0].pose;lastHead.position.x=(views[0].pose.position.x+views[1].pose.position.x)*.5f;lastHead.position.y=(views[0].pose.position.y+views[1].pose.position.y)*.5f;lastHead.position.z=(views[0].pose.position.z+views[1].pose.position.z)*.5f;lastBase=info->space;
+  if(traceSamples++%600==0&&traceSamples<=72001){
+   using Diagnostic=unsigned(__cdecl*)(const char*,int,int,float,float);auto m=GetModuleHandleA("SeatedControls.dll");auto log=m?reinterpret_cast<Diagnostic>(GetProcAddress(m,"SC_Input")):nullptr;
+   if(log){char message[256];const auto a=views[0].pose.position,b=views[1].pose.position;
+    snprintf(message,sizeof(message),"fc_diag:tracking offset=%.3f rawEye=%.3f eye=%.3f ipd=%.4f flags=%llu bodyCalls=%u bodyActive=%u bodyHead=%.3f bodyHips=%.3f",applied,lastHead.position.y-applied,lastHead.position.y,std::sqrt((a.x-b.x)*(a.x-b.x)+(a.y-b.y)*(a.y-b.y)+(a.z-b.z)*(a.z-b.z)),static_cast<unsigned long long>(state->viewStateFlags),bodyCalls,bodyActive,bodyHeadY,bodyHipsY);log(message,0,0,0,0);}
+  }
   auto r=refs.find(info->space);if(r!=refs.end()&&adjustable(r->second))if(auto f=bridge())f(lastHead.position.y-applied);
   using Head=void(__cdecl*)(float,float,float);auto module=GetModuleHandleA("SeatedControls.dll");auto publish=module?reinterpret_cast<Head>(GetProcAddress(module,"SC_Head")):nullptr;
   if(publish)publish(lastHead.position.x,lastHead.position.y,lastHead.position.z);
+  auto mouth=module?reinterpret_cast<Head>(GetProcAddress(module,"SC_Mouth")):nullptr;
+  if(mouth&&(state->viewStateFlags&XR_VIEW_STATE_ORIENTATION_VALID_BIT)){
+   // Approximate mouth below and slightly forward of the actual stereo midpoint.
+   const auto q=lastHead.orientation;const XrVector3f v{0,-.11f,-.04f};
+   XrVector3f t{2*(q.y*v.z-q.z*v.y),2*(q.z*v.x-q.x*v.z),2*(q.x*v.y-q.y*v.x)};
+   mouth(lastHead.position.x+v.x+q.w*t.x+q.y*t.z-q.z*t.y,
+         lastHead.position.y+v.y+q.w*t.y+q.z*t.x-q.x*t.z,
+         lastHead.position.z+v.z+q.w*t.z+q.x*t.y-q.y*t.x);
+  }else if(mouth)mouth(NAN,NAN,NAN);
+ }else if(gameplayBase){
+  using Head=void(__cdecl*)(float,float,float);auto module=GetModuleHandleA("SeatedControls.dll");
+  if(auto mouth=module?reinterpret_cast<Head>(GetProcAddress(module,"SC_Mouth")):nullptr)mouth(NAN,NAN,NAN);
  }return result;
 }
 inline XrResult XRAPI_CALL onEndFrame(XrSession s,const XrFrameEndInfo* info){

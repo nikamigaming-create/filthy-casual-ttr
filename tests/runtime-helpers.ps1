@@ -11,7 +11,12 @@ function Send-Game([string[]]$Lines) {
     $path = Join-Path $script:Session 'game-command.txt'
     if (Test-Path -LiteralPath $path) { throw 'A native game command is already pending' }
     $before = @(Get-Content -LiteralPath $script:GameLog).Count
-    [IO.File]::WriteAllLines($path, $Lines)
+    # Publish complete commands atomically: the native poll must never see an empty/partial file.
+    $pending = Join-Path $script:Session ('game-command-' + [guid]::NewGuid().ToString('N') + '.tmp')
+    try {
+        [IO.File]::WriteAllLines($pending, $Lines)
+        [IO.File]::Move($pending, $path)
+    } finally { if(Test-Path -LiteralPath $pending){Remove-Item -LiteralPath $pending} }
     $deadline = [DateTime]::UtcNow.AddSeconds(8)
     while (Test-Path -LiteralPath $path) {
         if ([DateTime]::UtcNow -gt $deadline) { throw 'Native mailbox timed out' }
@@ -21,14 +26,25 @@ function Send-Game([string[]]$Lines) {
     return @(Get-Content -LiteralPath $script:GameLog | Select-Object -Skip $before)
 }
 function Get-Addon {
+    $path=Join-Path $script:Session 'addon-state.json'
+    $before=if(Test-Path -LiteralPath $path){(Get-Item -LiteralPath $path).LastWriteTimeUtc.Ticks}else{0}
+    $pidExpected=(Get-Content "$script:Session\state.json" -Raw|ConvertFrom-Json).pid
     Send-Game @('sc_state') | Out-Null
-    return Get-Content "$script:Session\addon-state.json" -Raw | ConvertFrom-Json
+    $deadline=[DateTime]::UtcNow.AddSeconds(8)
+    do {
+        if((Test-Path -LiteralPath $path) -and (Get-Item -LiteralPath $path).LastWriteTimeUtc.Ticks -gt $before){
+            try {$value=Get-Content -LiteralPath $path -Raw|ConvertFrom-Json;if($value.pid -eq $pidExpected){return $value}}catch{}
+        }
+        Start-Sleep -Milliseconds 25
+    }while([DateTime]::UtcNow -lt $deadline)
+    throw 'Native state response was not refreshed by this session'
 }
 function Get-Native([string]$Expression) {
     $lines = Send-Game @("expr $Expression")
     $result = $lines | Where-Object { $_ -like '*TEST EXPR*' } | Select-Object -Last 1
     if ($result -notmatch 'ok=1 type=(\d+) number=([^ ]+) form=([0-9A-F]+)') { throw "Native expression failed: $Expression : $result" }
     if ($Matches[1] -eq '2') { return [Convert]::ToInt32($Matches[3],16) }
+    if ($Matches[1] -ne '1') { throw "Native expression did not return a number or form: $Expression : $result" }
     return [double]::Parse($Matches[2],[Globalization.CultureInfo]::InvariantCulture)
 }
 function Save-Eyes([string]$Name) {
@@ -52,7 +68,9 @@ function Touch-Slot([int]$Slot,[int]$Hand=1,[double[]]$Right=@()) {
     if($Right.Count -eq 2){$rx=$Right[0];$ry=$Right[1]}else{
         $dx=$a.previews[1].center[0]-$a.previews[0].center[0]
         $dy=$a.previews[1].center[1]-$a.previews[0].center[1]
-        $length=[Math]::Sqrt($dx*$dx+$dy*$dy); $rx=$dx/$length; $ry=$dy/$length
+        $length=[Math]::Sqrt($dx*$dx+$dy*$dy)
+        if($length -le 0.001){throw 'Touch-Slot needs a measured right vector for vertically aligned previews'}
+        $rx=$dx/$length; $ry=$dy/$length
     }
     $h=if($Hand -eq 1){'r'}else{'l'}
     for($attempt=0;$attempt -lt 4;$attempt++) {

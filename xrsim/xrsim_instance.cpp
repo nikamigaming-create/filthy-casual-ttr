@@ -17,6 +17,8 @@
 #include <vector>
 
 #include <openxr/openxr_reflection.h>
+#include "ttr_meta_projection_probe.hpp"
+#include "ttr_tracking_isolation.hpp"
 
 namespace xrsim {
 
@@ -112,7 +114,7 @@ static XrResult impl_EnumerateInstanceExtensionProperties(const char* layerName,
 
     // One extension, which is exactly what the mod asks for. Advertising more
     // than we implement would be a lie a test tool has no business telling.
-    static const char* kExts[] = {XR_KHR_D3D11_ENABLE_EXTENSION_NAME};
+    static const char* kExts[] = {XR_KHR_D3D11_ENABLE_EXTENSION_NAME,"XR_META_touch_controller_plus","XR_FB_touch_controller_pro","XR_BD_controller_interaction","XR_VALVE_frame_controller_interaction"};
     const uint32_t total = static_cast<uint32_t>(sizeof(kExts) / sizeof(kExts[0]));
 
     *countOutput = total;
@@ -146,7 +148,7 @@ static XrResult impl_CreateInstance(const XrInstanceCreateInfo* info,
     for (uint32_t i = 0; i < info->enabledExtensionCount; ++i) {
         if (strcmp(info->enabledExtensionNames[i], XR_KHR_D3D11_ENABLE_EXTENSION_NAME) == 0)
             d3d11 = true;
-        else {
+        else if(strcmp(info->enabledExtensionNames[i],"XR_META_touch_controller_plus")&&strcmp(info->enabledExtensionNames[i],"XR_FB_touch_controller_pro")&&strcmp(info->enabledExtensionNames[i],"XR_BD_controller_interaction")&&strcmp(info->enabledExtensionNames[i],"XR_VALVE_frame_controller_interaction")) {
             XRSIM_LOG("xrsim: app asked for unsupported extension '%s'",
                       info->enabledExtensionNames[i]);
             return XR_ERROR_EXTENSION_NOT_PRESENT;
@@ -164,6 +166,8 @@ static XrResult impl_CreateInstance(const XrInstanceCreateInfo* info,
               XR_VERSION_MINOR(info->applicationInfo.apiVersion),
               d3d11 ? "enabled" : "OFF");
     control_start();
+    isolateTtrExternalBody();
+    probeTtrMetaProjection();
     return XR_SUCCESS;
 }
 

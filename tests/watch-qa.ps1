@@ -1,5 +1,5 @@
 param([int]$GameId,[long]$StartTicks,[int]$Seconds=180)
-$deadline=[DateTime]::UtcNow.AddSeconds([Math]::Min(300,[Math]::Max(10,$Seconds)))
+$deadline=[DateTime]::UtcNow.AddSeconds([Math]::Min(900,[Math]::Max(10,$Seconds)))
 while([DateTime]::UtcNow -lt $deadline){
     $game=Get-Process -Id $GameId -ErrorAction SilentlyContinue
     if(!$game -or $game.StartTime.ToUniversalTime().Ticks -ne $StartTicks){exit}
