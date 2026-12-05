@@ -1,5 +1,13 @@
 # Filthy Casual TTR
 
+## Filthy Flashlight for TTR 1.2
+
+Filthy Flashlight is a standalone wrist light for a working TTR 1.2 installation. Install the ZIP as one mod in MO2 and enable it below TTR. Hold the left trigger near the Wrist-Boy to toggle the light, then aim with your left hand. Hands, objects, and swaying grass cast shadows with ray tracing on or off.
+
+[Download Filthy Flashlight 1.0.0 for TTR 1.2](https://github.com/nikamigaming-create/filthy-casual-ttr/releases/download/filthy-flashlight-v1.0.0/Filthy-Flashlight-TTR-1.2.zip)
+
+## Full Filthy Casuals mod for TTR 1.1.7
+
 Seated controls, controller profiles, and a wrist flashlight for **Tale of Two Realities 1.1.7**.
 
 **[Download the RC24 MO2 ZIP](https://github.com/nikamigaming-create/filthy-casual-ttr/releases/download/v1.8.0-beta.4-rc.24/Filthy-Casual-TTR-1.8.0-beta.4-rc.24.zip)**
