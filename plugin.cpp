@@ -1,4 +1,6 @@
 #include "book_discovery.hpp"
+#include "equipment_wheel_profiles.hpp"
+#include "equipment_layout_view.hpp"
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include "empty_bottles.hpp"
@@ -21,7 +23,7 @@
 #include <iomanip>
 #include <unordered_map>
 #include <algorithm>
-#include "nvse_api.hpp"
+#include "nvse_function.hpp"
 #include "build_adapter.hpp"
 #include "reload_adapter.hpp"
 #include "native_worldmag_recovery.hpp"
@@ -43,16 +45,19 @@
 #include "native_pose_dispatch.hpp"
 #include "sticky_food.hpp"
 #include "sprint_controls.hpp"
-#include "settings_ui.hpp"
-#include "world_lighting_settings.hpp"
+#include "settings_pages.hpp"
+#include "comfort_controls.hpp"
 #include "sprint_adapter.hpp"
 #include "wrist_light.hpp"
+#include "ttr118_dlss_adapter.hpp"
+#include "ttr118_wrist_light_adapter.hpp"
+#include "ttr120_rt_head_shadow.hpp"
 #include "presentation_adapter.hpp"
 #include "layer_discovery.hpp"
 namespace {
  Scripts* scripts=nullptr;Arrays* arrays=nullptr;Console* consoleApi=nullptr;std::string gameDirectory;
  InventoryRef*(__cdecl* inventoryRef)(u32)=nullptr;
- FILE* logfile=nullptr;std::mutex logMutex,inputMutex,displayMutex;
+ FILE* logfile=nullptr;FILE* headsetLog=nullptr;std::mutex logMutex,inputMutex,displayMutex;
  std::string displayText;ULONGLONG displayUntil=0;
  std::atomic<bool> controlsEditor{false};
  Form* bookForm=nullptr;Script* bookGive=nullptr;Script* bookWarm=nullptr;bool bookWarmed=false;Script* bookFind[4]{};bool bookFindDone[4]{};u32 bookFindRefs[4]{};ULONGLONG bookFindAt=0;Script *bookPlace=nullptr,*bookPlaced=nullptr;bool bookGiven=false,bookRouted=false;
@@ -63,16 +68,32 @@ namespace {
  std::atomic<uint32_t> featureMask{fc_features::allowedMask};uint32_t addonSessionMask=0;
  std::mutex featureMutex;fc_features::View featureView;fc_features::Selection featureSelection;
  std::atomic<bool> featureMenu{false};std::atomic<int> featureEvent{-1},featureHover{-1};
- std::string featurePath;bool featurePrompt=false,featurePrompted=false;ULONGLONG featureInputAt=0;
+ std::string featurePath;ULONGLONG featureInputAt=0;
  bool nativeReloadCaptured=false,nativeReloadManual=false;
+ uint32_t playModules=0;
+ bool fieldMenu=false,fieldGround=false;
  bool feature(int id){return (featureMask.load()&fc_features::bit(id))!=0;}
- void openFeatures();void featureTick(const struct Input& current,ULONGLONG now);
+ void openFeatures();uint32_t availableFeatures();void applyFeatures(uint32_t mask);
+ void setTutorial(bool want);
+ bool nativeSettingsAvailable(){
+  using Probe=unsigned(__cdecl*)();
+  static std::atomic<Probe> published{nullptr};
+  auto probe=published.load();
+  if(!probe){
+   auto module=GetModuleHandleW(L"FilthyCasualNativeSettings.dll");
+   if(module){probe=reinterpret_cast<Probe>(GetProcAddress(module,"FC_WristSettingsHostVersion"));published=probe;}
+  }
+  return probe&&probe()==1;
+ }
+ bool toggleReload(bool notify=true);
+ bool changeReloadMode(int direction,bool notify);
+ void featureTick(const struct Input& current,ULONGLONG now);
 
  std::atomic<unsigned> controlsOverrides{0};
  float physicalGrip[2]{},physicalTrigger[2]{};ULONGLONG physicalAt[2]{};
  std::atomic<bool> enabled{false},selectorOpen{false},heightMenu{false},showSelectorPopups{false};
  std::atomic<bool> weaponTransition{false};
- std::atomic<int> weaponHand{-1},aidHand{-1};std::atomic<float> heightOffset{0},physicalHeight{0};
+ std::atomic<int> weaponHand{-1},aidHand{-1};std::atomic<float> heightOffset{0},physicalHeight{0};std::mutex heightSampleMutex;ULONGLONG heightSampleAt=0;
  std::atomic<float> seatOffsets[5]{};int seatContext=0;
  constexpr const char* seatKeys[]={"HeightOffsetCm","CarSeatOffsetCm","FlightSeatOffsetCm","BighornerSeatOffsetCm","DeathclawSeatOffsetCm"};
  constexpr const char* seatNames[]={"DEFAULT","CAR","VERTIBIRD","BIGHORNER","DEATHCLAW"};
@@ -80,25 +101,36 @@ namespace {
  char settingsPath[MAX_PATH]{};float desiredHeight=1.65f;bool automaticReload=true;
  bool beamInserted=false,beamAttached=false;ULONGLONG beamRetry=0;
  void* beamRig=nullptr;bool lightWasOn=false,lightRestorePending=false;ULONGLONG lightRestoreAt=0;
+ void* lastWristCell=nullptr;bool wristLightWasOn=false;ULONGLONG wristLightRestoreAt=0;
  Script* lightOn=nullptr;
  Script* emptyEventFlag=nullptr;bool emptyFlagDirty=true;
  struct EmptyEvent {unsigned base;Script* read;Script* handler;};std::vector<EmptyEvent> emptyEvents;bool emptyEventsReady=false;unsigned nativeEmptyAwarded=0;
  void initEmptyEvents();void tickEmptyEvents();
- bool reloadPreferenceApplied=false;
+ bool reloadPreferenceApplied=false,reloadModeExplicit=false;
  sprint_controls::Config sprintConfig; sprint_controls::State sprintState;
  Script *sprintAP=nullptr,*sprintDrain=nullptr,*sprintAllowed=nullptr;
  bool sprintNoticeEnabled=true;unsigned sprintNoticeCount=0;std::atomic<ULONGLONG> sprintNoticeUntil{0};
  ULONGLONG sprintAt=0;
  std::mutex settingsMutex;fc_settings::View settingsView;fc_settings::Navigation settingsNav;
  fc_settings::Page settingsPage=fc_settings::Home;std::atomic<int> settingsHover{-1};
+ std::atomic_bool wristSettings=false,wristSettingsPresented=false;
+ bool usingWristSettings(){return wristSettings.load()&&wristSettingsPresented.load();}
+ int wristFeaturePage=0;
+ fc_features::Selection wristFeatures;
+ std::string wristSettingsStatus;
  void settingsText();void openSettings();void settingsTick(const struct Input&,ULONGLONG);
 
  bool seatedAmmoPouch=true,pouchApplied=false;float pouchForward=.40f,pouchSide=-.18f,pouchBelow=.45f;
  bool wristEnabled=false,wristInserted=false,wristAttached=false;
  hold_controls::State holdState;
- std::atomic<ULONGLONG> controlsAt{0};
- std::atomic<bool> controlsActive{false},menuOwned{false};
+ std::atomic<bool> controlsActive{false};
  std::atomic<int> pendingControl{-1};
+ int crashStrength=0;
+ std::mutex comfortMutex;fc_comfort::Config comfortConfig;
+ std::atomic<ULONGLONG> comfortGameplayAt{0};std::atomic<unsigned> walkRequest{0};
+ float skeletalCurls[2][5]{};ULONGLONG skeletalAt[2]{};
+
+
  bool tutorialEnabled=false,tutorialDataLoaded=false,tutorialInserted=false,tutorialAttached=false;
  ULONGLONG tutorialVisualRetry=0;
  tutorial_data::Database tutorialWeapons;std::string tutorialError,tutorialEditor;
@@ -132,6 +164,7 @@ namespace {
  struct Settings {float forward=42,below=10,radius=14,reach=2.1f,size=16,capSize=8.4f,walkAway=85;} settings;
  ULONGLONG heldSince[2]{},lastLoop=0,lastAnnounce=0;
  constexpr int slots=6,capSlot=slots,previewCount=slots+1;constexpr float pi=3.14159265359f;
+ static_assert(slots==fc::wheels::slotCount);
  using Vec=scene::Vec;
  void publishTutorial(bool completed);
  void cullNode(void* node,bool hidden);
@@ -148,7 +181,8 @@ namespace {
  bool pendingAid=false,aidDropPending=false;ULONGLONG aidDeadline=0;
  Item pendingWeapon;int pendingHand=-1,pendingStage=0;ULONGLONG pendingAt=0;
  u32 selectedWeaponID=0;ULONGLONG redrawAfter=0;
- Script *dialogueTarget=nullptr,*dialoguePartner=nullptr,*combatDisabled=nullptr,*playerDead=nullptr,*killCameraQuery=nullptr;
+ Script *dialogueTarget=nullptr,*dialoguePartner=nullptr,*combatDisabled=nullptr,*playerDead=nullptr,*killCameraQuery=nullptr,*firstPersonQuery=nullptr;
+ bool replayHeadEnabled=true,replayHeadProbe=false;
  struct Preview {std::string holder,attachment;bool inserted=false,attached=false;scene::WorldPin pin;scene::Transform carrierLocal{};Vec trackingCenter{};std::vector<scene::Box> mesh;};
  Preview previews[previewCount];
  bool touchMustLeave[2][previewCount]{};
@@ -157,7 +191,17 @@ namespace {
  Script *insert=nullptr,*removeNode=nullptr,*attach=nullptr,*detach=nullptr,*translate=nullptr,*scale=nullptr,*position=nullptr,*equip=nullptr,*notice=nullptr;
  Script *getInventoryRefs=nullptr,*moveRef=nullptr,*takeRef=nullptr;
 
- void log(const char* fmt,...){std::lock_guard<std::mutex> lock(logMutex);if(!logfile)return;fprintf(logfile,"[%llu] ",GetTickCount64());va_list ap;va_start(ap,fmt);vfprintf(logfile,fmt,ap);va_end(ap);fputc('\n',logfile);fflush(logfile);}
+ void log(const char* fmt,...){
+  std::lock_guard<std::mutex> lock(logMutex);
+  const auto ticks=GetTickCount64();
+  va_list args;va_start(args,fmt);
+  for(auto file:{logfile,headsetLog})if(file){
+   fprintf(file,"[%llu] ",ticks);
+   va_list copy;va_copy(copy,args);vfprintf(file,fmt,copy);va_end(copy);
+   fputc('\n',file);fflush(file);
+  }
+  va_end(args);
+ }
  void release(Element& e){if(e.type==3&&e.value.string)build_adapter::freeGameString(e.value.string);e={};}
  template<typename... Args> bool call(Script* s,Element& out,Args... args){if(!s)return false;return scripts->call(s,nullptr,nullptr,&out,sizeof...(args),args...);}
  template<typename... Args> double number(Script* s,Args... args){Element e;bool ok=call(s,e,args...);double value=ok&&e.type==1?e.value.number:0;release(e);return value;}
@@ -172,7 +216,11 @@ namespace {
  }
  void readSettings(){
   char path[MAX_PATH]{};GetModuleFileNameA(GetModuleHandleA("SeatedControls.dll"),path,MAX_PATH);
-  auto dot=strrchr(path,'.');if(dot)strcpy_s(dot,5,".ini");strcpy_s(settingsPath,path);
+  auto dot=strrchr(path,'.');if(dot)strcpy_s(dot,5,".ini");
+  // Explicit local test profile: keep its choices out of MO2's shared overwrite.
+  char localTest[MAX_PATH]{};DWORD localTestLen=GetEnvironmentVariableA("FC_TEST_CONFIG",localTest,MAX_PATH);
+  if(localTestLen>2&&localTestLen<MAX_PATH&&localTest[1]==':'&&(localTest[2]=='\\'||localTest[2]=='/')&&GetFileAttributesA(localTest)!=INVALID_FILE_ATTRIBUTES)strcpy_s(path,localTest);
+  strcpy_s(settingsPath,path);
   // Optional installation-local runtime selection for ordinary MO2 launches.
   // Explicit launcher/simulator environments take precedence; never edit HKLM.
   char runtime[MAX_PATH]{};GetPrivateProfileStringA("OpenXR","RuntimeJson","",runtime,MAX_PATH,path);
@@ -187,8 +235,13 @@ namespace {
   settings.radius=value("RadiusCm",20,10,30)*.7f;settings.reach=value("TouchRadiusCm",3.f,1,8)*.7f;
   settings.size=value("PreviewSizeCm",22.9f,10,40)*.7f;
   settings.capSize=value("CenterCapSizeCm",12,6,16)*.7f;
+  crashStrength=std::clamp(int(GetPrivateProfileIntA("Driving","CrashStrength",0,path)),0,2);
   showSelectorPopups=GetPrivateProfileIntA("UI","ShowSelectorPopups",0,path)!=0;
-  automaticReload=GetPrivateProfileIntA("Weapons","AutomaticReload",1,path)!=0;
+  char reloadMode[24]{};
+  GetPrivateProfileStringA("Weapons","ReloadPreference","",reloadMode,sizeof reloadMode,path);
+  const bool explicitAutomatic=!_stricmp(reloadMode,"Automatic");
+  reloadModeExplicit=explicitAutomatic||!_stricmp(reloadMode,"Manual");
+  automaticReload=reloadModeExplicit?explicitAutomatic:GetPrivateProfileIntA("Weapons","AutomaticReload",1,path)!=0;
   seatedAmmoPouch=GetPrivateProfileIntA("Weapons","SeatedAmmoPouch",1,path)!=0;
   sprintConfig.enabled=GetPrivateProfileIntA("Sprint","Enabled",1,path)!=0;
   sprintNoticeEnabled=GetPrivateProfileIntA("Sprint","ShowNotification",1,path)!=0;
@@ -196,21 +249,29 @@ namespace {
   sprintConfig.start=sprintValue("StartThreshold",.97f);sprintConfig.stop=sprintValue("StopThreshold",.90f);
   sprintConfig.multiplier=sprintValue("SpeedMultiplier",2.f);sprintConfig.apPerSecond=sprintValue("APPerSecond",15.f);sprintConfig.sanitize();
   wrist_light::config.enabled=GetPrivateProfileIntA("WristLight","Enabled",1,path)!=0;
-  world_lighting::preferences=world_lighting::read(path);
-  world_render::requested=world_lighting::releaseFlags((world_lighting::preferences.shadows?1u:0u)|(world_lighting::preferences.volumetrics?2u:0u));
   wrist_light::config.projected=GetPrivateProfileIntA("WristLight","Projected",1,path)!=0;
+  if(GetPrivateProfileIntA("WristLight","TraceProjection",0,path))
+   projected_lighting::contact_trace::log=log;
   wrist_light::config.gloveMount=GetPrivateProfileIntA("WristLight","GloveMount",1,path)!=0;
   auto lightValue=[&](const char* key,float fallback,float lo,float hi){char text[40],def[40];sprintf_s(def,"%.3f",fallback);GetPrivateProfileStringA("WristLight",key,def,text,sizeof text,path);float v=float(atof(text));return std::isfinite(v)?std::clamp(v,lo,hi):fallback;};
   wrist_light::config.brightness=lightValue("Brightness",1.3f,0,5);wrist_light::config.angle=lightValue("BeamDegrees",32,10,90);wrist_light::config.range=lightValue("RangeMetres",35,2,50)*69.99125f;
   wrist_light::config.forward=lightValue("ForwardCm",-4.29f,-10,20)*.6999125f;wrist_light::config.above=lightValue("AboveCm",6.0f,0,10)*.6999125f;
   wrist_light::config.rgb[0]=lightValue("Red",1,0,1);wrist_light::config.rgb[1]=lightValue("Green",.93f,0,1);wrist_light::config.rgb[2]=lightValue("Blue",.78f,0,1);
+  ttr120_rt_head_shadow::enabled.store(GetPrivateProfileIntA("RayTracing","PlayerHeadShadow",1,path)!=0);
   wristEnabled=false; // Thumbrest double taps and left Menu replace the cuff.
   holdState.delayMs=std::clamp(GetPrivateProfileIntA("Controls","HoldMs",1000,path),500u,2000u);
   holdState.doubleTapMs=std::clamp(GetPrivateProfileIntA("Controls","DoubleTapMs",450,path),200u,700u);
+  replayHeadEnabled=GetPrivateProfileIntA("Recording","ThirdPersonHead",1,path)!=0;
   fingerGestures=GetPrivateProfileIntA("Hands","FingerGestures",1,path)!=0;
+  {std::lock_guard<std::mutex> lock(comfortMutex);auto& c=comfortConfig;
+   c.fingers=GetPrivateProfileIntA("Hands","IndexFingers",1,path)!=0;c.grip=GetPrivateProfileIntA("Hands","CustomGrip",0,path)!=0;c.smoothing=GetPrivateProfileIntA("Hands","Smoothing",0,path)!=0;c.walking=GetPrivateProfileIntA("Walking","Enabled",0,path)!=0;c.autoWalk=GetPrivateProfileIntA("Walking","AutoWalk",0,path)!=0;
+   auto read=[&](const char* section,const char* key,float def){char text[40],fallback[40];sprintf_s(fallback,"%.3f",def);GetPrivateProfileStringA(section,key,fallback,text,sizeof text,path);return float(atof(text));};
+   c.press=read("Hands","GripPress",.7f);c.release=read("Hands","GripRelease",.25f);c.smoothMs=read("Hands","SmoothingMs",12);c.walkSpeed=read("Walking","Speed",.55f);c.deadzone=read("Walking","Deadzone",.15f);c.runStart=read("Walking","RunStart",.60f);c.sprintStart=sprintConfig.start;fc_comfort::sanitize(c);
+  }
   auto pouchValue=[&](const char* key,float def,float lo,float hi){char text[40],fallback[40];sprintf_s(fallback,"%.1f",def);GetPrivateProfileStringA("Weapons",key,fallback,text,sizeof(text),path);float v=float(atof(text));return (std::isfinite(v)?std::clamp(v,lo,hi):def)*.01f;};
   pouchForward=pouchValue("PouchForwardCm",40,10,70);pouchSide=pouchValue("PouchSideCm",-18,-60,60);pouchBelow=pouchValue("PouchBelowEyesCm",45,20,120);
-  char tmp[40]{};GetPrivateProfileStringA("Seated","HeightOffsetCm","0",tmp,sizeof(tmp),path);heightOffset=std::clamp(float(atof(tmp))*.01f,-.5f,1.2f);
+  char tmp[40]{};GetPrivateProfileStringA("Seated","HeightOffsetCm","0",tmp,sizeof(tmp),path);const float groundOffset=float(atof(tmp))*.01f;
+  heightOffset=std::isfinite(groundOffset)?std::clamp(groundOffset,-.5f,1.2f):0;
   seatOffsets[0]=heightOffset.load();
   for(int i=1;i<5;i++){GetPrivateProfileStringA("Seated",seatKeys[i],"0",tmp,sizeof(tmp),path);float v=float(atof(tmp))*.01f;seatOffsets[i]=std::isfinite(v)?std::clamp(v,-.5f,.5f):0;}
   GetPrivateProfileStringA("Seated","TargetEyeHeightCm","165",tmp,sizeof(tmp),path);desiredHeight=std::clamp(float(atof(tmp))*.01f,1.1f,2.1f);
@@ -220,7 +281,7 @@ namespace {
   uint32_t saved=0;bool exists=fc_features::read(featurePath,saved);
   if(!exists){
    bool fresh=GetPrivateProfileIntA("FeatureSetup","FirstRun",0,settingsPath)!=0;
-   saved=fresh?0:(fc_features::allowedMask&~fc_features::bit(fc_features::Book));
+   saved=fresh?0:(fc_features::allowedMask&~(fc_features::bit(fc_features::Book)|fc_features::bit(fc_features::Workshop)|fc_features::bit(fc_features::Command)));
    if(!fresh){
     auto clear=[&](int id,bool on){if(!on)saved&=~fc_features::bit(id);};
     clear(fc_features::Fingers,fingerGestures);clear(fc_features::Sprint,sprintConfig.enabled);
@@ -229,9 +290,9 @@ namespace {
     clear(fc_features::Presentation,GetPrivateProfileIntA("Presentation","StableWorldPanels",0,settingsPath)!=0);
    }
   }
-  featureMask=saved;addonSessionMask=saved&fc_features::addonMask;featurePrompt=!exists;
+  featureMask=saved;addonSessionMask=saved&fc_features::addonMask;
   presentation_adapter::enabled=feature(fc_features::Presentation);floating_hud_adapter::enabled=feature(fc_features::Presentation);
-  log("FEATURES saved=%d mask=%08X firstPrompt=%d",exists,saved,featurePrompt);
+  log("FEATURES saved=%d mask=%08X",exists,saved);
  }
  bool enableInputLayer(){
   wchar_t path[MAX_PATH]{};if(!GetModuleFileNameW(GetModuleHandleW(L"SeatedControls.dll"),path,MAX_PATH))return false;
@@ -245,6 +306,13 @@ namespace {
   return ok;
  }
  Script* compile(const char* label,const char* text,bool expression=false){auto s=expression?scripts->expression(text):scripts->compile(text);log("compile %s: %s",label,s?"OK":"FAILED");if(!s)log("source: %s",text);return s;}
+ void initWristHousingScripts(){
+  insert=compile("insert","string_var n\nbegin function {n}\nSetFunctionValue (InsertNode player 3 \"%z\" n)\nend");
+  removeNode=compile("remove node","string_var n\nbegin function {n}\nSetFunctionValue (InsertNode player 2 \"%z\" n)\nend");
+  attach=compile("attach","string_var n\nbegin function {n}\nSetFunctionValue (AttachModel player 3 \"%z\" n)\nend");
+  detach=compile("detach","string_var n\nbegin function {n}\nSetFunctionValue (AttachModel player 2 \"%z\" n)\nend");
+  if(!lightOn)lightOn=compile("restore light","begin function {}\nTogglePipBoyLight 1\nSetFunctionValue 1\nend");
+ }
  bool init(){
   getPlayer=compile("player","player",true);getMenu=compile("menu","MenuMode",true);
   getCap=compile("center bottle cap","Caps001",true);
@@ -259,6 +327,7 @@ namespace {
   combatDisabled=compile("combat controls disabled","GetPlayerControlsDisabled 0 1 0 0 0 0 0",true);
   playerDead=compile("player dead","player.GetDead",true);
   killCameraQuery=compile("kill camera","IsInKillCam",true);
+  firstPersonQuery=compile("native camera mode","IsPC1stPerson",true);
   holster=compile("holster","begin function {}\nplayer.SetWeaponOut 0\nSetFunctionValue 1\nend");
   draw=compile("draw","begin function {}\nplayer.SetWeaponOut 1\nSetFunctionValue 1\nend");
   getWeapons=compile("weapons","player.GetAllItems 40 1",true);getAid=compile("aid","player.GetAllItems 47 1",true);
@@ -266,10 +335,7 @@ namespace {
   getModel=compile("model","ref item\nbegin function {item}\nSetFunctionValue (GetModelPath item)\nend");
   getCount=compile("count","ref item\nbegin function {item}\nSetFunctionValue (player.GetItemCount item)\nend");
   getDimension=compile("dimensions","ref item\nbegin function {item}\nSetFunctionValue (GetObjectDimensions X item + GetObjectDimensions Y item + GetObjectDimensions Z item)\nend");
-  insert=compile("insert","string_var n\nbegin function {n}\nSetFunctionValue (InsertNode player 3 \"%z\" n)\nend");
-  removeNode=compile("remove node","string_var n\nbegin function {n}\nSetFunctionValue (InsertNode player 2 \"%z\" n)\nend");
-  attach=compile("attach","string_var n\nbegin function {n}\nSetFunctionValue (AttachModel player 3 \"%z\" n)\nend");
-  detach=compile("detach","string_var n\nbegin function {n}\nSetFunctionValue (AttachModel player 2 \"%z\" n)\nend");
+  initWristHousingScripts();
   equip=compile("equip or consume","ref item\nint weapon\nbegin function {item,weapon}\nif player.GetItemCount item > 0\nplayer.EquipItemAlt item 0 1\nif weapon\nplayer.SetWeaponOut 1\nendif\nSetFunctionValue 1\nelse\nSetFunctionValue 0\nendif\nend");
   notice=compile("notice","string_var text\nbegin function {text}\nMessageExAlt 2 \"%z\" text\nSetFunctionValue 1\nend");
   getInventoryRefs=compile("owned item instances","ref item\nbegin function {item}\nSetFunctionValue (player.GetInvRefsForItem item)\nend");
@@ -279,8 +345,8 @@ namespace {
   moveRef=compile("position selected item","ref target\nfloat x\nfloat y\nfloat z\nbegin function {target,x,y,z}\ntarget.SetPosEx x y z\nSetFunctionValue 1\nend");
   takeRef=compile("return selected item","ref target\nbegin function {target}\ntarget.Activate player\nSetFunctionValue 1\nend");
   sprintAP=compile("sprint AP","player.GetAV ActionPoints",true);
-  lightOn=compile("restore wrist light","begin function {}\nTogglePipBoyLight 1\nSetFunctionValue 1\nend");
-  sprintDrain=compile("sprint AP cost","float amount\nbegin function {amount}\nplayer.DamageAV ActionPoints amount\nSetFunctionValue 1\nend");
+  lightOn=fc::nvse::loadFunction(*scripts, "Player/RestoreLight");
+  sprintDrain=fc::nvse::loadFunction(*scripts, "Player/DrainSprintAP");
   sprintAllowed=compile("sprint allowed","(player.GetDead == 0) && (player.IsSneaking == 0) && (player.IsSwimming == 0) && (player.GetAV InventoryWeight <= player.GetAV CarryWeight) && (GetPlayerControlsDisabled == 0)",true);
   ready=getPlayer&&getMenu&&getWeapons&&getAid&&getName&&getModel&&getCount&&insert&&removeNode&&attach&&detach&&equip&&notice&&rootScale&&getEquipped&&weaponOut&&holster&&draw&&getInventoryRefs&&inventoryRef&&moveRef&&takeRef;
   log("script initialization %s",ready?"READY":"FAILED; controls left unchanged");return ready;
@@ -633,8 +699,8 @@ namespace {
  void forgetHeldAid(){held_pose_adapter::pending=false;stickyAidButtons=false;mouthGate.reset();mouthDistance=-1;heldFood=false;aidHand=-1;aidGripLatch=false;aidDropPending=false;selectedRef=nullptr;heldAid={};}
  void clearAid(){
   if(aidHand>=0){
-   if(heldAid.id==0x15169)build_adapter::clearStim(playerForm());
-   else if(selectedRef&&build_adapter::grabbedItem()==selectedRef)build_adapter::stowGrab(playerForm());
+   if(!build_adapter::inventory120&&heldAid.id==0x15169)build_adapter::clearStim(playerForm());
+   else if(selectedRef&&build_adapter::grabbedItem()==selectedRef)build_adapter::stowSelectedGrab(playerForm(),selectedRef);
    else if(selectedRef&&aidDropPending)number(takeRef,selectedRef);
   }
   forgetHeldAid();
@@ -651,7 +717,7 @@ namespace {
   // All native ingestibles use their normal inventory-use effect. Food flags
   // describe subcategories, not whether a selected consumable may be used.
   mouthGate.reset();mouthDistance=-1;heldFood=item.form&&item.form->type==47&&item.id!=0x15169;
-  if(item.id==0x15169){if(!build_adapter::selectStim(playerForm())){clearAid();return false;}log("NATIVE STIM selected right count=%.0f",number(getCount,item.form));return true;}
+  if(!build_adapter::inventory120&&item.id==0x15169){if(!build_adapter::selectStim(playerForm())){clearAid();return false;}log("NATIVE STIM selected right count=%.0f",number(getCount,item.form));return true;}
   auto instance=ownedInstance(item.form);if(!instance){clearAid();return false;}
   double count=number(getCount,item.form);selectedRef=static_cast<Form*>(build_adapter::dropOneAid(playerForm(),item.form,instance->extra));
   if(selectedRef){instance->removed=true;aidDropPending=true;}
@@ -663,6 +729,27 @@ namespace {
  // An ordinary game-owned empty reference, handed to native TTR once. No
  // replacement physics, persistent hand latch, custom save records or cloning.
  unsigned lastEmptyBottle=0;
+ bool placeEmptyForPickup(Form* ref){
+  scene::Transform replacement{};
+  if(!held_pose_adapter::target(replacement))return false;
+  auto root=scene::root(ref);
+  if(!bottle_impact_adapter::body(root))return false;
+  // The held offset is computed from the actual rigid body at pickup.
+  // Wait for the reference move to reach the loaded scene before binding it.
+  static Script* place=nullptr;
+  if(!place)place=compile("empty bottle pose","ref target\nfloat x\nfloat y\nfloat z\nfloat ax\nfloat ay\nfloat az\nbegin function {target,x,y,z,ax,ay,az}\ntarget.SetAngleEx ax ay az 1\ntarget.SetPosEx x y z\nSetFunctionValue 1\nend");
+  constexpr float deg=57.295779513f;
+  const auto& r=replacement.r;
+  const auto ax=std::atan2(r[2][1],r[2][2])*deg;
+  const auto ay=-std::asin(std::clamp(r[2][0],-1.f,1.f))*deg;
+  const auto az=std::atan2(r[1][0],r[0][0])*deg;
+  if(!place||number(place,ref,bits(replacement.p.x),bits(replacement.p.y),bits(replacement.p.z),bits(ax),bits(ay),bits(az))!=1)return false;
+  root=scene::root(ref);
+  if(!root)return false;
+  const auto error=scene::distance(scene::world(root).p,replacement.p);
+  log("EMPTY BOTTLE placement ref=%08X position error=%.3f",ref->id,error);
+  return error<.4f;
+ }
  void leaveEmptyBottle(Form* base,double inventoryBefore,const scene::Transform* heldPose){
   if(!base||weaponTransition)return;auto player=playerForm();Form* ref=nullptr;
   // Reuse one empty already returned by another consumption mod, if present.
@@ -710,8 +797,7 @@ namespace {
   // Native CompileScript assigns registered FormIDs. API partial scripts have
   // ID zero and cannot be passed as ref arguments to JIP event registration.
   auto namedScript=[&](const std::string& path)->Script*{
-   auto loader=compile("native drink script",("CompileScript \"FilthyCasual/"+path+".txt\"").c_str(),true);
-   Element e;Script* result=nullptr;if(call(loader,e)&&e.type==2&&e.value.form)result=reinterpret_cast<Script*>(e.value.form);release(e);return result;
+   return fc::nvse::loadFunction(*scripts, path.c_str());
   };
   emptyEventFlag=namedScript("EmptyState");
   auto forms=compile("supported drink catalog","GetLoadedTypeArray 47",true);
@@ -747,9 +833,10 @@ namespace {
 
  void selectItem(int index){
   int hand=1; // The controls book alone belongs in the left hand.
-  if(index<0||index>=int(items.size()))return;Item chosen=items[index];bool weapon=openHand==1;close();
+  if(index<0||index>=int(items.size())||!items[index].form)return;Item chosen=items[index];bool weapon=openHand==1;close();
   if(bookForm&&chosen.id==bookForm->id)hand=0;
   if(number(getCount,chosen.form)<=0){tell("Item no longer in inventory");return;}
+  if(build_adapter::inventory120&&((build_adapter::grabbedHand()==1&&build_adapter::grabbedItem()!=selectedRef)||build_adapter::stimHand()==1)){tell("Free your right hand first");return;}
   clearAid();selectedWeaponID=0;Element e;u32 equippedID=0;if(call(getEquipped,e)&&e.type==2&&e.value.form)equippedID=e.value.form->id;release(e);
   build_adapter::clearStim(playerForm());build_adapter::stowGrab(playerForm());
   if(weapon&&equippedID==chosen.id&&number(weaponOut)){weaponHand=-1;number(holster);log("TOUCH HOLSTER %08X",chosen.id);tell("Holstered: "+chosen.name);return;}
@@ -847,14 +934,16 @@ namespace {
   int holdingHand=build_adapter::drawnWeaponHand();if(holdingHand<0)return;
   bookState.hand=holdingHand;
   if(!bookActive){bookState.open(now);bookActive=true;log("BOOK reader opened hand=%d",holdingHand);}
-  // A deliberate squeeze resumes native weapon handling, just like a gun.
-  // It must not silently remove the book from inventory or create loose clutter.
-  if(current.h[holdingHand].grip>.65f&&previous.h[holdingHand].grip<=.65f){weaponHand=-1;selectedWeaponID=0;log("BOOK grip: native weapon control resumed");}
-  // Deliberate set-down: hold the carrying grip and press its A/X button.
-  if(current.h[holdingHand].grip>.65f&&current.h[holdingHand].primary&&!previous.h[holdingHand].primary){
+  if(weaponHand==holdingHand&&selectedWeaponID==bookForm->id){
+   if(current.h[holdingHand].grip>.65f){weaponHand=-1;selectedWeaponID=0;}
+   else build_adapter::ignoreSyntheticBookSlotHold(holdingHand);
+  }
+  // Finish the grip + A/X gesture before creating loose clutter. TTR uses
+  // that same button to take held items, and a loose book falls under Havok.
+  if(current.h[holdingHand].grip>.65f&&previous.h[holdingHand].grip>.65f&&!current.h[holdingHand].primary&&previous.h[holdingHand].primary){
    auto instance=ownedInstance(bookForm);
    if(instance){
-    auto palm=scene::palm(scene::root(playerForm()),holdingHand);bookDropHand=holdingHand;
+    auto palm=physical_reload_adapter::gripPoint(holdingHand);bookDropHand=holdingHand;
     bookActive=false;bookState.close();bookVisible=false;bookRouted=false;bookCloseUntil=now+1000;weaponHand=-1;selectedWeaponID=0;number(holster);
     auto ref=static_cast<Form*>(build_adapter::dropOneAid(playerForm(),bookForm,instance->extra));
     if(ref){instance->removed=true;bookWorldRef=ref->id;number(bookPlace,ref);number(moveRef,ref,bits(palm.x),bits(palm.y),bits(palm.z));bookDropPending=true;bookDropDeadline=now+1500;log("BOOK physical transfer ref=%08X",bookWorldRef);}
@@ -928,6 +1017,43 @@ namespace {
   }
   selected=-1;touchSlot=-1;touchSince=0;openedAt=GetTickCount64();tell(openHand==1?"Touch to equip; center cap clears your hand":"Touch to hold; center cap returns held aid");return displayed>0;
  }
+ Item wheelItem(int hand,Form* form,bool preview){
+  if(!form || form->type!=(hand==1?40:47) || (hand==0&&(form->flags&0x400)))return {};
+  Item item;item.count=int(number(getCount,form));
+  if(item.count<=0)return {};
+  item.form=form;item.id=form->id;item.name=string(getName,form);
+  if(preview){
+   item.model=string(getModel,form);
+   if(item.model.empty()){
+    item.model=hand==1?"Weapons\\1HandPistol\\10mmPistol.NIF":"Clutter\\Chems\\Buffout01.NIF";
+    item.name+=" (generic preview)";
+   }
+   float dimension=float(number(getDimension,form));
+   item.scale=dimension>1?std::clamp(settings.size/dimension,.04f,1.5f):.25f;
+  }
+  return item;
+ }
+ bool readWheelInventory(int hand,std::vector<Item>& inventory,bool loadModels){
+  inventory.clear();
+  Element e;
+  if(!call(hand==1?getWeapons:getAid,e)||(e.type!=4&&!(e.type==1&&e.value.number==0))){release(e);return false;}
+  // An empty native inventory still exposes the neutral center cap.
+  auto count=e.type==4&&e.value.array?arrays->size(e.value.array):0;
+  if(count>4096){release(e);return false;}
+  std::vector<Element> values(count);
+  if(count&&!arrays->elements(e.value.array,values.data(),nullptr)){release(e);return false;}
+  for(auto& value:values){
+   if(value.type==2){
+    auto item=wheelItem(hand,value.value.form,loadModels);
+    if(item.form)inventory.push_back(std::move(item));
+   }
+   release(value);
+  }
+  release(e);
+  std::sort(inventory.begin(),inventory.end(),[](const Item&a,const Item&b){return a.name<b.name;});
+  return true;
+ }
+ #include "equipment_wheels.hpp"
  void open(int hand){
   if(!feature(hand==1?fc_features::Weapons:fc_features::Consumables))return;
   if(openHand>=0)close();items.clear();auto player=playerForm();auto root=scene::root(player);if(!root)return;
@@ -942,16 +1068,7 @@ namespace {
    if(!tutorialPublished)tutorialPublished=native_pose_dispatch::subscribe(kill_camera_head::restore,publishTutorial);
    if(!tutorialPublished){wheelCarrier=nullptr;tell("Vehicle selector unavailable");return;}
   }
-  Element e;if(!call(hand==1?getWeapons:getAid,e)||(e.type!=4&&!(e.type==1&&e.value.number==0))){release(e);tell("Inventory unavailable");return;}
-  // JIP returns a null array (or numeric zero) for an empty category. The cap
-  // remains usable without any outer items; no owned cap is required either.
-  auto count=e.type==4&&e.value.array?arrays->size(e.value.array):0;if(count>4096){release(e);return;}std::vector<Element> values(count);
-  if(count&&!arrays->elements(e.value.array,values.data(),nullptr)){release(e);return;}
-  for(auto& v:values){if(v.type==2&&v.value.form){Item item;item.form=v.value.form;item.id=item.form->id;item.name=string(getName,item.form);item.model=string(getModel,item.form);item.count=int(number(getCount,item.form));
-   if(item.count>0&&(hand==1||!(item.form->flags&0x400))){if(item.model.empty()){item.model=hand==1?"Weapons\\1HandPistol\\10mmPistol.NIF":"Clutter\\Chems\\Buffout01.NIF";item.name+=" (generic preview)";}
-    float dim=float(number(getDimension,item.form));item.scale=dim>1?std::clamp(settings.size/dim,.04f,1.5f):.25f;items.push_back(std::move(item));}}
-   release(v);
-  }release(e);std::sort(items.begin(),items.end(),[](const Item&a,const Item&b){return a.name<b.name;});
+  if(!wheelEquipment::readWheel(hand,items)){tell("Inventory unavailable");return;}
   openHand=hand;page=0;uiEpoch++;selectorOpen=true;if(!buildPage())close();
  }
  void saveSprint(){
@@ -959,6 +1076,7 @@ namespace {
   WritePrivateProfileStringA("Sprint","ShowNotification",sprintNoticeEnabled?"1":"0",settingsPath);
   char value[40];sprintf_s(value,"%.1f",sprintConfig.apPerSecond);WritePrivateProfileStringA("Sprint","APPerSecond",value,settingsPath);
   sprintf_s(value,"%.2f",sprintConfig.start);WritePrivateProfileStringA("Sprint","StartThreshold",value,settingsPath);
+  sprintf_s(value,"%.2f",sprintConfig.stop);WritePrivateProfileStringA("Sprint","StopThreshold",value,settingsPath);
   sprintf_s(value,"%.2f",sprintConfig.multiplier);WritePrivateProfileStringA("Sprint","SpeedMultiplier",value,settingsPath);
  }
  void saveLight(){
@@ -967,92 +1085,186 @@ namespace {
   auto write=[&](const char* key,float v){char text[40];sprintf_s(text,"%.3f",v);WritePrivateProfileStringA("WristLight",key,text,settingsPath);};
   auto& c=wrist_light::config;write("Brightness",c.brightness);write("BeamDegrees",c.angle);write("RangeMetres",c.range/69.99125f);write("Red",c.rgb[0]);write("Green",c.rgb[1]);write("Blue",c.rgb[2]);write("ForwardCm",c.forward/.6999125f);write("AboveCm",c.above/.6999125f);
  }
+ void saveComfort(){auto& c=comfortConfig;auto put=[&](const char* section,const char* key,float value){char text[32];sprintf_s(text,"%.3f",value);WritePrivateProfileStringA(section,key,text,settingsPath);};
+  auto flag=[&](const char* section,const char* key,unsigned value){WritePrivateProfileStringA(section,key,value?"1":"0",settingsPath);};
+  flag("Hands","IndexFingers",c.fingers);flag("Hands","CustomGrip",c.grip);flag("Hands","Smoothing",c.smoothing);flag("Walking","Enabled",c.walking);flag("Walking","AutoWalk",c.autoWalk);put("Hands","GripPress",c.press);put("Hands","GripRelease",c.release);put("Hands","SmoothingMs",c.smoothMs);put("Walking","Speed",c.walkSpeed);put("Walking","Deadzone",c.deadzone);put("Walking","RunStart",c.runStart);
+ }
  void heightText(){settingsText();}
+ void adjustSprintStart(int direction){
+  std::lock_guard<std::mutex> lock(comfortMutex);
+  auto& c=comfortConfig;
+  const float minimum=c.walking?std::max(.80f,c.runStart+.12f):.80f;
+  sprintConfig.start=std::clamp(sprintConfig.start+direction*.01f,minimum,1.f);
+  sprintConfig.stop=sprintConfig.start-.07f;
+  c.sprintStart=sprintConfig.start;
+  fc_comfort::sanitize(c);
+ }
  void settingsText(){
-  fc_settings::View v;v.epoch=uiEpoch;v.page=settingsPage;
-  auto row=[&](const char* label,const std::string& value,int kind,const char* detail){auto& r=v.rows[v.count++];strcpy_s(r.label,label);strcpy_s(r.value,value.c_str());r.kind=kind;strcpy_s(r.detail,detail);};
-  auto fixed=[](float n,int digits=1){char t[40];sprintf_s(t,"%.*f",digits,n);return std::string(t);};
-  auto on=[](bool value){return value?"ON":"OFF";};
-  if(settingsPage==fc_settings::Home){
-   strcpy_s(v.title,"FILTHY CASUALS / SETTINGS");
-   row("Seated height",seatNames[seatContext],fc_settings::Action,"Adjust your current seat. Default, car, flight and creature heights save separately.");
-   row("Sprint","OPEN",fc_settings::Action,"Speed, AP use, stick activation and the sprint notification.");
-   row("Wrist flashlight","OPEN",fc_settings::Action,"Brightness, reach, beam width, colour and lamp position.");
-   row("Feature selection","OPEN",fc_settings::Action,"Choose which optional features are enabled.");
-   row("Controller mapping","OPEN",fc_settings::Action,"Edit button mappings. Enable Controller Remapping in Feature Selection to apply them.");
-   if(world_lighting::settingsVisible)row("World lighting","OPEN",fc_settings::Action,"Separate optional shadows and volumetric lighting. Unavailable effects cannot be enabled.");
-   row("Save and close","CLOSE",fc_settings::Action,"Close settings and return to the game.");
-  }else if(settingsPage==fc_settings::Height){
-   sprintf_s(v.title,"SEATED HEIGHT / %s",seatNames[seatContext]);
-   row("Height adjustment",fixed(heightOffset*100,0)+" cm",fc_settings::Number,"Left/right or -/+ adjusts eye height by 1 cm. Saved for this seat.");
-   row("Calibrate height",seatContext?"RESET SEAT":"CALIBRATE",fc_settings::Action,"Default: match your target eye height while seated. In vehicles: reset this seat offset.");
-   row("Reset adjustment","RESET",fc_settings::Action,"Restore zero height adjustment for this seat only.");
-   row("Selector messages",on(showSelectorPopups),fc_settings::Toggle,"Show item-selector status messages. This does not hide height-save confirmations.");
-  }else if(settingsPage==fc_settings::Sprint){
-   strcpy_s(v.title,"SPRINT");
-   row("Sprint enabled",on(sprintConfig.enabled),fc_settings::Toggle,"Sprint when the movement stick reaches your activation point. Requires Sprint in Feature Selection.");
-   row("Sprint speed",fixed(sprintConfig.multiplier,2)+"x",fc_settings::Number,"Multiplier of normal movement speed while sprinting.");
-   row("AP drain",fixed(sprintConfig.apPerSecond,0)+" / second",fc_settings::Number,"Action Points used each second. Zero allows sprinting without AP cost.");
-   row("Start at stick position",fixed(sprintConfig.start*100,0)+"%",fc_settings::Number,"100% is the forward edge of the stick. Lower values start sprinting earlier.");
-   row("Show sprint notification",on(sprintNoticeEnabled),fc_settings::Toggle,"Briefly show Sprinting when a sprint starts.");
-   if(!feature(fc_features::Sprint))strcpy_s(v.note,"Sprint is disabled in Feature Selection. These preferences are still saved.");
-  }else if(settingsPage==fc_settings::Light){
-   strcpy_s(v.title,"WRIST FLASHLIGHT");auto& c=wrist_light::config;
-   row("Wrist flashlight",on(c.enabled),fc_settings::Toggle,"Use the wrist-guided light when the native flashlight is switched on.");
-   row("Brightness",fixed(c.brightness),fc_settings::Number,"Increase or decrease the light intensity.");
-   row("Beam width",fixed(c.angle,0)+" degrees",fc_settings::Number,"A wider beam covers more of the area in front of your wrist.");
-   row("Reach",fixed(c.range/69.99125f,0)+" metres",fc_settings::Number,"Maximum light distance. The beam fades with distance.");
-   const char* colour=c.rgb[0]<.8f?"GREEN":c.rgb[1]<.8f?"AMBER":c.rgb[2]<.9f?"WARM WHITE":"WHITE";
-   row("Light colour",colour,fc_settings::Number,"Choose warm white, white, green or amber.");
-   row("Lamp position","OPEN",fc_settings::Action,"Adjust the beam's position relative to your wrist.");
-   if(!feature(fc_features::Light))strcpy_s(v.note,"Wrist Light is disabled in Feature Selection. These preferences are still saved.");
-  }else if(settingsPage==fc_settings::WorldLighting){
-   strcpy_s(v.title,"WORLD LIGHTING");
-   const auto available=world_lighting::released;
-   const auto active=world_lighting::effective(world_lighting::preferences,available);
-   row("Shadows",available.shadows?on(active.shadows):"UNAVAILABLE",available.shadows?fc_settings::Toggle:fc_settings::Unavailable,
-       "Sunlight and indoor-light shadows. The wrist flashlight always casts shadows.");
-   row("Volumetric lighting",available.volumetrics?on(active.volumetrics):"UNAVAILABLE",available.volumetrics?fc_settings::Toggle:fc_settings::Unavailable,
-       "Shadowed light scattering, rendered at half resolution. Independent of surface shadows.");
-   strcpy_s(v.note,"Experimental lighting. Both default off; choices save independently.");
-  }else{
-   strcpy_s(v.title,"WRIST FLASHLIGHT / POSITION");auto& c=wrist_light::config;
-   row("Forward offset",fixed(c.forward/69.99125f*100)+" cm",fc_settings::Number,"Move the beam origin toward or away from your knuckles.");
-   row("Upward offset",fixed(c.above/69.99125f*100)+" cm",fc_settings::Number,"Move the beam origin above the wrist.");
+  fc_settings::View v;v.epoch=uiEpoch;v.page=settingsPage;fc_comfort::Config comfort;
+  bool fresh=false;
+  if(settingsPage==fc_settings::Hands||settingsPage==fc_settings::Walking){
+   std::lock_guard<std::mutex> lock(comfortMutex);
+   comfort=comfortConfig;
+   const auto now=GetTickCount64();
+   fresh=(skeletalAt[0]&&now-skeletalAt[0]<150)||(skeletalAt[1]&&now-skeletalAt[1]<150);
   }
-  settingsNav.selected=std::clamp(settingsNav.selected,0,int(v.count));v.selected=settingsNav.selected;
+  namespace pages = fc_settings::pages;
+  switch(settingsPage){
+  case fc_settings::WristHome: {
+   if(fieldMenu){
+    strcpy_s(v.title,"GENERAL SETTINGS");
+    if(feature(fc_features::Remapping))pages::add(v,"Controller mapping","OPEN",fc_settings::Action,"Edit, save or load a control profile.");
+    if(feature(fc_features::Light))pages::add(v,"Wrist flashlight","OPEN",fc_settings::Action,"Adjust the installed wrist light.");
+    if(ttr120_rt_head_shadow::installed())pages::add(v,"RT head shadow",ttr120_rt_head_shadow::enabled.load()?"ON":"OFF",fc_settings::Toggle,"Include your character head in ray-traced shadows.");
+    if(feature(fc_features::Reload)){bool manualNow=false;if(build_adapter::readManualReload(manualNow))pages::add(v,"Reload mode",manualNow?"MANUAL":"AUTOMATIC",fc_settings::Toggle,"Automatic reloads for you. Manual uses Kupo's physical reload.");}
+    for(int id:{fc_features::Weapons,fc_features::Consumables,fc_features::Fingers})
+     if(feature(id))pages::add(v,fc_features::definitions[id].label,"ON",fc_settings::Unavailable,"Selected in the MO2 installer.");
+    if(!v.count)pages::add(v,"Installed modules","NONE",fc_settings::Unavailable,"Select gameplay modules in the MO2 installer.");
+    break;
+   }
+   bool manual=false;
+   const bool canReload=build_adapter::readManualReload(manual);
+   pages::wristHome(v, seatNames[seatContext], canReload, manual, feature(fc_features::Tutorial), tutorialEnabled);
+   break;
+  }
+  case fc_settings::WristFeatures: {
+   pages::features(v, wristFeatures, wristFeaturePage);
+   break;
+  }
+  case fc_settings::WristControls: {
+   pages::remapping(v);
+   break;
+  }
+  case fc_settings::Home: {
+   pages::home(v, seatNames[seatContext]);
+   break;
+  }
+  case fc_settings::Height: {
+   pages::height(v, seatNames[seatContext], seatContext, heightOffset, showSelectorPopups);
+   break;
+  }
+  case fc_settings::Sprint: {
+   pages::sprint(v, sprintConfig, sprintNoticeEnabled, feature(fc_features::Sprint));
+   break;
+  }
+  case fc_settings::Light: {
+   pages::light(v, wrist_light::config, feature(fc_features::Light));
+   break;
+  }
+  case fc_settings::Comfort: {
+   pages::comfort(v);
+   if(feature(fc_features::Driving) && GetModuleHandleW(L"FilthyCasualVehicles.dll")){
+    const char* levels[]={"NORMAL","HEAVY","INSANE"};
+    pages::add(v,"Crash strength",levels[crashStrength],fc_settings::Number,"Change how far a struck car slides. Select to cycle or use the arrows.");
+   }
+   break;
+  }
+  case fc_settings::Hands: {
+   pages::hands(v, comfort, fresh);
+   break;
+  }
+  case fc_settings::Walking: {
+   pages::walking(v, comfort);
+   break;
+  }
+  default: {
+   pages::lampPosition(v, wrist_light::config);
+   break;
+  }
+  }
+  if(wristSettings&&!wristSettingsStatus.empty())strncpy_s(v.note,wristSettingsStatus.c_str(),_TRUNCATE);
+  settingsNav.selected=std::clamp(settingsNav.selected,0,int(v.count)-(wristSettings?1:0));v.selected=settingsNav.selected;
   std::lock_guard<std::mutex> lock(settingsMutex);settingsView=v;
  }
- void openSettings(){settingsPage=fc_settings::Home;settingsNav={};settingsHover=-1;heightMenu=true;++uiEpoch;settingsText();}
- void saveHeight(){char value[32];sprintf_s(value,"%.1f",heightOffset*100);seatOffsets[seatContext]=heightOffset.load();WritePrivateProfileStringA("Seated",seatKeys[seatContext],value,settingsPath);log("HEIGHT saved context=%s offset=%s cm",seatNames[seatContext],value);}
+ void openSettings(){if(wristSettings||nativeSettingsAvailable())return;settingsPage=fc_settings::Home;settingsNav={};settingsHover=-1;heightMenu=true;++uiEpoch;settingsText();}
+ void saveHeight(float offset){
+  if(offset==heightOffset.load())return;
+  char value[32];sprintf_s(value,"%.1f",offset*100);
+  if(!WritePrivateProfileStringA("Seated",seatKeys[seatContext],value,settingsPath)){
+   tell("Could not save the seat height. Previous height kept.",true);
+   return;
+  }
+  const float saved=float(atof(value))*.01f;
+  seatOffsets[seatContext]=saved;heightOffset=saved;
+  log("HEIGHT saved context=%s offset=%s cm",seatNames[seatContext],value);
+ }
  void settingsBack(){
   settingsHover=-1;settingsNav={};
-  if(settingsPage==fc_settings::Home){saveHeight();heightMenu=false;tell("Settings saved",true);return;}
-  settingsPage=settingsPage==fc_settings::LampPosition?fc_settings::Light:fc_settings::Home;settingsText();
+  wristSettingsStatus.clear();
+  if(settingsPage==fc_settings::WristHome){wristSettings=false;return;}
+  if(settingsPage==fc_settings::Home){heightMenu=false;tell("Settings saved",true);return;}
+  settingsPage=settingsPage==fc_settings::LampPosition?fc_settings::Light:(settingsPage==fc_settings::Hands||settingsPage==fc_settings::Walking)?fc_settings::Comfort:wristSettings?fc_settings::WristHome:fc_settings::Home;settingsText();
  }
  void settingsActivate(int direction,bool select){
   int row=settingsNav.selected;auto oldPage=settingsPage;
   unsigned count;{std::lock_guard<std::mutex> lock(settingsMutex);count=settingsView.count;}
   if(row==int(count)){if(select)settingsBack();return;}
-  if(settingsPage==fc_settings::Home){if(!select)return;
+  if(wristSettings)wristSettingsStatus.clear();
+  if(settingsPage==fc_settings::WristHome){
+   if(fieldMenu){
+    const bool editor=feature(fc_features::Remapping);
+    const bool hasLight=feature(fc_features::Light);
+    const bool hasRtHead=ttr120_rt_head_shadow::installed();
+    const int rtHeadRow=int(editor)+int(hasLight);
+    if(select&&editor&&row==0)settingsPage=fc_settings::WristControls;
+    else if(select&&hasLight&&row==int(editor))settingsPage=fc_settings::Light;
+    else if(hasRtHead&&row==rtHeadRow&&(select||direction)){
+     const bool next=direction?direction>0:!ttr120_rt_head_shadow::enabled.load();
+     ttr120_rt_head_shadow::enabled.store(next);
+     WritePrivateProfileStringA("RayTracing","PlayerHeadShadow",next?"1":"0",settingsPath);
+     log("TTR RT head shadow toggled=%d",next?1:0);
+    }
+    else if(feature(fc_features::Reload)&&row==rtHeadRow+int(hasRtHead)&&(select||direction)){
+     if(!changeReloadMode(direction,false))wristSettingsStatus="Could not change reload mode.";
+    }
+    else return;
+   }else if(row==0){
+    if((select||direction)&&!changeReloadMode(direction,false))wristSettingsStatus="Could not change reload mode.";
+   }else if(row==7){
+    if(select&&feature(fc_features::Tutorial))setTutorial(!tutorialEnabled);
+   }else if(select){
+    constexpr fc_settings::Page pages[]{fc_settings::WristHome,fc_settings::Height,fc_settings::Sprint,
+        fc_settings::Light,fc_settings::Comfort,fc_settings::WristFeatures,fc_settings::WristControls};
+    settingsPage=pages[row];
+    if(settingsPage==fc_settings::WristFeatures){wristFeaturePage=0;const auto available=availableFeatures();wristFeatures.begin(featureMask,available);wristFeatures.available=available;}
+   }
+  }else if(settingsPage==fc_settings::WristFeatures){
+   if(!select)return;
+   const auto featureRows=fc_settings::pages::wristFeatureRows(wristFeatures.available,wristFeaturePage);
+   if(row<featureRows.count){wristFeatures.toggle(featureRows.ids[row]);}
+   else if(row<featureRows.count+2){
+    wristFeaturePage=(wristFeaturePage+(row==featureRows.count?featureRows.pages-1:1))%featureRows.pages;
+    settingsNav={};
+   }else if(fc_features::write(featurePath,wristFeatures.pending)){
+    const bool restart=fc_features::restartNeeded(wristFeatures.pending,addonSessionMask);
+    applyFeatures(wristFeatures.pending);settingsPage=fc_settings::WristHome;
+    wristSettingsStatus=restart?"Saved. Restart for add-on changes.":"Features saved.";
+   }else wristSettingsStatus="Could not save features.";
+  }else if(settingsPage==fc_settings::WristControls){
+   return; // The device host gives the existing input editor its own focus.
+  }else if(settingsPage==fc_settings::Home){if(!select)return;
    if(row==0)settingsPage=fc_settings::Height;
    else if(row==1)settingsPage=fc_settings::Sprint;
    else if(row==2)settingsPage=fc_settings::Light;
    else if(row==3){openFeatures();return;}
-   else if(row==4){auto m=GetModuleHandleW(L"SeatedInput.dll");using Open=void(__cdecl*)();auto fn=m?reinterpret_cast<Open>(GetProcAddress(m,"SC_OpenControls")):nullptr;if(fn){saveHeight();heightMenu=false;fn();}return;}
-   else if(row==5&&world_lighting::settingsVisible)settingsPage=fc_settings::WorldLighting;
+   else if(row==4){auto m=GetModuleHandleW(L"SeatedInput.dll");using Open=void(__cdecl*)();auto fn=m?reinterpret_cast<Open>(GetProcAddress(m,"SC_OpenControls")):nullptr;if(fn){heightMenu=false;fn();}return;}
+   else if(row==5)settingsPage=fc_settings::Comfort;
    else {settingsBack();return;}
   }else if(settingsPage==fc_settings::Height){
-   if(row==0&&direction)heightOffset=std::clamp(heightOffset+direction*.01f,-.5f,seatContext?.5f:1.2f);
-   else if(row==1&&select&&physicalHeight>.2f)heightOffset=seatContext?0:std::clamp(desiredHeight-physicalHeight.load(),-.5f,1.2f);
-   else if(row==2&&select)heightOffset=0;
+   if(row==0&&direction)saveHeight(std::clamp(heightOffset+direction*.01f,-.5f,seatContext?.5f:1.2f));
+   else if(row==1&&select&&!seatContext){
+    float sample=0;
+    {std::lock_guard<std::mutex> lock(heightSampleMutex);if(heightSampleAt&&GetTickCount64()-heightSampleAt<300)sample=physicalHeight.load();}
+    if(sample>.2f)saveHeight(std::clamp(desiredHeight-sample,-.5f,1.2f));
+    else {tell("Hold your head steady, then calibrate again",true);return;}
+   }
+   else if(row==2&&select)saveHeight(0);
    else if(row==3&&(select||direction)){showSelectorPopups=direction?direction>0:!showSelectorPopups;WritePrivateProfileStringA("UI","ShowSelectorPopups",showSelectorPopups?"1":"0",settingsPath);}
-   saveHeight();
   }else if(settingsPage==fc_settings::Sprint){
    if(row==0&&(select||direction))sprintConfig.enabled=direction?direction>0:!sprintConfig.enabled;
    else if(row==1&&direction)sprintConfig.multiplier=std::clamp(sprintConfig.multiplier+direction*.1f,1.f,2.5f);
    else if(row==2&&direction)sprintConfig.apPerSecond=std::clamp(sprintConfig.apPerSecond+direction,0.f,100.f);
-   else if(row==3&&direction){sprintConfig.start=std::clamp(sprintConfig.start+direction*.01f,.8f,1.f);sprintConfig.stop=std::min(sprintConfig.stop,sprintConfig.start-.02f);}
+   else if(row==3&&direction)adjustSprintStart(direction);
    else if(row==4&&(select||direction))sprintNoticeEnabled=direction?direction>0:!sprintNoticeEnabled;
    saveSprint();
   }else if(settingsPage==fc_settings::Light){auto& c=wrist_light::config;
@@ -1063,14 +1275,25 @@ namespace {
    else if(row==4&&direction){const float colours[][3]={{1,.93f,.78f},{1,1,1},{.55f,1,.55f},{1,.6f,.25f}};int preset=c.rgb[0]<.8f?2:c.rgb[1]<.8f?3:c.rgb[2]<.9f?0:1;memcpy(c.rgb,colours[(preset+direction+4)%4],sizeof c.rgb);}
    else if(row==5&&select)settingsPage=fc_settings::LampPosition;
    saveLight();
-  }else if(settingsPage==fc_settings::WorldLighting){
-   const auto available=world_lighting::released;auto next=world_lighting::preferences;
-   if(row==0||row==1){bool& value=row==0?next.shadows:next.volumetrics;
-    if(world_lighting::change(value,row==0?available.shadows:available.volumetrics,direction,select)){
-     if(world_lighting::save(settingsPath,row==0,value)){world_lighting::preferences=next;world_render::requested=world_lighting::releaseFlags((next.shadows?1u:0u)|(next.volumetrics?2u:0u));}
-     else tell("Could not save lighting settings. Unchanged.",true);
-    }
+  }else if(settingsPage==fc_settings::Comfort){
+   if(row==2 && feature(fc_features::Driving)){
+    const int next=select?(crashStrength+1)%3:std::clamp(crashStrength+direction,0,2);
+    const char digits[]={char('0'+next),0};
+    if(WritePrivateProfileStringA("Driving","CrashStrength",digits,settingsPath))crashStrength=next;
+   }else if(select&&row<2)settingsPage=row?fc_settings::Walking:fc_settings::Hands;
+  }else if(settingsPage==fc_settings::Walking&&row==3){
+   if(direction){adjustSprintStart(direction);saveSprint();}
+  }else if(settingsPage==fc_settings::Hands||settingsPage==fc_settings::Walking){
+   std::lock_guard<std::mutex> lock(comfortMutex);auto& c=comfortConfig;auto toggle=[&](uint32_t& value){if(select||direction)value=direction?direction>0:!value;};
+   if(settingsPage==fc_settings::Hands){if(row==0)toggle(c.fingers);else if(row==1)toggle(c.grip);else if(row==2&&direction)c.press+=direction*.05f;else if(row==3&&direction)c.release+=direction*.05f;else if(row==4)toggle(c.smoothing);else if(row==5&&direction)c.smoothMs+=direction;}
+   else {
+    if(row==0)toggle(c.walking);
+    else if(row==1&&direction)c.deadzone=std::min(c.deadzone+direction*.01f,c.runStart-.10f);
+    else if(row==2&&direction)c.runStart+=direction*.01f;
+    else if(row==4&&direction)c.walkSpeed+=direction*.05f;
+    else if(row==5)toggle(c.autoWalk);
    }
+   fc_comfort::sanitize(c);saveComfort();
   }else{auto& c=wrist_light::config;if(direction){if(row==0)c.forward=std::clamp(c.forward+direction*.7f,-7.f,14.f);else c.above=std::clamp(c.above+direction*.7f,0.f,7.f);}saveLight();}
   if(settingsPage!=oldPage){settingsNav={};settingsHover=-1;}
   settingsText();
@@ -1091,15 +1314,38 @@ namespace {
   else if(confirm)settingsActivate(0,true);
  }
 
- void toggleReload(){
-   if(!feature(fc_features::Reload))return;
+ void applyReloadPreference(){
+   if(!nativeReloadCaptured)nativeReloadCaptured=build_adapter::readManualReload(nativeReloadManual);
+   if((reloadModeExplicit||feature(fc_features::Reload))&&!reloadPreferenceApplied&&nativeReloadCaptured&&
+      build_adapter::setManualReload(!automaticReload)){
+    reloadPreferenceApplied=true;
+    log("RELOAD preference applied: %s",automaticReload?"automatic":"manual");
+   }
+ }
+
+ bool toggleReload(bool notify){
+   return feature(fc_features::Reload)&&changeReloadMode(0,notify);
+ }
+
+ bool changeReloadMode(int direction,bool notify){
    bool manual=false;
-   if(build_adapter::readManualReload(manual)&&build_adapter::setManualReload(!manual)){
-    automaticReload=manual;
-    WritePrivateProfileStringA("Weapons","AutomaticReload",automaticReload?"1":"0",settingsPath);
-    tell(automaticReload?"Automatic reload ON":"Manual reload ON",true);
-    log("RELOAD MODE: %s",automaticReload?"automatic":"manual");
-   }else{tell("Reload mode unavailable; unchanged",true);log("RELOAD MODE: native toggle refused");}
+   if(build_adapter::readManualReload(manual)){
+    const bool nextManual=direction?direction<0:!manual;
+    if(nextManual==manual)return true;
+    if(build_adapter::setManualReload(nextManual)){
+     if(WritePrivateProfileStringA("Weapons","ReloadPreference",nextManual?"Manual":"Automatic",settingsPath)){
+      automaticReload=!nextManual;
+      reloadModeExplicit=reloadPreferenceApplied=true;
+      if(notify)tell(automaticReload?"Automatic reload ON":"Manual reload ON",true);
+      log("RELOAD MODE: %s",automaticReload?"automatic":"manual");
+      return true;
+     }
+     build_adapter::setManualReload(manual);
+    }
+   }
+   if(notify)tell("Reload mode unavailable; unchanged",true);
+   log("RELOAD MODE: change refused");
+   return false;
  }
  void cullNode(void* node,bool hidden){if(node){auto& flags=scene::field<unsigned>(node,0x30);flags=hidden?flags|1:flags&~1u;}}
  void cullWristBranch(void* node,bool hidden,int depth=0){
@@ -1247,7 +1493,7 @@ namespace {
   if(!want)clearTutorialVisual();
   tutorialEnabled=want&&tutorialDataLoaded&&tutorialEditorQuery&&tutorialRoundsQuery&&tutorialCapacityQuery;
   tutorialStep=reload_tutorial::Step::Hidden;tutorialForm=0;tutorialWeapon=nullptr;tutorialEditor.clear();
-  tell(tutorialEnabled?"Weapon tutorial ON\nDouble-click Menu to turn it off":want?"Tutorial metadata unavailable; native controls unchanged":"Weapon tutorial OFF",true);
+  if(!usingWristSettings())tell(tutorialEnabled?"Weapon tutorial ON":want?"Tutorial metadata unavailable":"Weapon tutorial OFF",true);
  }
  void tickTutorial(){
   tutorialNative={};
@@ -1333,20 +1579,34 @@ namespace {
   out<<"]}";
  }
  void updateSeatContext(){
-  seatOffsets[seatContext]=heightOffset.load();
   using Context=int(__cdecl*)();auto mod=GetModuleHandleW(L"FilthyCasualVehicles.dll");auto fn=mod?reinterpret_cast<Context>(GetProcAddress(mod,"FC_SeatContext")):nullptr;
   int next=fn?fn():0;if(next<0||next>4)next=0;
-  if(next!=seatContext){seatContext=next;heightOffset=seatOffsets[next].load();mouthGate.reset();if(heightMenu)heightText();}
+  if(next!=seatContext){
+   seatContext=next;heightOffset=seatOffsets[next].load();mouthGate.reset();
+   if(heightMenu&&settingsPage==fc_settings::Height){settingsNav={};settingsHover=-1;heightText();}
+  }
  }
  void clearBeam(){
   wrist_light::restore();wrist_light::beamPin.restore();wrist_light::clearSocket();
-  for(auto& n:wrist_light::cones)n=nullptr;wrist_light::lamp=nullptr;wrist_light::gloveBand=nullptr;wrist_light::mount=nullptr;wrist_light::plug=nullptr;for(auto& n:wrist_light::cable)n=nullptr;
+  wrist_light::lamp=nullptr;wrist_light::gloveBand=nullptr;wrist_light::mount=nullptr;wrist_light::plug=nullptr;for(auto& n:wrist_light::cable)n=nullptr;
   // Return the pinned visual before removing our mount. A surviving mount
   // otherwise makes InsertNode fail on reload and prevents the beam rebind.
   if(beamAttached)number(detach,"FCWristBeamMount|FilthyCasual\\wrist-beam.nif");
   if(beamInserted)number(removeNode,"FCWristBeamMount");
   beamInserted=beamAttached=false;beamRetry=0;
   scene::release(beamRig);beamRig=nullptr;
+ }
+ void bindWristHousing(void* root,ULONGLONG now,bool keepParent=false){
+  if(!root||wrist_light::beamPin.node||now<beamRetry)return;
+  beamRetry=now+3000;
+  if(!beamRig){beamRig=root;scene::retain(beamRig);}
+  if(!beamInserted)beamInserted=scene::find(root,"FCWristBeamMount")||number(insert,"FCWristBeamMount")!=0;
+  if(beamInserted&&!beamAttached)beamAttached=scene::find(root,"FCWristBeam")||number(attach,"FCWristBeamMount|FilthyCasual\\wrist-beam.nif")!=0;
+  if(beamAttached){
+   const bool bound=wrist_light::bindBeam(scene::find(root,"FCWristBeam"),keepParent);
+   log("WRIST LIGHT beam insert=%d attach=%d bind=%d keepParent=%d",beamInserted,beamAttached,bound,keepParent?1:0);
+   if(!bound)beamAttached=false;
+  }
  }
  void tickSprint(const Input& current,bool usable,ULONGLONG now){
   float dt=sprintAt&&now>=sprintAt?float(now-sprintAt)*.001f:0;sprintAt=now;
@@ -1360,10 +1620,28 @@ namespace {
   if(sprintState.active&&!wasSprinting&&sprintNoticeEnabled){sprintNoticeUntil=now+2200;++sprintNoticeCount;log("SPRINT start cue");}
   if(!sprintState.active)sprintNoticeUntil=0;
  }
- void openFeatures(){
-  if(selectorOpen)close();settingsHover=-1;pendingControl=-1;featureHover=-1;featureEvent=-1;
+ uint32_t availableFeatures(){
   uint32_t available=fc_features::coreMask;
-  if(auto module=GetModuleHandleW(L"FilthyCasualVehicles.dll"))if(GetProcAddress(module,"FC_FeatureGateVersion"))available|=fc_features::addonMask;
+  if(!bookForm)available&=~fc_features::bit(fc_features::Book);
+  if(auto module=GetModuleHandleW(L"FilthyCasualVehicles.dll"))if(GetProcAddress(module,"FC_FeatureGateVersion")){
+   static auto cars=compile("driving requirement","IsModLoaded \"UmDrivingVIIIb.esp\"",true);
+   if(number(cars))available|=fc_features::bit(fc_features::Driving);
+  }
+  if(auto module=GetModuleHandleW(L"FilthyCasualPool.dll"))if(GetProcAddress(module,"FC_FeatureGateVersion"))available|=fc_features::bit(fc_features::Pool);
+  if(auto module=GetModuleHandleW(L"FilthyCasualSettlements.dll"))if(GetProcAddress(module,"FC_SettlementDesk")){
+   static auto master=compile("Workshop requirement","IsModLoaded \"Wasteland Forts.esm\"",true);
+   if(number(master))available|=fc_features::bit(fc_features::Workshop);
+  }
+  if(auto module=GetModuleHandleW(L"FilthyCasualEnclave.dll"))if(GetProcAddress(module,"FC_EnclaveMode")){
+   static auto master=compile("Command requirement","IsModLoaded \"EnclaveCommanderNV.esm\"",true);
+   if(number(master))available|=fc_features::bit(fc_features::Command);
+  }
+  return available;
+ }
+ void openFeatures(){
+  if(usingWristSettings())return;
+  if(selectorOpen)close();settingsHover=-1;pendingControl=-1;featureHover=-1;featureEvent=-1;
+  const auto available=availableFeatures();
   std::lock_guard<std::mutex> lock(featureMutex);featureSelection.begin(featureMask,available);
   featureView={};featureView.visible=1;featureView.epoch=++uiEpoch;featureView.pending=featureSelection.pending;featureView.available=available;
   strcpy_s(featureView.status,"Stick: page / select | A / trigger: toggle | B: cancel");
@@ -1371,6 +1649,12 @@ namespace {
  }
  void applyFeatures(uint32_t mask){
   uint32_t old=featureMask.exchange(mask&fc_features::allowedMask);
+  if((old^mask)&fc_features::vehicleMask){
+   const auto vehicles=GetModuleHandleW(L"FilthyCasualVehicles.dll");
+   using Notify=void(__cdecl*)(bool,bool,bool);
+   const auto notify=vehicles?reinterpret_cast<Notify>(GetProcAddress(vehicles,"FC_VehicleFeaturesChanged")):nullptr;
+   if(notify)notify(feature(fc_features::Driving),feature(fc_features::Flight),feature(fc_features::Riding));
+  }
   if((old^mask)&fc_features::bit(fc_features::Bottles)){
    number(emptyEventFlag,"FC.Empty.Enabled",feature(fc_features::Bottles)?1:0);
    // Clear once at the transition, not by polling every disabled frame.
@@ -1386,7 +1670,11 @@ namespace {
   if(!feature(fc_features::Weapons)){weaponHand=-1;selectedWeaponID=0;}
   if(!feature(fc_features::Consumables)){aidGripLatch=false;stickyAidButtons=false;}
   mouthGate.reset();
-  if((old^mask)&fc_features::bit(fc_features::Reload)){if(!feature(fc_features::Reload)&&nativeReloadCaptured)build_adapter::setManualReload(nativeReloadManual);reloadPreferenceApplied=false;}
+  if(!reloadModeExplicit&&((old^mask)&fc_features::bit(fc_features::Reload))){
+   reloadPreferenceApplied=false;
+   if(feature(fc_features::Reload))applyReloadPreference();
+   else if(nativeReloadCaptured)build_adapter::setManualReload(nativeReloadManual);
+  }
   log("FEATURES applied core=%08X addons-next-launch=%08X",mask&fc_features::coreMask,mask&fc_features::addonMask);
  }
  void featureTick(const Input& current,ULONGLONG now){
@@ -1408,8 +1696,8 @@ namespace {
    else if(row==fc_features::Count)featureSelection.clear();
    else if(row==fc_features::Count+1){
     if(fc_features::write(featurePath,featureSelection.pending)){
-     bool restart=((featureSelection.pending^addonSessionMask)&fc_features::addonMask)!=0;
-     applyFeatures(featureSelection.pending);featurePrompt=false;featureMenu=false;heightMenu=false;featureView.visible=0;
+     bool restart=fc_features::restartNeeded(featureSelection.pending,addonSessionMask);
+     applyFeatures(featureSelection.pending);featureMenu=false;heightMenu=false;featureView.visible=0;
      tell(restart?"Features saved. Restart the game to apply addon changes.":"Features saved",true);return;
     }else strcpy_s(featureView.status,"Could not save settings. Selections have not been applied.");
    }else if(row==fc_features::Count+3||row==fc_features::Count+4){
@@ -1420,67 +1708,9 @@ namespace {
   if(cancel){featureMenu=false;heightMenu=false;featureView.visible=0;tell("Feature changes cancelled",true);return;}
   featureView.pending=featureSelection.pending;featureView.selected=featureSelection.selected;
   if(featureSelection.selected<fc_features::Count)featureView.page=featureSelection.selected/8;
-  featureView.restart=((featureSelection.pending^addonSessionMask)&fc_features::addonMask)!=0;
+  featureView.restart=fc_features::restartNeeded(featureSelection.pending,addonSessionMask);
  }
- void tick(){
-  updateSeatContext();
-  native_worldmag_recovery::tick(feature(fc_features::Magazines)&&ready&&loaded&&gestureGameplayAllowed&&!selectorOpen&&!heightMenu&&!weaponTransition&&!controlsEditor);
-  if(!ready||!loaded){kill_camera_head::enabled=false;kill_camera_head::requested=false;world_render::gameplay=false;++world_render::generation;sprintState.suspend();sprint_adapter::factor=1.f;sprintAt=0;sprintNoticeUntil=0;enabled=false;gestureGameplayAllowed=false;return;}auto now=GetTickCount64();if(now-lastLoop<10)return;lastLoop=now;
-  if(feature(fc_features::Presentation)&&presentation_adapter::base){
-   if(core_perf::enabled)++core_perf::speakerQueries;
-   unsigned id=0;Vec namePoint{};
-   if(reinterpret_cast<int(__cdecl*)()>(presentation_adapter::base+0xDFE4)()==0x3F1){
-    Element e;if(call(dialoguePartner,e)&&e.type==2&&e.value.form){
-     auto actorRoot=scene::root(e.value.form);auto head=scene::find(actorRoot,"Bip01 Head");
-     if(head){namePoint=scene::world(head).p;auto nativeSettings=reinterpret_cast<unsigned char*(__cdecl*)()>(presentation_adapter::base+0xB235)();
-      // Head joint is inside the skull: allow crown height plus a visible air gap.
-      namePoint.z+=.32f*(*reinterpret_cast<float*>(nativeSettings+0x28));id=e.value.form->id;}
-    }release(e);
-   }
-   presentation_adapter::setSpeaker(id,namePoint);
-  }
-  Input current;{std::lock_guard<std::mutex> lock(inputMutex);current=input;}
-  if(!nativeReloadCaptured)nativeReloadCaptured=build_adapter::readManualReload(nativeReloadManual);
-  if(feature(fc_features::Reload)&&!reloadPreferenceApplied&&nativeReloadCaptured&&build_adapter::setManualReload(!automaticReload)){reloadPreferenceApplied=true;log("RELOAD preference applied: %s",automaticReload?"automatic":"manual");}
-  auto player=playerForm();auto root=scene::root(player);bool usable=root&&number(getMenu)==0&&now-current.time<500&&current.h[0].active&&current.h[1].active;
-  if(beamRig&&beamRig!=root)clearBeam();
-  const bool dead=number(playerDead)!=0;
-  kill_camera_head::enabled=world_lighting::effective(world_lighting::preferences,world_lighting::released).shadows;
-  kill_camera_head::dead=dead;
-  kill_camera_head::requested=kill_camera_head::enabled.load()&&root&&(dead||number(killCameraQuery)!=0);
-  world_render::gameplay=usable&&!dead;
-  wrist_light::player=player;wrist_light::gameplay=feature(fc_features::Light)&&usable&&number(playerDead)==0&&!selectorOpen&&!controlsEditor;
-  if(wrist_light::gameplay){
-   if(lightRestorePending&&wrist_light::config.enabled){
-    if(!lightRestoreAt)lightRestoreAt=now+500;
-    if(wrist_light::nativeLight())lightRestorePending=false;
-    else if(now>=lightRestoreAt){number(lightOn);lightRestorePending=false;log("WRIST LIGHT restored after reload");}
-   }
-   if(!lightRestorePending)lightWasOn=wrist_light::nativeLight()!=nullptr;
-  }
-  if(feature(fc_features::Light)&&usable&&wrist_light::config.enabled&&!wrist_light::beamPin.node&&now>=beamRetry){
-   beamRetry=now+3000;
-   if(!beamRig){beamRig=root;scene::retain(beamRig);}
-   if(!beamInserted)beamInserted=scene::find(root,"FCWristBeamMount")||number(insert,"FCWristBeamMount")!=0;
-   if(beamInserted&&!beamAttached)beamAttached=scene::find(root,"FCWristBeam")||number(attach,"FCWristBeamMount|FilthyCasual\\wrist-beam.nif")!=0;
-   if(beamAttached){bool bound=wrist_light::bindBeam(scene::find(root,"FCWristBeam"));log("WRIST LIGHT beam insert=%d attach=%d bind=%d",beamInserted,beamAttached,bound);if(!bound)beamAttached=false;}
-  }
-  tickSprint(current,usable,now);
-  tickBottleImpacts(usable);
-  enabled=usable;
-  tickBook(current,usable,now);
-  finger_adapter::bookContact=bookActive.load()?bookState.hand:-1;
-  auto grabbedBook=static_cast<Form*>(build_adapter::grabbedItem());
-  bool isPhysicalBook=usable&&feature(fc_features::Book)&&bookForm&&grabbedBook&&scene::field<Form*>(grabbedBook,0x20)==bookForm;
-  finger_adapter::physicalBookHand=isPhysicalBook?build_adapter::grabbedHand():-1;
-  gestureGameplayAllowed=usable&&!weaponTransition;
-  native_worldmag_recovery::tick(feature(fc_features::Magazines)&&usable&&!selectorOpen&&!heightMenu&&!weaponTransition&&!controlsEditor);
-  static ULONGLONG nextGestureLog=0;static unsigned gestureLogs=0;
-  if(now>=nextGestureLog&&gestureLogs<90){nextGestureLog=now+2000;++gestureLogs;
-   std::lock_guard<std::mutex> lock(inputMutex);
-   log("GESTURE gameplay=%d usable=%d controls=%d L(active=%d thumb=%d index=%d grip=%.2f trigger=%.2f applied=%lu) R(active=%d thumb=%d index=%d grip=%.2f trigger=%.2f applied=%lu)",int(gestureGameplayAllowed.load()),usable,int(controlsActive.load()),gestures[0].active,gestures[0].thumb,gestures[0].index,input.h[0].grip,input.h[0].trigger,finger_adapter::applied[0].load(),gestures[1].active,gestures[1].thumb,gestures[1].index,input.h[1].grip,input.h[1].trigger,finger_adapter::applied[1].load());
-  }
-  if(featurePrompt&&!featurePrompted&&usable&&!controlsEditor&&!weaponTransition){featurePrompted=true;openFeatures();}
+ void tickInventory(const Input& current,Form* player,void* root,bool usable,ULONGLONG now){
   if(featureMenu){if(!usable){featureMenu=false;heightMenu=false;std::lock_guard<std::mutex> lock(featureMutex);featureView.visible=0;}else featureTick(current,now);previous=current;return;}
   if(controlsEditor.load()){mouthGate.reset();pendingControl=-1;previous=current;return;}
   int wristAction=-1;
@@ -1508,22 +1738,17 @@ namespace {
     if(pendingAid){
      if(pendingStage==1){
       if(!holdAid(pendingWeapon)){weaponTransition=false;tell("Item could not be placed in hand");}
-      else if(pendingWeapon.id==0x15169){weaponTransition=false;tell("Stimpak ready in right hand");}
+      else if(!build_adapter::inventory120&&pendingWeapon.id==0x15169){weaponTransition=false;tell("Stimpak ready in right hand");}
       else {pendingStage=3;pendingAt=now+150;aidDeadline=now+2000;}
      }else{
-      // Keep the replacement in the previous bottle's hand-relative frame
-      // while its native 3D loads. The pickup then owns it normally.
-      scene::Transform replacement{};if(held_pose_adapter::target(replacement)){
-       // Set the actual reference/Havok pose, not just the visible NiNode;
-       // native grab derives its attachment from the rigid body.
-       static Script* placeEmpty=nullptr;if(!placeEmpty)placeEmpty=compile("empty bottle pose","ref target\nfloat x\nfloat y\nfloat z\nfloat ax\nfloat ay\nfloat az\nbegin function {target,x,y,z,ax,ay,az}\ntarget.SetAngleEx ax ay az 1\ntarget.SetPosEx x y z\nSetFunctionValue 1\nend");
-       constexpr float deg=57.295779513f;auto& r=replacement.r;
-       auto ax=std::atan2(r[2][1],r[2][2])*deg,ay=-std::asin(std::clamp(r[2][0],-1.f,1.f))*deg,az=std::atan2(r[1][0],r[0][0])*deg;
-       if(placeEmpty)number(placeEmpty,selectedRef,bits(replacement.p.x),bits(replacement.p.y),bits(replacement.p.z),bits(ax),bits(ay),bits(az));
-      }
-      Vec head;int result=0;if(pos("Bip01 Head",1,head))result=build_adapter::grabSelected(playerForm(),&head.x,selectedRef);
+      const bool preservePose=held_pose_adapter::pending;
+      Vec head;
+      int result=0;
+      if((!preservePose||placeEmptyForPickup(selectedRef))&&pos("Bip01 Head",1,head))
+       result=build_adapter::grabSelected(playerForm(),&head.x,selectedRef);
       if(build_adapter::grabbedItem()==selectedRef&&build_adapter::grabbedHand()==1){aidDropPending=false;weaponTransition=false;held_pose_adapter::pending=false;if(current.h[1].grip>.65f)aidGripLatch=false;stickyAidButtons=aidGripLatch.load();log("NATIVE AID handoff %08X result=%d",heldAid.id,result);tell(heldAid.name+" in right hand");}
       else if(now>=aidDeadline){clearAid();weaponTransition=false;tell("Item returned to inventory; native handoff unavailable");}
+      else if(preservePose){pendingAt=now+30;}
       else {pendingAt=now+100;auto palm=scene::palm(root,1);number(moveRef,selectedRef,bits(palm.x),bits(palm.y),bits(palm.z));}
      }
     }else if(pendingStage==1){
@@ -1548,7 +1773,10 @@ namespace {
   // Resume its native draw only for the same equipped weapon in live gameplay.
   if(selectedWeaponID&&weaponHand==1&&now>=redrawAfter&&dialogueTarget&&combatDisabled&&playerDead){
    Element equipped;u32 id=0;if(call(getEquipped,equipped)&&equipped.type==2&&equipped.value.form)id=equipped.value.form->id;release(equipped);
-   if(id!=selectedWeaponID){selectedWeaponID=0;weaponHand=-1;}
+   if(id!=selectedWeaponID||((id==0x4346||build_adapter::inventory120)&&!number(weaponOut))){
+    // Once TTR puts the cue away, the selector must forget its convenience hold.
+    selectedWeaponID=0;weaponHand=-1;
+   }
    else if(!selectorOpen&&!heightMenu&&!number(weaponOut)){
     Element target;bool talking=call(dialogueTarget,target)&&target.type==2&&target.value.form;release(target);
     if(!talking&&!number(combatDisabled)&&!number(playerDead)){
@@ -1577,10 +1805,10 @@ namespace {
    // Short contact debounce rejects a one-frame sweep. No grip press required.
    if(pick>=0&&now-openedAt>180&&now-touchSince>=70){if(pick==capSlot)selectNone();else selectItem(page*slots+pick);}
   }else if(aidHand>=0){
-   bool held=heldAid.id==0x15169?build_adapter::stimHand()==1:build_adapter::grabbedItem()==selectedRef;
+   bool held=!build_adapter::inventory120&&heldAid.id==0x15169?build_adapter::stimHand()==1:build_adapter::grabbedItem()==selectedRef;
    if(!held)forgetHeldAid();
    else if(aidGripLatch&&r.grip>.65f){aidGripLatch=false;stickyAidButtons=false;mouthGate.reset();log("Aid grip: native control resumed");}
-   else if(aidGripLatch&&heldAid.id!=0x15169){
+   else if(aidGripLatch&&(build_adapter::inventory120||heldAid.id!=0x15169)){
     stickyAidButtons=true;
     if(a||x){if(build_adapter::stowSelectedGrab(player,selectedRef)){forgetHeldAid();tell("Item returned to inventory");}else mouthGate.reset();}
     else if(feature(fc_features::Mouth)) {
@@ -1600,6 +1828,66 @@ namespace {
   previous=current;
  }
 
+ void tick(){
+  updateSeatContext();
+  native_worldmag_recovery::tick(feature(fc_features::Magazines)&&ready&&loaded&&gestureGameplayAllowed&&!selectorOpen&&!heightMenu&&!weaponTransition&&!controlsEditor);
+  if(!ready||!loaded){kill_camera_head::enabled=false;kill_camera_head::requested=false;kill_camera_head::external=false;lamp_shadow_renderer::gameplay=false;++lamp_shadow_renderer::generation;sprintState.suspend();sprint_adapter::factor=1.f;sprintAt=0;sprintNoticeUntil=0;enabled=false;gestureGameplayAllowed=false;return;}auto now=GetTickCount64();if(now-lastLoop<10)return;lastLoop=now;
+  if(feature(fc_features::Presentation)&&presentation_adapter::base){
+   if(core_perf::enabled)++core_perf::speakerQueries;
+   unsigned id=0;Vec namePoint{};
+   if(reinterpret_cast<int(__cdecl*)()>(presentation_adapter::base+0xDFE4)()==0x3F1){
+    Element e;if(call(dialoguePartner,e)&&e.type==2&&e.value.form){
+     auto actorRoot=scene::root(e.value.form);auto head=scene::find(actorRoot,"Bip01 Head");
+     if(head){namePoint=scene::world(head).p;auto nativeSettings=reinterpret_cast<unsigned char*(__cdecl*)()>(presentation_adapter::base+0xB235)();
+      // Head joint is inside the skull: allow crown height plus a visible air gap.
+      namePoint.z+=.32f*(*reinterpret_cast<float*>(nativeSettings+0x28));id=e.value.form->id;}
+    }release(e);
+   }
+   presentation_adapter::setSpeaker(id,namePoint);
+  }
+  Input current;{std::lock_guard<std::mutex> lock(inputMutex);current=input;}
+  applyReloadPreference();
+  auto player=playerForm();auto root=scene::root(player);bool usable=root&&number(getMenu)==0&&now-current.time<500&&current.h[0].active&&current.h[1].active;
+  if(beamRig&&beamRig!=root)clearBeam();
+  const bool dead=number(playerDead)!=0;
+  kill_camera_head::enabled=false;
+  kill_camera_head::dead=dead;
+  kill_camera_head::requested=kill_camera_head::enabled.load()&&root&&(dead||number(killCameraQuery)!=0);
+  // The adapter additionally refuses cameras inside the head. Gameplay
+  // first-person visibility stays unchanged even with this setting enabled.
+  Element cameraMode;const bool validCameraMode=call(firstPersonQuery,cameraMode);
+  kill_camera_head::external=replayHeadEnabled&&root&&!dead&&((validCameraMode&&cameraMode.type==1&&cameraMode.value.number==0)||replayHeadProbe);release(cameraMode);
+  lamp_shadow_renderer::gameplay=usable&&!dead;
+  wrist_light::player=player;wrist_light::gameplay=feature(fc_features::Light)&&usable&&number(playerDead)==0&&!selectorOpen&&!controlsEditor;
+  if(wrist_light::gameplay){
+   if(lightRestorePending&&wrist_light::config.enabled){
+    if(!lightRestoreAt)lightRestoreAt=now+500;
+    if(wrist_light::nativeLight())lightRestorePending=false;
+    else if(now>=lightRestoreAt){number(lightOn);lightRestorePending=false;log("WRIST LIGHT restored after reload");}
+   }
+   if(!lightRestorePending)lightWasOn=wrist_light::nativeLight()!=nullptr;
+  }
+  if(feature(fc_features::Light)&&usable&&wrist_light::config.enabled)bindWristHousing(root,now);
+  tickSprint(current,usable,now);
+  tickBottleImpacts(usable);
+  enabled=usable;
+  tickBook(current,usable,now);
+  finger_adapter::bookContact=bookActive.load()?bookState.hand:-1;
+  auto grabbedBook=static_cast<Form*>(build_adapter::grabbedItem());
+  bool isPhysicalBook=usable&&feature(fc_features::Book)&&bookForm&&grabbedBook&&scene::field<Form*>(grabbedBook,0x20)==bookForm;
+  finger_adapter::physicalBookHand=isPhysicalBook?build_adapter::grabbedHand():-1;
+  gestureGameplayAllowed=usable&&!weaponTransition;
+  comfortGameplayAt=usable&&seatContext==0&&!selectorOpen&&!heightMenu&&!featureMenu&&!weaponTransition&&!controlsEditor?now:0;
+  native_worldmag_recovery::tick(feature(fc_features::Magazines)&&usable&&!selectorOpen&&!heightMenu&&!weaponTransition&&!controlsEditor);
+  static ULONGLONG nextGestureLog=0;static unsigned gestureLogs=0;
+  if(now>=nextGestureLog&&gestureLogs<90){nextGestureLog=now+2000;++gestureLogs;
+   std::lock_guard<std::mutex> lock(inputMutex);
+   log("GESTURE gameplay=%d usable=%d controls=%d L(active=%d thumb=%d index=%d grip=%.2f trigger=%.2f applied=%lu) R(active=%d thumb=%d index=%d grip=%.2f trigger=%.2f applied=%lu)",int(gestureGameplayAllowed.load()),usable,int(controlsActive.load()),gestures[0].active,gestures[0].thumb,gestures[0].index,input.h[0].grip,input.h[0].trigger,finger_adapter::applied[0].load(),gestures[1].active,gestures[1].thumb,gestures[1].index,input.h[1].grip,input.h[1].trigger,finger_adapter::applied[1].load());
+  }
+  tickInventory(current,player,root,usable,now);
+ }
+
+ bool querySkeletal(int h,float* curls){if(h<0||h>1||!gestureGameplayAllowed)return false;std::lock_guard<std::mutex> lock(comfortMutex);if(!comfortConfig.fingers||!skeletalAt[h]||GetTickCount64()-skeletalAt[h]>150)return false;memcpy(curls,skeletalCurls[h],sizeof skeletalCurls[h]);return true;}
  bool queryGesture(int hand,float& thumb,float& index,float& lift,float& freeGrip){
   if(((!feature(fc_features::Fingers)||!fingerGestures)&&!bookActive)||!gestureGameplayAllowed.load())return false;
   std::lock_guard<std::mutex> lock(inputMutex);auto now=GetTickCount64();auto& g=gestures[hand];
@@ -1637,7 +1925,44 @@ namespace {
   while(std::getline(file,line))if(!line.empty())lines.push_back(line);file.close();
   if(!DeleteFileA(path.c_str()))return;
   for(const auto& cmd:lines){
-   if(cmd=="sc_haze_off"||cmd=="sc_haze_on"){wrist_light::config.haze=cmd=="sc_haze_on";continue;}
+   if(cmd=="sc_field_state"){
+    std::ofstream out(std::string(dir)+"\\field-play.txt");
+    out<<openHand<<" "<<previewCount<<" "<<enabled<<" "<<finger_adapter::applied[0]<<" "<<finger_adapter::applied[1]<<" "<<selectedWeaponID<<" "<<heldAid.id<<" "<<weaponTransition<<" "<<controlsEditor<<" "<<featureMask<<" "<<build_adapter::drawnWeaponHand()<<" "<<(selectedRef&&selectedRef==build_adapter::grabbedItem())<<" "<<build_adapter::grabbedHand()<<" "<<number(weaponOut);
+    for(int i=0;i<previewCount;i++)if(previews[i].pin.node){const auto& preview=previews[i];auto p=preview.mesh.empty()?scene::world(preview.pin.node).p:scene::boxCenter(preview.mesh);out<<"\n"<<i<<" "<<(i==capSlot?0:items[page*slots+i].id)<<" "<<p.x<<" "<<p.y<<" "<<p.z;}
+    if(auto root=scene::root(playerForm()))for(int h=0;h<2;h++){auto p=scene::palm(root,h);out<<"\npalm "<<h<<" "<<p.x<<" "<<p.y<<" "<<p.z;}
+    continue;
+   }
+   if(cmd=="sc_lamp_unshadowed"||cmd=="sc_lamp_shadowed"){
+    projected_lighting::lampShadow=cmd=="sc_lamp_shadowed"?lamp_shadow_renderer::bindLamp:nullptr;
+    continue;
+   }
+   if(cmd=="sc_rt_head_on"||cmd=="sc_rt_head_off"){
+    const bool on=cmd=="sc_rt_head_on";
+    ttr120_rt_head_shadow::enabled.store(on);
+    log("TEST RT head shadow=%d frames=%u bones=%u unhidden=%u",on?1:0,
+        ttr120_rt_head_shadow::restoredFrames.load(),
+        ttr120_rt_head_shadow::lastBonesRestored.load(),
+        ttr120_rt_head_shadow::lastNodesUnhidden.load());
+    continue;
+   }
+   if(cmd=="sc_lamp_contact"){
+    auto& map=lamp_shadow_renderer::lampMap;
+    auto device=projected_render_adapter::device();
+    IDirect3DSurface9* staging=nullptr;
+    float distance=0;
+    if(device&&lamp_shadow_renderer::valid&&map.surface&&SUCCEEDED(device->CreateOffscreenPlainSurface(map.w,map.h,D3DFMT_R32F,D3DPOOL_SYSTEMMEM,&staging,nullptr))){
+     D3DLOCKED_RECT locked{};
+     if(SUCCEEDED(device->GetRenderTargetData(map.surface,staging))&&SUCCEEDED(staging->LockRect(&locked,nullptr,D3DLOCK_READONLY))){
+      const auto row=reinterpret_cast<const float*>(static_cast<const char*>(locked.pBits)+(map.h/2)*locked.Pitch);
+      const float z=row[map.w/2], farPlane=wrist_light::config.range;
+      if(z>=0&&z<1)distance=farPlane/(farPlane-z*(farPlane-1));
+      staging->UnlockRect();
+     }
+     staging->Release();
+    }
+    std::ofstream result(std::string(dir)+"\\lamp-contact.json");
+    result<<"{\"shadowDistance\":"<<distance<<"}";continue;
+   }
    if(cmd.rfind("sc_light_power ",0)==0){wrist_light::config.brightness=std::clamp(float(atof(cmd.c_str()+15)),0.f,5.f);continue;}
    if(cmd=="sc_projected_on"||cmd=="sc_projected_off"){wrist_light::config.projected=cmd=="sc_projected_on";continue;}
     if(cmd=="sc_light_baseline"||cmd=="sc_light_enhanced"){wrist_light::baselineComparison=cmd=="sc_light_baseline";log("LIGHT A/B baseline=%d",wrist_light::baselineComparison);continue;}
@@ -1658,7 +1983,9 @@ namespace {
    if(cmd=="sc_perf_end"){core_perf::finish(std::string(dir)+"\\core-perf.json");continue;}
    if(cmd=="sc_fingers_off"||cmd=="sc_fingers_on"){fingerGestures=cmd=="sc_fingers_on";continue;}
    if(cmd=="sc_rig_snapshot"){std::ofstream out(std::string(dir)+"\\rig-state.json");out<<"[";bool first=true;field_rig_debug::dump(out,scene::root(playerForm()),first);out<<"]";continue;}
+#ifdef FC_SCOPE_DIAGNOSTICS
    if(cmd=="sc_scope_guard"||cmd=="sc_scope_native"){scope_surface_adapter::enabled=(cmd=="sc_scope_guard");continue;}
+#endif
    if(cmd=="sc_scope_inline"||cmd=="sc_scope_separate"){presentation_adapter::testScopeSchedule(cmd=="sc_scope_inline");continue;}
    if(cmd=="sc_controls"||cmd=="sc_controls_state"){
     auto m=GetModuleHandleW(L"SeatedInput.dll");if(m){if(cmd=="sc_controls"){using F=void(__cdecl*)();auto f=reinterpret_cast<F>(GetProcAddress(m,"SC_OpenControls"));if(f)f();}else{using F=void(__cdecl*)(char*,unsigned);auto f=reinterpret_cast<F>(GetProcAddress(m,"SC_ControlsDebug"));if(f){char data[4096]{};f(data,sizeof(data));std::ofstream out(std::string(dir)+"\\controls-state.json");out<<data;}}}
@@ -1741,24 +2068,28 @@ namespace {
     state<<",\"hands\":[";for(int h=0;h<2;h++){if(h)state<<",";auto wrist=scene::find(rig,h?"Bip01 R Hand":"Bip01 L Hand");vec(wrist?scene::world(wrist).p:Vec{});}state<<"],\"palms\":[";vec(scene::palm(rig,0));state<<",";vec(scene::palm(rig,1));
     state<<"],\"selectorMounted\":"<<(wheelCarrier?"true":"false")<<",\"selectorPalms\":[";vec(selectorPalms[0]);state<<",";vec(selectorPalms[1]);state<<"],\"previews\":[";bool first=true;for(int i=0;i<previewCount;i++){auto& p=previews[i];if(!p.pin.node)continue;if(!first)state<<",";first=false;state<<"{\"slot\":"<<i<<",\"form\":"<<(i==capSlot?15:items[page*slots+i].id)<<",\"center\":";Vec extent;vec(p.mesh.empty()?scene::world(p.pin.node).p:scene::boxCenter(p.mesh,&extent));state<<",\"tracking\":";vec(p.trackingCenter);state<<",\"extent\":";vec(extent);state<<"}";}state<<"]";
     {std::lock_guard<std::mutex> lock(displayMutex);state<<",\"selectorPopups\":"<<(showSelectorPopups?"true":"false")<<",\"popupVisible\":"<<(!displayText.empty()&&(selectorOpen||heightMenu||GetTickCount64()<=displayUntil)?"true":"false");}
+    {std::lock_guard<std::mutex> guard(comfortMutex);state<<",\"comfort\":{\"grip\":"<<comfortConfig.grip<<",\"press\":"<<comfortConfig.press<<",\"smoothing\":"<<comfortConfig.smoothing<<"}";}
     state<<",\"settingsPage\":"<<int(settingsPage)<<",\"settingsRow\":"<<settingsNav.selected<<",\"settingsHover\":"<<settingsHover.load()<<",\"sprintSpeed\":"<<sprintConfig.multiplier<<",\"sprintStart\":"<<sprintConfig.start;
-    state<<",\"roomLightSources\":[";
-    for(unsigned i=0;i<world_render::snapshot.roomCount;++i){if(i)state<<",";const auto& light=world_render::snapshot.room[i];
-     state<<"{\"position\":["<<light.position.x<<","<<light.position.y<<","<<light.position.z<<"],\"radius\":"<<light.radius<<",\"colour\":["<<light.colour.x<<","<<light.colour.y<<","<<light.colour.z<<"]}";}
-    state<<"]";
-    state<<",\"lightingPrograms\":{\"worldCompiles\":"<<world_render::shaderCompiles<<",\"lampCompiles\":"<<projected_lighting::shaderCompiles<<"}";
-    state<<",\"lightingResources\":{\"sun\":"<<bool(world_render::sunMap.texture)<<",\"lamp\":"<<bool(world_render::lampMap.texture)<<",\"volume\":"<<bool(world_render::volume.texture)<<",\"cacheBytes\":"<<world_shadow_scene::cacheBytes<<"}";
-    state<<",\"headVisibility\":{\"shadowReady\":"<<world_render::snapshot.head.ready<<",\"shadowPoses\":"<<world_render::snapshot.head.count<<",\"killRequested\":"<<kill_camera_head::requested.load()<<",\"killVisible\":"<<kill_camera_head::visible<<",\"killPublications\":"<<kill_camera_head::publications<<",\"cameraDistance\":"<<kill_camera_head::cameraDistance<<",\"attempts\":"<<kill_camera_head::attempts<<",\"reason\":"<<kill_camera_head::reason<<"}";
-    state<<",\"shadowBudget\":{\"casterDraws\":"<<world_render::casterDraws<<",\"culledDraws\":"<<world_render::culledDraws<<",\"farUpdates\":"<<world_render::farUpdates<<",\"farReuses\":"<<world_render::farReuses<<",\"grassSkipped\":"<<world_render::snapshot.grassSkipped<<",\"grassBatches\":"<<world_render::snapshot.grasses.size()<<",\"lodBatches\":"<<world_render::snapshot.lod<<",\"gpuLodBatches\":"<<world_render::snapshot.gpuMeshes.size()<<",\"gpuLodSkipped\":"<<world_render::snapshot.gpuSkipped<<",\"gpuLodTriangles\":"<<world_render::snapshot.gpuTriangles<<",\"sceneHalfExtent\":"<<world_render::sceneCoverage.half<<",\"sceneDepth\":"<<world_render::sceneCoverage.depth<<",\"overflowReason\":"<<world_shadow_scene::lastOverflowReason<<",\"overflowTriangles\":"<<world_shadow_scene::lastOverflowTriangles<<",\"overflowVertices\":"<<world_shadow_scene::lastOverflowVertices<<",\"overflowBatches\":"<<world_shadow_scene::lastOverflowBatches<<",\"overflowNodes\":"<<world_shadow_scene::lastOverflowNodes<<"}";
-    state<<",\"worldLighting\":{\"requested\":"<<world_render::requested.load()<<",\"draws\":"<<world_render::frames<<",\"maps\":"<<world_render::maps<<",\"failures\":"<<world_render::failures<<",\"result\":"<<world_render::result<<",\"sun\":"<<world_render::sunValid<<",\"lamp\":"<<world_render::lampValid<<",\"roomLights\":"<<world_render::snapshot.roomCount<<",\"roomMaps\":"<<(int(world_render::roomValid[0])+int(world_render::roomValid[1]))<<",\"nodes\":"<<world_render::snapshot.nodes<<",\"triangles\":"<<world_render::snapshot.triangles<<",\"skinned\":"<<world_render::snapshot.skinned<<",\"alpha\":"<<world_render::snapshot.alpha<<",\"skipped\":"<<world_render::snapshot.skipped<<",\"overflow\":"<<world_render::snapshot.overflow<<",\"overflowFailures\":"<<world_shadow_scene::overflowFailures<<",\"emptyFailures\":"<<world_shadow_scene::emptyFailures<<",\"readFailures\":"<<world_shadow_scene::readFailures<<",\"gpuSamples\":"<<world_render::gpuSamples<<",\"gpuMeanMs\":"<<(world_render::gpuSamples?world_render::gpuTotalMs/world_render::gpuSamples:0)<<",\"gpuMaxMs\":"<<world_render::gpuMaxMs<<",\"cpuMeanMs\":"<<(world_render::cpuSamples?world_render::cpuTotalMs/world_render::cpuSamples:0)<<",\"cpuMaxMs\":"<<world_render::cpuMaxMs<<"}";
+    state<<",\"lampShadow\":{\"active\":"<<lamp_shadow_renderer::valid<<",\"maps\":"<<lamp_shadow_renderer::maps<<",\"failures\":"<<lamp_shadow_renderer::failures<<"}";
     state<<",\"sprint\":{\"enabled\":"<<(sprintConfig.enabled?"true":"false")<<",\"active\":"<<(sprintState.active?"true":"false")<<",\"installed\":"<<(sprint_adapter::installed?"true":"false")<<",\"apPerSecond\":"<<sprintConfig.apPerSecond<<",\"showNotification\":"<<(sprintNoticeEnabled?"true":"false")<<",\"notifications\":"<<sprintNoticeCount<<",\"factor\":"<<sprint_adapter::factor<<",\"applied\":"<<sprint_adapter::applied<<",\"ap\":"<<number(sprintAP)<<"}";
-    state<<",\"wristLight\":{\"installed\":"<<(wrist_light::installed?"true":"false")<<",\"calls\":"<<wrist_light::calls<<",\"projectedDraws\":"<<projected_lighting::draws<<",\"projectedCpuMeanUs\":"<<(projected_lighting::cpuSamples?projected_lighting::cpuTotalUs/projected_lighting::cpuSamples:0)<<",\"projectedCpuMaxUs\":"<<projected_lighting::cpuMaxUs<<",\"projectedGpuSamples\":"<<projected_lighting::gpuSamples<<",\"projectedGpuMeanMs\":"<<(projected_lighting::gpuSamples?projected_lighting::gpuTotalMs/projected_lighting::gpuSamples:0)<<",\"projectedGpuMaxMs\":"<<projected_lighting::gpuMaxMs<<",\"projectedFailures\":"<<projected_lighting::failures<<",\"projectedResult\":"<<projected_lighting::lastResult<<",\"depthSwaps\":"<<projected_depth_adapter::swaps<<",\"fillSupported\":"<<(lamp_lights::supported?"true":"false")<<",\"fillHits\":"<<wrist_light::fillHits<<",\"fillActive\":"<<lamp_lights::activeCount<<",\"fillAllocated\":"<<lamp_lights::allocations<<",\"lightCpuMeanUs\":"<<(wrist_light::lightingSamples?wrist_light::lightingMicros/wrist_light::lightingSamples:0)<<",\"lightCpuMaxUs\":"<<wrist_light::lightingMaxMicros<<",\"lampBound\":"<<(wrist_light::lamp?"true":"false")<<",\"fixedSocket\":"<<(wrist_light::fixedSocket?"true":"false")<<",\"cordNodes\":"<<std::count_if(std::begin(wrist_light::cable),std::end(wrist_light::cable),[](void* n){return n!=nullptr;})<<",\"cordSpan\":"<<scene::distance(wrist_light::cordStart,wrist_light::cordEnd)<<",\"lampScale\":"<<(wrist_light::lamp?scene::world(wrist_light::lamp).scale:0)<<",\"beamBound\":"<<(wrist_light::beamPin.node?"true":"false")<<",\"beamVisible\":"<<((wrist_light::beamPin.node && !(scene::field<unsigned>(wrist_light::beamPin.node,0x30)&1))?"true":"false")<<",\"nativeOn\":"<<(wrist_light::nativeLight()?"true":"false")<<",\"direction\":["<<wrist_light::lastDirection.x<<","<<wrist_light::lastDirection.y<<","<<wrist_light::lastDirection.z<<"],\"draws\":"<<wrist_light::draws<<",\"fail\":"<<wrist_light::fail<<",\"depthFormat\":"<<wrist_light::depthFormat<<",\"hit\":"<<(wrist_light::hit?"true":"false")<<",\"origin\":["<<wrist_light::lastOrigin.x<<","<<wrist_light::lastOrigin.y<<","<<wrist_light::lastOrigin.z<<"],\"target\":["<<wrist_light::lastHit.x<<","<<wrist_light::lastHit.y<<","<<wrist_light::lastHit.z<<"]}";
+    unsigned visibleSheets = 0;
+    for (auto mesh : wrist_light::airBeam)
+        if (mesh && !(scene::field<unsigned>(mesh,0x30)&1)) ++visibleSheets;
+    state<<",\"visibleBeamSheets\":"<<visibleSheets;
+    if (wrist_light::lamp) {
+        const auto frame = scene::world(wrist_light::lamp);
+        const auto lens = frame.p + scene::rotate(frame,{0,-.12f,0}) * frame.scale;
+        state<<",\"lampLens\":["<<lens.x<<","<<lens.y<<","<<lens.z<<"]";
+    }
+    state<<",\"wristLight\":{\"installed\":"<<(wrist_light::installed?"true":"false")<<",\"calls\":"<<wrist_light::calls<<",\"projectedDraws\":"<<projected_lighting::draws<<",\"projectedCpuMeanUs\":"<<(projected_lighting::cpuSamples?projected_lighting::cpuTotalUs/projected_lighting::cpuSamples:0)<<",\"projectedCpuMaxUs\":"<<projected_lighting::cpuMaxUs<<",\"projectedGpuSamples\":"<<projected_lighting::gpuSamples<<",\"projectedGpuMeanMs\":"<<(projected_lighting::gpuSamples?projected_lighting::gpuTotalMs/projected_lighting::gpuSamples:0)<<",\"projectedGpuMaxMs\":"<<projected_lighting::gpuMaxMs<<",\"projectedFailures\":"<<projected_lighting::failures<<",\"projectedResult\":"<<projected_lighting::lastResult<<",\"depthSwaps\":"<<projected_depth_adapter::swaps<<",\"temporalEyeCopy\":"<<(wrist_light::temporalCopy?"true":"false")<<",\"fillSupported\":"<<(lamp_lights::supported?"true":"false")<<",\"fillHits\":"<<wrist_light::fillHits<<",\"fillActive\":"<<lamp_lights::activeCount<<",\"fillAllocated\":"<<lamp_lights::allocations<<",\"lightCpuMeanUs\":"<<(wrist_light::lightingSamples?wrist_light::lightingMicros/wrist_light::lightingSamples:0)<<",\"lightCpuMaxUs\":"<<wrist_light::lightingMaxMicros<<",\"lampBound\":"<<(wrist_light::lamp?"true":"false")<<",\"fixedSocket\":"<<(wrist_light::fixedSocket?"true":"false")<<",\"cordNodes\":"<<std::count_if(std::begin(wrist_light::cable),std::end(wrist_light::cable),[](void* n){return n!=nullptr;})<<",\"cordSpan\":"<<scene::distance(wrist_light::cordStart,wrist_light::cordEnd)<<",\"lampScale\":"<<(wrist_light::lamp?scene::world(wrist_light::lamp).scale:0)<<",\"beamBound\":"<<(wrist_light::beamPin.node?"true":"false")<<",\"beamVisible\":"<<((wrist_light::beamPin.node && !(scene::field<unsigned>(wrist_light::beamPin.node,0x30)&1))?"true":"false")<<",\"stockBeamDetached\":"<<(wrist_light::stockBeamShape&&!scene::parent(wrist_light::stockBeamShape)?"true":"false")<<",\"nativeOn\":"<<(wrist_light::nativeLight()?"true":"false")<<",\"direction\":["<<wrist_light::lastDirection.x<<","<<wrist_light::lastDirection.y<<","<<wrist_light::lastDirection.z<<"],\"draws\":"<<wrist_light::draws<<",\"fail\":"<<wrist_light::fail<<",\"depthFormat\":"<<wrist_light::depthFormat<<",\"hit\":"<<(wrist_light::hit?"true":"false")<<",\"origin\":["<<wrist_light::lastOrigin.x<<","<<wrist_light::lastOrigin.y<<","<<wrist_light::lastOrigin.z<<"],\"target\":["<<wrist_light::lastHit.x<<","<<wrist_light::lastHit.y<<","<<wrist_light::lastHit.z<<"]}";
     state<<"}";log("TEST STATE captured");
    }
    else if(cmd=="sc_weapons")open(1);
    else if(cmd=="sc_aid")open(0);
    else if(cmd=="sc_features"){openFeatures();}
    else if(cmd.rfind("sc_feature_event ",0)==0){featureEvent=atoi(cmd.c_str()+17);}
+   else if(cmd=="sc_recording_camera_on"){replayHeadProbe=true;}
+   else if(cmd=="sc_recording_camera_off"){replayHeadProbe=false;}
    else if(cmd=="sc_settings"){if(selectorOpen)close();openSettings();}
    else if(cmd=="sc_reload")toggleReload();
    else if(cmd.rfind("sc_pick ",0)==0){unsigned id=0;sscanf_s(cmd.c_str()+8,"%x",&id);for(size_t i=0;i<items.size();i++)if(items[i].id==id){selectItem(static_cast<int>(i));break;}}
@@ -1768,16 +2099,81 @@ namespace {
  }
  void __cdecl message(Message* m){
   static bool seen[64]{};if(m->type<64&&!seen[m->type]){seen[m->type]=true;log("NVSE message %u dataLen=%u",m->type,m->len);}
-  if(m->type==DeferredInit){init();initBook();initEmptyEvents();log("WRIST LIGHT adapter %s",wrist_light::install()?"installed":"REFUSED");tutorialPublished=native_pose_dispatch::subscribe(kill_camera_head::restore,publishTutorial);log("SPRINT adapter %s",sprint_adapter::install()?"installed":"REFUSED");log("RELOAD TRACE %s",reload_trace_adapter::install());log("PHYSICAL RELOAD %s",installPhysicalParts());log("FINGERS %s",finger_adapter::install(queryGesture));log("PRESENTATION %s",presentation_adapter::install(true));return;}
-  if(m->type==NewGame||m->type==PreLoadGame||m->type==ExitMenu||m->type==ExitGame){bookActive=false;finger_adapter::bookContact=-1;bookState.close();bookVisible=false;bookRouted=false;bookGiven=false;bookWarmed=false;memset(bookFindDone,0,sizeof(bookFindDone));memset(bookFindRefs,0,sizeof(bookFindRefs));bookFindAt=0;bookDropPending=false;bookWorldRef=0;}
+  if(m->type==DeferredInit){init();initBook();initEmptyEvents();log("WRIST LIGHT adapter %s",wrist_light::install()?"installed":"REFUSED");tutorialPublished=native_pose_dispatch::subscribe(kill_camera_head::restore,publishTutorial);log("SPRINT adapter %s",sprint_adapter::install()?"installed":"REFUSED");log("RELOAD TRACE %s",reload_trace_adapter::install());log("PHYSICAL RELOAD %s",installPhysicalParts());log("FINGERS %s",(finger_adapter::skeletal=querySkeletal,finger_adapter::install(queryGesture)));log("PRESENTATION %s",presentation_adapter::install(true));return;}
+  if(m->type==NewGame||m->type==PreLoadGame||m->type==ExitMenu||m->type==ExitGame){wheelEquipment::editor={};bookActive=false;finger_adapter::bookContact=-1;bookState.close();bookVisible=false;bookRouted=false;bookGiven=false;bookWarmed=false;memset(bookFindDone,0,sizeof(bookFindDone));memset(bookFindRefs,0,sizeof(bookFindRefs));bookFindAt=0;bookDropPending=false;bookWorldRef=0;}
   // xNVSE Serialization.cpp sends the boolean value cast to void*, not a pointer.
   if(m->type==PostLoadGame){loaded=m->data!=nullptr;if(loaded)warmBook();log("PostLoadGame loaded=%d",loaded);return;}
-  if(m->type==NewGame||m->type==PreLoadGame||m->type==ExitMenu||m->type==ExitGame){kill_camera_head::enabled=false;kill_camera_head::requested=false;kill_camera_head::restore();emptyFlagDirty=true;world_render::gameplay=false;++world_render::generation;sprintState.suspend();sprint_adapter::factor=1.f;sprintAt=0;sprintNoticeUntil=0;settingsPage=fc_settings::Home;settingsNav={};lightRestorePending=m->type==PreLoadGame&&lightWasOn;lightRestoreAt=0;if(m->type!=PreLoadGame)lightWasOn=false;clearBeam();wrist_light::player=nullptr;wrist_light::gameplay=false;native_worldmag_recovery::reset();}
+  if(m->type==NewGame||m->type==PreLoadGame||m->type==ExitMenu||m->type==ExitGame){kill_camera_head::enabled=false;kill_camera_head::requested=false;kill_camera_head::external=false;replayHeadProbe=false;kill_camera_head::restore();emptyFlagDirty=true;lamp_shadow_renderer::gameplay=false;++lamp_shadow_renderer::generation;sprintState.suspend();sprint_adapter::factor=1.f;sprintAt=0;sprintNoticeUntil=0;wristSettings=false;wristSettingsStatus.clear();settingsPage=fc_settings::Home;settingsNav={};lightRestorePending=m->type==PreLoadGame&&lightWasOn;lightRestoreAt=0;if(m->type!=PreLoadGame)lightWasOn=false;clearBeam();wrist_light::player=nullptr;wrist_light::gameplay=false;native_worldmag_recovery::reset();}
   if(m->type==NewGame){clearPhysicalMags();clearWrist();loaded=true;forgetHeldAid();log("NewGame");return;}
   // Native TTWVR owns held-item save/load and teardown. Only discard addon
   // pointers here; never activate/stow a native object during lifecycle events.
   if(m->type==PreLoadGame||m->type==ExitMenu||m->type==ExitGame){featureMenu=false;for(auto& e:emptyEvents)number(e.read);{std::lock_guard<std::mutex> lock(featureMutex);featureView.visible=0;}clearBottleImpacts();lastEmptyBottle=0;clearTutorialVisual();tutorialStep=reload_tutorial::Step::Hidden;tutorialForm=0;tutorialWeapon=nullptr;clearPhysicalMags();clearWrist();enabled=false;gestureGameplayAllowed=false;weaponHand=-1;selectedWeaponID=0;weaponTransition=false;pendingWeapon={};if(selectorOpen)close();forgetHeldAid();heightMenu=false;loaded=false;return;}
   if(m->type==MainLoop){testMailbox();core_perf::Scope timing;tickEmptyEvents();tick();if(loaded){tickPhysicalMags();tickTutorial();}}
+ }
+ const ttr_rt::Layout* rayTracingLayout=nullptr;
+ void fieldInventoryMessage(Message* m){
+  if(!playModules&&!fieldMenu&&!fieldGround)return;
+  if(m->type==DeferredInit){
+   init();
+   if(feature(fc_features::Fingers)){
+    finger_adapter::skeletal=querySkeletal;
+    log("TTR 1.2 fingers %s",finger_adapter::install(queryGesture));
+   }
+  }
+  if(m->type==NewGame||m->type==PostLoadGame)loaded=m->type==NewGame||m->data!=nullptr;
+  if(m->type==PreLoadGame||m->type==ExitMenu||m->type==ExitGame||m->type==NewGame){
+   enabled=false;gestureGameplayAllowed=false;pendingControl=-1;weaponHand=-1;selectedWeaponID=0;
+   weaponTransition=false;pendingWeapon={};forgetHeldAid();clearBottleImpacts();if(selectorOpen)close();heightMenu=false;wristSettings=false;
+   if(m->type!=NewGame)loaded=false;
+  }
+  if(m->type!=MainLoop||!ready||!loaded)return;
+  testMailbox();
+  auto now=GetTickCount64();
+  Input current;{std::lock_guard<std::mutex> lock(inputMutex);current=input;}
+  auto player=playerForm();auto root=scene::root(player);
+  bool usable=root&&number(getMenu)==0&&now-current.time<500&&current.h[0].active&&current.h[1].active;
+  enabled=usable;gestureGameplayAllowed=usable&&!controlsEditor&&!selectorOpen;
+  if(feature(fc_features::Reload))applyReloadPreference();
+  tickInventory(current,player,root,usable,now);
+  tickBottleImpacts(usable);
+ }
+ void __cdecl ttrRtMessage(Message* m){
+  fieldInventoryMessage(m);
+  if(m->type==DeferredInit&&wrist_light::config.enabled&&feature(fc_features::Light)){
+   getPlayer=compile("player","player",true);getMenu=compile("menu","MenuMode",true);
+   initWristHousingScripts();
+   log("TTR %s RT wrist emitter %s",rayTracingLayout->version,ttr118_wrist_light::install(GetModuleHandleW(L"TTWVR.dll"),*rayTracingLayout,log)?"installed":"refused");
+   ttr118_wrist_light::prepareRenderer();
+  }else if(m->type==PreLoadGame||m->type==NewGame||m->type==ExitMenu||m->type==ExitGame){
+   ttr118_wrist_light::restore();
+   clearBeam();
+   lastWristCell=nullptr;wristLightWasOn=false;wristLightRestoreAt=0;
+  }else if(m->type==MainLoop&&ttr118_wrist_light::updateNative&&getPlayer&&getMenu){
+   const bool inMenu=number(getMenu)!=0;
+   ttr118_wrist_light::menuOpen=inMenu;
+   if(inMenu){
+    if(wrist_light::beamPin.node)scene::field<unsigned>(wrist_light::beamPin.node,0x30)|=1u;
+   }else{
+    const auto player=playerForm();
+    const auto root=scene::root(player);
+    const auto cell=scene::cell(player);
+    const auto now=GetTickCount64();
+    ttr118_wrist_light::prepareRenderer();
+    if(beamRig&&beamRig!=root)clearBeam();
+    bindWristHousing(root,now,true);
+    const bool on=wrist_light::nativeLight(player)!=nullptr;
+    if(cell&&lastWristCell&&cell!=lastWristCell&&wristLightWasOn&&!on&&lightOn){
+     wristLightRestoreAt=now+250;
+    }
+    lastWristCell=cell;
+    if(wristLightRestoreAt){
+     if(on)wristLightRestoreAt=0;
+     else if(now>=wristLightRestoreAt){number(lightOn);wristLightRestoreAt=0;log("WRIST LIGHT restored after cell change");}
+    }else{
+     wristLightWasOn=on;
+    }
+   }
+  }
  }
 }
 extern "C" __declspec(dllexport) u32 __cdecl SC_Input(const char* name,int hand,int kind,float x,float y){
@@ -1786,9 +2182,9 @@ extern "C" __declspec(dllexport) u32 __cdecl SC_Input(const char* name,int hand,
  bool active=(kind&8)!=0;kind&=7;
  if(!strncmp(name,"fc_diag:",8)){log("GESTURE XR %s result=%d",name+8,int(x));return 0;}
  if(!strcmp(name,"fc_controls")){
-  auto now=GetTickCount64();int action=holdState.update(unsigned(x),now,active,enabled&&!selectorOpen&&!heightMenu&&!weaponTransition&&!controlsEditor);
+  auto now=GetTickCount64();int action=holdState.update(unsigned(x),now,active,enabled&&!selectorOpen&&!heightMenu&&!weaponTransition&&!controlsEditor&&!usingWristSettings(),false);
   static unsigned lastMask=~0u,events=0;if(unsigned(x)!=lastMask&&events++<100){lastMask=unsigned(x);log("SHORTCUT mask=%u active=%d enabled=%d action=%d",unsigned(x),active,int(enabled.load()),action);}
-  menuOwned=holdState.menuOwned;controlsAt=now;controlsActive=active;if(action>=0&&!(controlsOverrides.load()&(1u<<action)))pendingControl=action;return 0;
+  controlsActive=active;if(action>=0&&!(controlsOverrides.load()&(1u<<action)))pendingControl=action;return 0;
  }
  if(!strcmp(name,"fc_gestures")){
   std::lock_guard<std::mutex> lock(inputMutex);auto& g=gestures[hand];g.active=active;g.thumb=x>.5f;g.index=y>.5f;g.time=GetTickCount64();if(!active)g.blendTime=0;return 0;
@@ -1798,9 +2194,6 @@ extern "C" __declspec(dllexport) u32 __cdecl SC_Input(const char* name,int hand,
  const bool lootHorizontal=hand==1&&kind==2&&!strcmp(name,"thumbstick")&&floating_hud_adapter::horizontalInput(x,active);
  {std::lock_guard<std::mutex> lock(inputMutex);input.time=GetTickCount64();auto& h=input.h[hand];
   if(stick){h.stick=x>.5f;h.active=active;}else if(!strcmp(name,"primary_click"))h.primary=x>.5f;else if(!strcmp(name,"secondary_click"))h.secondary=x>.5f;else if(!strcmp(name,"squeeze"))h.grip=x;else if(!strcmp(name,"trigger"))h.trigger=x;else if(!strcmp(name,"thumbstick")){h.x=x;h.y=y;}
- }
- if(stick&&hand==0&&enabled&&!heightMenu&&!controlsEditor){
-  if(controlsActive&&GetTickCount64()-controlsAt.load()<250)return holdState.nativeWait&&active?2:1;
  }
  // Menu/dialogue suspension must not manufacture a grip-release edge for
  // already selected aid. Lifecycle cleanup still clears this latch, and
@@ -1825,10 +2218,51 @@ extern "C" __declspec(dllexport) u32 __cdecl SC_Input(const char* name,int hand,
 extern "C" __declspec(dllexport) bool __cdecl NVSEPlugin_Query(const NVSE* nvse,PluginInfo* info){info->infoVersion=1;info->name="SeatedControls";info->version=2;return !nvse->isEditor&&nvse->runtime==0x040020D0&&nvse->version>=6;}
 extern "C" __declspec(dllexport) bool __cdecl NVSEPlugin_Load(const NVSE* nvse){
  gameDirectory=nvse->runtimeDirectory();std::string path=gameDirectory+"SeatedControls.log";logfile=_fsopen(path.c_str(),"w",_SH_DENYNO);
+ if(!GetEnvironmentVariableA("SEATED_TEST_DIR",nullptr,0)&&!GetEnvironmentVariableA("BVR_XRSIM_DIR",nullptr,0))
+  headsetLog=_fsopen((gameDirectory+"SeatedControls-headset.log").c_str(),"w",_SH_DENYNO);
  scripts=static_cast<Scripts*>(nvse->queryInterface(6));arrays=static_cast<Arrays*>(nvse->queryInterface(5));consoleApi=static_cast<Console*>(nvse->queryInterface(1));auto messaging=static_cast<Messaging*>(nvse->queryInterface(2));
  if(auto data=static_cast<DataInterface*>(nvse->queryInterface(7)))inventoryRef=reinterpret_cast<InventoryRef*(__cdecl*)(u32)>(data->function(2));
  log("SeatedControls 1.8.0-beta.4-rc.3; runtime %08X; nvse %u",nvse->runtime,nvse->version);
- if(!scripts||!arrays||!messaging||!inventoryRef||!build_adapter::verifiedTTWVR(GetModuleHandleW(L"TTWVR.dll")))return false;
+ if(!scripts||!arrays||!messaging||!inventoryRef)return false;
+ auto image=build_adapter::heldModule();
+ if(!image){
+  auto ttr=GetModuleHandleW(L"TTWVR.dll");
+  const auto ttrBuild=build_adapter::identifyTTWVR(ttr);
+  if(const auto* layout=ttr_rt::layout(ttrBuild)){
+   readSettings();readFeatures();
+   if(ttrBuild==build_adapter::TtrBuild::V120){
+    for(int id:{fc_features::Weapons,fc_features::Consumables,fc_features::Fingers,fc_features::Remapping,fc_features::Reload}){
+     auto marker=gameDirectory+"Data\\NVSE\\Plugins\\FilthyField\\"+fc_features::definitions[id].key+".ini";
+     if(GetFileAttributesA(marker.c_str())!=INVALID_FILE_ATTRIBUTES)playModules|=fc_features::bit(id);
+    }
+    if((playModules&fc_features::bit(fc_features::Consumables))&&GetFileAttributesA((gameDirectory+"Data\\NVSE\\Plugins\\FilthyField\\MouthConsumption.ini").c_str())!=INVALID_FILE_ATTRIBUTES)playModules|=fc_features::bit(fc_features::Mouth);
+    if(GetFileAttributesA((gameDirectory+"Data\\NVSE\\Plugins\\FilthyField\\Bottles.ini").c_str())!=INVALID_FILE_ATTRIBUTES && (playModules&fc_features::bit(fc_features::Consumables)))
+     playModules|=fc_features::bit(fc_features::Bottles)|fc_features::bit(fc_features::Glass);
+    fieldMenu=GetFileAttributesA((gameDirectory+"Data\\NVSE\\Plugins\\FilthyField\\FilthyMenu.ini").c_str())!=INVALID_FILE_ATTRIBUTES;
+    fieldGround=GetFileAttributesA((gameDirectory+"Data\\NVSE\\Plugins\\FilthyField\\GroundVehicles.ini").c_str())!=INVALID_FILE_ATTRIBUTES;
+    if(playModules||fieldMenu||fieldGround){
+     if(!build_adapter::enableInventory120(ttr)||!enableInputLayer())return false;
+     const bool lampInstalled=GetFileAttributesA(settingsPath)!=INVALID_FILE_ATTRIBUTES && wrist_light::config.enabled;
+     featureMask=(lampInstalled?(featureMask.load()&fc_features::bit(fc_features::Light)):0u)|playModules;
+     addonSessionMask=fieldGround?fc_features::bit(fc_features::Driving):0u;
+     featureMask.fetch_or(addonSessionMask);
+     log("TTR 1.2 field gameplay mask %08X",playModules);
+    }
+   }
+   rayTracingLayout=layout;
+   if(!messaging->listen(nvse->getPluginHandle(),"NVSE",ttrRtMessage))return false;
+   log("TTR %s alternate DLSS output copy %s",layout->version,ttr118_dlss::useNativeCopy(ttr,*layout)?"installed":"refused");
+   if(wrist_light::config.enabled&&feature(fc_features::Light))
+    log("TTR %s native RT beam %s",layout->version,ttr118_wrist_cone::install(ttr,*layout,log)?"installed":"refused");
+   if(layout->rtSceneWalkCall)
+    log("TTR %s RT head shadow %s (enabled=%d)",layout->version,
+        ttr120_rt_head_shadow::install(ttr,*layout,log)?"installed":"refused",
+        ttr120_rt_head_shadow::enabled.load()?1:0);
+   return true;
+  }
+  log("TTR adapter refused: %s",ttr?"unsupported TTWVR.dll hash":"TTWVR.dll is not loaded");
+  return false;
+ }
  if(!enableInputLayer()){log("Input layer missing; reinstall the complete addon archive");return false;}
  log("OpenXR input layer enabled for this process");
  readSettings();readFeatures();
@@ -1850,14 +2284,18 @@ extern "C" __declspec(dllexport) u32 __cdecl SC_UI(char* text,u32 capacity){
  strncpy_s(text,capacity,displayText.c_str(),_TRUNCATE);return 1;
 }
 
-extern "C" __declspec(dllexport) float __cdecl SC_Height(float rawHeadHeight){if(rawHeadHeight>0)physicalHeight=rawHeadHeight;return feature(fc_features::Height)?seatOffsets[0].load():0;}
+extern "C" __declspec(dllexport) float __cdecl SC_Height(float rawHeadHeight){if(!std::isfinite(rawHeadHeight)||rawHeadHeight>0){
+ std::lock_guard<std::mutex> lock(heightSampleMutex);
+ if(!std::isfinite(rawHeadHeight)){physicalHeight=0;heightSampleAt=0;}
+ else {physicalHeight=rawHeadHeight;heightSampleAt=GetTickCount64();}
+}return feature(fc_features::Height)?seatOffsets[0].load():0;}
 extern "C" __declspec(dllexport) float __cdecl SC_SeatOffset(int mode){return feature(fc_features::Height)&&mode>0&&mode<5?seatOffsets[mode].load():0;}
 extern "C" __declspec(dllexport) bool __cdecl SC_DialogueAnchor(DialogueAnchor* out){return out&&presentation_adapter::readSpeaker(*out);}
 extern "C" __declspec(dllexport) void __cdecl SC_Head(float x,float y,float z){std::lock_guard<std::mutex> lock(inputMutex);input.head={x,y,z};input.headValid=std::isfinite(x)&&std::isfinite(y)&&std::isfinite(z);}
 extern "C" __declspec(dllexport) unsigned __cdecl SC_UIState(){return (uiEpoch.load()<<2)|(selectorOpen.load()?1:0)|(heightMenu.load()?2:0);}
 
 extern "C" __declspec(dllexport) void __cdecl SC_ControlsState(unsigned modal,unsigned overrides){controlsEditor=modal!=0;controlsOverrides=feature(fc_features::Remapping)?overrides:0;}
-extern "C" __declspec(dllexport) void __cdecl SC_ControlAction(int action){if(action>=0&&action<=4&&!controlsEditor.load())pendingControl=action;}
+extern "C" __declspec(dllexport) void __cdecl SC_ControlAction(int action){if(action==5){if(!controlsEditor.load()&&comfortGameplayAt.load()&&GetTickCount64()-comfortGameplayAt.load()<200)++walkRequest;return;}if(action>=0&&action<=4&&!controlsEditor.load())pendingControl=action;}
 
 extern "C" __declspec(dllexport) bool __cdecl FC_NativePoseOwner(){return native_pose_dispatch::original!=nullptr;}
 extern "C" __declspec(dllexport) bool __cdecl FC_NativePoseSubscribe(native_pose_dispatch::Callback before,native_pose_dispatch::Completed after){return native_pose_dispatch::local(before,after);}
@@ -1871,7 +2309,48 @@ extern "C" __declspec(dllexport) void __cdecl SC_Mouth(float x,float y,float z){
 
 extern "C" __declspec(dllexport) bool __cdecl SC_FeaturesView(fc_features::View* out,unsigned size){if(!out||size!=sizeof(*out))return false;std::lock_guard<std::mutex> lock(featureMutex);*out=featureView;return featureMenu&&enabled;}
 extern "C" __declspec(dllexport) void __cdecl SC_FeatureHover(int row){featureHover=row;}
-extern "C" __declspec(dllexport) bool __cdecl FC_FeatureEnabled(const char* key){int id=fc_features::find(key);if(id<0)return false;return ((id>=0&&fc_features::definitions[id].addon?addonSessionMask:featureMask.load())&fc_features::bit(id))!=0;}
+extern "C" __declspec(dllexport) bool __cdecl FC_FieldEditorAvailable(){return !build_adapter::inventory120||feature(fc_features::Remapping);}
+extern "C" __declspec(dllexport) bool __cdecl FC_FeatureEnabled(const char* key){int id=fc_features::find(key);if(id<0)return false;const auto bit=fc_features::bit(id);
+ if(bit&fc_features::vehicleMask)return (addonSessionMask&featureMask.load()&bit)!=0;
+ return ((fc_features::definitions[id].addon?addonSessionMask:featureMask.load())&bit)!=0;}
 
 extern "C" __declspec(dllexport) bool __cdecl SC_SettingsView(fc_settings::View* out,unsigned size){if(!out||size!=sizeof(*out)||!heightMenu||featureMenu||!enabled)return false;std::lock_guard<std::mutex> lock(settingsMutex);*out=settingsView;return true;}
 extern "C" __declspec(dllexport) void __cdecl SC_SettingsHover(int hit){settingsHover=hit;}
+
+// Called by the native menu on the game thread, alongside FC_WristSettings.
+extern "C" __declspec(dllexport) int __cdecl FC_WheelProfile(int hand){return wheelEquipment::activeProfile(hand);}
+extern "C" __declspec(dllexport) int __cdecl FC_WheelProfiles(int hand){return wheelEquipment::profileMask(hand);}
+extern "C" __declspec(dllexport) bool __cdecl FC_UseWheelProfile(int hand,int profile){return wheelEquipment::useProfile(hand,profile);}
+extern "C" __declspec(dllexport) bool __cdecl FC_EquipmentWheels(unsigned command,int row,int direction,fc_settings::View* out,unsigned size){return wheelEquipment::handle(command,row,direction,out,size);}
+extern "C" __declspec(dllexport) bool __cdecl FC_WheelLayoutView(int hand,int profile,fc_equipment::LayoutView* out,unsigned size){
+    return out && size==sizeof(*out) && wheelEquipment::preview(hand,profile,*out);
+}
+// Called only by the native menu's main-loop owner. This never raises an XR panel.
+extern "C" __declspec(dllexport) bool __cdecl FC_WristSettings(unsigned command,int row,int direction,fc_settings::View* out,unsigned size){
+ using namespace fc_settings;
+ if(command==DeviceClose){wristSettingsPresented=false;wristSettings=false;return true;}
+ if(command==DevicePresent){wristSettingsPresented=direction!=0&&wristSettings.load();return true;}
+ if(!out||size!=sizeof(*out)||!ready||!loaded)return false;
+ if(command==DeviceOpen){
+  heightMenu=false;featureMenu=false;
+  if(selectorOpen)close();
+  wristSettings=true;wristSettingsPresented=true;settingsPage=WristHome;settingsNav={};settingsHover=-1;wristSettingsStatus.clear();
+  settingsText();
+ }
+ if(!wristSettings)return false;
+ if(command==DeviceBack)settingsBack();
+ else if(command==DeviceMove&&direction){
+  const int count=int(settingsView.count);
+  settingsNav.selected=(settingsNav.selected+(direction>0?1:count-1))%count;settingsText();
+ }else if((command==DeviceSelect||command==DeviceAdjust)&&row>=0&&row<int(settingsView.count)){
+  settingsNav.selected=row;
+  settingsActivate(std::clamp(direction,-1,1),command==DeviceSelect);
+ }
+ if(!wristSettings)return false;
+ std::lock_guard<std::mutex> lock(settingsMutex);*out=settingsView;
+ return true;
+}
+
+extern "C" __declspec(dllexport) int __cdecl FC_CrashStrength(){return crashStrength;}
+extern "C" __declspec(dllexport) bool __cdecl FC_ComfortConfig(fc_comfort::Config* out,unsigned size){if(!out||size!=sizeof(*out))return false;std::lock_guard<std::mutex> lock(comfortMutex);*out=comfortConfig;auto at=comfortGameplayAt.load();out->gameplay=at&&GetTickCount64()-at<200&&!heightMenu&&!featureMenu&&!selectorOpen&&!controlsEditor;out->walkRequest=walkRequest.load();return true;}
+extern "C" __declspec(dllexport) void __cdecl FC_SkeletalFingers(int hand,const float* curls){if(hand<0||hand>1)return;std::lock_guard<std::mutex> lock(comfortMutex);skeletalAt[hand]=0;if(!curls)return;for(int f=0;f<5;f++)if(!std::isfinite(curls[f])||curls[f]<0||curls[f]>1)return;memcpy(skeletalCurls[hand],curls,sizeof skeletalCurls[hand]);skeletalAt[hand]=GetTickCount64();}
