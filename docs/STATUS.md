@@ -1,3 +1,7 @@
+## December 15 | Source consolidation
+
+The [development checkpoint](DEVELOPMENT.md) covers clean-export builds and proposed release order. Wastes is merged into main. No installer, headset or shutdown acceptance was added. The private headset slot is unchanged.
+
 ## December 15 | Wound down with the private headset slot ready
 
 Start [Play FC Headset Test.cmd](../Play%20FC%20Headset%20Test.cmd) with Steam and Virtual Desktop. Load FC_Stocked and use a new save slot. See [the first session card](HEADSET-CANDIDATE.md). This local test slot is independent of the public installer. Physical headset comfort and performance are unverified. Some sessions still crash during shutdown. Let a save finish before quitting.

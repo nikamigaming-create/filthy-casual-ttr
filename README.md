@@ -1,5 +1,7 @@
 # Filthy Casual TTR
 
+**Development source** for TTR 1.2. See [build instructions and proposed release order](docs/DEVELOPMENT.md). The full 1.2 package is still in testing.
+
 ## Filthy Flashlight for TTR 1.2
 
 Filthy Flashlight is a standalone wrist light for a working TTR 1.2 installation. Install the ZIP as one mod in MO2 and enable it below TTR. Hold the left trigger near the Wrist-Boy to toggle the light, then aim with your left hand. Hands, objects, and swaying grass cast shadows with ray tracing on or off.
