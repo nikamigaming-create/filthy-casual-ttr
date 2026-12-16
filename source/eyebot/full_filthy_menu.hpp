@@ -32,7 +32,7 @@ inline void __fastcall onClick(void*,void*,int number,void*){
         if(stockTab)stockTab(number-7140);
         return;
     }
-    if(click && number>=7101 && number<=7132)click(number);
+    if(click && number>=7101 && number<=7179)click(number);
 }
 inline void* __fastcall destroy(void* self,void*,bool free){
     if(self==instance){root=nullptr;instance=nullptr;prepared=false;}

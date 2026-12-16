@@ -1,0 +1,40 @@
+ref baseForm
+float x
+float y
+float z
+int fuel
+int ammoA
+int ammoB
+ref car
+begin function {baseForm,x,y,z,fuel,ammoA,ammoB}
+ if baseForm == 0
+  SetFunctionValue 0
+  return
+ endif
+ let car := player.PlaceAtMe baseForm 1
+ if car == 0
+  SetFunctionValue 0
+  return
+ endif
+ car.SetPosEx x y z
+ car.SetAngle Z 0
+ car.RestoreAV Health 10000
+ car.SetVariable "TankSize" fuel
+ car.SetVariable "Fuel" fuel
+ car.SetVariable "Driving" 0
+ car.SetVariable "Throttle" 0
+ car.SetVariable "Momentum" 0
+ car.SetVariable "Reverse" 0
+ car.AddItem (GetFormFromMod "UmDrivingVIIIb.esp" "000AE0") fuel 1
+ if ammoA > 0
+  car.SetVariable "AmmoA" ammoA
+  car.SetVariable "MaxAmmoA" ammoA
+  car.AddItem (GetFormFromMod "UmDrivingVIIIb.esp" "016C7C") ammoA 1
+ endif
+ if ammoB > 0
+  car.SetVariable "AmmoB" ammoB
+  car.SetVariable "MaxAmmoB" ammoB
+  car.AddItem (GetFormFromMod "UmDrivingVIIIb.esp" "016C7D") ammoB 1
+ endif
+ SetFunctionValue car
+end

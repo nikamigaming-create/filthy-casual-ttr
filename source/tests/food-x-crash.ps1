@@ -2,7 +2,7 @@
 $state=Get-Content "$script:Session\state.json" -Raw|ConvertFrom-Json
 $out="$script:Repo\evidence\food-x-crash"
 New-Item -ItemType Directory -Path $out -Force|Out-Null
-$watch=Start-Process -FilePath 'C:\Users\nbrys\AppData\Local\Programs\Python\Python311\python.exe' -ArgumentList @('C:\Users\nbrys\Documents\Codex\2026-11-07\ho\watch_food_crash.py',$state.pid,$out) -WindowStyle Hidden -PassThru
+$watch=Start-Process -FilePath 'C:\Users\Developer\AppData\Local\Programs\Python\Python311\python.exe' -ArgumentList @('C:\Users\Developer\Documents\Codex\2026-11-07\ho\watch_food_crash.py',$state.pid,$out) -WindowStyle Hidden -PassThru
 Start-Sleep -Seconds 1
 Send-XR @('capture off','pace free 60','head height 1.1','input clear','btn a press 180')
 Send-Game @('load SC_QA_fixture') | Out-Null

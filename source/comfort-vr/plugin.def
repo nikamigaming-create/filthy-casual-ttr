@@ -1,0 +1,7 @@
+LIBRARY FilthyFieldComfort
+EXPORTS
+ NVSEPlugin_Query
+ NVSEPlugin_Load
+ FC_FieldComfortRead
+ FC_FieldComfortWrite
+ xrNegotiateLoaderApiLayerInterface=_xrNegotiateLoaderApiLayerInterface@12

@@ -1,0 +1,36 @@
+# Gameplay options for TTR 1.2
+## Weapon and aid wheels
+Hold the left thumbrest and double-tap the right to open the weapon wheel. Reverse the hands to open the aid wheel. Touch the model with either hand to select it. The selection goes to the right hand. Press A or X to change pages, or B to close. Touch the center cap to clear the selection and return held aid. A fresh squeeze hands control of the weapon back to TTR. Use your normal shoulder draw and holsters.
+## Reload and tutorials
+In FILTHY, open QUICK. Turning Weapon tutorials on switches Reload mode to Manual. Turning the guide off keeps Manual. Choose Automatic to turn off the guide and let the game reload for you.
+## Hands and Pip-Boys
+Articulated fingers follow controller touches and squeeze on empty hands. TTR keeps control of hands holding equipment. To reach FILTHY on the wrist or in the full-size Pip-Boy, hold the right trigger and cycle the categories with the right grip. Use the left grip to cycle back. FILTHY lists the modules you installed. Select Wrist flashlight or Controller mapping to adjust the corresponding installed module.
+## Saved controls
+Select Controller mapping on the FILTHY page or hold both stick clicks for one second to open the editor. Choose a binding, press the new control and confirm with A. Select Save profile. Load profile restores a saved slot. Reset mode restores the default bindings in the editor. The eight slots are stored under %LOCALAPPDATA%/FilthyCasualTTR/Controls.
+## Ground driving
+Install Uhmatt Drivable Cars 8b separately and enable UmDrivingVIIIb.esp in MO2. Board the Roadster with its usual activation. Steer with the left stick. Accelerate with the right trigger and brake or reverse with the left. Press B to exit. Click the right stick for the next radio station. Hold for 0.7 seconds and release for power.
+
+# Cars and Vertibirds
+## Steering and flight
+Grip the rim to steer a car. Release both grips to steer with the left stick. The knees rise while you drive hands-free. In the Vertibird use left stick up or down for lift and left or right for yaw. The right stick controls forward travel and banking. The dash camera follows the nose, so looking around does not change its direction.
+
+## Seat memory (cars and Vertibird)
+On first boarding, press X to adjust or start driving. Later choose Adjust seat in FILTHY / QUICK and close Pip-Boy. Left stick slides sideways or forward and back. Right stick changes height. X centers, A saves, B cancels. Save your game to keep it.
+
+# Equipment and construction
+## Choose items for a wheel
+Open FILTHY, then GEAR and Edit wheel slots. Pick the weapon or aid wheel. Automatic shows everything you carry. For a fixed six-slot wheel, pick a named profile and select each slot to fill it from your inventory. Clear slot leaves a gap. Select Save profile, then Use profile. Save your game to keep the changes with that character.
+## Holsters and height
+In GEAR, select a holster slot for your layout. Save current stores eight positions and favorites. Load layout applies that slot. Empty slots load preset shapes. Empty your hands before loading. Hover previews show what you are reaching for.
+In QUICK, select Seated height to turn the offset on or off. Left and right adjust it by 1 cm and turn it on. Turn it off when you stand. COMFORT lets you reset the offset.
+## Build and post guards
+Enable Wasteland Forts. In FILTHY, open WORLD and Settlement builder. Choose Build and place. Point at level ground. Tap A or right trigger, then confirm if asked. B backs out. The right stick turns. X selects the previous item and Y the next. Hold left trigger with X or Y to switch categories. For fine control, hold right grip and use the stick to adjust reach or rotation. Release to park the preview. Grip again to move it.
+For repeat placement, enable Filthy City Plans.esp. Turn on Free building before choosing Build and place. Tap to review, then tap again to build. Point to the next location to place another copy. Normal construction keeps the Forts material costs.
+Faction guards require TTW, YUPTTW.esm, EnclaveCommanderNV.esm and WF Addon - TTW.esp. Load Filthy Casual Faction Company.esp last among these. Choose a guard, point to a post and tap A or right trigger. X/Y switch guards. Posting selects the next unassigned guard. Each recruit needs a free slot and 10 food. B cancels.
+# Pool and photography
+## Pool at the Prospector Saloon
+Enable Pool Table Minigame.esp, Filthy Casual Pool.esp, Filthy Casual Pool Equipment.esp and Filthy Sunny Stakes.esp. Start a game at the table. Open FILTHY and choose WORLD, then Pool match. Pick Eight-ball, Nine-ball or Six-red snooker. Choose practice, Sunny, trick shots or two local players. Set Sunny skill before starting a new rack. Confirm twice to replace a rack.
+Draw a cue from your wheel. Rest your left hand ahead of the grip and hold left trigger. In Easy mode, squeeze and release right trigger to shoot. With Pool VATS enabled, brace the cue behind the white ball. Move the cue to preview a medium stroke. Red warns of a scratch. In Physical mode, lock with the right trigger, pull back and strike. Release the bridge to clear the lines.
+Beat Sunny to win her cue and caps. Rookie pays 50, Regular 150 and Shark 350. Each cue plays the same at the table.
+## Eyebot
+Enable RobCo Eyebot.esp and open the recorder in QUICK or WORLD. Launch, fly with the left stick, aim with the right and adjust height with the triggers. Park before starting a recording. Stop recording before saving the color MP4.

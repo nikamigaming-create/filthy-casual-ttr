@@ -62,6 +62,17 @@ public:
     bool available() const { return ready; }
     COLORREF colour() const { return ink; }
 
+    int textWidth(std::string_view value, int size) const {
+        int advance = 0;
+        for (char c : value) advance += glyph(c).advance;
+        return ready ? int(std::lround(double(advance)*size/line)) : 0;
+    }
+
+    int fitSize(std::string_view value, int pixels, int preferred) const {
+        const int widthAtSize=textWidth(value,preferred);
+        return !widthAtSize ? preferred : std::min(preferred,std::max(12,(pixels-2)*preferred/widthAtSize));
+    }
+
     bool text(HDC dc, std::string_view value, RECT box, int size, COLORREF tint, bool wrap = false) {
         auto source = surface(dc, tint);
         if (!source) return false;
@@ -157,7 +168,9 @@ private:
     COLORREF ink = RGB(255, 182, 66);
     size_t next = 0;
     std::array<Glyph, 256> glyphs{};
-    std::array<Surface, 2> copies{};
+    // Ink, secondary ink, rules and selected-row text are all used in one
+    // paint. Rebuilding an entire tinted glyph atlas per row is expensive.
+    std::array<Surface, 4> copies{};
     std::vector<unsigned char> mask;
 };
 

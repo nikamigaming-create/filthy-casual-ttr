@@ -18,6 +18,7 @@ inline void orient(void* node,Mat world){auto parent=scene::world(scene::parent(
 inline void reset(){weight=0;last=0;}
 inline void apply(void* root,void* carrier,void* wheel,bool driving,float steer){
  auto now=GetTickCount64();float dt=last?std::min(float(now-last)*.001f,.05f):.016f;last=now;
+ if(!root||!carrier||!wheel){reset();return;}
  float target=driving?1.f:0.f;weight+=std::clamp(target-weight,-dt/0.4f,dt/0.4f);if(weight<.0001f||!root||!carrier||!wheel)return;
  auto frame=scene::world(carrier);auto center=scene::world(wheel).p;
  const char* names[2][3]={{"Bip01 L Thigh","Bip01 L Calf","Bip01 L Foot"},{"Bip01 R Thigh","Bip01 R Calf","Bip01 R Foot"}};

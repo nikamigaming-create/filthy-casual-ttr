@@ -1,5 +1,6 @@
 #pragma once
 #include "arcade_drive.hpp"
+#include <cstring>
 namespace vehicle_fleet {
 struct Model {const char* form;const char* name;const char* directory;float speed,acceleration,braking;};
 inline const Model models[]={
@@ -32,4 +33,25 @@ inline const Model models[]={
  {"00E3DC","Truck","Creatures\\UmArmyTruckNEW",11,4,18},
  {"00D80D","Van","Creatures\\UmVan",13,6,20}
 };
+
+// Outer supports measured in the owned 8b skeletons. Keep the first two
+// slots at the front and the last two at the rear for obstacle probes.
+// A single central support is one ray, never two coincident contacts.
+struct Axles {const char* nodes[4];};
+inline Axles stockAxles(const Model& model){
+ const char* id=model.form;
+ if(!strcmp(id,"014CF3"))return {{"Bip01 SpineC.003","Bip01 SpineC.004","Bip01 Hip.003","Bip01 Hip.004"}};
+ if(!strcmp(id,"014CF5"))return {{"Bip01 FootLeftF","Bip01 FootRightF","Bip01 FootLeft","Bip01 FootRight"}};
+ if(!strcmp(id,"014CF2"))return {{"Bip01 WheelLeftFront","Bip01 WheelRightFront","Bip01 WheelLeftRear","Bip01 WheelRightRear"}};
+ if(!strcmp(id,"014CF4"))return {{"Bip01 FootLeftD","Bip01 FootRightD","Bip01 FootLeftA","Bip01 FootRightA"}};
+ // The Frontloader bind pose has its Hand pair behind the Foot pair.
+ if(!strcmp(id,"00A064"))return {{"Bip01 FootLeft","Bip01 FootRight","Bip01 HandLeft","Bip01 HandRight"}};
+ if(!strcmp(id,"00CEC0"))return {{"Bip01 HandLeft","Bip01 HandRight","Bip01 FootRight",nullptr}};
+ if(!strcmp(id,"010C06"))return {{"Bip01 Hand",nullptr,"Bip01 FootLeft","Bip01 FootRight"}};
+ if(!strcmp(id,"00A345"))return {{"Bip01 HandLeft","Bip01 HandRight","Bip01 Spine",nullptr}};
+ // The original Motorcycle requires the local fitted Classic skeleton.
+ if(!strcmp(id,"00ABE5")||!strcmp(id,"00B482")||!strcmp(id,"00D4D8"))
+  return {{"Bip01 Hand",nullptr,"Bip01 Foot",nullptr}};
+ return {{"Bip01 HandLeft","Bip01 HandRight","Bip01 FootLeft","Bip01 FootRight"}};
+}
 }

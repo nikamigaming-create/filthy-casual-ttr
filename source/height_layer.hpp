@@ -24,7 +24,8 @@ inline height_sample::Window heightWindow;inline XrSpace heightBase=XR_NULL_HAND
 inline ULONGLONG heightBaseSeen=0;
 inline float applied=0;inline XrPosef lastHead{{0,0,0,1},{0,0,0}};inline XrSpace lastBase=XR_NULL_HANDLE;
 using Height=float(__cdecl*)(float);
-inline Height bridge(){auto m=GetModuleHandleA("SeatedControls.dll");return m?reinterpret_cast<Height>(GetProcAddress(m,"SC_Height")):nullptr;}
+inline Height heightProvider=nullptr;
+inline Height bridge(){if(heightProvider)return heightProvider;auto m=GetModuleHandleA("SeatedControls.dll");return m?reinterpret_cast<Height>(GetProcAddress(m,"SC_Height")):nullptr;}
 inline bool adjustable(const Ref& r){return r.original.referenceSpaceType==XR_REFERENCE_SPACE_TYPE_STAGE||r.original.referenceSpaceType==XR_REFERENCE_SPACE_TYPE_LOCAL;}
 inline XrSpace resolve(XrSpace s){auto i=refs.find(s);return i==refs.end()?s:i->second.current;}
 inline void init(PFN_xrGetInstanceProcAddr get,XrInstance instance){

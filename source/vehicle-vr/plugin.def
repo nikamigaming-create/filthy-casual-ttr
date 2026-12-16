@@ -19,3 +19,6 @@ FC_RidePulse
 FC_SeatContext
 
     FC_NativeTrackingHook
+
+FC_CabinSeat
+FC_PassengerSeatsReady

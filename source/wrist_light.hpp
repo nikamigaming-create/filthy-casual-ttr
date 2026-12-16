@@ -78,8 +78,8 @@ inline void* pipSocket(void* rig){
  }
  return p;
 }
-inline bool bindBeam(void* root){
- if(!root||!beamPin.attach(root))return false;
+inline bool bindBeam(void* root,bool keepParent=false){
+ if(!root||!beamPin.attach(root,keepParent))return false;
  lamp=scene::find(root,"FCLampGear");mount=scene::find(root,"FCLampMount");
  gloveBand=scene::find(root,"FCGloveBand");plug=scene::find(root,"FCLampPlug");
  for(int i=0;i<64;i++){char name[32];sprintf_s(name,"FCLampCable%02d",i);cable[i]=scene::find(root,name);}
@@ -97,16 +97,17 @@ inline void hideBeam(){projected_depth_adapter::requested=false;projected_lighti
 inline scene::Transform originalLocal{};
 inline float originalFade=0,originalRadius=0;
 inline scene::Vec originalColour{};
-inline void* nativeLight(){
- if(!player)return nullptr;
+inline void* nativeLight(void* actor){
+ if(!actor)return nullptr;
  auto item=reinterpret_cast<unsigned char*(__thiscall*)(void*)>(0x93CCD0)(nullptr);if(!item)return nullptr;
- auto target=static_cast<unsigned char*>(player)+0x94;auto vt=scene::field<void**>(target,0);
+ auto target=static_cast<unsigned char*>(actor)+0x94;auto vt=scene::field<void**>(target,0);
  struct Entry{unsigned char* effect;Entry* next;};
  auto first=reinterpret_cast<Entry*(__thiscall*)(void*)>(vt[2])(target);
  for(unsigned n=0;first&&n<128;first=first->next,++n){auto e=first->effect;
   if(e&&scene::field<unsigned>(e,0)==0x107A2CC&&scene::field<void*>(e,8)==item+0x18)return scene::field<void*>(e,0x48);
  }return nullptr;
 }
+inline void* nativeLight(){return nativeLight(player);}
 inline void restore(){
  restoreStockBeam();
  auto light=nativeLight();if(light&&light==changed){
@@ -114,6 +115,114 @@ inline void restore(){
   scene::field<float>(light,0xE0)=originalRadius;scene::field<scene::Vec>(light,0xD4)=originalColour;
   scene::update(light);
  }changed=nullptr;hit=false;hideBeam();
+}
+inline void publishHousing(void* pip,const scene::Transform& h,scene::Vec direction,scene::Vec dorsal,
+                           scene::Vec armForward,scene::Vec armUp,scene::Vec mountPoint,
+                           scene::Vec knuckles,float beamScale,bool showAir){
+ if(beamPin.node){
+  scene::field<unsigned>(beamPin.node,0x30)&=~1u;
+  auto y=direction;auto x=scene::cross(y,dorsal);float xl=scene::distance(x,{});x=x*(1/xl);auto z=scene::cross(x,y);
+  scene::Transform frame{{{x.x,y.x,z.x},{x.y,y.y,z.y},{x.z,y.z,z.z}},lastOrigin,beamScale};
+  scene::setWorld(beamPin.node,frame);
+  const int beamAngle=std::clamp(int(std::round(config.angle/10.f))-1,0,8);
+  for(int i=0;i<9;i++)if(airBeam[i]){
+   auto& flags=scene::field<unsigned>(airBeam[i],0x30);
+   // Older MO2 asset stacks still ship crossed transparent sheets. The world
+   // projector owns the beam in this mode; keep only the lamp and its lead.
+   if(showAir && i==beamAngle)flags&=~1u;else flags|=1u;
+  }
+  if(lamp){auto hardware=frame;hardware.scale=1;scene::setWorld(lamp,hardware);
+   if(gloveBand)scene::field<unsigned>(gloveBand,0x30)|=1u; // Hide legacy rings on older installed meshes.
+  }
+  auto side=scene::cross(armForward,armUp);auto port=mountPoint-armForward*3+side*1.1f;
+  auto portForward=armForward,portUp=armUp;
+  if(pip){
+   const auto p=scene::world(pip);
+   port=p.p+scene::rotate(p,socketLocal)*p.scale;
+   portUp=scene::rotate(p,socketNormal);
+   auto across=scene::cross({1,0,0},socketNormal);
+   side=scene::rotate(p,across*(1.f/scene::distance(across,{})));
+   portForward=scene::cross(portUp,side);
+  }
+  if(mount){scene::Transform socket{{{side.x,portForward.x,portUp.x},{side.y,portForward.y,portUp.y},{side.z,portForward.z,portUp.z}},port,1};scene::setWorld(mount,socket);}
+  auto rear=lastOrigin-direction*2.45f;
+  cableSegment(plug,rear,rear-direction*.55f);
+  cordStart=port+portUp*.65f;cordEnd=rear-direction*.55f;
+  // Lead out of the downward-facing socket before bending back toward the hand.
+  const auto bendStart=cordStart+portUp*.42f;
+  cableSegment(cable[0],cordStart,bendStart);
+  auto delta=cordEnd-bendStart;float span=scene::distance(delta,{});
+  if(span>.01f){
+   auto dot=[](scene::Vec a,scene::Vec b){return a.x*b.x+a.y*b.y+a.z*b.z;};
+   auto axis=delta*(1/span),reference=cableFrameValid?cableAcross:side;
+   auto across=reference-axis*dot(reference,axis);float al=scene::distance(across,{});
+   if(al<.01f){reference=std::abs(dot(axis,portUp))<.9f?portUp:portForward;across=reference-axis*dot(reference,axis);al=scene::distance(across,{});}
+   if(al>.01f){across=across*(1/al);cableAcross=across;cableFrameValid=true;
+    // Transport the coil frame instead of flipping between world-up axes at
+    // extreme twists. Keep slack when compressed, and lift the middle clear
+    // of the case when the lamp is aimed back across it.
+    float extreme=std::clamp((.45f-dot(direction,portForward))/.8f,0.f,1.f);
+    extreme=extreme*extreme*(3-2*extreme);
+    auto bow=armUp*.8f+portUp*(extreme*2.0f+std::max(0.f,1.8f-span))+portForward*(extreme*1.5f);
+    const auto exitControl=bendStart+portUp*std::clamp(span*.32f,.7f,2.4f);
+    const auto entryControl=cordEnd-direction*std::clamp(span*.21f,.35f,1.5f);
+    constexpr int lastIndex=63;
+    constexpr float pi=3.14159265f;
+    scene::Vec centers[lastIndex+1]{};
+    centers[0]=bendStart;centers[lastIndex]=cordEnd;
+    const auto clearCenter=[&](scene::Vec point,float t){
+     const float edge=std::min(t,1.f-t);
+     const float clearanceRadius=.10f+.38f*std::clamp(edge*6.f,0.f,1.f);
+     for(int pass=0;pass<2;++pass){
+      point=point+lamp_clearance::handPush(point,h.p,knuckles,dorsal,clearanceRadius);
+      point=point+lamp_clearance::casePush(pip,point,clearanceRadius,true);
+     }
+     return point;
+    };
+    // Clear the centerline before drawing the helix. Nearby samples share
+    // the same route and can bend smoothly around the underside of the case.
+    for(int i=1;i<lastIndex;++i){
+     const float t=float(i)/lastIndex,u=1-t,envelope=std::sin(t*pi);
+     const auto center=bendStart*(u*u*u)+exitControl*(3*u*u*t)+entryControl*(3*u*t*t)+cordEnd*(t*t*t);
+     centers[i]=clearCenter(center+bow*(envelope*envelope),t);
+    }
+    for(int pass=0;pass<2;++pass){
+     auto previous=centers[0];
+     for(int i=1;i<lastIndex;++i){
+      auto current=centers[i];
+      centers[i]=clearCenter((previous+current*2.f+centers[i+1])*.25f,float(i)/lastIndex);
+      previous=current;
+     }
+    }
+    float distance[lastIndex+1]{};
+    for(int i=1;i<=lastIndex;++i)distance[i]=distance[i-1]+scene::distance(centers[i],centers[i-1]);
+    const float total=std::max(distance[lastIndex],.001f);
+    auto last=bendStart,normal=across;
+    int interval=0;
+    for(int i=1;i<lastIndex;++i){
+     const float t=float(i)/lastIndex,target=t*total;
+     while(interval+1<lastIndex&&distance[interval+1]<target)++interval;
+     const float width=std::max(distance[interval+1]-distance[interval],.001f);
+     const float fraction=std::clamp((target-distance[interval])/width,0.f,1.f);
+     const auto center=centers[interval]*(1.f-fraction)+centers[interval+1]*fraction;
+     auto tangent=centers[std::min(interval+2,lastIndex)]-centers[std::max(interval-1,0)];
+     const float tangentLength=scene::distance(tangent,{});
+     tangent=tangentLength>.001f?tangent*(1/tangentLength):axis;
+     auto projectedNormal=normal-tangent*dot(normal,tangent);
+     const float normalLength=scene::distance(projectedNormal,{});
+     if(normalLength>.001f)normal=projectedNormal*(1/normalLength);
+     const auto around=scene::cross(tangent,normal);
+     const float phase=t*10*pi;
+     const float fade=std::clamp(std::min(t,1.f-t)*5.f,0.f,1.f);
+     const float coilRadius=.30f*fade*fade*(3.f-2.f*fade);
+     const auto next=center+(normal*std::cos(phase)+around*std::sin(phase))*coilRadius;
+     cableSegment(cable[i],last,next);
+     last=next;
+    }
+    cableSegment(cable[lastIndex],last,cordEnd);
+   }
+  }
+ }
 }
 inline void publish(bool completed){
  ++calls;if(!completed||!installed)return;++lamp_shadow_renderer::generation;
@@ -210,110 +319,8 @@ inline void publish(bool completed){
  QueryPerformanceCounter(&costEnd);QueryPerformanceFrequency(&costFrequency);
  double us=double(costEnd.QuadPart-costStart.QuadPart)*1e6/double(costFrequency.QuadPart);
  lightingMicros+=us;lightingMaxMicros=std::max(lightingMaxMicros,us);++lightingSamples;
- if(beamPin.node){
-  scene::field<unsigned>(beamPin.node,0x30)&=~1u;
-  auto y=direction;auto x=scene::cross(y,dorsal);float xl=scene::distance(x,{});x=x*(1/xl);auto z=scene::cross(x,y);
-  scene::Transform frame{{{x.x,y.x,z.x},{x.y,y.y,z.y},{x.z,y.z,z.z}},lastOrigin,projected?1.f:std::max(.01f,std::min(distance,std::min(reach,840.f)))};
-  scene::setWorld(beamPin.node,frame);
-  const int beamAngle=std::clamp(int(std::round(config.angle/10.f))-1,0,8);
-  for(int i=0;i<9;i++)if(airBeam[i]){
-   auto& flags=scene::field<unsigned>(airBeam[i],0x30);
-   // Older MO2 asset stacks still ship crossed transparent sheets. The world
-   // projector owns the beam in this mode; keep only the lamp and its lead.
-   if(!projected && i==beamAngle)flags&=~1u;else flags|=1u;
-  }
-  if(lamp){auto hardware=frame;hardware.scale=1;scene::setWorld(lamp,hardware);
-   if(gloveBand)scene::field<unsigned>(gloveBand,0x30)|=1u; // Hide legacy rings on older installed meshes.
-  }
-  auto side=scene::cross(armForward,armUp);auto port=mountPoint-armForward*3+side*1.1f;
-  auto portForward=armForward,portUp=armUp;
-  if(pip){
-   const auto p=scene::world(pip);
-   port=p.p+scene::rotate(p,socketLocal)*p.scale;
-   portUp=scene::rotate(p,socketNormal);
-   auto across=scene::cross({1,0,0},socketNormal);
-   side=scene::rotate(p,across*(1.f/scene::distance(across,{})));
-   portForward=scene::cross(portUp,side);
-  }
-  if(mount){scene::Transform socket{{{side.x,portForward.x,portUp.x},{side.y,portForward.y,portUp.y},{side.z,portForward.z,portUp.z}},port,1};scene::setWorld(mount,socket);}
-  auto rear=lastOrigin-direction*2.45f;
-  cableSegment(plug,rear,rear-direction*.55f);
-  cordStart=port+portUp*.65f;cordEnd=rear-direction*.55f;
-  // Lead out of the downward-facing socket before bending back toward the hand.
-  const auto bendStart=cordStart+portUp*.42f;
-  cableSegment(cable[0],cordStart,bendStart);
-  auto delta=cordEnd-bendStart;float span=scene::distance(delta,{});
-  if(span>.01f){
-   auto dot=[](scene::Vec a,scene::Vec b){return a.x*b.x+a.y*b.y+a.z*b.z;};
-   auto axis=delta*(1/span),reference=cableFrameValid?cableAcross:side;
-   auto across=reference-axis*dot(reference,axis);float al=scene::distance(across,{});
-   if(al<.01f){reference=std::abs(dot(axis,portUp))<.9f?portUp:portForward;across=reference-axis*dot(reference,axis);al=scene::distance(across,{});}
-   if(al>.01f){across=across*(1/al);cableAcross=across;cableFrameValid=true;
-    // Transport the coil frame instead of flipping between world-up axes at
-    // extreme twists. Keep slack when compressed, and lift the middle clear
-    // of the case when the lamp is aimed back across it.
-    float extreme=std::clamp((.45f-dot(direction,portForward))/.8f,0.f,1.f);
-    extreme=extreme*extreme*(3-2*extreme);
-    auto bow=armUp*.8f+portUp*(extreme*2.0f+std::max(0.f,1.8f-span))+portForward*(extreme*1.5f);
-    const auto exitControl=bendStart+portUp*std::clamp(span*.32f,.7f,2.4f);
-    const auto entryControl=cordEnd-direction*std::clamp(span*.21f,.35f,1.5f);
-    constexpr int lastIndex=63;
-    constexpr float pi=3.14159265f;
-    scene::Vec centers[lastIndex+1]{};
-    centers[0]=bendStart;centers[lastIndex]=cordEnd;
-    const auto clearCenter=[&](scene::Vec point,float t){
-     const float edge=std::min(t,1.f-t);
-     const float clearanceRadius=.10f+.38f*std::clamp(edge*6.f,0.f,1.f);
-     for(int pass=0;pass<2;++pass){
-      point=point+lamp_clearance::handPush(point,h.p,knuckles,dorsal,clearanceRadius);
-      point=point+lamp_clearance::casePush(pip,point,clearanceRadius,true);
-     }
-     return point;
-    };
-    // Clear the centerline before drawing the helix. Nearby samples share
-    // the same route and can bend smoothly around the underside of the case.
-    for(int i=1;i<lastIndex;++i){
-     const float t=float(i)/lastIndex,u=1-t,envelope=std::sin(t*pi);
-     const auto center=bendStart*(u*u*u)+exitControl*(3*u*u*t)+entryControl*(3*u*t*t)+cordEnd*(t*t*t);
-     centers[i]=clearCenter(center+bow*(envelope*envelope),t);
-    }
-    for(int pass=0;pass<2;++pass){
-     auto previous=centers[0];
-     for(int i=1;i<lastIndex;++i){
-      auto current=centers[i];
-      centers[i]=clearCenter((previous+current*2.f+centers[i+1])*.25f,float(i)/lastIndex);
-      previous=current;
-     }
-    }
-    float distance[lastIndex+1]{};
-    for(int i=1;i<=lastIndex;++i)distance[i]=distance[i-1]+scene::distance(centers[i],centers[i-1]);
-    const float total=std::max(distance[lastIndex],.001f);
-    auto last=bendStart,normal=across;
-    int interval=0;
-    for(int i=1;i<lastIndex;++i){
-     const float t=float(i)/lastIndex,target=t*total;
-     while(interval+1<lastIndex&&distance[interval+1]<target)++interval;
-     const float width=std::max(distance[interval+1]-distance[interval],.001f);
-     const float fraction=std::clamp((target-distance[interval])/width,0.f,1.f);
-     const auto center=centers[interval]*(1.f-fraction)+centers[interval+1]*fraction;
-     auto tangent=centers[std::min(interval+2,lastIndex)]-centers[std::max(interval-1,0)];
-     const float tangentLength=scene::distance(tangent,{});
-     tangent=tangentLength>.001f?tangent*(1/tangentLength):axis;
-     auto projectedNormal=normal-tangent*dot(normal,tangent);
-     const float normalLength=scene::distance(projectedNormal,{});
-     if(normalLength>.001f)normal=projectedNormal*(1/normalLength);
-     const auto around=scene::cross(tangent,normal);
-     const float phase=t*10*pi;
-     const float fade=std::clamp(std::min(t,1.f-t)*5.f,0.f,1.f);
-     const float coilRadius=.30f*fade*fade*(3.f-2.f*fade);
-     const auto next=center+(normal*std::cos(phase)+around*std::sin(phase))*coilRadius;
-     cableSegment(cable[i],last,next);
-     last=next;
-    }
-    cableSegment(cable[lastIndex],last,cordEnd);
-   }
-  }
- }
+ publishHousing(pip,h,direction,dorsal,armForward,armUp,mountPoint,knuckles,
+                projected?1.f:std::max(.01f,std::min(distance,std::min(reach,840.f))),!projected);
  ++draws;
 }
 inline bool install(){installed=build_adapter::heldModule()!=nullptr;return installed;}

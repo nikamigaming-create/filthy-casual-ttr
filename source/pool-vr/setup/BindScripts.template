@@ -1,0 +1,90 @@
+array_var aLP
+begin function {aLP}
+    SetFunctionValue 0
+    let aLP["rack"] := CompileScript "Minigames/Pool/Rack.txt"
+    if eval (aLP["rack"]) == 0
+        Print "FC Pool: Rack failed to compile"
+        return
+    endif
+    let aLP["physics"] := CompileScript "FilthyCasualPool/MatchPhysics.txt"
+    if eval (aLP["physics"]) == 0
+        Print "FC Pool: Physics failed to compile"
+        return
+    endif
+    let aLP["drawBalls"] := CompileScript "FilthyCasualPool/DrawBalls.txt"
+    if eval (aLP["drawBalls"]) == 0
+        Print "FC Pool: DrawBalls failed to compile"
+        return
+    endif
+    let aLP["audio"] := CompileScript "Minigames/Pool/Audio.txt"
+    if eval (aLP["audio"]) == 0
+        Print "FC Pool: Audio failed to compile"
+        return
+    endif
+    let aLP["shotStart"] := CompileScript "Minigames/Pool/ShotStart.txt"
+    if eval (aLP["shotStart"]) == 0
+        Print "FC Pool: ShotStart failed to compile"
+        return
+    endif
+    let aLP["resolveShot"] := CompileScript "Minigames/Pool/ResolveShot.txt"
+    if eval (aLP["resolveShot"]) == 0
+        Print "FC Pool: ResolveShot failed to compile"
+        return
+    endif
+    let aLP["pathClear"] := CompileScript "Minigames/Pool/PathClear.txt"
+    if eval (aLP["pathClear"]) == 0
+        Print "FC Pool: PathClear failed to compile"
+        return
+    endif
+    let aLP["fallbackOpponent"] := CompileScript "FilthyCasualPool/FallbackOpponent.txt"
+    if eval (aLP["fallbackOpponent"]) == 0
+        Print "FC Pool: FallbackOpponent failed to compile"
+        return
+    endif
+    let aLP["planCandidateFn"] := CompileScript "FilthyCasualPool/PlanCandidate.txt"
+    if eval (aLP["planCandidateFn"]) == 0
+        Print "FC Pool: PlanCandidate failed to compile"
+        return
+    endif
+    let aLP["planBallFn"] := CompileScript "FilthyCasualPool/PlanBall.txt"
+    if eval (aLP["planBallFn"]) == 0
+        Print "FC Pool: PlanBall failed to compile"
+        return
+    endif
+    let aLP["planStepFn"] := CompileScript "Minigames/Pool/PlanStep.txt"
+    if eval (aLP["planStepFn"]) == 0
+        Print "FC Pool: PlanStep failed to compile"
+        return
+    endif
+    let aLP["planFinishFn"] := CompileScript "Minigames/Pool/PlanFinish.txt"
+    if eval (aLP["planFinishFn"]) == 0
+        Print "FC Pool: PlanFinish failed to compile"
+        return
+    endif
+    let aLP["planOpponent"] := CompileScript "Minigames/Pool/PlanOpponent.txt"
+    if eval (aLP["planOpponent"]) == 0
+        Print "FC Pool: PlanOpponent failed to compile"
+        return
+    endif
+    let aLP["opponentAvailable"] := CompileScript "Minigames/Pool/OpponentAvailable.txt"
+    if eval (aLP["opponentAvailable"]) == 0
+        Print "FC Pool: OpponentAvailable failed to compile"
+        return
+    endif
+    let aLP["valid"] := CompileScript "Minigames/Pool/ValidPosition.txt"
+    if eval (aLP["valid"]) == 0
+        Print "FC Pool: ValidPosition failed to compile"
+        return
+    endif
+    let aLP["clearTable"] := CompileScript "FilthyCasualPool/ClearTable.txt"
+    if eval (aLP["clearTable"]) == 0
+        Print "FC Pool: ClearTable failed to compile"
+        return
+    endif
+    let aLP["challenge"] := CompileScript "Minigames/Pool/Challenge.txt"
+    if eval (aLP["challenge"]) == 0
+        Print "FC Pool: Challenge failed to compile"
+        return
+    endif
+    SetFunctionValue 1
+end

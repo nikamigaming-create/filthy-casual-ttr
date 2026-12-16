@@ -1,0 +1,56 @@
+array_var gameState
+array_var balls
+array_var ball
+array_var otherBall
+array_var spotsX
+array_var spotsY
+int iBall
+int spot
+int trySpot
+int freeSpot
+int jBall
+float px
+float py
+float dx
+float dy
+begin function {gameState, iBall}
+    let balls := gameState["balls"]
+    let ball := balls[iBall]
+    let spotsX := gameState["spotsX"]
+    let spotsY := gameState["spotsY"]
+    let trySpot := 0
+    while trySpot < 730 && freeSpot == 0
+        if eval trySpot < 7
+            let spot := iBall
+            if eval trySpot > 0
+                let spot := 13 - trySpot
+            endif
+            let px := spotsX[spot]
+            let py := spotsY[spot]
+        else
+            let px := 38 + ((trySpot - 7) % 36) * 26
+            let py := 18 + (Floor ((trySpot - 7) / 36)) * 24
+        endif
+        let freeSpot := 1
+        let jBall := 0
+        while jBall <= 12 && freeSpot
+            let otherBall := balls[jBall]
+            if eval jBall != iBall && (otherBall[4])
+                let dx := px - (otherBall[0])
+                let dy := py - (otherBall[1])
+                if eval dx * dx + dy * dy < 625
+                    let freeSpot := 0
+                endif
+            endif
+            let jBall += 1
+        loop
+        if eval freeSpot
+            let ball[0] := px
+            let ball[1] := py
+            let ball[2] := 0
+            let ball[3] := 0
+            let ball[4] := 1
+        endif
+        let trySpot += 1
+    loop
+end

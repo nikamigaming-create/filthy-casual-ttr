@@ -10,6 +10,12 @@ struct Rim {
  float radius;
 };
 
+// The 8b Jeep rim is baked into Parts. Bind the contact frame only.
+// Rotating that skin would turn the entire dash with the steering wheel.
+inline constexpr Rim jeep{
+ {"Parts",nullptr},{0.f,61.578f,21.284f},
+ {-31.87f,1.22f,28.45f},{0.f,.424f,.90566f},15.4f
+};
 inline constexpr Rim roadster{
  {"SteeringWheelA","SteeringWheelB"}, {0.f,93.77938f,-38.42404f},
  {-19.65369f,-23.72104f,82.347f}, {0.f,.3420203f,.9396926f}, 9.97413f
@@ -46,9 +52,11 @@ struct Rig {
  void* skins[2]{};
 
  bool stockRim(void* tree,const Rim& geometrySpec,scene::Transform& bind){
-  const unsigned short vertexCounts[]={190,52};
-  for(int i=0;i<2;++i){
-   auto shape=scene::find(tree,geometrySpec.shapes[i]);if(!shape)return false;
+  const bool combined=&geometrySpec==&jeep;
+  const unsigned short vertexCounts[]={static_cast<unsigned short>(combined?3795:190),52};
+  const bool split=combined&&scene::find(tree,"FCJeepRim");
+  for(int i=0;i<(combined?1:2);++i){
+   auto shape=scene::find(tree,split?"FCJeepRim":geometrySpec.shapes[i]);if(!shape)return false;
    auto geometry=scene::field<void*>(shape,0xB8);
    if(!geometry||scene::field<unsigned short>(geometry,8)!=vertexCounts[i])return false;
    skins[i]=scene::field<void*>(shape,0xBC);if(!skins[i])return false;
@@ -59,7 +67,12 @@ struct Rig {
    if(i==0){original=bones[0];bind=*info;}
    else if(bones[0]!=original||memcmp(info,&bind,sizeof bind))return false;
   }
-  return skins[0]!=skins[1]&&!strcmp(scene::name(original),"Bip01 Spine")&&
+  if(combined&&!split)skins[0]=skins[1]=nullptr;
+  if(split){
+   auto dash=scene::find(tree,"Parts");
+   if(!dash||scene::field<void*>(dash,0xBC)==skins[0])return false;
+  }
+  return (combined||skins[0]!=skins[1])&&!strcmp(scene::name(original),"Bip01 Spine")&&
          std::abs(bind.scale-1.f)<.001f&&scene::distance(bind.p,geometrySpec.bindPosition)<.01f;
  }
 
@@ -77,7 +90,7 @@ struct Rig {
   inverse.p=scene::inverseRotate(bind,bind.p)*(-inverse.scale)-spec.center;
   rim=&spec;
   root=tree;scene::retain(root);
-  for(auto skin:skins){
+  for(auto skin:skins)if(skin){
    scene::retain(skin);
    scene::field<void**>(skin,0x14)[0]=driven;
   }
@@ -87,7 +100,7 @@ struct Rig {
 
  void restore(){
   if(root){
-   for(auto skin:skins){
+   for(auto skin:skins)if(skin){
     auto bones=scene::field<void**>(skin,0x14);
     if(bones&&bones[0]==driven)bones[0]=original;
     scene::release(skin);

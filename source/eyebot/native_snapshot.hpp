@@ -1,7 +1,9 @@
 #pragma once
 
 #include <d3d9.h>
+#include <chrono>
 #include <wrl/client.h>
+#include "snapshot_pixels.hpp"
 
 namespace eyebot::native_snapshot {
 
@@ -17,22 +19,26 @@ inline IDirect3DBaseTexture9* screenTexture(void* root) {
     return data ? scene::field<IDirect3DBaseTexture9*>(data, 0x64) : nullptr;
 }
 
-inline float fromHalf(uint16_t value) {
-    const int exponent = (value >> 10) & 31;
-    if ((value & 0x8000) || exponent == 31) return 0.f;
-    const float fraction = float(value & 1023) / 1024.f;
-    return exponent ? std::ldexp(1.f + fraction, exponent - 15) : std::ldexp(fraction, -14);
-}
-
 constexpr uint32_t PixelWidth = 256;
 constexpr uint32_t PixelHeight = 256;
 using Pixels = std::array<unsigned char, PixelWidth * PixelHeight * 4>;
 constexpr uint32_t MovieSize = 512;
 using MoviePixels = std::array<unsigned char, MovieSize * MovieSize * 4>;
 
+// Optional private QA counters. No clock reads or files during ordinary play.
+struct CopyTiming {
+    uint64_t prepareUs{}, gpuUs{}, convertUs{};
+    uint32_t count{}, format{};
+    static uint64_t now() {
+        using namespace std::chrono;
+        return duration_cast<microseconds>(steady_clock::now().time_since_epoch()).count();
+    }
+};
+
 // Only the snap and deferred export paths read the GPU target back.
-template<size_t Size> bool read(void* root, std::array<unsigned char, Size>& pixels) {
+template<size_t Size> bool read(void* root, std::array<unsigned char, Size>& pixels, CopyTiming* timing=nullptr) {
     using Microsoft::WRL::ComPtr;
+    const auto start = timing ? CopyTiming::now() : 0;
     auto source = screenTexture(root);
     if (!source || source->GetType() != D3DRTYPE_TEXTURE) return false;
     auto texture = static_cast<IDirect3DTexture9*>(source);
@@ -44,24 +50,24 @@ template<size_t Size> bool read(void* root, std::array<unsigned char, Size>& pix
         !(desc.Usage & D3DUSAGE_RENDERTARGET) || FAILED(texture->GetDevice(device.GetAddressOf())) ||
         FAILED(texture->GetSurfaceLevel(0, surface.GetAddressOf())) ||
         FAILED(device->CreateOffscreenPlainSurface(desc.Width, desc.Height, desc.Format,
-                 D3DPOOL_SYSTEMMEM, readback.GetAddressOf(), nullptr)) ||
-        FAILED(device->GetRenderTargetData(surface.Get(), readback.Get()))) return false;
+                 D3DPOOL_SYSTEMMEM, readback.GetAddressOf(), nullptr))) return false;
     const bool half = desc.Format == D3DFMT_A16B16G16R16F;
     if (!half && desc.Format != D3DFMT_X8R8G8B8 && desc.Format != D3DFMT_A8R8G8B8) return false;
+    const auto ready = timing ? CopyTiming::now() : 0;
+    if (FAILED(device->GetRenderTargetData(surface.Get(), readback.Get()))) return false;
     D3DLOCKED_RECT lock{};
     if (FAILED(readback->LockRect(&lock, nullptr, D3DLOCK_READONLY))) return false;
+    const auto locked = timing ? CopyTiming::now() : 0;
     int darkest = 765, brightest = 0;
     for (unsigned y = 0; y < desc.Height; ++y) {
         const auto bytes = static_cast<const unsigned char*>(lock.pBits) + y * lock.Pitch;
         auto converted = pixels.data() + y * desc.Width * 4;
+        if (half) {
+            halfRow(reinterpret_cast<const uint16_t*>(bytes),converted,desc.Width,darkest,brightest);
+            continue;
+        }
         for (unsigned x = 0; x < desc.Width; ++x) {
-            for (int c = 0; c < 3; ++c) {
-                if (!half) converted[x * 4 + c] = bytes[x * 4 + c];
-                else {
-                    const auto sample = reinterpret_cast<const uint16_t*>(bytes)[x * 4 + 2 - c];
-                    converted[x * 4 + c] = static_cast<unsigned char>(255 * std::min(1.f, fromHalf(sample)));
-                }
-            }
+            for (int c = 0; c < 3; ++c) converted[x * 4 + c] = bytes[x * 4 + c];
             converted[x * 4 + 3] = 255;
             const auto* pixel = converted + x * 4;
             const int sum = int(pixel[0]) + pixel[1] + pixel[2];
@@ -70,6 +76,13 @@ template<size_t Size> bool read(void* root, std::array<unsigned char, Size>& pix
         }
     }
     readback->UnlockRect();
+    if (timing) {
+        timing->prepareUs += ready - start;
+        timing->gpuUs += locked - ready;
+        timing->convertUs += CopyTiming::now() - locked;
+        ++timing->count;
+        timing->format = desc.Format;
+    }
     return brightest - darkest > 24;
 }
 

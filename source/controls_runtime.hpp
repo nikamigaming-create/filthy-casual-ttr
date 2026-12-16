@@ -2,12 +2,19 @@
 #include "controls_model.hpp"
 #include "controls_catalog.hpp"
 #include "controls_ini.hpp"
+#include "json_string.hpp"
 #include "settings_ui.hpp"
 #include <mutex>
 #include <fstream>
 #include <filesystem>
 namespace controls_runtime {
 inline bool remappingEnabled(){auto m=GetModuleHandleW(L"SeatedControls.dll");auto f=m?reinterpret_cast<bool(__cdecl*)(const char*)>(GetProcAddress(m,"FC_FeatureEnabled")):nullptr;return !f||f("ControllerRemapping");}
+inline bool editorInstalled(){
+ auto core=GetModuleHandleW(L"SeatedControls.dll");
+ using Check=bool(__cdecl*)();
+ auto check=core?reinterpret_cast<Check>(GetProcAddress(core,"FC_FieldEditorAvailable")):nullptr;
+ return !check||check();
+}
 using namespace fc_controls;
 inline std::mutex mutex;
 inline Engine engine,accessEngine;
@@ -71,12 +78,14 @@ inline void browseMode(int direction){
  status="Editing "+controls_catalog::find(bank).title;
 }
 inline int position(const std::vector<int>& list,int row){auto p=std::find(list.begin(),list.end(),row);return p==list.end()?0:int(p-list.begin());}
-inline std::string jsonString(const std::string& value){std::string out="\"";for(unsigned char c:value){if(c=='"'||c=='\\'){out+='\\';out+=char(c);}else if(c<32){const char* hex="0123456789abcdef";out+="\\u00";out+=hex[c>>4];out+=hex[c&15];}else out+=char(c);}return out+'"';}
+using fc_json::jsonString;
 inline std::string catalogJson(){std::ostringstream o;o<<"{\"version\":1,\"sources\":[";for(int i=0;i<sourceCount;i++){if(i)o<<',';o<<jsonString(sourceNames[i]);}o<<"],\"modes\":[";bool first=true;for(auto& m:controls_catalog::modes){if(!first)o<<',';first=false;o<<"{\"id\":"<<jsonString(m.id)<<",\"title\":"<<jsonString(m.title)<<",\"available\":"<<(m.available?"true":"false")<<",\"actions\":[";for(int i=0;i<actionCount;i++){if(i)o<<',';o<<jsonString(m.labels[i]);}o<<"]}";}o<<"]}";return o.str();}
 inline void pollMode(uint64_t now){auto before=controls_catalog::scanned;controls_catalog::discover(now);if(before!=controls_catalog::scanned){for(auto& m:controls_catalog::modes)if(profiles.modes.count(m.id)||profiles.modes.size()<32)configuredBank(m.id);static std::string written;auto json=catalogJson();if(json!=written&&atomicWrite(directory+"\\catalog.json",json))written=json;}
  liveMode=controls_catalog::current();if(!visible||followMode)changeBank(liveMode);}
 inline void init(){if(initialized)return;initialized=true;controls_catalog::discover(GetTickCount64());char root[MAX_PATH]{};
- if(GetEnvironmentVariableA("SEATED_TEST_DIR",root,MAX_PATH))directory=std::string(root)+"\\controls-profiles";
+ DWORD length=GetEnvironmentVariableA("SEATED_TEST_DIR",root,MAX_PATH);
+ if(!length)length=GetEnvironmentVariableA("FC_PROFILE_DIR",root,MAX_PATH);
+ if(length&&length<MAX_PATH)directory=std::string(root)+"\\controls-profiles";
  else{GetEnvironmentVariableA("LOCALAPPDATA",root,MAX_PATH);directory=std::string(root)+"\\FilthyCasualTTR\\Controls";}
  std::error_code error;std::filesystem::create_directories(directory,error);
  auto active=read(directory+"\\active.txt");if(active.size()==1&&active[0]>='1'&&active[0]<='8')slot=active[0]-'0';
@@ -101,11 +110,11 @@ inline void update(const Frame&f,uint64_t now){std::lock_guard<std::mutex> lock(
  auto down=[&](int i){return f[i].active&&f[i].value>.55f;};auto press=[&](int i){return down(i)&&(!previous[i].active||previous[i].value<=.55f);};
  bool focused=f[0].active||f[5].active;if(!available&&focused){available=true;draining=true;engine.reset();pluginState();}bool recovery=down(10)&&down(9);
  if(!recovery){recoveryAt=0;recoveryFired=false;recoveryArmed=true;}
- if(recovery&&recoveryArmed&&!recoveryFired){if(!recoveryAt)recoveryAt=now;if(now-recoveryAt>=1000){recoveryFired=true;if(visible)close();else open();}}
+ if(recovery&&recoveryArmed&&!recoveryFired&&editorInstalled()){if(!recoveryAt)recoveryAt=now;if(now-recoveryAt>=1000){recoveryFired=true;if(visible)close();else open();}}
  gameplay=f;
  accessEngine.update(gameplay,now,!focused);bool access=accessEngine.output[0].active&&accessEngine.output[0].value>.55f;
- if(access&&!accessDown){if(visible)close();else open();}accessDown=access;
- if(startupEditorPending&&focused){startupEditorPending=false;open();}
+ if(access&&!accessDown&&editorInstalled()){if(visible)close();else open();}accessDown=access;
+ if(startupEditorPending&&focused){startupEditorPending=false;if(editorInstalled())open();}
  if(openRequested&&focused)open();
  if(!focused){engine.reset();draining=true;recoveryAt=0;recoveryArmed=false;if(visible){phase=1;captured=false;status="Tracking paused. Release controls when focus returns.";}}
  if(draining&&focused&&neutral(f)&&!recovery){draining=false;if(visible&&phase==1)phase=0;pluginState();}
@@ -178,12 +187,13 @@ inline bool route(int destination,Sample&sample){std::lock_guard<std::mutex> loc
 struct View {bool visible=false;unsigned epoch=0;int selected=0,slot=1,phase=0;bool dirty=false;Profile profile;Binding proposal;Frame physical;std::string status;std::string mode,title,description,live;bool automatic;std::array<std::string,actionCount> labels;std::vector<int> displayedRows;std::array<std::string,2> devicePaths,deviceTitles,deviceAssets;std::array<std::string,sourceCount> sourceLabels;};
 inline void pointer(int row,int hand,float x,float y){std::lock_guard<std::mutex> lock(mutex);pointerRow=row;pointerHand=hand;pointerX=x;pointerY=y;pointerAt=row>=0?GetTickCount64():0;}
 inline View snapshot(){std::lock_guard<std::mutex> lock(mutex);if(controls_catalog::modes.empty())controls_catalog::modes.push_back(controls_catalog::native());return {visible,epoch,selected,slot,phase,dirty,engine.profile,proposal,physical,status,bank,controls_catalog::find(bank).title,controls_catalog::find(bank).description,liveMode,followMode,controls_catalog::find(bank).labels,displayed(bank),devicePaths,deviceTitles,deviceAssets,fc_controls::sourceLabels};}
-inline void request(){std::lock_guard<std::mutex> lock(mutex);openRequested=true;}
+inline void request(){std::lock_guard<std::mutex> lock(mutex);openRequested=editorInstalled();}
 inline bool ownWrist(){std::lock_guard<std::mutex> lock(mutex);return wristEditor;}
 inline bool wrist(unsigned command,int clickedRow,fc_settings::View& out){
  std::lock_guard<std::mutex> lock(mutex);
  if(command==fc_settings::EditorClose){if(wristEditor)close();return true;}
  if(command==fc_settings::EditorOpen){
+  if(!editorInstalled())return false;
   init();open();wristEditor=true;pointerRow=-1;pointerAt=0;proposal={};captureAt=0;
  }
  if(!visible||!wristEditor)return false;

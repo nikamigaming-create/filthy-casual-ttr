@@ -1,0 +1,46 @@
+int hide
+ref shell
+ref model
+ref plane
+ref craftRef
+begin function {hide}
+ if eval hide == 2 || hide == 3
+  let plane := GetFormFromMod "FC Jean Plane.esp" "000800"
+  if eval plane && (PVHGeneralQuest.Piloting == 0)
+   let craftRef := PVHVertibirdRef.PlaceAtMe plane
+   if eval craftRef
+    if hide == 3
+     craftRef.MoveTo PVHVertibirdRef 0 0 850
+     craftRef.SetAngle Z 0
+    endif
+    DisablePlayerControls 1 1 1 0 0 0 1
+    set PVHGeneralQuest.ArrayState to 0
+    set PVHGeneralQuest.PilotingBird to craftRef
+    set PVHGeneralQuest.Piloting to 1
+    set PVHGeneralQuest.Location to 0
+    PVHVertibirdRef.Disable
+    player.MoveTo craftRef
+    SetFunctionValue 2
+   endif
+  endif
+  return
+ endif
+ let shell := GetFormFromMod "FalloutNV.esm" "15296D"
+ let model := GetFormFromMod "FalloutNV.esm" "0EDDC1"
+ SetFunctionValue -1
+ if eval shell && model
+  SetFunctionValue -2
+  if eval (shell.GetBaseObject == model)
+   if hide
+    SetFunctionValue -3
+    if eval (shell.GetDisabled == 0) && (shell.GetDistance player < 750)
+     shell.Disable
+     SetFunctionValue (shell.GetDisabled)
+    endif
+   else
+    shell.Enable
+    SetFunctionValue (shell.GetDisabled)
+   endif
+  endif
+ endif
+end

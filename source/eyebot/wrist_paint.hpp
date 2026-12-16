@@ -5,6 +5,7 @@
 #include <cstring>
 #include <iterator>
 #include "wrist_frame.hpp"
+#include "camera_menu.hpp"
 #include "native_wrist_theme.hpp"
 #include "device_art.hpp"
 
@@ -33,6 +34,61 @@ inline void fitText(HDC dc,const char* value,int x,int y,int right,int bottom,in
     RECT area{x,y,right,bottom};
     DrawTextA(dc,value,-1,&area,DT_SINGLELINE|DT_END_ELLIPSIS|DT_NOPREFIX);
     SelectObject(dc,previous);DeleteObject(font);
+}
+
+// Fit the live value without losing its suffix or changing a row's hit area.
+// Keep the same baseline centre when a long label needs a smaller type size.
+inline void settingLine(HDC dc,const char* value,int left,int right,int y,int preferred,COLORREF tint,bool center=false) {
+    if (!*value) return;
+    auto& theme = native_theme::installed();
+    if (theme.available()) {
+        const int size = theme.fitSize(value, right-left, preferred);
+        const int top = y + (40-size)/2;
+        const int x=center?left+std::max(0,(right-left-theme.textWidth(value,size))/2):left;
+        if (theme.text(dc,value,{x,top,right,top+size},size,tint)) return;
+    }
+    const int count = int(std::strlen(value));
+    const auto makeFont = [](int size) {
+        return CreateFontA(-size,0,0,0,FW_BOLD,FALSE,FALSE,FALSE,DEFAULT_CHARSET,
+            OUT_DEFAULT_PRECIS,CLIP_DEFAULT_PRECIS,ANTIALIASED_QUALITY,FIXED_PITCH|FF_MODERN,"Consolas");
+    };
+    auto font=makeFont(preferred);
+    const auto previous=SelectObject(dc,font);
+    SIZE extent{};
+    if(GetTextExtentPoint32A(dc,value,count,&extent) && extent.cx>right-left-2){
+        const int size=std::max(12,int((right-left-3)*preferred/extent.cx)-1);
+        SelectObject(dc,previous);
+        DeleteObject(font);
+        font=makeFont(size);
+        SelectObject(dc,font);
+    }
+    SetTextColor(dc,tint);
+    SetBkMode(dc,TRANSPARENT);
+    RECT rect{left,y,right,y+40};
+    DrawTextA(dc,value,count,&rect,DT_SINGLELINE|DT_VCENTER|DT_END_ELLIPSIS|DT_NOPREFIX|(center?DT_CENTER:0));
+    SelectObject(dc,previous);
+    DeleteObject(font);
+}
+
+inline void detailText(HDC dc,const char* text,RECT box,int size,COLORREF tint){
+    if(!text||!*text||native_theme::installed().text(dc,text,box,size,tint,true))return;
+    // Mod-only installs may have no native font atlas. Use the available
+    // vertical space instead of clipping the second line of controls.
+    for(int px=size;px>=14;--px){
+        const auto font=CreateFontA(-px,0,0,0,FW_BOLD,FALSE,FALSE,FALSE,DEFAULT_CHARSET,
+            OUT_DEFAULT_PRECIS,CLIP_DEFAULT_PRECIS,ANTIALIASED_QUALITY,FF_SWISS,"Segoe UI");
+        const auto old=SelectObject(dc,font);
+        RECT need=box;
+        constexpr UINT flags=DT_WORDBREAK|DT_NOPREFIX;
+        DrawTextA(dc,text,-1,&need,flags|DT_CALCRECT);
+        bool draw=need.bottom<=box.bottom||px==14;
+        if(draw){
+            SetTextColor(dc,tint);SetBkMode(dc,TRANSPARENT);
+            DrawTextA(dc,text,-1,&box,flags|DT_END_ELLIPSIS);
+        }
+        SelectObject(dc,old);DeleteObject(font);
+        if(draw)break;
+    }
 }
 
 inline void prompt(HDC dc,unsigned button,const char* label,int x,int y,COLORREF tint) {
@@ -79,11 +135,91 @@ inline void settingsPage(HDC dc,const fc_settings::View& settings,COLORREF text,
         FillRect(dc,&line,brush);
         DeleteObject(brush);
     };
+
+    // Native wrist screen. Keep the tab and row locations fixed as focus moves.
+    if (settings.tabCount > 0 && !picture) {
+        constexpr int left=28, right=484;
+        const unsigned tc = std::min<unsigned>(settings.tabCount, fc_settings::MaxTabs);
+        if (tc > 1) {
+            const int tabW = (right - left) / int(tc);
+            const int tabFont = tc >= 5 ? 16 : 20;
+            for (unsigned i = 0; i < tc; ++i) {
+                const int tx = left + int(i) * tabW;
+                const bool active = i == settings.activeTab;
+                if (active) {
+                    const RECT bar{tx + 2, 48, tx + tabW - 4, 51};
+                    const auto brush = CreateSolidBrush(text);
+                    FillRect(dc, &bar, brush);
+                    DeleteObject(brush);
+                }
+                settingLine(dc,settings.tabs[i].label,tx+1,tx+tabW-1,13,tabFont,active ? text : quiet,true);
+            }
+        } else {
+            fitText(dc, settings.title, left + 34, 18, 400, 48, 26, text);
+        }
+        rule(left, 53, right, quiet);
+
+        const int count = std::min<int>(settings.count, int(fc_settings::MaxRows));
+        if (!count) return;
+        const int selected = std::clamp(int(settings.selected), 0, count - 1);
+        const auto& focused = settings.rows[selected];
+        constexpr int visibleRows = 5;
+        const int first = std::clamp(selected - 2, 0, std::max(0, count - visibleRows));
+
+        for (int i = first; i < std::min(first + visibleRows, count); ++i) {
+            const auto& row = settings.rows[i];
+            const int y = 60 + (i - first) * 44;
+            const bool active = i == selected;
+            const bool canOpen = row.kind != fc_settings::Unavailable;
+            const COLORREF ink = active ? RGB(0,0,0) : canOpen ? quiet : dim;
+            if (active) {
+                const RECT area{left, y, right, y + 40};
+                const auto brush = CreateSolidBrush(text);
+                FillRect(dc, &area, brush);
+                DeleteObject(brush);
+                screenText(dc, ">", left + 4, y + 8, 23, ink);
+            }
+            settingLine(dc,row.label,left+22,*row.value ? 300 : right-6,y,active ? 30 : 24,ink);
+
+            char valBuf[sizeof(row.value)+5]{};
+            if (*row.value) {
+                if (active && row.kind == fc_settings::Number) sprintf_s(valBuf, "< %s >", row.value);
+                else if (row.kind == fc_settings::Toggle || row.kind == fc_settings::Action) sprintf_s(valBuf, "[%s]", row.value);
+                else strcpy_s(valBuf, row.value);
+            }
+            settingLine(dc,valBuf,304,right-6,y,active ? 28 : 23,ink);
+            if (i < std::min(first + visibleRows, count) - 1) rule(left, y + 41, right - 4, dim);
+        }
+        if (count > visibleRows) {
+            const int trackTop = 62, trackH = 214;
+            const int thumbH = std::max(26, trackH * visibleRows / count);
+            const int thumbY = trackTop + (trackH - thumbH) * first / std::max(1, count - visibleRows);
+            const RECT track{right + 2, trackTop, right + 5, trackTop + trackH};
+            const RECT thumb{right + 2, thumbY, right + 5, thumbY + thumbH};
+            auto tb = CreateSolidBrush(dim); FillRect(dc, &track, tb); DeleteObject(tb);
+            auto sb = CreateSolidBrush(text); FillRect(dc, &thumb, sb); DeleteObject(sb);
+        }
+
+        const char* detail = *settings.note ? settings.note : focused.detail;
+        detailText(dc,detail,{left+2,286,right,334},19,quiet);
+        rule(left, 338, right, dim);
+
+        if (focused.kind == fc_settings::Number) screenText(dc, "STICK L/R ADJUST", left, 348, 19, text);
+        else if (focused.kind != fc_settings::Unavailable)
+            prompt(dc, 0, focused.kind == fc_settings::Toggle ? "TOGGLE" : "SELECT", left, 346, text);
+
+        char footerRight[32]{};
+        if (tc > 1) sprintf_s(footerRight, "X NEXT TAB %u/%u", settings.activeTab + 1, tc);
+        else sprintf_s(footerRight, "%d / %d", selected + 1, count);
+        fitText(dc, footerRight, 300, 348, right, 374, 19, quiet);
+        return;
+    }
+
     constexpr int left=34,right=475;
     fitText(dc,settings.page==fc_settings::WristHome?"FILTHY":settings.title,left+36,21,393,61,30,text);
     rule(left,61,right,quiet);
 
-    const int count=std::min<int>(settings.count,8);
+    const int count=std::min<int>(settings.count,int(fc_settings::MaxRows));
     if(!count)return;
     const int selected=std::clamp(int(settings.selected),0,count-1);
     const auto& focused=settings.rows[selected];
@@ -119,10 +255,9 @@ inline void settingsPage(HDC dc,const fc_settings::View& settings,COLORREF text,
         fitText(dc,focused.value,left+3,221,rowRight,260,picture?26:32,text);
     }
     const int detailTop=picture?280:showValue?262:225;
-    if(!native_theme::installed().text(dc,detail,{left+3,detailTop,right,327},21,quiet,true))
-        fitText(dc,detail,left+3,detailTop,right,327,21,quiet);
+    detailText(dc,detail,{left+3,detailTop,right,327},21,quiet);
     rule(left,332,right,dim);
-    if(focused.kind==fc_settings::Number)screenText(dc,"STICK L/R",left,343,21,text);
+    if(focused.kind==fc_settings::Number&&settings.page!=fc_settings::WristSettlement)screenText(dc,"STICK L/R",left,343,21,text);
     else if(focused.kind!=fc_settings::Unavailable)
         prompt(dc,0,focused.kind==fc_settings::Toggle?"TOGGLE":"SELECT",left,343,text);
     if(settings.page!=fc_settings::WristHome)prompt(dc,1,"BACK",194,343,quiet);
@@ -146,8 +281,10 @@ inline void page(HDC dc, const View& view, const unsigned char* photograph) {
 
     if (view.settings) {
         settingsPage(dc,view.settingsView,text,quiet,view.nextFilthyPage,view.hasStill?photograph:nullptr);
-        device_art::glyph(dc,view.activeFilthyPage,34,23,31,text);
-        filthyTabs(dc,view,text,quiet);
+        if (view.settingsView.tabCount <= 1)
+            device_art::glyph(dc,view.activeFilthyPage,34,23,31,text);
+        if (view.settingsView.tabCount == 0)
+            filthyTabs(dc,view,text,quiet);
         return;
     }
 
@@ -173,11 +310,12 @@ inline void page(HDC dc, const View& view, const unsigned char* photograph) {
         return;
     }
 
-    const bool stowed = !view.library && !view.piloting && !std::strcmp(view.status, "STOWED");
-    screenText(dc, stowed ? "FILTHY CASUALS / EYEBOT" : view.piloting ? "EYEBOT CAMERA" : "EYEBOT",
-               67, 14, stowed ? 29 : 35, text);
+    const bool stowed = !view.library && !view.piloting &&
+        (!std::strcmp(view.status, "STOWED") || !std::strcmp(view.status, "[ STANDBY ]") || !std::strcmp(view.status, "[ READY TO LAUNCH ]"));
+    screenText(dc, stowed ? "EYEBOT CAMERA" : view.piloting ? "EYEBOT LIVE" : "EYEBOT",
+               67, 14, 33, text);
     device_art::glyph(dc,wrist_frame::Eyebot,28,16,32,text);
-    if (!stowed && !view.piloting) screenText(dc, view.status, 235, 15, 28, text);
+    if (!stowed && !view.piloting) fitText(dc, view.status, 202, 17, 488, 50, 22, text);
     auto rule = CreatePen(PS_SOLID, 2, quiet);
     const auto previous = SelectObject(dc, rule);
     MoveToEx(dc, 24, 56, nullptr); LineTo(dc, 488, 56);
@@ -187,52 +325,58 @@ inline void page(HDC dc, const View& view, const unsigned char* photograph) {
         BITMAPINFO snap{};
         snap.bmiHeader = {sizeof(BITMAPINFOHEADER), 256, -256, 1, 32, BI_RGB};
         if (view.piloting) {
-            // Center the crop on the lens axis and keep square source pixels.
-            StretchDIBits(dc, 30, 68, 452, 215, 0, 67, 256, 122,
+            // Center the crop on the lens axis below the piloting hint line.
+            StretchDIBits(dc, 30, 82, 452, 202, 0, 67, 256, 122,
                           photograph, &snap, DIB_RGB_COLORS, SRCCOPY);
         } else {
             StretchDIBits(dc, 326, 83, 154, 154, 0, 0, 256, 256,
                           photograph, &snap, DIB_RGB_COLORS, SRCCOPY);
         }
     } else if (view.piloting) {
-        screenText(dc, "WAITING FOR SIGNAL", 65, 174, 33, quiet);
+        screenText(dc, "LINKING CAMERA...", 95, 164, 31, quiet);
     }
 
-    if (stowed) {
-        const auto brush = SelectObject(dc, GetStockObject(NULL_BRUSH));
-        Rectangle(dc, 25, 110, 487, 175);
-        SelectObject(dc, brush);
-        screenText(dc, "RobCo Eyebot Remote", 38, 123, 35, text);
-        prompt(dc,0,"DEPLOY",38,301,text);
-        if(view.nextFilthyPage)pageGrip(dc,view.nextFilthyPage,301,quiet);
-        else prompt(dc,2,"SETTINGS",272,301,quiet);
-    } else if (view.piloting) {
-        screenText(dc,"LT DOWN   RT UP",33,43,19,quiet);
+    if (view.piloting) {
+        screenText(dc,"TRIGGERS HEIGHT   L MOVE   R AIM",33,61,17,quiet);
         prompt(dc,0,"PARK",38,301,text);
-        pageGrip(dc,view.nextFilthyPage,301,quiet);
+        prompt(dc,2,"SNAP",295,301,quiet);
     } else {
-        constexpr const char* actions[]{"Deploy / Recall", "Stay", "Take a Snap", "Record",
-            "Save MP4", "Clips", "Fly / Aim", "Stow", "Back"};
-        constexpr const char* clips[]{"Previous", "Next", "Trash", "Confirm trash"};
-        const auto list = view.library ? clips : actions;
-        const int count = view.library ? (view.confirm ? 4 : 3) : 9;
-        const int selected = std::clamp(view.selection - (view.library ? 7111 : 7102), 0, count - 1);
-        const int first = std::clamp(selected - 1, 0, count - 3);
-        for (int i = first; i < first + 3; ++i) {
-            const int y = 80 + (i - first)*59;
+        const auto menu=camera_menu::choices(view.status,view.library,view.confirm,view.count);
+        const auto& items=menu.rows;
+        const int count=menu.count;
+        if(stowed){
+            detailText(dc,!std::strcmp(view.status,camera_menu::launch)?
+                "Close Pip-Boy to launch.":"Fly, then park to record.",{328,87,482,248},21,quiet);
+        }
+        int selected = 0;
+        for (int i = 0; i < count; ++i) if (items[i].id == view.selection) { selected = i; break; }
+        const int visibleRows = std::min(count, 3);
+        const int first = std::clamp(selected - 1, 0, std::max(0, count - visibleRows));
+        for (int i = first; i < first + visibleRows; ++i) {
+            const int y = 80 + (i - first) * 59;
             if (i == selected) {
+                const RECT area{25, y - 2, 318, y + 50};
+                const auto fill = CreateSolidBrush(RGB(GetRValue(text)/9, GetGValue(text)/9, GetBValue(text)/9));
+                FillRect(dc, &area, fill);
+                DeleteObject(fill);
                 const auto brush = SelectObject(dc, GetStockObject(NULL_BRUSH));
-                Rectangle(dc, 25, y - 2, 323, y + 50);
+                Rectangle(dc, 25, y - 2, 318, y + 50);
                 SelectObject(dc, brush);
             }
-            screenText(dc, list[i], 38, y + 3, 35, i == selected ? text : quiet);
+            fitText(dc, items[i].label, 36, y + 9, 312, y + 46, 26, i == selected ? text : quiet);
         }
-        if (view.library && view.count) screenText(dc, view.clip, 33, 259, 22, quiet);
-        if(view.library)prompt(dc,1,"BACK",38,304,text);
+        if(view.library)fitText(dc,view.count?view.clip:"No recordings yet.",33,259,478,287,21,quiet);
+        else if(!std::strcmp(view.status,camera_menu::exporting))fitText(dc,"Saving. Close Pip-Boy to finish.",33,259,478,287,20,quiet);
+        else if(count>visibleRows){
+            char position[32];
+            sprintf_s(position,"OPTION %d OF %d",selected+1,count);
+            screenText(dc,position,33,259,20,quiet);
+        }
+        if(view.library){prompt(dc,0,"SELECT",38,304,text);prompt(dc,1,"BACK",292,304,quiet);}
         else {
             prompt(dc,0,"SELECT",38,304,text);
             if(view.nextFilthyPage)pageGrip(dc,view.nextFilthyPage,304,quiet);
-            else prompt(dc,2,"TABS",272,304,quiet);
+            else prompt(dc,2,"FILTHY",272,304,quiet);
         }
     }
     SelectObject(dc, previous);

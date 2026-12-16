@@ -56,9 +56,9 @@ class CabinFit:
    for poly in polys:
     if cut_windows and canopy_region(*np.mean([p[:3] for p in poly],axis=0)):continue
     points=np.array([p[:3] for p in poly])@self.R.T+self.T
-    base=len(vv);vv.extend(points);uu.extend(p[3:5] for p in poly)
+    base=len(vv);vv.extend(points);uu.extend(p[3:-3] for p in poly)
     for j in range(1,len(poly)-1):
-     ids=[0,j,j+1];src=np.array([poly[k][5:] for k in ids]);dst=points[ids]
+     ids=[0,j,j+1];src=np.array([poly[k][-3:] for k in ids]);dst=points[ids]
      a=np.cross(src[1]-src[0],src[2]-src[0]);b=np.cross(dst[1]-dst[0],dst[2]-dst[0]);la=np.linalg.norm(a);lb=np.linalg.norm(b)
      if lb<1e-7:continue
      if la>1e-6 and lb<la*.01:collapsed+=1;bad.append(dict(kind="collapse",src=src.tolist(),dst=dst.tolist(),ratio=float(lb/la)))

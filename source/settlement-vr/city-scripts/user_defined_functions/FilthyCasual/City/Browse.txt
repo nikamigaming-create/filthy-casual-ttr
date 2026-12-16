@@ -1,0 +1,32 @@
+int direction
+int index
+int last
+begin function {direction}
+  SetFunctionValue 0
+  if FCCityPlansEnabled == 0 || aaaObjectPlaceingQuest.Stage != 2
+    return
+  endif
+  if aaaObjectPlaceingQuest.FormList != aaaWFFortPlansForm
+    return
+  endif
+  if direction != 1 && direction != -1
+    return
+  endif
+  let last := aaaObjectPlaceingQuest.FormListCount
+  if last < 0
+    return
+  endif
+  SetFunctionValue 1
+  if last == 0 || aaaObjectPlaceingQuest.NextObject
+    return
+  endif
+  let index := aaaObjectPlaceingQuest.FormListIndex + direction
+  if index < 0
+    let index := last
+  elseif index > last
+    let index := 0
+  endif
+  ; Forts owns the original 3D preview, checks, placement and material cost.
+  set aaaObjectPlaceingQuest.FormListIndex to index
+  set aaaObjectPlaceingQuest.NextObject to 1
+end

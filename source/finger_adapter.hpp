@@ -9,6 +9,18 @@ namespace finger_adapter {
 using Query=bool(*)(int,float&,float&,float&,float&);
 using Pose=void(__cdecl*)(void*,int,float);
 using Apply=void(__cdecl*)(void*,const void*,int,const float*);
+struct Layout {
+ unsigned pose,apply,weaponPolicy,grabPolicy,stimHand,grabActive,leftTable,rightTable;
+ unsigned siteContext,distanceInit,distanceEnd,nextPose;
+ unsigned names[2][6];
+};
+inline constexpr Layout layout117{0x1FB9B0,0x217130,0x2135D0,0x1BBB40,0x1041574,0x1538805,
+ 0xAAA4A0,0xAA9FF0,0x218313,0x2181A7,0x2182E7,0x2059B0,
+ {{0xAAACD4,0xAAACE8,0xAAACFC,0x8F9630,0xAAAD10,0xAAAD24},{0xAAABBC,0xAAABD0,0xAAABE4,0x8F961C,0xAAABF8,0xAAAC0C}}};
+inline constexpr Layout layout120{0x22DC00,0x24AAC0,0x246F60,0x1EA1A0,0x1333784,0x182CA0D,
+ 0xC55808,0xC55358,0x24BCB3,0x24BB47,0x24BC87,0x237C50,
+ {{0xC56014,0xC56028,0xC5603C,0xAA2850,0xC56050,0xC56064},{0xC55EFC,0xC55F10,0xC55F24,0xAA283C,0xC55F38,0xC55F4C}}};
+inline const Layout* layout=&layout117;
 inline unsigned char* module=nullptr;
 inline Query query=nullptr;
 using Skeletal=bool(*)(int,float*);inline Skeletal skeletal=nullptr;
@@ -55,7 +67,7 @@ inline void __cdecl pose(void* root,int hand,float amount,unsigned posedObject,v
  // independently, even when free gestures are disabled/stale. Keep the native
  // object wrap and its thumb opposition, rather than applying a free fist.
  const bool bookHand=hand==bookContact.load()||hand==physicalBookHand.load();
- reinterpret_cast<Pose>(module+0x1FB9B0)(root,hand,bookHand?.08f:fieldContact?.72f:vehicleContact?.86f:amount);
+ reinterpret_cast<Pose>(module+layout->pose)(root,hand,bookHand?.08f:fieldContact?.72f:vehicleContact?.86f:amount);
  if(bookHand||fieldContact||vehicleContact||!root||hand<0||hand>1||!query)return;
 
  if((posedObject&255)&&!vehicleContact)return;
@@ -63,12 +75,12 @@ inline void __cdecl pose(void* root,int hand,float amount,unsigned posedObject,v
  if(vehicleContact)freeWeight=1.f;
  // The object argument is shared by BOTH hands. Ask TTR which hand actually
  // owns a weapon/support pose, and retain its per-hand item/transition checks.
- if(object&&reinterpret_cast<bool(__cdecl*)(int,bool)>(module+0x2135D0)(hand,true))return;
- if(reinterpret_cast<bool(__cdecl*)(int)>(module+0x1BBB40)(hand)||*reinterpret_cast<int*>(module+0x1041574)==hand)return;
+ if(object&&reinterpret_cast<bool(__cdecl*)(int,bool)>(module+layout->weaponPolicy)(hand,true))return;
+ if(reinterpret_cast<bool(__cdecl*)(int)>(module+layout->grabPolicy)(hand)||*reinterpret_cast<int*>(module+layout->stimHand)==hand)return;
  freePoseWeight[hand]=freeWeight;
  if(freeWeight<=.0001f)return;
  void* joints[15]{};scene::Transform nativePose[15]{};
- auto nativeTable=module+(hand?0xAA9FF0:0xAAA4A0);
+ auto nativeTable=module+(hand?layout->rightTable:layout->leftTable);
  for(int n=0;n<15;n++){joints[n]=scene::find(root,*reinterpret_cast<const char**>(nativeTable+n*80));if(joints[n])nativePose[n]=scene::local(joints[n]);}
  float five[5]{};bool tracked=skeletal&&skeletal(hand,five);float thumb=0,index=0,lift=0,freeGrip=-1;
  if(tracked){thumb=five[0];index=five[1];freeGrip=(five[2]+five[3]+five[4])/3;lift=(1-thumb)*freeGrip;}else if(!query(hand,thumb,index,lift,freeGrip))return;
@@ -83,14 +95,14 @@ inline void __cdecl pose(void* root,int hand,float amount,unsigned posedObject,v
  // occupancy checks and never reaches gameplay input.
  bool maskedGrip=std::isfinite(freeGrip)&&freeGrip>=0;
  if(maskedGrip)for(int j=6;j<15;j++)curls[j]=tracked?five[j/3]:std::clamp(freeGrip,0.f,1.f);
- reinterpret_cast<Apply>(module+0x217130)(root,module+(hand?0xAA9FF0:0xAAA4A0),maskedGrip?15:6,curls);
+ reinterpret_cast<Apply>(module+layout->apply)(root,module+(hand?layout->rightTable:layout->leftTable),maskedGrip?15:6,curls);
  // Opposition moves the thumb toward the inside of the curled index/middle
  // fingers. Flexion alone bends it sideways past the fist. Blend from the
  // relaxed pose; preserve every joint position, length, and native held pose.
  float tuck=std::clamp((thumb-.20f)/.80f,0.f,1.f);tuck=tuck*tuck*(3-2*tuck);
  if(tuck>.0001f){
   const char* names[2][3]={{"Bip01 L Thumb1","Bip01 L Thumb11","Bip01 L Thumb12"},{"Bip01 R Thumb1","Bip01 R Thumb11","Bip01 R Thumb12"}};
-  auto table=module+(hand?0xAA9FF0:0xAAA4A0);
+  auto table=module+(hand?layout->rightTable:layout->leftTable);
   for(int j=0;j<3;j++)if(auto node=scene::find(root,names[hand][j])){
    auto axis=j?*reinterpret_cast<scene::Vec*>(table+j*80+56):thumbTuckAxis[hand];
    float angle=j?(j==1?.43633231f:.08726646f):thumbTuckAngle[hand];
@@ -128,25 +140,36 @@ __declspec(naked) inline void bridge(){
 }
 inline const char* install(Query fn){
  if(installed)return "already installed";
- auto b=build_adapter::heldModule();if(!b)return "refused: absent or unknown TTWVR build";
- const unsigned char context[]={0xF3,0x0F,0x11,0x04,0x24,0xFF,0x73,0x0C,0x56,0xE8,0x8F,0x36,0xFE,0xFF,0x6A,0x00,0xFF,0x73,0x0C,0x56,0xE8,0x84,0xD6,0xFE,0xFF};
+ auto host=GetModuleHandleW(L"TTWVR.dll");auto build=build_adapter::identifyTTWVR(host);
+ if(build!=build_adapter::TtrBuild::V117&&build!=build_adapter::TtrBuild::V120)return "refused: absent or unknown TTWVR build";
+ layout=build==build_adapter::TtrBuild::V120?&layout120:&layout117;
+ auto b=reinterpret_cast<unsigned char*>(host);
+ const unsigned char before[]={0xF3,0x0F,0x11,0x04,0x24,0xFF,0x73,0x0C,0x56,0xE8};
+ const unsigned char after[]={0x6A,0x00,0xFF,0x73,0x0C,0x56,0xE8};
+ auto ctx=b+layout->siteContext;
+ auto callTarget=[](unsigned char* call){int delta;memcpy(&delta,call+1,4);return call+5+delta;};
+ if(memcmp(ctx,before,sizeof(before))||callTarget(ctx+9)!=b+layout->pose||
+    memcmp(ctx+14,after,sizeof(after))||callTarget(ctx+20)!=b+layout->nextPose)return "refused: native pose call sites";
  const unsigned char apply[]={0x83,0xEC,0x58,0x8B,0x4C,0x24,0x5C,0x55,0x8B,0x6C,0x24,0x68,0x89,0x4C,0x24,0x10,0x57,0x8B};
  const unsigned char original[]={0x55,0x8B,0xEC,0x83,0xE4,0xF8,0x81,0xEC,0x1C,0x01,0x00,0x00,0x53,0x8B,0x5D,0x08};
- if(memcmp(b+0x218313,context,sizeof(context))||memcmp(b+0x217130,apply,sizeof(apply))||memcmp(b+0x1FB9B0,original,sizeof(original)))return "refused: pose instruction guard";
+ if(memcmp(b+layout->apply,apply,sizeof(apply))||memcmp(b+layout->pose,original,sizeof(original)))return "refused: pose entry";
  const unsigned char distanceInit[]={0xF3,0x0F,0x11,0x85,0xB8,0xFE,0xFF,0xFF};
  const unsigned char distanceEnd[]={0xF3,0x0F,0x11,0x95,0xB8,0xFE,0xFF,0xFF};
- if(memcmp(b+0x2181A7,distanceInit,sizeof(distanceInit))||memcmp(b+0x2182E7,distanceEnd,sizeof(distanceEnd)))return "refused: native approach blend guard";
- const unsigned char policy[]={0x80,0x7C,0x24,0x08,0x00,0x74,0x24,0x8B,0x4C,0x24,0x04,0x51,0xE8,0xDF,0xDB,0xFF,0xFF,0x83,0xC4,0x04,0x84,0xC0,0x75,0x10};
+ if(memcmp(b+layout->distanceInit,distanceInit,sizeof(distanceInit))||memcmp(b+layout->distanceEnd,distanceEnd,sizeof(distanceEnd)))return "refused: native approach blend guard";
+ const unsigned char policy[]={0x80,0x7C,0x24,0x08,0x00,0x74,0x24,0x8B,0x4C,0x24,0x04,0x51,0xE8};
+ const unsigned char predicate[]={0x83,0xC4,0x04,0x84,0xC0,0x75,0x10};
  const unsigned char held[]={0x8B,0x44,0x24,0x04,0x74,0x08,0x39,0x05};
- if(memcmp(b+0x2135D0,policy,sizeof(policy))||b[0x1BBB40]!=0x80||b[0x1BBB41]!=0x3D||*reinterpret_cast<unsigned char**>(b+0x1BBB42)!=b+0x1538805||memcmp(b+0x1BBB47,held,sizeof(held)))return "refused: per-hand native policy guard";
+ auto grab=b+layout->grabPolicy;
+ if(memcmp(b+layout->weaponPolicy,policy,sizeof(policy))||memcmp(b+layout->weaponPolicy+17,predicate,sizeof(predicate))||
+    grab[0]!=0x80||grab[1]!=0x3D||*reinterpret_cast<unsigned char**>(grab+2)!=b+layout->grabActive||
+    memcmp(grab+7,held,sizeof(held)))return "refused: per-hand native policy guard";
  const char* names[2][6]={{"Bip01 L Thumb1","Bip01 L Thumb11","Bip01 L Thumb12","Bip01 L Finger1","Bip01 L Finger11","Bip01 L Finger12"},{"Bip01 R Thumb1","Bip01 R Thumb11","Bip01 R Thumb12","Bip01 R Finger1","Bip01 R Finger11","Bip01 R Finger12"}};
- const unsigned nameRva[2][6]={{0xAAACD4,0xAAACE8,0xAAACFC,0x8F9630,0xAAAD10,0xAAAD24},{0xAAABBC,0xAAABD0,0xAAABE4,0x8F961C,0xAAABF8,0xAAAC0C}};
  for(int h=0;h<2;h++)for(int n=0;n<6;n++){
-  auto row=b+(h?0xAA9FF0:0xAAA4A0)+n*80;auto name=*reinterpret_cast<const char**>(row);
-  if(name!=reinterpret_cast<char*>(b+nameRva[h][n])||strcmp(name,names[h][n])||*reinterpret_cast<int*>(row+72)!=n/3||*reinterpret_cast<int*>(row+76)!=n%3)return "refused: native joint table guard";
+  auto row=b+(h?layout->rightTable:layout->leftTable)+n*80;auto name=*reinterpret_cast<const char**>(row);
+  if(name!=reinterpret_cast<char*>(b+layout->names[h][n])||strcmp(name,names[h][n])||*reinterpret_cast<int*>(row+72)!=n/3||*reinterpret_cast<int*>(row+76)!=n%3)return "refused: native joint table guard";
  }
  for(int h=0;h<2;h++){
-  auto table=b+(h?0xAA9FF0:0xAAA4A0);
+  auto table=b+(h?layout->rightTable:layout->leftTable);
   for(int n=6;n<15;n++){
    auto row=table+n*80;char expected[40];int finger=n/3,joint=n%3;
    if(joint)sprintf_s(expected,"Bip01 %c Finger%d%d",h?'R':'L',finger,joint);
@@ -193,7 +216,7 @@ inline const char* install(Query fn){
   thumbLiftAxis[h][1]=unit(scene::cross(outer,target));thumbLiftAngle[h][1]=std::acos(dot);
   for(int joint=0;joint<2;joint++)if(!std::isfinite(thumbLiftAngle[h][joint])||scene::distance(thumbLiftAxis[h][joint],{})<.9f)return "refused: thumb anatomical frame";
  }
- auto site=b+0x21831C;DWORD old=0;if(!VirtualProtect(site,5,PAGE_EXECUTE_READWRITE,&old))return "failed: pose site protection";
+ auto site=ctx+9;DWORD old=0;if(!VirtualProtect(site,5,PAGE_EXECUTE_READWRITE,&old))return "failed: pose site protection";
  module=b;query=fn;int relative=int(reinterpret_cast<unsigned char*>(&bridge)-(site+5));memcpy(site+1,&relative,4);
  FlushInstructionCache(GetCurrentProcess(),site,5);DWORD unused=0;VirtualProtect(site,5,old,&unused);installed=true;
  return "installed: native empty-hand thumb/index pose extension";

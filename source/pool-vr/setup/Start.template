@@ -1,14 +1,24 @@
 int opponent
+int rules
 array_var aLP
 array_var aRefs
+array_var aSkips
+array_var aPocketed
 ref rTable
 ref rBall
 ref fnTick
 ref fnRunning
 ref rMarker
 ref rPackage
+ref fnDefaults
+ref fnBindings
 int i
 begin function {opponent}
+    if eval opponent < 0 || opponent > 11
+        return
+    endif
+    let rules := Floor (opponent / 4)
+    let opponent := opponent % 4
     if eval PlayerRef.AuxVarGetFlt "*_FC_PoolActive"
         return
     endif
@@ -16,102 +26,27 @@ begin function {opponent}
     if eval (rTable.GetParentCell) != (player.GetParentCell) || player.IsInCombat || player.GetDead || MenuMode
         return
     endif
-    if eval player.IsWeaponOut
+    if eval player.IsWeaponOut && (player.GetEquippedObject 5) != (StringToRef "00004346")
         MessageEx "Pool: put your weapon away before playing."
         return
     endif
-    if eval opponent && (SunnyRef.GetDead || SunnyRef.GetDisabled || SunnyRef.IsInCombat || (SunnyRef.GetParentCell) != (player.GetParentCell))
+    if eval opponent == 1 && (SunnyRef.GetDead || SunnyRef.GetDisabled || SunnyRef.IsInCombat || (SunnyRef.GetParentCell) != (player.GetParentCell))
         MessageEx "Sunny is unavailable for pool."
         return
     endif
+    if eval (Call (CompileScript "FilthyCasualPool/EquipmentInit.txt")) != 1
+        MessageEx "Pool equipment is still settling. Try again in a moment."
+        return
+    endif
     let aLP := ar_Construct StringMap
-@@UPSTREAM_DEFAULTS@@
-    let aLP["rack"] := CompileScript "Minigames/Pool/Rack.txt"
-    if eval (aLP["rack"]) == 0
-        Print "FC Pool: Rack failed to compile"
+    let fnDefaults := CompileScript "FilthyCasualPool/StateDefaults.txt"
+    let fnBindings := CompileScript "FilthyCasualPool/BindScripts.txt"
+    if eval fnDefaults == 0 || fnBindings == 0
         return
     endif
-    let aLP["physics"] := CompileScript "Minigames/Pool/Physics.txt"
-    if eval (aLP["physics"]) == 0
-        Print "FC Pool: Physics failed to compile"
+    if eval (Call fnDefaults aLP) == 0 || (Call fnBindings aLP) == 0
         return
     endif
-    let aLP["drawBalls"] := CompileScript "Minigames/Pool/DrawBalls.txt"
-    if eval (aLP["drawBalls"]) == 0
-        Print "FC Pool: DrawBalls failed to compile"
-        return
-    endif
-    let aLP["audio"] := CompileScript "Minigames/Pool/Audio.txt"
-    if eval (aLP["audio"]) == 0
-        Print "FC Pool: Audio failed to compile"
-        return
-    endif
-    let aLP["shotStart"] := CompileScript "Minigames/Pool/ShotStart.txt"
-    if eval (aLP["shotStart"]) == 0
-        Print "FC Pool: ShotStart failed to compile"
-        return
-    endif
-    let aLP["resolveShot"] := CompileScript "Minigames/Pool/ResolveShot.txt"
-    if eval (aLP["resolveShot"]) == 0
-        Print "FC Pool: ResolveShot failed to compile"
-        return
-    endif
-    let aLP["pathClear"] := CompileScript "Minigames/Pool/PathClear.txt"
-    if eval (aLP["pathClear"]) == 0
-        Print "FC Pool: PathClear failed to compile"
-        return
-    endif
-    let aLP["fallbackOpponent"] := CompileScript "Minigames/Pool/FallbackOpponent.txt"
-    if eval (aLP["fallbackOpponent"]) == 0
-        Print "FC Pool: FallbackOpponent failed to compile"
-        return
-    endif
-    let aLP["planCandidateFn"] := CompileScript "FilthyCasualPool/PlanCandidate.txt"
-    if eval (aLP["planCandidateFn"]) == 0
-        Print "FC Pool: PlanCandidate failed to compile"
-        return
-    endif
-    let aLP["planBallFn"] := CompileScript "Minigames/Pool/PlanBall.txt"
-    if eval (aLP["planBallFn"]) == 0
-        Print "FC Pool: PlanBall failed to compile"
-        return
-    endif
-    let aLP["planStepFn"] := CompileScript "Minigames/Pool/PlanStep.txt"
-    if eval (aLP["planStepFn"]) == 0
-        Print "FC Pool: PlanStep failed to compile"
-        return
-    endif
-    let aLP["planFinishFn"] := CompileScript "Minigames/Pool/PlanFinish.txt"
-    if eval (aLP["planFinishFn"]) == 0
-        Print "FC Pool: PlanFinish failed to compile"
-        return
-    endif
-    let aLP["planOpponent"] := CompileScript "Minigames/Pool/PlanOpponent.txt"
-    if eval (aLP["planOpponent"]) == 0
-        Print "FC Pool: PlanOpponent failed to compile"
-        return
-    endif
-    let aLP["opponentAvailable"] := CompileScript "Minigames/Pool/OpponentAvailable.txt"
-    if eval (aLP["opponentAvailable"]) == 0
-        Print "FC Pool: OpponentAvailable failed to compile"
-        return
-    endif
-    let aLP["valid"] := CompileScript "Minigames/Pool/ValidPosition.txt"
-    if eval (aLP["valid"]) == 0
-        Print "FC Pool: ValidPosition failed to compile"
-        return
-    endif
-    let aLP["clearTable"] := CompileScript "Minigames/Pool/ClearTable.txt"
-    if eval (aLP["clearTable"]) == 0
-        Print "FC Pool: ClearTable failed to compile"
-        return
-    endif
-    let aLP["challenge"] := CompileScript "Minigames/Pool/Challenge.txt"
-    if eval (aLP["challenge"]) == 0
-        Print "FC Pool: Challenge failed to compile"
-        return
-    endif
-
     let fnTick := CompileScript "FilthyCasualPool/Tick.txt"
     let fnRunning := CompileScript "FilthyCasualPool/Running.txt"
     let aLP["close"] := CompileScript "FilthyCasualPool/Close.txt"
@@ -121,13 +56,39 @@ begin function {opponent}
     let aLP["table"] := rTable
     let aLP["yaw"] := rTable.GetAngle Z
     let aLP["mode"] := 1 + opponent
+    let aLP["rules"] := rules
+    if eval rules == 1
+        let aLP["variantRack"] := CompileScript "FilthyCasualPool/NineRack.txt"
+        let aLP["resolveShot"] := CompileScript "FilthyCasualPool/NineResolve.txt"
+        if eval (aLP["variantRack"]) == 0 || (aLP["resolveShot"]) == 0
+            Print "FC Pool: nine-ball scripts failed to compile"
+            return
+        endif
+    elseif eval rules == 2
+        let aLP["variantRack"] := CompileScript "FilthyCasualPool/SnookerRack.txt"
+        let aLP["resolveShot"] := CompileScript "FilthyCasualPool/SnookerResolve.txt"
+        let aLP["respot"] := CompileScript "FilthyCasualPool/SnookerRespot.txt"
+        let aLP["legalTarget"] := CompileScript "FilthyCasualPool/SnookerLegal.txt"
+        let aLP["paintBall"] := CompileScript "FilthyCasualPool/SnookerPaint.txt"
+        let aLP["snookerPainted"] := ar_List 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+        if eval (aLP["variantRack"]) == 0 || (aLP["resolveShot"]) == 0 || (aLP["respot"]) == 0 || (aLP["legalTarget"]) == 0 || (aLP["paintBall"]) == 0
+            Print "FC Pool: six-red snooker scripts failed to compile"
+            return
+        endif
+    endif
     let aLP["difficulty"] := 5
     let aLP["notice"] := ""
     let aLP["turn"] := 0
     let aLP["shotsLeft"] := 1
     let aLP["opponentRef"] := 0
     let aLP["opponentName"] := "Practice"
-    if eval opponent
+    if eval opponent == 2
+        let aLP["opponentName"] := "Solo Trick Shots"
+    elseif eval opponent == 3
+        let aLP["opponentName"] := "Player 2"
+    endif
+
+    if eval opponent == 1
         let aLP["turn"] := 1
         let aLP["opponentRef"] := SunnyRef
         let aLP["opponentName"] := "Sunny Smiles"
@@ -144,7 +105,66 @@ begin function {opponent}
     let aLP["sunnyTick"] := CompileScript "FilthyCasualPool/SunnyTick.txt"
     let aLP["releaseSunny"] := CompileScript "FilthyCasualPool/ReleaseSunny.txt"
     let aLP["opponentAvailable"] := CompileScript "FilthyCasualPool/OpponentAvailable.txt"
-    if eval opponent
+    let aLP["equipmentMotion"] := CompileScript "FilthyCasualPool/EquipmentMotion.txt"
+    let aLP["equipmentReturn"] := CompileScript "FilthyCasualPool/EquipmentReturn.txt"
+    let aLP["equipmentValidate"] := CompileScript "FilthyCasualPool/EquipmentValidate.txt"
+    if eval (aLP["equipmentMotion"]) == 0 || (aLP["equipmentReturn"]) == 0 || (aLP["equipmentValidate"]) == 0
+        return
+    endif
+    if eval (Call (aLP["equipmentValidate"])) == 0
+        MessageEx "Pool equipment is unavailable. Run the local equipment setup."
+        return
+    endif
+    let aRefs := ar_Construct Array
+    let aRefs[0] := GetFormFromMod "Filthy Casual Pool Equipment.esp" "000920"
+    let aRefs[1] := GetFormFromMod "Filthy Casual Pool Equipment.esp" "000921"
+    let aRefs[2] := GetFormFromMod "Filthy Casual Pool Equipment.esp" "000922"
+    let aRefs[3] := GetFormFromMod "Filthy Casual Pool Equipment.esp" "000923"
+    let aRefs[4] := GetFormFromMod "Filthy Casual Pool Equipment.esp" "000924"
+    let aRefs[5] := GetFormFromMod "Filthy Casual Pool Equipment.esp" "000925"
+    let aRefs[6] := GetFormFromMod "Filthy Casual Pool Equipment.esp" "000926"
+    let aRefs[7] := GetFormFromMod "Filthy Casual Pool Equipment.esp" "000927"
+    let aRefs[8] := GetFormFromMod "Filthy Casual Pool Equipment.esp" "000928"
+    let aRefs[9] := GetFormFromMod "Filthy Casual Pool Equipment.esp" "000929"
+    let aRefs[10] := GetFormFromMod "Filthy Casual Pool Equipment.esp" "00092A"
+    let aRefs[11] := GetFormFromMod "Filthy Casual Pool Equipment.esp" "00092B"
+    let aRefs[12] := GetFormFromMod "Filthy Casual Pool Equipment.esp" "00092C"
+    let aRefs[13] := GetFormFromMod "Filthy Casual Pool Equipment.esp" "00092D"
+    let aRefs[14] := GetFormFromMod "Filthy Casual Pool Equipment.esp" "00092E"
+    let aRefs[15] := GetFormFromMod "Filthy Casual Pool Equipment.esp" "00092F"
+    let aLP["ballRefs"] := aRefs
+    let aLP["cueRef"] := GetFormFromMod "Pool Table Minigame.esp" "000AE0"
+    if eval (aLP["sunnyTick"]) == 0 || (aLP["releaseSunny"]) == 0 || (aLP["opponentAvailable"]) == 0 || (aLP["cueRef"]) == 0
+        return
+    endif
+    let i := 0
+    while i < 16
+        let rBall := aRefs[i]
+        if eval rBall == 0
+            MessageEx "Pool equipment is unavailable. Run the local equipment setup."
+            return
+        endif
+        let i += 1
+    loop
+    let aSkips := ar_Construct Array
+    let aPocketed := ar_Construct Array
+    let i := 0
+    while i < 16
+        let aSkips[i] := 0
+        let aPocketed[i] := 0
+        let i += 1
+    loop
+    let aLP["equipmentSkip"] := aSkips
+    let aLP["equipmentPocketed"] := aPocketed
+    let aLP["equipmentPause"] := 0
+    let aLP["equipmentWasPaused"] := 0
+    let aLP["equipmentCanStart"] := 0
+    DispatchEvent "FC:PoolEquipmentCheck" aLP
+    if eval (aLP["equipmentCanStart"]) == 0
+        MessageEx "Pool: put down the equipment before starting."
+        return
+    endif
+    if eval opponent == 1
         let rPackage := GetFormFromMod "Filthy Casual Pool.esp" "000802"
         let rMarker := PlayerRef.AuxVarGetRef "_FC_PoolMarker"
         if eval rMarker == 0
@@ -162,41 +182,23 @@ begin function {opponent}
         SetPackageLocationReference rPackage rMarker
         SunnyRef.AddScriptPackage rPackage
     endif
-    let aRefs := ar_Construct Array
-    let aRefs[0] := GetFormFromMod "Pool Table Minigame.esp" "000B20"
-    let aRefs[1] := GetFormFromMod "Pool Table Minigame.esp" "000B21"
-    let aRefs[2] := GetFormFromMod "Pool Table Minigame.esp" "000B22"
-    let aRefs[3] := GetFormFromMod "Pool Table Minigame.esp" "000B23"
-    let aRefs[4] := GetFormFromMod "Pool Table Minigame.esp" "000B24"
-    let aRefs[5] := GetFormFromMod "Pool Table Minigame.esp" "000B25"
-    let aRefs[6] := GetFormFromMod "Pool Table Minigame.esp" "000B26"
-    let aRefs[7] := GetFormFromMod "Pool Table Minigame.esp" "000B27"
-    let aRefs[8] := GetFormFromMod "Pool Table Minigame.esp" "000B28"
-    let aRefs[9] := GetFormFromMod "Pool Table Minigame.esp" "000B29"
-    let aRefs[10] := GetFormFromMod "Pool Table Minigame.esp" "000B2A"
-    let aRefs[11] := GetFormFromMod "Pool Table Minigame.esp" "000B2B"
-    let aRefs[12] := GetFormFromMod "Pool Table Minigame.esp" "000B2C"
-    let aRefs[13] := GetFormFromMod "Pool Table Minigame.esp" "000B2D"
-    let aRefs[14] := GetFormFromMod "Pool Table Minigame.esp" "000B2E"
-    let aRefs[15] := GetFormFromMod "Pool Table Minigame.esp" "000B2F"
-    let aLP["ballRefs"] := aRefs
-    let aLP["cueRef"] := GetFormFromMod "Pool Table Minigame.esp" "000AE0"
-    let i := 0
-    while i < 16
-        let rBall := aRefs[i]
-        if eval rBall == 0
-            return
-        endif
-        rBall.Disable
-        rBall.MoveTo rTable
-        let i += 1
-    loop
     let rBall := aLP["cueRef"]
     rBall.Disable
     rBall.MoveTo rTable
     Call (aLP["rack"]) aLP
+    if eval rules > 0
+        Call (aLP["variantRack"]) aLP
+    endif
     Call (aLP["clearTable"]) aLP
-    let aLP["breakShot"] := opponent
+    if eval (player.GetItemCount (StringToRef "00004346")) <= 0
+        player.AddItem (StringToRef "00004346") 1 1
+        player.EquipItem (StringToRef "00004346") 0 1
+        player.SetWeaponOut 0
+    endif
+    let aLP["breakShot"] := 0
+    if eval opponent == 1 || opponent == 3
+        let aLP["breakShot"] := 1
+    endif
     let aLP["vrEnd"] := 0
     let aLP["vrShot"] := 0
     let aLP["vrPlace"] := 0
@@ -219,6 +221,6 @@ begin function {opponent}
     let aLP["generation"] := (PlayerRef.AuxVarGetFlt "*_FC_PoolGeneration") + 1
     PlayerRef.AuxVarSetFlt "*_FC_PoolGeneration" (aLP["generation"])
     PlayerRef.AuxVarSetFlt "*_FC_PoolActive" 1
-    MessageEx "Pool: hold both grips. Left hand guides. Slide the cue with your right. B leaves."
+    MessageEx "POOL MODE: select Pool Cue from Weapons or grab a racked cue. Strike the cue ball. B leaves."
     CallWhile fnTick fnRunning 3 aLP
 end

@@ -24,6 +24,11 @@ VSOut grass(float3 p:POSITION,float2 uv:TEXCOORD0,float windWeight:TEXCOORD1,flo
  o.a=index<GrassScale.w?1:-1;return o;
 }
 float4 ps(VSOut i,float2 pixel:VPOS):COLOR0{
+ float depth=i.zw.x/i.zw.y;
+ // A tilted receiver can span different depths in the four PCF texels.
+ // Cover that footprint, limiting detachment to two game units at grazing angles.
+ float footprint=abs(ddx(depth))+abs(ddy(depth));
+ depth+=Alpha.w*min(footprint,2/max(1,i.zw.y*i.zw.y));
  if(Alpha.x>0){
   float coverage=tex2D(Mask,i.uv).a*i.a;
   if(Alpha.x>1){
@@ -35,7 +40,6 @@ float4 ps(VSOut i,float2 pixel:VPOS):COLOR0{
    clip(coverage*Alpha.z-threshold);
   }else clip(coverage-Alpha.y);
  }
- float depth=i.zw.x/i.zw.y;
  return float4(depth,depth*depth,0,1);}
 )HLSL";
 }

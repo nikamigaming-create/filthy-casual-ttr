@@ -1,0 +1,64 @@
+array_var gameState
+array_var balls
+array_var ball
+array_var pockets
+ref startShot
+ref resolveShot
+ref rack
+int scenario
+int i
+begin function {scenario}
+    SetFunctionValue 0
+    let gameState := ar_Construct StringMap
+    let gameState["mode"] := 4
+    let gameState["turn"] := 0
+    let gameState["playerGroup"] := 0
+    let gameState["kitchen"] := 0
+    let gameState["valid"] := CompileScript "Minigames/Pool/ValidPosition.txt"
+    let startShot := CompileScript "Minigames/Pool/ShotStart.txt"
+    let rack := CompileScript "FilthyCasualPool/NineRack.txt"
+    let resolveShot := CompileScript "FilthyCasualPool/NineResolve.txt"
+    if eval rack == 0 || startShot == 0 || resolveShot == 0
+        return
+    endif
+    let balls := ar_Construct Array
+    while i < 16
+        ar_Append balls (ar_List 100 250 0 0 1)
+        let i += 1
+    loop
+    let gameState["balls"] := balls
+    Call rack gameState
+    Call startShot gameState
+    let pockets := gameState["pots"]
+    let gameState["railAfter"] := 1
+    let gameState["firstHit"] := 1
+    if eval scenario == 0
+        let gameState["firstHit"] := 2
+    elseif eval scenario == 1
+        let pockets[9] := 1
+        let gameState["shotPots"] := 1
+        let ball := balls[9]
+        let ball[4] := 0
+    elseif eval scenario == 2
+        let gameState["firstHit"] := 3
+        let pockets[9] := 0
+        let gameState["shotPots"] := 1
+        let ball := balls[9]
+        let ball[4] := 0
+    elseif eval scenario == 3
+        let pockets[1] := 2
+        let gameState["shotPots"] := 1
+        let ball := balls[1]
+        let ball[4] := 0
+    endif
+    Call resolveShot gameState
+    if eval scenario == 0
+        SetFunctionValue ((gameState["turn"]) == 1 && (gameState["inhand"]) == 1)
+    elseif eval scenario == 1
+        SetFunctionValue ((gameState["finished"]) == 1 && (gameState["winner"]) == 0)
+    elseif eval scenario == 2
+        SetFunctionValue ((gameState["turn"]) == 1 && (gameState["inhand"]) == 1 && (ball[4]) == 1)
+    elseif eval scenario == 3
+        SetFunctionValue ((gameState["turn"]) == 0 && (gameState["lowest"]) == 2)
+    endif
+end

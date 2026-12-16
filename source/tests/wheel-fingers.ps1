@@ -1,9 +1,11 @@
+param([switch]$WithLight)
 . "$PSScriptRoot\runtime-helpers.ps1"
 Send-XR @('capture off','pace free 60','head height 1.1','input clear','btn a press 180')
 Send-Game @('load SC_QA_fixture') | Out-Null
 Start-Sleep -Seconds 4
 if((Get-Addon).menu){Send-XR @('btn a press 180');Start-Sleep -Milliseconds 600}
 Send-Game @('player.SetWeaponOut 0') | Out-Null
+if($WithLight){Send-Game 'TogglePipBoyLight 1'|Out-Null}
 foreach($h in @('l','r')){
  Send-XR @('input clear','head to 0 1.1 0 0 0 0 400');Park-Hands
  $other=if($h -eq 'l'){'r'}else{'l'}

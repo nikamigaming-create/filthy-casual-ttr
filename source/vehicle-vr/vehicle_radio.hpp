@@ -22,7 +22,7 @@ inline void refresh(){
 }
 inline void tune(Form* next,bool enabled,bool announce){
  if(!host||!set)return;
- if(station)callOn(set,host,0,station);
+ if(on&&station)callOn(set,host,0,station);
  station=next;on=enabled&&station;
  if(on)callOn(set,host,1,station);
  if(announce){if(on)callOn(notice,host,station);else callOn(offNotice,host);}
@@ -31,10 +31,9 @@ inline void tick(){
  if(!active||riding||!car){reset();return;}
  if(host!=car){
   reset();host=car;refresh();
-  // Clear known native stations on this vehicle only, avoiding two radios at
-  // once when returning from the dependency's own radio menu.
-  for(auto s:stations)callOn(set,host,0,s);
-  auto initial=call(defaultStation);tune(initial.type==2?initial.value.form:nullptr,true,false);
+  // Boarding never changes an existing station. Wait for a deliberate input.
+  auto initial=call(defaultStation);
+  station=initial.type==2?initial.value.form:nullptr;
  }
  auto command=pending.exchange(0);if(command&&!nativeMenu){
   if(command&1)tune(station,!on,true);

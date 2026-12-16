@@ -1,41 +1,35 @@
-param([string]$OriginalModPath, [string]$Destination = $PSScriptRoot)
-$ErrorActionPreference='Stop'
-if(!$OriginalModPath){
+param(
+ [string]$OriginalModPath,
+ [string]$GameDataPath,
+ [string]$Destination = $PSScriptRoot,
+ [string]$Python
+)
+$ErrorActionPreference = 'Stop'
+function Choose-Folder([string]$Description) {
  Add-Type -AssemblyName System.Windows.Forms
- $picker=New-Object System.Windows.Forms.FolderBrowserDialog
- $picker.Description='Choose the ORIGINAL Pool Tables Of The Mojave mod folder (the folder containing Pool Table Minigame.esp).'
- if($picker.ShowDialog() -ne 'OK'){throw 'No original mod folder selected. Nothing changed.'}
- $OriginalModPath=$picker.SelectedPath
+ $picker = New-Object System.Windows.Forms.FolderBrowserDialog
+ $picker.Description = $Description
+ try {
+  if($picker.ShowDialog() -ne 'OK'){throw 'Setup cancelled. No generated files installed.'}
+  return $picker.SelectedPath
+ } finally {$picker.Dispose()}
 }
-$source=(Resolve-Path -LiteralPath $OriginalModPath).Path
-if(!(Test-Path -LiteralPath (Join-Path $source 'Pool Table Minigame.esp'))){throw 'Select the original pool mod folder containing Pool Table Minigame.esp.'}
-$sourceScripts=Join-Path $source 'NVSE\user_defined_functions\Minigames\Pool'
-$setup=Join-Path $PSScriptRoot 'setup'
-$recipe=Get-Content -LiteralPath (Join-Path $setup 'recipe.json') -Raw|ConvertFrom-Json
-function File-Digest([string]$Path){$sha=[Security.Cryptography.SHA256]::Create();$stream=[IO.File]::OpenRead($Path);try{return ([BitConverter]::ToString($sha.ComputeHash($stream))).Replace('-','')}finally{$stream.Dispose();$sha.Dispose()}}
-$inputText=@{}
-foreach($item in $recipe.inputs.PSObject.Properties){
- $path=Join-Path $sourceScripts $item.Name
- if(!(Test-Path -LiteralPath $path)){throw "Missing original script: $($item.Name). Install Pool Tables Of The Mojave v4 separately."}
- if((File-Digest $path) -ne $item.Value){throw "Unsupported original script: $($item.Name). This patch supports the verified v4 download. Original files have not been changed."}
- $inputText[$item.Name]=[IO.File]::ReadAllText($path).Replace("`r`n","`n")
+if(!$OriginalModPath){$OriginalModPath = Choose-Folder 'Choose the ORIGINAL Pool Tables Of The Mojave v4 folder containing Pool Table Minigame.esp.'}
+if(!$GameDataPath){$GameDataPath = Choose-Folder 'Choose Fallout New Vegas Data containing FalloutNV.esm and Fallout - Meshes.bsa.'}
+$source = (Resolve-Path -LiteralPath $OriginalModPath).Path
+$gameData = (Resolve-Path -LiteralPath $GameDataPath).Path
+$dest = [IO.Path]::GetFullPath($Destination)
+if(!(Test-Path -LiteralPath (Join-Path $source 'Pool Table Minigame.esp'))){throw 'The original pool mod folder must contain Pool Table Minigame.esp.'}
+foreach($name in @('FalloutNV.esm','Fallout - Meshes.bsa')){
+ if(!(Test-Path -LiteralPath (Join-Path $gameData $name))){throw "Game Data is missing $name."}
 }
-function Segment([string]$Text,[int]$Start,[int]$Count){$lines=$Text.Split([char]10);return (($lines[$Start..($Start+$Count-1)] -join "`n")+"`n")}
-$defaults=($inputText['Open.txt'] -split '; BEGIN STATE DEFAULTS',2)[1] -split '; END STATE DEFAULTS',2
-$start=[IO.File]::ReadAllText((Join-Path $setup 'Start.template')).Replace("`r`n","`n").Replace('@@UPSTREAM_DEFAULTS@@',$defaults[0])
-$physics=Segment $inputText['Tick.txt'] $recipe.physicsRange[0] $recipe.physicsRange[1]
-foreach($pair in $recipe.physicsReplacements){$physics=$physics.Replace($pair[0],$pair[1])}
-$shot=Segment $inputText['MatchFrame.txt'] $recipe.shotRange[0] $recipe.shotRange[1]
-$shot=$shot.Replace('aCue','cue');$shot=[regex]::Replace($shot,'(?m)^(?=.)','        ')
-$tick=[IO.File]::ReadAllText((Join-Path $setup 'Tick.template')).Replace("`r`n","`n").Replace("@@UPSTREAM_PHYSICS@@`n",$physics).Replace("@@UPSTREAM_SHOT@@`n",$shot)
-$insert=[IO.File]::ReadAllText((Join-Path $setup 'CandidateInsertion.txt')).Replace("`r`n","`n")
-$candidate=$inputText['PlanCandidate.txt'].Replace($recipe.candidateAnchor,$insert+$recipe.candidateAnchor)
-$results=@{'Start.txt'=$start;'Tick.txt'=$tick;'PlanCandidate.txt'=$candidate}
-$utf8=[Text.UTF8Encoding]::new($false)
-foreach($name in $results.Keys){$sha=[Security.Cryptography.SHA256]::Create();try{$hash=([BitConverter]::ToString($sha.ComputeHash($utf8.GetBytes($results[$name])))).Replace('-','')}finally{$sha.Dispose()};if($hash -ne $recipe.expected.$name){throw "Generated $name differs from the tested integration. No output written."}}
-$dest=[IO.Path]::GetFullPath($Destination)
-if($dest.TrimEnd('\') -eq $source.TrimEnd('\')){throw 'Destination must be our addon folder, not the original mod.'}
-$target=Join-Path $dest 'NVSE\user_defined_functions\FilthyCasualPool'
-New-Item -ItemType Directory -Path $target -Force|Out-Null
-foreach($name in $results.Keys){[IO.File]::WriteAllText((Join-Path $target $name),$results[$name],$utf8)}
-Write-Output "Prepared all three integration scripts in $target. Original mod untouched. Enable Filthy Casual Pool below the original mod in MO2."
+$pythonArgs = @()
+if($Python){$pythonExe = (Get-Command $Python -ErrorAction Stop).Source}
+elseif(Get-Command py.exe -ErrorAction SilentlyContinue){$pythonExe = (Get-Command py.exe).Source; $pythonArgs = @('-3')}
+elseif(Get-Command python.exe -ErrorAction SilentlyContinue){$pythonExe = (Get-Command python.exe).Source}
+else {throw 'Python 3 is required. Install Python 3, then install numpy and PyFFI as described in README.md.'}
+& $pythonExe @pythonArgs -B -c 'import sys; assert sys.version_info >= (3,10); import time; time.clock=time.perf_counter; import numpy; from pyffi.formats.nif import NifFormat'
+if($LASTEXITCODE -ne 0){throw 'Python dependencies are missing or incompatible. Run: py -3 -m pip install numpy PyFFI. Then rerun setup. Python 3.11 is the tested importer version.'}
+& $pythonExe @pythonArgs -B (Join-Path $PSScriptRoot 'setup\import_pool.py') --upstream $source --game-data $gameData --destination $dest
+if($LASTEXITCODE -ne 0){throw 'Local import failed. Read the error above. The original game and original pool mod were not modified.'}
+Write-Output 'Setup complete. In MO2 enable Filthy Casual Pool.esp and Filthy Casual Pool Equipment.esp, keeping Pool Table Minigame.esp enabled.'

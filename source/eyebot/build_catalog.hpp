@@ -54,8 +54,16 @@ struct Browser {
         if(!prepare(scripts)||!succeeded(0))return false;
         refresh();return range.count>0;
     }
+    unsigned highlighted(unsigned row) const {
+        if(row<2||!list||!range.count)return 0;
+        const unsigned width=settlement_crew::directoryWidth(range.count);
+        const unsigned at=(row-2)*width;
+        if(at>=range.count||std::min(width,range.count-at)!=1||record(4)!=list)return 0;
+        const auto piece=record(7,range.first+at);
+        return piece?piece->id:0;
+    }
     void paint(fc_settings::View& view) const {
-        strcpy_s(view.title,"BUILD CATALOG");
+        _snprintf_s(view.title,_TRUNCATE,"BUILD / %s",category.c_str());
         strcpy_s(view.rows[0].label,"Previous category");
         strcpy_s(view.rows[1].label,"Next category");
         view.count=2;
@@ -70,7 +78,9 @@ struct Browser {
             } else {
                 auto name=query(1,first);
                 if(name.type==3 && name.value.string){
-                    strncpy_s(row.label,name.value.string,_TRUNCATE);
+                    const char* label=name.value.string;
+                    if(!strncmp(label,"Plan - ",7))label+=7;
+                    strncpy_s(row.label,label,_TRUNCATE);
                     build_adapter::freeGameString(name.value.string);
                 }
                 if(!*row.label)sprintf_s(row.label,"Piece %u",first+1);

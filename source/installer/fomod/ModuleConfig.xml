@@ -1,0 +1,141 @@
+<?xml version='1.0' encoding='utf-8'?>
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://qconsulting.ca/fo3/ModConfig5.0.xsd">
+  <moduleName>Filthy Casuals for TTR 1.2</moduleName>
+  <moduleImage path="fomod/images/cover.png" showImage="true" />
+  <requiredInstallFiles>
+    <folder source="Readme" destination="" />
+  </requiredInstallFiles>
+  <installSteps order="Explicit">
+    <installStep name="Gear and crafting">
+      <optionalFileGroups order="Explicit">
+        <group name="Choose features" type="SelectAny">
+          <plugins order="Explicit">
+            <plugin name="Filthy Flashlight">
+              <description>Use the native wrist hold to power a knuckle-mounted beam with hand and world shadows. Works in raster and RT. Use one copy of the flashlight.</description>
+              <image path="fomod/images/flashlight.png" />
+              <files>
+                <folder source="Flashlight" destination="" />
+              </files>
+              <typeDescriptor>
+                <type name="Recommended" />
+              </typeDescriptor>
+            </plugin>
+            <plugin name="Return empty bottles">
+              <description>Drinking a supported soda or liquor puts its matching empty in your inventory. Keep the empties for barter or crafting.</description>
+              <image path="fomod/images/supplies.png" />
+              <files>
+                <folder source="Bottles" destination="" />
+              </files>
+              <conditionFlags>
+                <flag name="Bottles">on</flag>
+              </conditionFlags>
+              <typeDescriptor>
+                <type name="Recommended" />
+              </typeDescriptor>
+            </plugin>
+            <plugin name="Saloon workbench recipes">
+              <description>Make six saloon supplies at a workbench. Two empty soda bottles make a drinking glass. Enable Filthy Saloon Supplies.esp in MO2.</description>
+              <image path="fomod/images/supplies.png" />
+              <files>
+                <folder source="Recipes" destination="" />
+              </files>
+              <typeDescriptor>
+                <type name="Recommended" />
+              </typeDescriptor>
+            </plugin>
+          </plugins>
+        </group>
+      </optionalFileGroups>
+    </installStep>
+    <installStep name="Hands and movement">
+      <optionalFileGroups order="Explicit">
+        <group name="Choose features" type="SelectAny">
+          <plugins order="Explicit">
+            <plugin name="Seated height">
+              <description>Raise the view and tracked hands together by 20 cm. Edit HeightOffsetCm in Height.ini for your seat. Native calibration still works.</description>
+              <image path="fomod/images/comfort.png" />
+              <files>
+                <folder source="Height" destination="" />
+              </files>
+              <conditionFlags>
+                <flag name="Height">on</flag>
+              </conditionFlags>
+              <typeDescriptor>
+                <type name="Recommended" />
+              </typeDescriptor>
+            </plugin>
+            <plugin name="Grip pressure">
+              <description>Engage a grip at 55% squeeze and release at 25%. Applies during gameplay. The grip button and item actions stay the same.</description>
+              <image path="fomod/images/comfort.png" />
+              <files>
+                <folder source="Grip" destination="" />
+              </files>
+              <conditionFlags>
+                <flag name="Grip">on</flag>
+              </conditionFlags>
+              <typeDescriptor>
+                <type name="Recommended" />
+              </typeDescriptor>
+            </plugin>
+            <plugin name="Walking stick response">
+              <description>Use a 15% deadzone and a deliberate walk band on the left stick. Running starts at 60% travel. The native stick click still handles sprint.</description>
+              <image path="fomod/images/comfort.png" />
+              <files>
+                <folder source="Walking" destination="" />
+              </files>
+              <conditionFlags>
+                <flag name="Walking">on</flag>
+              </conditionFlags>
+              <typeDescriptor>
+                <type name="Recommended" />
+              </typeDescriptor>
+            </plugin>
+          </plugins>
+        </group>
+      </optionalFileGroups>
+    </installStep>
+    <installStep name="Manual and support">
+      <optionalFileGroups order="Explicit">
+        <group name="Choose extras" type="SelectAny">
+          <plugins order="Explicit">
+            <plugin name="Player manual">
+              <description>Install the player controls and module settings as a printable PDF and text in docs.</description>
+              <image path="fomod/images/reference.png" />
+              <files>
+                <folder source="Reference" destination="" />
+              </files>
+              <typeDescriptor>
+                <type name="Recommended" />
+              </typeDescriptor>
+            </plugin>
+            <plugin name="Support logger">
+              <description>Record a local support log when troubleshooting. It may contain local paths, save names and settings.</description>
+              <image path="fomod/images/support.png" />
+              <files>
+                <folder source="Support" destination="" />
+              </files>
+              <typeDescriptor>
+                <type name="Optional" />
+              </typeDescriptor>
+            </plugin>
+          </plugins>
+        </group>
+      </optionalFileGroups>
+    </installStep>
+  </installSteps>
+  <conditionalFileInstalls>
+    <patterns>
+      <pattern>
+        <dependencies operator="Or">
+          <flagDependency flag="Bottles" value="on" />
+          <flagDependency flag="Height" value="on" />
+          <flagDependency flag="Grip" value="on" />
+          <flagDependency flag="Walking" value="on" />
+        </dependencies>
+        <files>
+          <folder source="FieldRuntime" destination="" />
+        </files>
+      </pattern>
+    </patterns>
+  </conditionalFileInstalls>
+</config>

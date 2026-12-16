@@ -1,0 +1,205 @@
+[
+  {
+    "kind": 0,
+    "bone": "Bip01 Spine1",
+    "name": "saddle",
+    "root": "FCTack_saddle",
+    "path": "FilthyCasual\\Bighorner\\saddle.nif"
+  },
+  {
+    "kind": 1,
+    "bone": "Bip01 Spine1",
+    "name": "light-spine1",
+    "root": "FCTack_light-spine1",
+    "path": "FilthyCasual\\Bighorner\\light-spine1.nif"
+  },
+  {
+    "kind": 1,
+    "bone": "Bip01 Spine3",
+    "name": "light-spine3",
+    "root": "FCTack_light-spine3",
+    "path": "FilthyCasual\\Bighorner\\light-spine3.nif"
+  },
+  {
+    "kind": 1,
+    "bone": "Bip01 Pelvis",
+    "name": "light-pelvis",
+    "root": "FCTack_light-pelvis",
+    "path": "FilthyCasual\\Bighorner\\light-pelvis.nif"
+  },
+  {
+    "kind": 1,
+    "bone": "Bip01 Head",
+    "name": "light-head",
+    "root": "FCTack_light-head",
+    "path": "FilthyCasual\\Bighorner\\light-head.nif"
+  },
+  {
+    "kind": 1,
+    "bone": "Bip01 Neck",
+    "name": "light-neck",
+    "root": "FCTack_light-neck",
+    "path": "FilthyCasual\\Bighorner\\light-neck.nif"
+  },
+  {
+    "kind": 1,
+    "bone": "Bip01 L Forearm",
+    "name": "light-l-forearm",
+    "root": "FCTack_light-l-forearm",
+    "path": "FilthyCasual\\Bighorner\\light-l-forearm.nif"
+  },
+  {
+    "kind": 1,
+    "bone": "Bip01 L Calf",
+    "name": "light-l-calf",
+    "root": "FCTack_light-l-calf",
+    "path": "FilthyCasual\\Bighorner\\light-l-calf.nif"
+  },
+  {
+    "kind": 1,
+    "bone": "Bip01 R Forearm",
+    "name": "light-r-forearm",
+    "root": "FCTack_light-r-forearm",
+    "path": "FilthyCasual\\Bighorner\\light-r-forearm.nif"
+  },
+  {
+    "kind": 1,
+    "bone": "Bip01 R Calf",
+    "name": "light-r-calf",
+    "root": "FCTack_light-r-calf",
+    "path": "FilthyCasual\\Bighorner\\light-r-calf.nif"
+  },
+  {
+    "kind": 2,
+    "bone": "Bip01 Spine1",
+    "name": "reinforced-spine1",
+    "root": "FCTack_reinforced-spine1",
+    "path": "FilthyCasual\\Bighorner\\reinforced-spine1.nif"
+  },
+  {
+    "kind": 2,
+    "bone": "Bip01 Spine3",
+    "name": "reinforced-spine3",
+    "root": "FCTack_reinforced-spine3",
+    "path": "FilthyCasual\\Bighorner\\reinforced-spine3.nif"
+  },
+  {
+    "kind": 2,
+    "bone": "Bip01 Pelvis",
+    "name": "reinforced-pelvis",
+    "root": "FCTack_reinforced-pelvis",
+    "path": "FilthyCasual\\Bighorner\\reinforced-pelvis.nif"
+  },
+  {
+    "kind": 2,
+    "bone": "Bip01 Head",
+    "name": "reinforced-head",
+    "root": "FCTack_reinforced-head",
+    "path": "FilthyCasual\\Bighorner\\reinforced-head.nif"
+  },
+  {
+    "kind": 2,
+    "bone": "Bip01 Neck",
+    "name": "reinforced-neck",
+    "root": "FCTack_reinforced-neck",
+    "path": "FilthyCasual\\Bighorner\\reinforced-neck.nif"
+  },
+  {
+    "kind": 2,
+    "bone": "Bip01 L Forearm",
+    "name": "reinforced-l-forearm",
+    "root": "FCTack_reinforced-l-forearm",
+    "path": "FilthyCasual\\Bighorner\\reinforced-l-forearm.nif"
+  },
+  {
+    "kind": 2,
+    "bone": "Bip01 L Calf",
+    "name": "reinforced-l-calf",
+    "root": "FCTack_reinforced-l-calf",
+    "path": "FilthyCasual\\Bighorner\\reinforced-l-calf.nif"
+  },
+  {
+    "kind": 2,
+    "bone": "Bip01 R Forearm",
+    "name": "reinforced-r-forearm",
+    "root": "FCTack_reinforced-r-forearm",
+    "path": "FilthyCasual\\Bighorner\\reinforced-r-forearm.nif"
+  },
+  {
+    "kind": 2,
+    "bone": "Bip01 R Calf",
+    "name": "reinforced-r-calf",
+    "root": "FCTack_reinforced-r-calf",
+    "path": "FilthyCasual\\Bighorner\\reinforced-r-calf.nif"
+  },
+  {
+    "kind": 3,
+    "bone": "Bip01 Spine1",
+    "name": "heavy-spine1",
+    "root": "FCTack_heavy-spine1",
+    "path": "FilthyCasual\\Bighorner\\heavy-spine1.nif"
+  },
+  {
+    "kind": 3,
+    "bone": "Bip01 Spine3",
+    "name": "heavy-spine3",
+    "root": "FCTack_heavy-spine3",
+    "path": "FilthyCasual\\Bighorner\\heavy-spine3.nif"
+  },
+  {
+    "kind": 3,
+    "bone": "Bip01 Pelvis",
+    "name": "heavy-pelvis",
+    "root": "FCTack_heavy-pelvis",
+    "path": "FilthyCasual\\Bighorner\\heavy-pelvis.nif"
+  },
+  {
+    "kind": 3,
+    "bone": "Bip01 Head",
+    "name": "heavy-head",
+    "root": "FCTack_heavy-head",
+    "path": "FilthyCasual\\Bighorner\\heavy-head.nif"
+  },
+  {
+    "kind": 3,
+    "bone": "Bip01 Neck",
+    "name": "heavy-neck",
+    "root": "FCTack_heavy-neck",
+    "path": "FilthyCasual\\Bighorner\\heavy-neck.nif"
+  },
+  {
+    "kind": 3,
+    "bone": "Bip01 L Forearm",
+    "name": "heavy-l-forearm",
+    "root": "FCTack_heavy-l-forearm",
+    "path": "FilthyCasual\\Bighorner\\heavy-l-forearm.nif"
+  },
+  {
+    "kind": 3,
+    "bone": "Bip01 L Calf",
+    "name": "heavy-l-calf",
+    "root": "FCTack_heavy-l-calf",
+    "path": "FilthyCasual\\Bighorner\\heavy-l-calf.nif"
+  },
+  {
+    "kind": 3,
+    "bone": "Bip01 R Forearm",
+    "name": "heavy-r-forearm",
+    "root": "FCTack_heavy-r-forearm",
+    "path": "FilthyCasual\\Bighorner\\heavy-r-forearm.nif"
+  },
+  {
+    "kind": 3,
+    "bone": "Bip01 R Calf",
+    "name": "heavy-r-calf",
+    "root": "FCTack_heavy-r-calf",
+    "path": "FilthyCasual\\Bighorner\\heavy-r-calf.nif"
+  },
+  {
+    "kind": 4,
+    "bone": "Bip01 Pelvis",
+    "name": "bags",
+    "root": "FCTack_bags",
+    "path": "FilthyCasual\\Bighorner\\bags.nif"
+  }
+]

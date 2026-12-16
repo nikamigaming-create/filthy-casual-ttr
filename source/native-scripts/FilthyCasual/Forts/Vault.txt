@@ -1,0 +1,154 @@
+int action
+int slot
+int choice
+ref hatch
+ref placed
+ref item
+int price
+int count
+ref anchor
+float doorX
+float doorY
+float doorZ
+float facing
+begin function {action,slot,choice}
+  SetFunctionValue -1
+  let hatch := player.AuxVarGetRef "_FCPrivateHatch"
+  if action == 0
+    if player.GetInCell FCVaultWorkshop
+      SetFunctionValue 2
+    elseif eval hatch && (IsFormValid hatch)
+      SetFunctionValue 1
+    else
+      SetFunctionValue 0
+    endif
+    return
+  endif
+  if action == 5
+    if slot >= 0 && slot <= 2
+      SetFunctionValue (player.AuxVarGetFlt "_FCVaultBays" slot)
+    endif
+    return
+  endif
+  if action == 6
+    ; NVSE teleport links are transient. Restore both ends after loading.
+    if eval hatch && (IsFormValid hatch)
+      let doorX := player.AuxVarGetFlt "_FCVaultReturn" 0
+      let doorY := player.AuxVarGetFlt "_FCVaultReturn" 1
+      let doorZ := player.AuxVarGetFlt "_FCVaultReturn" 2
+      let facing := player.AuxVarGetFlt "_FCVaultReturn" 3
+      hatch.SetDoorTeleport FCVaultExit 0 -155 12 0
+      FCVaultExit.SetDoorTeleport hatch doorX doorY doorZ facing
+      SetFunctionValue 1
+    endif
+    return
+  endif
+  if player.IsInCombat
+    SetFunctionValue -2
+    return
+  endif
+  if action == 1
+    if eval hatch || (player.GetParentWorldspace == 0)
+      return
+    endif
+    let price := 40
+    let item := FCVaultDoor
+  elseif action == 2
+    if eval hatch && (IsFormValid hatch) && (player.GetDistance hatch < 240)
+      hatch.Activate player
+      SetFunctionValue 1
+    endif
+    return
+  elseif action == 3
+    if eval hatch && (IsFormValid hatch) && player.GetInCell FCVaultWorkshop
+      FCVaultExit.Activate player
+      SetFunctionValue 1
+    endif
+    return
+  elseif action == 4
+    if player.GetInCell FCVaultWorkshop == 0 || slot < 0 || slot > 2
+      return
+    endif
+    if eval (player.AuxVarGetFlt "_FCVaultBays" slot) > 0
+      SetFunctionValue -4
+      return
+    endif
+    if choice == 1
+      let item := WorkBench
+      let price := 12
+    elseif choice == 2
+      let item := LockerVault01Empty
+      let price := 6
+    elseif choice == 3
+      let item := VVBlackjackTableSTATIC
+      let price := 15
+    else
+      return
+    endif
+  else
+    return
+  endif
+  if FCCityFreeBuilding
+    let price := 0
+  endif
+  if player.GetItemCount SpareParts < price
+    SetFunctionValue -3
+    return
+  endif
+  if action == 1
+    let placed := player.PlaceAtMe item 1 140 0
+    if eval !placed
+      return
+    endif
+    placed.SetPersistent 1
+    let doorX := player.GetPos X
+    let doorY := player.GetPos Y
+    let doorZ := (player.GetPos Z) + 10
+    let facing := player.GetAngle Z
+    placed.SetPos Z doorZ
+    placed.SetDoorTeleport FCVaultExit 0 -155 12 0
+    FCVaultExit.SetDoorTeleport placed doorX doorY doorZ facing
+    if eval !(placed.IsLoadDoor) || !(FCVaultExit.IsLoadDoor)
+      placed.Disable
+      placed.MarkForDelete
+      return
+    endif
+    player.AuxVarSetFlt "_FCVaultReturn" doorX 0
+    player.AuxVarSetFlt "_FCVaultReturn" doorY 1
+    player.AuxVarSetFlt "_FCVaultReturn" doorZ 2
+    player.AuxVarSetFlt "_FCVaultReturn" facing 3
+    player.AuxVarSetRef "_FCPrivateHatch" placed
+  else
+    ; JIP appends at the end only. Reserve every bay before building out of order.
+    let count := player.AuxVarSize "_FCVaultBays"
+    while count < 3
+      player.AuxVarSetFlt "_FCVaultBays" 0 -1
+      let count += 1
+    loop
+    if eval (player.AuxVarSize "_FCVaultBays") < 3
+      return
+    endif
+    let anchor := FCVaultLeft
+    if slot == 1
+      let anchor := FCVaultCenter
+    elseif slot == 2
+      let anchor := FCVaultRight
+    endif
+    if player.GetDistance anchor < 135
+      SetFunctionValue -5
+      return
+    endif
+    let placed := anchor.PlaceAtMe item 1
+    if eval !placed
+      return
+    endif
+    placed.SetPosEx (anchor.GetPos X) (anchor.GetPos Y) (anchor.GetPos Z)
+    placed.SetAngle Z 0
+    placed.SetPersistent 1
+    player.AuxVarSetFlt "_FCVaultBays" choice slot
+  endif
+  if price > 0
+    player.RemoveItem SpareParts price 1
+  endif
+  SetFunctionValue 1
+end

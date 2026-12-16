@@ -35,8 +35,8 @@ function Shot([string]$name){
         Start-Sleep -Milliseconds 600
     }
 }
-function Point-Click([double]$u,[double]$v){
-    $frame=Get-Content "$script:Repo/evidence/equipment-pointer-frame.json" -Raw|ConvertFrom-Json
+function Point-At([double]$u,[double]$v,[string]$framePath){
+    $frame=Get-Content -LiteralPath $framePath -Raw|ConvertFrom-Json
     $quad=@($frame.layers|Where-Object {$_.type -eq 'quad' -and $_.sizeM[0] -gt .55 -and $_.sizeM[1] -gt .40})[0]
     if(!$quad){throw 'Full Pip-Boy quad missing from actual compositor frame'}
     $q=$quad.orientation;$p=$quad.pose
@@ -48,6 +48,9 @@ function Point-Click([double]$u,[double]$v){
     $pitch=[Math]::Atan2($dy,[Math]::Sqrt($dx*$dx+$dz*$dz))*180/[Math]::PI
     Send-XR @('hand r aimtrim 0 0',"hand r grip pose .18 .94 -.23 $yaw $pitch 0")
     Start-Sleep -Milliseconds 450
+}
+function Point-Click([double]$u,[double]$v,[string]$framePath="$script:Repo/evidence/equipment-pointer-frame.json"){
+    Point-At $u $v $framePath
     Send-XR 'trigger r .96';Start-Sleep -Milliseconds 200;Send-XR 'trigger r 0';Start-Sleep -Milliseconds 420
 }
 function Start-Take([string]$name){

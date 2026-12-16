@@ -7,7 +7,7 @@ if errorlevel 1 exit /b 1
 build\hold-controls-unit.exe
 cl /nologo /std:c++17 /EHsc /W4 /O2 /MT tests\tutorial-data-unit.cpp /Fo:build\tutorial-data-unit.obj /Fe:build\tutorial-data-unit.exe
 if errorlevel 1 exit /b 1
-build\tutorial-data-unit.exe %*
+build\tutorial-data-unit.exe "D:\TTWVR\MO2\mods\TTWVR\NVSE\Plugins\TTWVR\TTWVR.dat"
 if errorlevel 1 exit /b 1
 cl /nologo /std:c++17 /EHsc /W4 /O2 /MT tests\tutorial-model-unit.cpp /Fo:build\tutorial-model-unit.obj /Fe:build\tutorial-model-unit.exe
 if errorlevel 1 exit /b 1

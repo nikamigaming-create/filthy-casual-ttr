@@ -5,11 +5,14 @@
 #include <algorithm>
 #include <cmath>
 #include <vector>
+#include <string>
+#include "wrist_beam_shader.hpp"
 #include "projected_depth_adapter.hpp"
 #pragma comment(lib,"d3dcompiler.lib")
 namespace projected_lighting {
 struct Parameters {float origin[4]{},direction[4]{},colour[4]{},contact[3]{};bool active=false,hit=false;};
 inline Parameters parameters;inline std::mutex parameterMutex;
+inline bool beamVolume=false;
 inline bool enabled=false;inline bool ready=false;inline bool measureGpu=false;inline IDirect3DPixelShader9* shader=nullptr;inline IDirect3DStateBlock9* state=nullptr;
 inline IDirect3DVertexShader9* screenTriangle=nullptr;
 inline IDirect3DTexture9* sceneColour=nullptr;inline IDirect3DSurface9* sceneSurface=nullptr;inline D3DSURFACE_DESC sceneDesc{};
@@ -61,7 +64,7 @@ inline bool prepare(IDirect3DDevice9* d){
   if(FAILED(lastResult))return false;
  }
  if(shader){shader->Release();shader=nullptr;}if(state){state->Release();state=nullptr;}
- static const char source[]=R"HLSL(
+ static const std::string source=std::string(wristBeamShader)+R"HLSL(
  sampler2D Depth:register(s0);sampler2D Scene:register(s1);sampler2D Shadow:register(s2);
  row_major float4x4 InverseClip:register(c0);
  float4 Lamp:register(c4);float4 Aim:register(c5);float4 Tint:register(c6);
@@ -75,8 +78,8 @@ inline bool prepare(IDirect3DDevice9* d){
   float2 sampleUV=TextureRect.xy+uv*TextureRect.zw;
   float z=(tex2D(Depth,sampleUV).r-DepthRange.x)*DepthRange.y;
   // The clear depth has no receiving surface.
-  if(z<=0 || z>=.999999)return 0;
-  float4 h=mul(InverseClip,float4(uv.x*2-1,1-uv.y*2,z,1));
+  if(z<=0 || (z>=.999999 && ShadowMode.y==0))return 0;
+  float4 h=mul(InverseClip,float4(uv.x*2-1,1-uv.y*2,min(z,.999999),1));
   if(h.w<=.000001)return 0;
   float3 world=h.xyz/h.w;
   float3 offset=world-Lamp.xyz;float distance=max(length(offset),.001);float3 ray=offset/distance;
@@ -86,8 +89,15 @@ inline bool prepare(IDirect3DDevice9* d){
   // Apply a smooth projected exposure only; never synthesize edge normals here.
   float attenuation=(1-smoothstep(.72,1,distance/Lamp.w))/(1+pow(distance/1000,2));
   float gain=cone*attenuation*.85;
-  if(gain<=0)return 0;
-  if(ShadowMode.x>0){float4 q=mul(ShadowClip,float4(world,1));float3 p=q.xyz/max(q.w,.00001);float2 uvShadow=p.xy*float2(.5,-.5)+.5;
+  float air=0;
+  if(ShadowMode.y>0){
+   air=fcAir(normalize(world),length(world),Lamp.xyz,Aim.xyz,Aim.w,Lamp.w,Shadow,ShadowClip,ShadowMode.x);
+  }
+  float4 shadowPos=mul(ShadowClip,float4(world,1));
+  float2 slope=fcReceiverSlope(shadowPos);
+  if(gain<=0 || z>=.999999)return float4(air*Tint.rgb,0);
+  if(ShadowMode.x>0 && ShadowMode.y>0) gain*=fcVisibility(Shadow,shadowPos,slope);
+  else if(ShadowMode.x>0){float4 q=mul(ShadowClip,float4(world,1));float3 p=q.xyz/max(q.w,.00001);float2 uvShadow=p.xy*float2(.5,-.5)+.5;
    if(q.w>0&&p.z>0&&p.z<1&&min(uvShadow.x,uvShadow.y)>0&&max(uvShadow.x,uvShadow.y)<1){
     float visible=0;float bias=.0007;
     visible+=(p.z-bias<=tex2D(Shadow,uvShadow+float2(-.5,-.5)/512).r);
@@ -104,26 +114,32 @@ inline bool prepare(IDirect3DDevice9* d){
   // them into a traced white contour. A soft shoulder avoids a hard clamp.
   float headroom=max(.65-peak,0);
   added*=headroom/(headroom+max(added.r,max(added.g,added.b))+.00001);
-  return float4(added,0);
+  // The lit spot already supplies the beam colour at a bright receiver.
+  float3 lit=base+added;
+  air *= 1-smoothstep(.12,.65,max(lit.r,max(lit.g,lit.b)));
+  return float4(added+air*Tint.rgb,0);
  }
  )HLSL";
  ID3DBlob *code=nullptr,*error=nullptr;
- ++shaderCompiles;lastResult=D3DCompile(source,sizeof(source)-1,nullptr,nullptr,nullptr,"main","ps_3_0",D3DCOMPILE_OPTIMIZATION_LEVEL3,0,&code,&error);
+ ++shaderCompiles;lastResult=D3DCompile(source.data(),source.size(),nullptr,nullptr,nullptr,"main","ps_3_0",D3DCOMPILE_OPTIMIZATION_LEVEL3,0,&code,&error);
+#ifdef FC_SHADER_DIAGNOSTICS
+ if(error)fwrite(error->GetBufferPointer(),1,error->GetBufferSize(),stderr);
+#endif
  if(error)error->Release();if(SUCCEEDED(lastResult))lastResult=d->CreatePixelShader(reinterpret_cast<DWORD*>(code->GetBufferPointer()),&shader);if(code)code->Release();
  if(SUCCEEDED(lastResult))lastResult=d->CreateStateBlock(D3DSBT_ALL,&state);
  return SUCCEEDED(lastResult);
 }
-inline bool copyScene(IDirect3DDevice9* d){
+inline bool copyScene(IDirect3DDevice9* d,bool copyPixels=true){
  IDirect3DSurface9* rt=nullptr;if(FAILED(d->GetRenderTarget(0,&rt))||!rt)return false;
  D3DSURFACE_DESC desc{};
  if(FAILED(rt->GetDesc(&desc))){rt->Release();return false;}
- if(!sceneColour||desc.Width!=sceneDesc.Width||desc.Height!=sceneDesc.Height||desc.Format!=sceneDesc.Format){
+ if(!sceneSurface||desc.Width!=sceneDesc.Width||desc.Height!=sceneDesc.Height||desc.Format!=sceneDesc.Format){
   if(sceneSurface)sceneSurface->Release();if(sceneColour)sceneColour->Release();sceneSurface=nullptr;sceneColour=nullptr;
   lastResult=d->CreateTexture(desc.Width,desc.Height,1,D3DUSAGE_RENDERTARGET,desc.Format,D3DPOOL_DEFAULT,&sceneColour,nullptr);
   if(SUCCEEDED(lastResult))lastResult=sceneColour->GetSurfaceLevel(0,&sceneSurface);
   sceneDesc=desc;
  }
- if(sceneSurface)lastResult=d->StretchRect(rt,nullptr,sceneSurface,nullptr,D3DTEXF_NONE);
+ if(sceneSurface&&copyPixels)lastResult=d->StretchRect(rt,nullptr,sceneSurface,nullptr,D3DTEXF_NONE);
  rt->Release();return sceneSurface&&SUCCEEDED(lastResult);
 }
 inline bool composite(IDirect3DDevice9* d,IDirect3DTexture9* depth,float* constants,const D3DVIEWPORT9& vp){
@@ -186,6 +202,7 @@ inline void draw(IDirect3DDevice9* d){
  }
  state->Capture();bool began=SUCCEEDED(d->BeginScene());
  constants[48]=lampShadow&&lampShadow(d,worldEye,constants+32)?1.f:0;
+ constants[49]=beamVolume?1.f:0.f;
  const bool countRaster=contact_trace::beginCoverage(d,vp);
  ready=composite(d,depth,constants,vp);
  if(countRaster)contact_trace::endCoverage();

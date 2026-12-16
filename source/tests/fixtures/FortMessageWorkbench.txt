@@ -1,0 +1,16 @@
+int operation
+ref bench
+begin function {operation}
+    let bench := player.AuxVarGetRef "_FCQA.FortMessageBench"
+    if operation == 1
+        let bench := player.PlaceAtMe aaaWFWorkbench 1
+        player.AuxVarSetRef "_FCQA.FortMessageBench" bench
+    elseif operation == 2
+        bench.Activate player 1
+    endif
+    if eval IsFormValid bench
+        SetFunctionValue (bench.GetVariable "wfState")
+    else
+        SetFunctionValue -1
+    endif
+end

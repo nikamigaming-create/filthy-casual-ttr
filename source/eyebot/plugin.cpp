@@ -13,6 +13,9 @@
 #include <string>
 
 #include "../nvse_api.hpp"
+#include "../json_string.hpp"
+#include "command_text.hpp"
+#include "../nvse_function.hpp"
 #include "../interaction_provider.hpp"
 #include "native_scene.hpp"
 #include "native_snapshot.hpp"
@@ -21,6 +24,7 @@
 #include "pilot_motion.hpp"
 #include "scene_replay.hpp"
 #include "movie_writer.hpp"
+#include "movie_player.hpp"
 #include "user_controls.hpp"
 #include "wrist_page.hpp"
 #include "equipment_menu.hpp"
@@ -67,6 +71,8 @@ eyebot::Snapshot snapshot;
 eyebot::MovieWriter movie;
 std::filesystem::path moviePath;
 uint32_t movieFrame = 0, movieFrames = 0;
+eyebot::native_snapshot::CopyTiming movieCopyTiming{};
+uint64_t movieRenderUs = 0, movieMaxUs = 0;
 uint32_t restoredFrames = 0;
 int movieStage = 0;
 bool movieSaved = false, previewRequested = false;
@@ -80,13 +86,14 @@ uint32_t sampleCalls = 0;
 bool loaded = false;
 std::string qaDirectory;
 eyebot::UserControls controls;
-constexpr bool recorderInstalled = !settingsOnly;
+bool recorderInstalled = !settingsOnly;
+std::vector<double> qaMainLoopMs;
 bool controlScripts = false, controlsBound = false, showCommands = false, summonRequested = false;
 uint64_t showDeadline = 0;
 uint32_t authoredDeviceId = 0;
 eyebot::WristPage wrist;
 std::atomic_bool wristReady = false;
-bool wristBound = false, wristDeployPending = false;
+bool wristBound = false, wristDeployPending = false, deployRequested = false;
 bool returnToBuild = false;
 std::atomic_bool pilotActive = false;
 eyebot::flight::LiftControl liftControl;
@@ -96,7 +103,8 @@ std::atomic<ULONGLONG> filthyPointer{};
 std::atomic<uint16_t> fullFilthyPageState{};
 std::atomic_uint fullPipboyGrips{}, fullPageGripArmed{}, pointedButton{};
 std::atomic_bool categoryTriggerHeld{},compactSettings{};
-std::atomic_uint visibleButtons{};
+std::atomic<uint64_t> visibleButtons{};
+std::atomic<unsigned> activeSubTabCount{};
 constexpr unsigned PreviousFullPage=2048,NextFullPage=4096;
 constexpr unsigned SelectFilthyTab=16, SelectGeneral=32, SelectEyebot=64, SelectVoice=128, SelectPool=256, SelectWorkshop=512, SelectEquipment=1024;
 constexpr unsigned SelectFilthyPages=SelectGeneral|SelectEyebot|SelectVoice|SelectPool|SelectWorkshop|SelectEquipment;
@@ -109,6 +117,7 @@ eyebot::FilthyWristHardware wristHardware;
 std::mutex wristImageMutex;
 eyebot::wrist_frame::View wristImage;
 eyebot::native_snapshot::Pixels wristPhotograph{};
+eyebot::MoviePlayer clipPlayer;
 bool wristHasPhoto = false;
 eyebot::native_snapshot::Pixels pilotPhotograph{}, equipmentPhotograph{};
 eyebot::equipment::MenuTexture equipmentTexture;
@@ -145,10 +154,34 @@ int wristSelection = eyebot::WristPage::Deploy;
 std::atomic_bool wristSettingsInput=false;
 std::atomic_bool wristEyebotInput=false;
 bool deviceSettings=false, deviceEditor=false;
+// Keep only a semantic bookmark. The installed tabs and seat row can
+// change while a nested tool is open.
+unsigned returnTab=0;
+std::string returnLabel;
+void rememberPage(const fc_settings::View& root,int row){
+    if(!root.tabCount||row<0||row>=int(root.count))return;
+    returnTab=root.page;
+    returnLabel=root.rows[row].label;
+}
 robco_voice::Page voice;
 bool voiceOpen = false, voiceReady = false, settlementOpen = false;
 unsigned settlementRow = 0, crewOffset = 0;
-enum class SettlementView { Home, Roster, Orders, Jobs, Troops, DirectoryIndex, Directory, Faction, CompareList, Comparison, Catalog, Notices };
+enum class SettlementView { Home, Roster, Orders, Jobs, Troops, DirectoryIndex, Directory, Faction, CompareList, Comparison, Catalog, Notices, Party, Vault, House };
+Script *partyOrder{},*vaultOrder{},*houseOrder{};
+int pendingOrder=-1,vaultSlot=0,houseSlot=0,vaultChoice=1;
+std::string travelNote;
+int travelAction(Script* script,int action,int slot=-1){
+    Element value{};
+    if(!script)return -1;
+    if(action>0&&action<5){
+        auto vehicles=GetModuleHandleW(L"FilthyCasualVehicles.dll");
+        auto active=vehicles?reinterpret_cast<bool(__cdecl*)()>(GetProcAddress(vehicles,"FC_VehicleActive")):nullptr;
+        if(active&&active())return -6;
+    }
+    bool ok=script==partyOrder?scripts->call(script,nullptr,nullptr,&value,1,action):
+        scripts->call(script,nullptr,nullptr,&value,3,action,slot<0?vaultSlot:slot,vaultChoice);
+    return ok&&value.type==1?int(value.value.number):-1;
+}
 unsigned fortNoticeToken=0;int fortTextPage=0,fortChoicePage=0;
 fort_messages::Access fortMessages(){
  const auto module=GetModuleHandleW(L"FilthyCasualEnclave.dll");
@@ -209,6 +242,22 @@ bool settingsCommand(unsigned command,int row=0,int direction=0,fc_settings::Vie
     const auto module=GetModuleHandleW(L"SeatedControls.dll");
     const auto apply=module?reinterpret_cast<fc_settings::DeviceSettings>(GetProcAddress(module,"FC_WristSettings")):nullptr;
     return apply&&apply(command,row,direction,out,out?sizeof(*out):0);
+}
+
+// Page jumps and submenu returns must not rebuild every intervening row.
+// Older cores and the separate equipment/pool providers only support steps.
+void focusSettingsRow(fc_settings::View& view,int dest) {
+    if(!fc_settings::canFocus(view,dest)||int(view.selected)==dest)return;
+    if(!equipmentOpen&&!poolPageOpen){
+        auto next=view;
+        if(settingsCommand(fc_settings::DeviceFocus,dest,0,&next)&&int(next.selected)==dest){
+            view=next;
+            return;
+        }
+    }
+    const int delta=dest-int(view.selected);
+    for(int step=0;step<std::abs(delta);++step)
+        if(!settingsCommand(fc_settings::DeviceMove,0,delta>0?1:-1,&view))break;
 }
 bool editorCommand(unsigned command,fc_settings::View& view,int row=0) {
     const auto module=GetModuleHandleW(L"SeatedInput.dll");
@@ -431,7 +480,7 @@ void __cdecl requestSnapshot(Form*, void* arguments) { takeSnapshot(deviceFrom(a
 void renderSnapshot(bool canRender) {
     eyebot::SnapTicket ticket;
     if (!snapshot.take(ticket, canRender)) return;
-    bool rendered = false;
+    bool rendered = false, displayed = false;
     bool proof = false;
     int status = -3;
     scene::Transform cameraPose{};
@@ -450,7 +499,10 @@ void renderSnapshot(bool canRender) {
                         std::lock_guard<std::mutex> lock(wristImageMutex);
                         eyebot::clips::green(*pixels, wristPhotograph);
                         wristHasPhoto = true;
-                        if (!wristImage.piloting) wristImage.hasStill = 1;
+                        if (!wristImage.piloting) {
+                            wristImage.hasStill = 1;
+                            displayed = true;
+                        }
                         ++wristImage.generation;
                     } else {
                         showWristStill({});
@@ -473,6 +525,7 @@ void renderSnapshot(bool canRender) {
                << ",\"rendered\":" << (rendered ? "true" : "false")
                << ",\"cameraPosition\":[" << cameraPose.p.x << ',' << cameraPose.p.y << ',' << cameraPose.p.z << ']'
                << ",\"cameraForward\":[" << cameraPose.r[0][0] << ',' << cameraPose.r[1][0] << ',' << cameraPose.r[2][0] << ']'
+               << ",\"displayed\":" << (displayed ? "true" : "false")
                << ",\"savedProof\":" << (proof ? "true" : "false") << "}\n";
     }
 }
@@ -505,6 +558,8 @@ void saveRecording(Form* device) {
     moviePath = newMoviePath();
     if (moviePath.empty() || !movie.begin(moviePath)) return;
     movieFrame = restoredFrames = 0;
+    movieCopyTiming = {};
+    movieRenderUs = movieMaxUs = 0;
     movieStill.reset();
     movieStage = 0;
     const auto duration = frames.back().timeUs - frames.front().timeUs;
@@ -527,6 +582,10 @@ void finishMovie(HRESULT reason) {
     if (!qaDirectory.empty()) {
         std::ofstream trace(qaDirectory + "\\eyebot-export-status.json");
         trace << "{\"frames\":" << movieFrame << ",\"restoredFrames\":" << restoredFrames
+              << ",\"copies\":" << movieCopyTiming.count << ",\"format\":" << movieCopyTiming.format
+              << ",\"prepareUs\":" << movieCopyTiming.prepareUs << ",\"readUs\":" << movieCopyTiming.gpuUs
+              << ",\"convertUs\":" << movieCopyTiming.convertUs << ",\"renderUs\":" << movieRenderUs
+              << ",\"maxRenderUs\":" << movieMaxUs
               << ",\"stage\":" << movieStage << ",\"status\":" << reason << "}\n";
     }
 }
@@ -554,7 +613,8 @@ bool renderTake(uint64_t recordedAt, eyebot::MovieWriter::Pixels* pixels = nullp
                     eyebot::native_scene::UnitsPerMeter);
                 if (recorderCamera.project(*scripts,device, replay.lens(), camera, pixels != nullptr) == 1) {
                     movieStage = 5;
-                    rendered = !pixels || eyebot::native_snapshot::read(scene::root(device), *pixels);
+                    rendered = !pixels || eyebot::native_snapshot::read(scene::root(device), *pixels,
+                        qaDirectory.empty() ? nullptr : &movieCopyTiming);
                 }
             } else if (!qaDirectory.empty()) {
                 std::ofstream failure(qaDirectory + "\\eyebot-export-apply-error.txt");
@@ -578,6 +638,11 @@ void processMovie() {
     HRESULT status{};
     if (movie.finished(status)) { finishMovie(status); return; }
     if (!movie.writable() || movieFrame == movieFrames) return;
+    if (menuMode) {
+        const auto menu = call(menuMode);
+        if (menu.type != 1 || menu.value.number != 0) return;
+    }
+    const auto started = qaDirectory.empty() ? 0 : microseconds();
     auto pixels = std::make_unique<eyebot::MovieWriter::Pixels>();
     const auto recordedAt = replay.frames().front().timeUs + uint64_t(movieFrame) * 1000000 /
         eyebot::MovieWriter::FramesPerSecond;
@@ -591,6 +656,11 @@ void processMovie() {
         eyebot::native_snapshot::thumbnail(*pixels, *movieStill);
     }
     if (movie.write(movieFrame, std::move(pixels))) {
+        if (started) {
+            const uint64_t elapsed=microseconds()-started;
+            movieRenderUs+=elapsed;
+            movieMaxUs=std::max(movieMaxUs,elapsed);
+        }
         ++restoredFrames;
         if (++movieFrame == movieFrames) movie.seal();
     }
@@ -696,7 +766,7 @@ void closeDeviceSettings() {
     if(deviceEditor)editorCommand(fc_settings::EditorClose,deviceView);
     if(deviceSettings)settingsCommand(fc_settings::DeviceClose);
     poolPageOpen=equipmentOpen=false;
-    visibleButtons=0;compactSettings=false;
+    visibleButtons=0;activeSubTabCount=0;compactSettings=false;
     shownLayout={};
     equipmentTexture.clear();
     layoutTextureName.clear();
@@ -708,10 +778,12 @@ void closeDeviceSettings() {
 
 std::atomic<bool> wristWorkshopActive{false};
 void closeWrist(bool restoreCategory) {
+    returnTab=0;returnLabel.clear();
+    clipPlayer.stop();
     wristWorkshopActive=false;
     wristHardware.setSelected(false);
     fullFilthyPageState=0;
-    fullPageGripArmed=0;pointedButton=0;visibleButtons=0;compactSettings=false;
+    fullPageGripArmed=0;pointedButton=0;visibleButtons=0;activeSubTabCount=0;compactSettings=false;
     closeDeviceSettings();
     voiceOpen = settlementOpen = false;
     voice.cancel();
@@ -733,7 +805,12 @@ void closeWrist(bool restoreCategory) {
 namespace pages = eyebot::wrist_frame;
 
 uint8_t filthyPages(){
-    return settingsOnly ? pages::bit(pages::General) : 0;
+    if(!settingsOnly)return 0;
+    uint8_t mask=pages::bit(pages::General);
+    if(recorderInstalled)mask|=pages::bit(pages::Eyebot);
+    if(equipment.present())mask|=pages::bit(pages::Equipment);
+    if(auto pool=poolSettingsProvider();pool&&pool(fc_settings::DeviceRead,0,0,nullptr,0))mask|=pages::bit(pages::Pool);
+    return mask;
 }
 
 pages::FilthyPage activeFilthyPage(){
@@ -788,44 +865,87 @@ void highlightWrist() {
     }
 }
 
+const char* cameraStatus(){
+    using namespace eyebot::camera_menu;
+    using eyebot::State;
+    switch(replay.state()){
+        case State::Placed:return flight;
+        case State::Parked:return parked;
+        case State::Recording:return recording;
+        case State::Review:return movieSaved?saved:captured;
+        case State::Exporting:return exporting;
+        default:return deployRequested?launch:standby;
+    }
+}
+std::vector<int> eyebotVisibleButtons() {
+    const auto menu=eyebot::camera_menu::choices(cameraStatus(),wrist.library,wrist.confirming,unsigned(library.size()));
+    std::vector<int> buttons;
+    for(int i=0;i<menu.count;++i)buttons.push_back(menu.rows[i].id);
+    return buttons;
+}
+
 void refreshWrist() {
     if(deviceSettings)return;
     using eyebot::State;
+    if(wrist.library)library=eyebot::clips::list(clipDirectory());
+    const auto visible = eyebotVisibleButtons();
+    if (std::find(visible.begin(), visible.end(), wristSelection) == visible.end() && !visible.empty())
+        wristSelection = visible.front();
 
     if (wrist.library) {
-        if (wristSelection < eyebot::WristPage::Previous ||
-            wristSelection > eyebot::WristPage::ConfirmTrash) wristSelection = eyebot::WristPage::Next;
-        library = eyebot::clips::list(clipDirectory());
         if (libraryIndex >= library.size()) libraryIndex = library.empty() ? 0 : library.size() - 1;
-        const auto label = library.empty() ? std::string("NO SAVED CLIPS") :
-            "CLIP " + std::to_string(libraryIndex + 1) + " / " + std::to_string(library.size());
+        const auto label = library.empty() ? std::string("[ CLIP LIBRARY - EMPTY ]") :
+            "[ CLIP " + std::to_string(libraryIndex + 1) + " / " + std::to_string(library.size()) + " ]";
         const auto stem = library.empty() ? std::string() : library[libraryIndex].stem().string();
         wrist.label(*gameConsole, "Page/Status", label);
-        wrist.label(*gameConsole, "Page/Controls", library.empty() ? "Saved recordings appear here." : stem);
+        wrist.label(*gameConsole, "Page/Controls", library.empty() ? "Recorded MP4 takes will appear here." : stem);
+        wrist.label(*gameConsole, "Page/FeedLabel", onArm?"CLIP PLAYBACK":"SAVED CLIP PREVIEW");
         auto still = library.empty() ? std::filesystem::path{} : library[libraryIndex];
         if (!still.empty()) still.replace_extension(L".dds");
         showWristStill(still);
+        if(onArm&&!library.empty()&&!wrist.confirming)clipPlayer.play(library[libraryIndex]);
+        else clipPlayer.stop();
         publishWristImage(label.c_str(), "Saved recordings", stem.c_str());
         highlightWrist();
         return;
     }
     const auto state = replay.state();
-    const char* status = "STOWED";
-    const char* help = "Deploy to position the recorder.";
+    const char* status = cameraStatus();
+    const char* help = "Launch the Eyebot beside you to frame shots or record color MP4s.";
+    const char* deployText = "LAUNCH EYEBOT";
+    const char* feedText = "VIEWFINDER MONITOR";
     switch (state) {
-        case State::Placed:
-            status = "POSITIONING";
-            help = "Left stick moves. Right stick aims. LT rises. RT lowers.";
+        case State::Off:
+            if (deployRequested) {
+                help = "Close Pip-Boy now to deploy the Eyebot beside you.";
+            }
             break;
-        case State::Parked: status = "PARKED"; help = "Fly / Aim repositions the Eyebot."; break;
-        case State::Recording: status = "RECORDING"; help = "Close the wrist to play. Deploy / Recall ends the take."; break;
-        case State::Review: status = movieSaved ? "MP4 SAVED" : "TAKE READY"; help = "Save MP4 or start a new take."; break;
-        case State::Exporting: status = "SAVING MP4"; help = "The Eyebot is rendering the recording."; break;
+        case State::Placed:
+            help = "L-Stick Move  |  R-Stick Aim  |  LT/RT Altitude. Park when framed.";
+            feedText = "LIVE LENS FEED";
+            break;
+        case State::Parked:
+            help = "Camera locked in place. Start Recording or Snap a photo.";
+            feedText = "PARKED LENS VIEW";
+            break;
+        case State::Recording:
+            help = "Close Pip-Boy to play. Return here and Stop Recording when done.";
+            deployText = "STOP RECORDING";
+            feedText = "RECORDING ACTIVE";
+            break;
+        case State::Review:
+            help = movieSaved ? "Saved to Documents\\My Games\\FalloutNV\\Eyebot Clips." : "Save this take before starting another recording.";
+            feedText = "TAKE PREVIEW";
+            break;
+        case State::Exporting:
+            help = "Close Pip-Boy so the Eyebot can finish rendering your video.";
+            feedText = "EXPORTING VIDEO";
+            break;
         default: break;
     }
     wrist.label(*gameConsole, "Page/Status", status);
     wrist.label(*gameConsole, "Page/Controls", help);
-    if (state == State::Off || wristSelection > eyebot::WristPage::Back) wristSelection = eyebot::WristPage::Deploy;
+    wrist.layoutEyebot(*gameConsole, visible.data(), visible.size(), deployText, feedText);
     publishWristImage(status, help);
     highlightWrist();
 }
@@ -890,7 +1010,26 @@ void pilot(Form* device, Form* player, float seconds, uint64_t now) {
 
 void dispatchWrist(eyebot::WristPage::Button);
 
-void showSettings(const fc_settings::View& view,bool force=false) {
+unsigned rotatingForm=0;
+ULONGLONG nextRotation=0,rotationStart=0;
+void showSettings(const fc_settings::View& view,bool force=false,unsigned workshopForm=0) {
+    const auto rotationNow=GetTickCount64();
+    if(rotatingForm!=workshopForm){
+        rotatingForm=workshopForm;
+        rotationStart=rotationNow;
+        nextRotation=0;
+    }
+    if(workshopForm&&rotationNow>=nextRotation){
+        force=true;
+        nextRotation=rotationNow+80;
+    }
+    static unsigned previousWorkshop=0;
+    static bool workshopPicture=false;
+    if(previousWorkshop!=workshopForm){
+        previousWorkshop=workshopForm;
+        workshopPicture=false;
+        force=true;
+    }
     fc_equipment::LayoutView layout{};
     if(equipmentOpen && view.page==fc_settings::WristEquipment &&
        (!equipment.layoutView(view,layout)||layout.count>8))layout={};
@@ -904,14 +1043,33 @@ void showSettings(const fc_settings::View& view,bool force=false) {
     const bool changed=std::memcmp(&layout,&shownLayout,sizeof(layout))!=0 ||
         std::memcmp(&controllers,&shownControllers,sizeof(controllers))!=0;
     if(!force&&!changed&&!std::memcmp(&view,&deviceView,sizeof(view)))return;
-    if((layout.count||mapping) && (force||changed)){
+    if((layout.count||mapping||workshopForm) && (force||changed)){
         auto pixels=std::make_unique<eyebot::equipment::Picture>();
         controllerPicture=mapping && eyebot::device_art::controllers(controllers,pixels->data(),eyebot::native_theme::installed().colour());
         if(layout.count)eyebot::equipment::paintLayout(layout,*scripts,*pixels);
+        if(workshopForm){
+            // The active marker is a world object. The inventory plan is a clipboard.
+            static eyebot::equipment::ItemPictures catalog;
+            const float angle=.42f+float((rotationNow-rotationStart)%7600)*.000826735f;
+            auto image=catalog.get(workshopForm,*scripts,true,angle);
+            workshopPicture=false;
+            if(image&&std::any_of(image->begin(),image->end(),[](auto v){return v!=0;})){
+                constexpr int n=eyebot::equipment::ThumbSize;
+                auto ink=eyebot::native_theme::installed().colour();
+                for(int y=0;y<256;y++)for(int x=0;x<256;x++){
+                    auto v=(*image)[(y*n/256)*n+x*n/256];
+                    auto dst=pixels->data()+4*(y*256+x);
+                    dst[0]=BYTE(GetBValue(ink)*v/255);dst[1]=BYTE(GetGValue(ink)*v/255);
+                    dst[2]=BYTE(GetRValue(ink)*v/255);dst[3]=255;
+                }
+                workshopPicture=true;
+            }
+        }
         if(onArm){
             std::lock_guard<std::mutex> lock(wristImageMutex);
             equipmentPhotograph=*pixels;
-        }else layoutTextureName=equipmentTexture.publish(*pixels);
+        }else if(!workshopForm||workshopPicture)layoutTextureName=equipmentTexture.publish(*pixels);
+        else {equipmentTexture.clear();layoutTextureName.clear();}
     }else if(!layout.count && !mapping && !layoutTextureName.empty()){
         equipmentTexture.clear();layoutTextureName.clear();
     }
@@ -927,38 +1085,52 @@ void showSettings(const fc_settings::View& view,bool force=false) {
         wristImage.availableFilthyPages=filthyPages();
         wristImage.nextFilthyPage = pages::nextPage(wristImage.activeFilthyPage, wristImage.availableFilthyPages);
         wristImage.piloting=0;
-        wristImage.hasStill=layout.count!=0||controllerPicture;
+        wristImage.hasStill=layout.count!=0||controllerPicture||workshopPicture;
         ++wristImage.generation;
     }else{
         wrist.settingsContent(*gameConsole,view,layoutTextureName);
         compactSettings=!layoutTextureName.empty();
+        activeSubTabCount=view.tabCount;
         const int first=fc_settings::firstVisible(view);
-        unsigned available=1u<<pages::BackButton;
-        for(int i=0;i<fc_settings::DeviceRows&&i+first<int(view.count);++i)
-            if(view.rows[first+i].kind!=fc_settings::Unavailable)available|=1u<<(pages::Row0+i);
-        if(view.count>fc_settings::DeviceRows){
-            if(first>0)available|=1u<<pages::LessButton;
-            if(first+fc_settings::DeviceRows<int(view.count))available|=1u<<pages::MoreButton;
-        }else if(view.selected<view.count&&view.rows[view.selected].kind==fc_settings::Number)
-            available|=(1u<<pages::LessButton)|(1u<<pages::MoreButton);
+        uint64_t available=0;
+        if(view.tabCount>1){
+            for(unsigned i=0;i<std::min<unsigned>(view.tabCount,fc_settings::MaxTabs);++i)
+                available|=1ull<<(pages::SubTab0+i);
+        }else if(view.tabCount==0){
+            available|=1ull<<pages::BackButton;
+        }
+        for(int i=0;i<fc_settings::DeviceRows&&i+first<int(view.count);++i){
+            const auto kind=view.rows[first+i].kind;
+            if(kind!=fc_settings::Unavailable)available|=1ull<<(pages::Row0+i);
+            if(view.tabCount>0&&kind==fc_settings::Number){
+                available|=(1ull<<(pages::Row0Dec+i))|(1ull<<(pages::Row0Inc+i));
+            }
+        }
+        if(view.tabCount==0||view.count>fc_settings::DeviceRows){
+            if(view.count>fc_settings::DeviceRows){
+                if(first>0)available|=1ull<<pages::LessButton;
+                if(first+fc_settings::DeviceRows<int(view.count))available|=1ull<<pages::MoreButton;
+            }else if(view.selected<view.count&&view.rows[view.selected].kind==fc_settings::Number)
+                available|=(1ull<<pages::LessButton)|(1ull<<pages::MoreButton);
+        }
         visibleButtons=available;
     }
     if(!qaDirectory.empty()){
         std::ofstream proof(qaDirectory+"\\wrist-settings-state.json");
         proof<<"{\"onArm\":"<<onArm<<",\"pid\":"<<GetCurrentProcessId()<<",\"availablePages\":"<<unsigned(filthyPages())<<",\"page\":"<<view.page<<",\"selected\":"<<view.selected
-             <<",\"count\":"<<view.count<<",\"firstValue\":"<<std::quoted(view.rows[0].value)
-             <<",\"note\":"<<std::quoted(view.note)<<",\"title\":"<<std::quoted(view.title)
+             <<",\"count\":"<<view.count<<",\"firstValue\":"<<fc_json::jsonString(view.rows[0].value)
+             <<",\"note\":"<<fc_json::jsonString(view.note)<<",\"title\":"<<fc_json::jsonString(view.title)
              <<",\"nativeTheme\":"<<eyebot::native_theme::installed().available()<<",\"labels\":[";
         for(unsigned i=0;i<view.count;++i){
             if(i)proof<<',';
-            proof<<std::quoted(view.rows[i].label);
+            proof<<fc_json::jsonString(view.rows[i].label);
         }
-        proof<<"],\"controllerPicture\":"<<controllerPicture<<",\"layoutSlots\":"<<layout.count<<",\"layoutFocus\":"<<layout.focus<<",\"layoutForms\":[";
+        proof<<"],\"workshopSelection\":"<<workshopForm<<",\"rotationMs\":"<<(rotationNow-rotationStart)<<",\"modelLoader\":"<<fc_json::jsonString(pooladapter::ownVisualFailure)<<",\"workshopModel\":"<<(workshopPicture?workshopForm:0)<<",\"controllerPicture\":"<<controllerPicture<<",\"layoutSlots\":"<<layout.count<<",\"layoutFocus\":"<<layout.focus<<",\"layoutForms\":[";
         for(unsigned i=0;i<layout.count;++i){if(i)proof<<',';proof<<layout.slots[i].form;}
         proof<<"],\"values\":[";
         for(unsigned i=0;i<view.count;++i){
             if(i)proof<<',';
-            proof<<std::quoted(view.rows[i].value);
+            proof<<fc_json::jsonString(view.rows[i].value);
         }
         proof<<"]}\n";
     }
@@ -967,6 +1139,18 @@ void showSettings(const fc_settings::View& view,bool force=false) {
 bool openDeviceSettings() {
     fc_settings::View view;
     if(!settingsCommand(fc_settings::DeviceOpen,0,0,&view))return false;
+    if(!poolPageOpen&&!equipmentOpen&&returnTab){
+        for(unsigned i=0;i<view.tabCount;++i)if(view.tabs[i].page==returnTab){
+            if(settingsCommand(fc_settings::DeviceTab,int(i),0,&view)){
+                for(unsigned r=0;r<view.count;++r)if(returnLabel==view.rows[r].label){
+                    focusSettingsRow(view,int(r));
+                    break;
+                }
+            }
+            break;
+        }
+        returnTab=0;returnLabel.clear();
+    }
     deviceSettings=wristSettingsInput=true;
     deviceNavigation={};settingsAt=0;
     wrist.settingsDisplay(*gameConsole,true);
@@ -999,7 +1183,59 @@ void showSettlement() {
     auto row=[&](const char* label,const char* value){
         auto& r=view.rows[view.count++];strncpy_s(r.label,label,_TRUNCATE);strncpy_s(r.value,value,_TRUNCATE);
     };
-    if(settlementView==SettlementView::Catalog){
+    if(settlementView==SettlementView::House){
+        strcpy_s(view.title,"PRIVATE BUNGALOW");
+        const char* furniture[]={"Bed","Locker","Card table"};
+        const int location=travelAction(houseOrder,0);
+        if(pendingOrder>=0){
+            row("Cancel","BACK");
+            row(pendingOrder==1?"Connect front door":furniture[houseSlot],"CONFIRM");
+        }else if(location==0){
+            row("Connect front door","REVIEW");
+            if(travelNote.empty())travelNote="Shelters > Generic / NVBungalow 01. Use full size. Close placement and stand by the house.";
+        }else if(location==2){
+            for(int i=0;i<3;++i)row(furniture[i],travelAction(houseOrder,5,i)==1?"BUILD":"INSTALLED");
+            if(travelNote.empty())travelNote="Select furniture to install. Activate the front door to leave.";
+        }else{
+            row("Back","RETURN");
+            if(travelNote.empty())travelNote="Activate your front door and reopen Private bungalow inside to furnish it.";
+        }
+        strncpy_s(view.note,travelNote.c_str(),_TRUNCATE);
+    }else if(settlementView==SettlementView::Party||settlementView==SettlementView::Vault){
+        const bool party=settlementView==SettlementView::Party;
+        strcpy_s(view.title,party?"COMPANIONS":"PRIVATE VAULT");
+        if(pendingOrder>=0){
+            row("Cancel","BACK");
+            const char* labels[]={"","Place entrance","Enter vault","Return outside","Build selected bay"};
+            row(party?(pendingOrder==1?"Send to base":"Recall from base"):labels[pendingOrder],"CONFIRM");
+        }else if(party){
+            row("Send to base","ALL");
+            row("Recall from base","ALL");
+        }else{
+            const int location=travelAction(vaultOrder,0);
+            if(location==0)row("Place entrance","BUILD");
+            if(location==1)row("Enter vault","OPEN");
+            if(location==2){
+                row("Return outside","EXIT");
+                const char* bays[]={"Left bay","Center bay","Right bay"};
+                const char* rooms[]={"EMPTY","WORKSHOP","STORAGE","CARD TABLE"};
+                bool vacant=false;
+                for(int i=0;i<3;i++){
+                    int room=travelAction(vaultOrder,5,i);
+                    std::string name=(i==vaultSlot?"> ":"")+std::string(bays[i]);
+                    row(name.c_str(),room>=0&&room<=3?rooms[room]:"UNKNOWN");
+                    if(i==vaultSlot)vacant=room==0;
+                }
+                if(vacant){
+                    row("Room",rooms[vaultChoice]);
+                    row("Build selected bay","REVIEW");
+                }
+                if(travelNote.empty())travelNote="Select an empty bay, then choose a room.";
+            }
+        }
+        if(!view.count)row("Vault unavailable","BACK");
+        strncpy_s(view.note,travelNote.empty()?(party?"Move available teammates without changing their home.":"Choose a level outdoor site. Use this menu near the hatch."):travelNote.c_str(),_TRUNCATE);
+    }else if(settlementView==SettlementView::Catalog){
         buildCatalog.paint(view);
     }else if(settlementView==SettlementView::Notices){
         auto read=fortMessages();
@@ -1029,22 +1265,27 @@ void showSettlement() {
         strcpy_s(view.title,"ROBCO SETTLEMENTS");
         row("Build and place","OPEN");row("Settlers and jobs","OPEN");
         settlement_crew::Page policy;
+        const bool hasFreeBuild=crewAction(settlement_crew::ReadFreeBuild,0,policy);
+        if(hasFreeBuild)row("Free building",policy.note);
         if(crewAction(settlement_crew::ReadPolicy,0,policy)){
             row("Who's Who","OPEN");row("Rival factions",policy.note);
         }
         if(fieldMode(0))row("Troop command","OPEN");
-        if(crewAction(settlement_crew::ReadFreeBuild,0,policy))row("Free building",policy.note);
         row("Browse pieces","OPEN");
+        if(partyOrder)row("Companions","OPEN");
+        if(houseOrder)row("Private bungalow","OPEN");
+        if(vaultOrder)row("Private vault","OPEN");
         if(auto notices=fortMessages();notices&&notices(fort_messages::Present,0,0,0,0,nullptr,0))
             row("Mod messages",std::to_string(notices(fort_messages::Count,0,0,0,0,nullptr,0)).c_str());
-        strcpy_s(view.note,onArm?"Right stick click selects a row. A opens it.":"Choose Build and place to return to the world.");
+        strcpy_s(view.note,"X/Y picks a piece. Hold LT for categories. A reviews. Trigger confirms.");
     }else if(settlementView==SettlementView::Troops){
         strcpy_s(view.title,"TROOP COMMAND");
         for(unsigned i=0;i<crewPage.count;++i)row(crewPage.rows[i].name,crewPage.rows[i].role);
         if(crewOffset)row("Previous page","OPEN");
         if(crewOffset+crewPage.count<crewPage.total)row("Next page","OPEN");
         if(!view.count){row("Command radio","OPEN");row("Move a marker","OPEN");}
-        strncpy_s(view.note,crewPage.count?crewPage.note:"The probe points and issues orders in the world.",_TRUNCATE);
+        if(crewPage.count)strncpy_s(view.note,eyebot::commandNote(crewPage.note).c_str(),_TRUNCATE);
+        else strcpy_s(view.note,"Call a squad or point to a new marker location.");
     }else if(settlementView==SettlementView::Orders){
         strncpy_s(view.title,crewName.c_str(),_TRUNCATE);
         if(companyGuard){row("Place guard post","AIM");row("Resume fort duty","ORDER");}
@@ -1058,12 +1299,15 @@ void showSettlement() {
         if(!view.count)row("No entries","-");
         strncpy_s(view.note,crewPage.note,_TRUNCATE);
     }
-    view.selected=std::min(settlementRow,view.count-1);
-    showSettings(view);
+    settlementRow=view.count?std::min(settlementRow,view.count-1):0;
+    view.selected=settlementRow;
+    showSettings(view,false,settlementView==SettlementView::Catalog?buildCatalog.highlighted(settlementRow):0);
 }
 bool openSettlement() {
     if(!settlementDesk(0))return false;
-    settlementOpen=true;settlementRow=0;settlementView=SettlementView::Home;
+    if(deviceSettings)closeDeviceSettings();
+    settlementOpen=true;wristSettingsInput=true;
+    settlementRow=0;settlementView=SettlementView::Home;
     wrist.settingsDisplay(*gameConsole,true);showSettlement();return true;
 }
 void readCrew(SettlementView view, unsigned offset=0) {
@@ -1083,7 +1327,11 @@ void browseFactions(SettlementView view){
         strcpy_s(crewPage.note,"Faction directory unavailable.");
     showSettlement();
 }
+void selectFilthyPage(pages::FilthyPage page);
 void backSettlement() {
+    if((settlementView==SettlementView::Party||settlementView==SettlementView::Vault||settlementView==SettlementView::House)&&pendingOrder>=0){
+        pendingOrder=-1;travelNote.clear();settlementRow=0;showSettlement();return;
+    }
     if(settlementView==SettlementView::Catalog && buildCatalog.back()){settlementRow=0;showSettlement();return;}
     if((settlementView==SettlementView::Directory||settlementView==SettlementView::CompareList)&&!directoryTrail.empty()){
         directoryTrail.pop_back();browseFactions(settlementView);return;
@@ -1094,7 +1342,7 @@ void backSettlement() {
         settlementView=SettlementView::Faction;settlementRow=0;crewResident=originSlot;
         crewAction(settlement_crew::InspectFaction,0,crewPage);showSettlement();return;
     }
-    if(settlementView==SettlementView::Home){if(!settingsOnly)closeWrist();return;}
+    if(settlementView==SettlementView::Home){if(settingsOnly)selectFilthyPage(pages::General);else closeWrist();return;}
     if(settlementView==SettlementView::Orders){readCrew(SettlementView::Roster);return;}
     if(settlementView==SettlementView::Troops){fieldMode(6);settlementView=SettlementView::Home;settlementRow=0;showSettlement();return;}
     settlementView=settlementView==SettlementView::Jobs?SettlementView::Orders:SettlementView::Home;
@@ -1112,6 +1360,63 @@ void enterFieldFromBuild(){
     wrist.nextTabCheck=0;
 }
 void activateSettlement(unsigned row) {
+    if(settlementView==SettlementView::House){
+        if(row>=deviceView.count)return;
+        const int location=travelAction(houseOrder,0);
+        travelNote.clear();
+        if(pendingOrder>=0){
+            const int action=pendingOrder;pendingOrder=-1;
+            if(row==1){
+                const int result=travelAction(houseOrder,action,houseSlot);
+                if(result!=1)travelNote=result==-3?"Not enough scrap.":result==-5?"Move away from that spot.":result==-6?"Dismount first.":"Check the site, close placement and leave combat.";
+            }
+        }else if(location==1||location<0){backSettlement();return;}
+        else if(location==2&&travelAction(houseOrder,5,row)!=1)travelNote="Already installed.";
+        else{
+            pendingOrder=location==0?1:4;
+            houseSlot=int(row);
+            const int costs[]={8,6,15};
+            const int price=location==0?24:costs[row];
+            travelNote=travelAction(houseOrder,7)==1?"Free building.":std::to_string(price)+" scrap metal.";
+        }
+        settlementRow=0;showSettlement();return;
+    }
+    if(settlementView==SettlementView::Party||settlementView==SettlementView::Vault){
+        if(row>=deviceView.count)return;
+        const bool party=settlementView==SettlementView::Party;
+        const std::string label=deviceView.rows[row].label;
+        if(pendingOrder>=0){
+            int order=pendingOrder;
+            pendingOrder=-1;
+            travelNote.clear();
+            if(row==1){
+                int result=travelAction(party?partyOrder:vaultOrder,order);
+                if(result<0)travelNote=result==-6?"Dismount first.":result==-5?"Step away from that bay.":result==-2?"Leave combat first.":result==-3?"Not enough scrap.":result==-4?"This bay is occupied.":party?"Found a base first.":"Stand near the entrance or choose an outdoor site.";
+                else if(party)travelNote=std::to_string(result)+(order==1?" sent to base.":" recalled.");
+                else if(order==2||order==3){closeWrist();return;}
+                else travelNote="Built.";
+            }
+        }else if(!party&&label.find(" bay")!=std::string::npos&&row>=1&&row<=3){
+            vaultSlot=int(row)-1;travelNote.clear();settlementRow=row;showSettlement();return;
+        }
+        else if(label=="Room"){vaultChoice=vaultChoice%3+1;travelNote.clear();settlementRow=row;showSettlement();return;}
+        else if(label=="Vault unavailable"){backSettlement();return;}
+        else{
+            pendingOrder=party?int(row)+1:label=="Place entrance"?1:label=="Enter vault"?2:label=="Return outside"?3:4;
+            if(party)travelNote=row?"Bring the waiting group to you?":"Move all available teammates to your base?";
+            else if(pendingOrder==1||pendingOrder==4){
+                settlement_crew::Page policy{};
+                bool free=crewAction(settlement_crew::ReadFreeBuild,0,policy)&&!strcmp(policy.note,"ON");
+                int cost=pendingOrder==1?40:vaultChoice==1?12:vaultChoice==2?6:15;
+                travelNote=free?"Free building.":std::to_string(cost)+" scrap metal.";
+                if(pendingOrder==4){
+                    std::string bay=vaultSlot==0?"Left":vaultSlot==1?"Center":"Right";
+                    travelNote=bay+(vaultChoice==1?" workshop. ":vaultChoice==2?" storage. ":" card table. ")+travelNote+" Permanent.";
+                }
+            }else travelNote="Travel through the vault hatch?";
+        }
+        settlementRow=0;showSettlement();return;
+    }
     if(settlementView==SettlementView::Notices){
         if(row>=deviceView.count)return;
         if(!fortNoticeToken){backSettlement();return;}
@@ -1128,7 +1433,12 @@ void activateSettlement(unsigned row) {
         }
         settlementRow=0;showSettlement();return;
     }
-    if(settlementView==SettlementView::Catalog){buildCatalog.choose(row);settlementRow=0;showSettlement();return;}
+    if(settlementView==SettlementView::Catalog){
+        const bool leaf=buildCatalog.highlighted(row)!=0;
+        buildCatalog.choose(row);
+        settlementRow=leaf?row:0;
+        showSettlement();return;
+    }
     if(settlementView==SettlementView::DirectoryIndex){
         if(row>2)return;
         directoryRegion=row<2?int(row+1):0;directoryTrail.clear();browseFactions(SettlementView::Directory);return;
@@ -1189,6 +1499,10 @@ void activateSettlement(unsigned row) {
                 return;
             }
             if(label=="Free building"){settlement_crew::Page outcome;crewAction(settlement_crew::ToggleFreeBuild,0,outcome);showSettlement();return;}
+            if(label=="Private bungalow"||label=="Companions"||label=="Private vault"){
+                settlementView=label=="Private bungalow"?SettlementView::House:label=="Companions"?SettlementView::Party:SettlementView::Vault;
+                pendingOrder=-1;settlementRow=0;travelNote.clear();showSettlement();return;
+            }
             if(label=="Who's Who"){settlementView=SettlementView::DirectoryIndex;settlementRow=0;showSettlement();return;}
             if(label=="Rival factions"){settlement_crew::Page outcome;crewAction(settlement_crew::TogglePolicy,0,outcome);showSettlement();return;}
             if(label=="Troop command"&&fieldMode(2)){settlementView=SettlementView::Troops;crewPage={};crewOffset=settlementRow=0;showSettlement();}
@@ -1254,8 +1568,14 @@ void selectFilthyPage(pages::FilthyPage page){
     }
 }
 
+void deviceAction(unsigned command,int row,int direction);
+
 void cycleWristTabs(int direction=1){
     if(settingsOnly){
+        if(deviceSettings && !deviceEditor && !poolPageOpen && !equipmentOpen && deviceView.tabCount > 1){
+            deviceAction(fc_settings::DeviceTab, -1, direction);
+            return;
+        }
         const auto next = pages::nextPage(activeFilthyPage(), filthyPages(),direction);
         if (next != pages::NoPage) selectFilthyPage(next);
         return;
@@ -1276,8 +1596,9 @@ void cycleWristTabs(int direction=1){
 void deviceAction(unsigned command,int row=0,int direction=0){
     // Back navigates within a FILTHY page. Returning false from the legacy
     // settings home used to close the category and reveal native DATA.
+    if(settingsOnly&&command==fc_settings::DeviceBack&&poolPageOpen){selectFilthyPage(pages::General);return;}
     if(settingsOnly&&command==fc_settings::DeviceBack&&
-       (deviceView.page==fc_settings::WristHome||poolPageOpen))return;
+       (deviceView.page==fc_settings::WristHome||deviceView.tabCount>0))return;
     fc_settings::View view;
     if(!settingsCommand(command,row,direction,&view)){
         // Optional pages can disappear during play (for example when a rack
@@ -1285,6 +1606,33 @@ void deviceAction(unsigned command,int row=0,int direction=0){
         if(settingsOnly){if(poolPageOpen||equipmentOpen)selectFilthyPage(pages::General);}
         else closeWrist();
         return;
+    }
+    if(!equipmentOpen&&!poolPageOpen&&(view.page==fc_settings::WristEquipment||view.page==fc_settings::WristPool)){
+        const auto page=view.page==fc_settings::WristEquipment?pages::Equipment:pages::Pool;
+        settingsCommand(fc_settings::DeviceBack,0,0,&view);
+        if(filthyPages()&pages::bit(page)){rememberPage(deviceView,row);selectFilthyPage(page);return;}
+        strcpy_s(view.note,page==pages::Pool?"Start a game at the Prospector Saloon table first.":"Enable a wheel to edit its slots.");
+    }
+    if(view.page==fc_settings::WristEyebot){
+        settingsCommand(fc_settings::DeviceBack,0,0,&view);
+        if(recorderInstalled){rememberPage(deviceView,row);selectFilthyPage(pages::Eyebot);return;}
+        strncpy_s(view.note,"Enable RobCo Eyebot.esp in MO2 to use the Eyebot recorder.",_TRUNCATE);
+    }
+    if(view.page==fc_settings::WristSettlement&&!settlementOpen){
+        const bool troops=command==fc_settings::DeviceSelect&&row>=0&&row<int(deviceView.count)&&
+            !std::strcmp(deviceView.rows[row].label,"Troop command");
+        rememberPage(deviceView,row);
+        if(openSettlement()){
+            if(troops&&fieldMode(2)){
+                settlementView=SettlementView::Troops;
+                crewPage={};crewOffset=settlementRow=0;
+                showSettlement();
+            }
+            return;
+        }
+        returnTab=0;returnLabel.clear();
+        settingsCommand(fc_settings::DeviceBack,0,0,&view);
+        strncpy_s(view.note,"Install Wasteland Forts or Enclave Commander to open live builder/troops.",_TRUNCATE);
     }
     if(view.page==fc_settings::WristControls&&!deviceEditor){
         deviceEditor=editorCommand(fc_settings::EditorOpen,view);
@@ -1324,6 +1672,11 @@ void tickDeviceSettings(unsigned edges,uint64_t now){
     }
 }
 
+bool workshopReadout(){
+    return deviceView.page==fc_settings::WristSettlement&&deviceView.count==3&&
+        deviceView.rows[0].kind==fc_settings::Unavailable&&
+        (!strcmp(deviceView.title,"WORKSHOP")||!strcmp(deviceView.title,"REVIEW BUILD"));
+}
 bool showWorkshopOnWrist(){
     const auto field=GetModuleHandleW(L"FilthyCasualEnclave.dll");
     using CurrentGuard=bool(__cdecl*)(char*,unsigned);
@@ -1331,16 +1684,25 @@ bool showWorkshopOnWrist(){
     auto duty=deviceView;
     char guardName[64]{};
     if(guard&&guard(guardName,sizeof guardName)){
-        sprintf_s(duty.note,"%s. Grip to aim, release and tap right trigger to post.",guardName);
+        sprintf_s(duty.note,"%.26s   X/Y guard   A post   B exit",guardName);
         showSettings(duty);return true;
     }
     const auto module=GetModuleHandleW(L"FilthyCasualSettlements.dll");
     const auto read=module?reinterpret_cast<settlement_ui::Snapshot>(GetProcAddress(module,"FC_SettlementUI")):nullptr;
     settlement_ui::State state;
     if(!read||!read(&state,sizeof(state))||state.mode!=1)return false;
-    _snprintf_s(duty.note,_TRUNCATE,"%s / %s. %s",state.category,state.item,
-                state.stage==5?"Right trigger confirms. B goes back.":"Lower the wrist to aim.");
-    showSettings(duty);
+    static auto marker=scripts->compile("ref ghost\nbegin function {}\nlet ghost := aaaObjectPlaceingQuest.ActiveMarker\nif eval ghost && (IsFormValid ghost)\nSetFunctionValue (ghost.GetBaseObject)\nendif\nend");
+    auto object=form(call(marker));
+    fc_settings::View preview{};
+    preview.page=fc_settings::WristSettlement;
+    strcpy_s(preview.title,state.stage==5?"REVIEW BUILD":"WORKSHOP");
+    preview.count=3;
+    for(int i=0;i<3;++i)preview.rows[i].kind=fc_settings::Unavailable;
+    strncpy_s(preview.rows[0].label,state.category,_TRUNCATE);
+    strncpy_s(preview.rows[1].label,state.item,_TRUNCATE);
+    strncpy_s(preview.rows[2].label,state.cost,_TRUNCATE);
+    strcpy_s(preview.note,state.stage==5?"Trigger builds   B back":"X/Y item   LT category   L grip skip 25   A review");
+    showSettings(preview,false,object?object->id:0);
     return true;
 }
 
@@ -1365,6 +1727,15 @@ struct WristFocusProof {
 
 void tickWrist() {
     if (!wristReady) return;
+    if(wrist.open&&onArm&&wrist.library&&!wrist.confirming&&!deviceSettings){
+        std::lock_guard<std::mutex> guard(wristImageMutex);
+        if(auto sequence=clipPlayer.receive(wristPhotograph)){
+            wristImage.hasStill=wristHasPhoto=true;
+            ++wristImage.generation;
+            if(!qaDirectory.empty()&&(sequence==1||sequence%6==0))
+                std::ofstream(qaDirectory+"\\clip-playback.json")<<"{\"frame\":"<<sequence<<"}";
+        }
+    }else clipPlayer.stop();
     const WristFocusProof proof;
     const auto now = GetTickCount64();
     const eyebot::native_tabs::PendingTransition transition;
@@ -1384,17 +1755,22 @@ void tickWrist() {
             ? eyebot::native_tabs::wornPipboyActive()
             : seen && now>=seen && now-seen<275;
         const bool live = !menu && active.type == 1 && active.value.number == 0 && hasWrist;
-        const auto core=GetModuleHandleW(L"SeatedControls.dll");
-        const bool hasSettings=core&&GetProcAddress(core,"FC_WristSettings");
-        eyebot::native_tabs::wornAvailable=hasSettings;
+        static bool cachedSettingsChecked = false;
+        static bool cachedHasSettings = false;
+        if (!cachedSettingsChecked) {
+            const auto core = GetModuleHandleW(L"SeatedControls.dll");
+            cachedHasSettings = core && GetProcAddress(core, "FC_WristSettings");
+            if (cachedHasSettings) cachedSettingsChecked = true;
+        }
+        eyebot::native_tabs::wornAvailable = cachedHasSettings;
         // A lowered wrist, the wrist HUD and other game menus hide the screen
         // without changing the selected worn category or its current page.
         if(settingsOnly&&onArm&&wrist.open&&!menu){
             const bool navigating = live && eyebot::native_tabs::wornNavigationActive();
             if (wristInputOpen.exchange(navigating) != navigating) {
-                wristSettingsInput = navigating && deviceSettings && !deviceEditor;
+                wristSettingsInput = navigating && (deviceSettings||settlementOpen) && !deviceEditor;
                 if(deviceSettings)settingsCommand(fc_settings::DevicePresent,0,navigating?1:0);
-                if(!navigating){wristInputEdges=0;settingsAt=0;settingsStickDrain=false;}
+                if(!navigating){deviceNavigation={};wristInputEdges=0;settingsAt=0;settingsStickDrain=false;}
             }
             if(liveWristOpen.exchange(live)!=live){
                 if(!live){
@@ -1492,13 +1868,20 @@ void tickWrist() {
         }
     }
     if (wrist.available && (wristBound || onArm || settingsOnly)) {
-        if ((edges & 8) && wrist.open && !deviceEditor && !pilotActive && !wrist.library && (!settingsOnly || !onArm)) {
+        if ((edges & 8) && wrist.open && !deviceEditor && !pilotActive && !wrist.library && (!settingsOnly || !onArm || (deviceSettings && deviceView.tabCount > 1))) {
             cycleWristTabs();
         } else if (settlementOpen && wrist.open) {
-            if (edges & 4) backSettlement();
+            if(workshopReadout()){
+                // Placement owns the buttons. No clicks on hidden settlement rows.
+                if(!fieldMode(7))showSettlement();
+            }else if (edges & 4) backSettlement();
             else {
-                if(edges & 1) {settlementRow=(settlementRow+1)%deviceView.count;showSettlement();}
-                if(edges & 2) activateSettlement(settlementRow);
+                int adjust=0;
+                const int move=(edges&1)?1:browseDirection(now,adjust);
+                if(move&&deviceView.count){
+                    settlementRow=fc_settings::moveRow(settlementRow,move,deviceView.count);
+                    showSettlement();
+                }else if((edges&2)&&settlementRow<deviceView.count)activateSettlement(settlementRow);
                 if(settlementOpen&&settlementView==SettlementView::Troops){
                     if(fieldMode(5)){
                         if(onArm){returnToBuild=true;closeWrist();}
@@ -1521,12 +1904,14 @@ void tickWrist() {
         if ((edges & 1)||move) {
             if (!wrist.open) dispatchWrist(Button::Tab);
             else if (pilotActive) dispatchWrist(Button::Stay);
-            else if (onArm && replay.state() == eyebot::State::Off) wristSelection = Button::Deploy;
             else {
-                const int first=wrist.library?Button::Previous:Button::Deploy;
-                const int last=wrist.library?(wrist.confirming?Button::ConfirmTrash:Button::Trash):Button::Back;
-                const int count=last-first+1;
-                wristSelection=first+(std::clamp(wristSelection,first,last)-first+(move<0?-1:1)+count)%count;
+                const auto visible = eyebotVisibleButtons();
+                if (!visible.empty()) {
+                    const auto it = std::find(visible.begin(), visible.end(), wristSelection);
+                    const int idx = it == visible.end() ? 0 : int(it - visible.begin());
+                    const int next = (idx + (move < 0 ? -1 : 1) + int(visible.size())) % int(visible.size());
+                    wristSelection = visible[next];
+                }
                 highlightWrist();
             }
         }
@@ -1539,17 +1924,21 @@ void tickWrist() {
     // Only the selected FILTHY Workshop page owns its native menu surface.
     // Raising the wrist to Stats, Data or another FILTHY page must leave it alone.
     const bool buildingOnWrist=settingsOnly&&wrist.open&&settlementOpen&&settlementView==SettlementView::Home&&fieldMode(7);
+    if(wrist.open&&settlementOpen&&settlementView==SettlementView::Catalog&&rotatingForm&&now>=nextRotation)
+        showSettings(deviceView,true,rotatingForm);
     if(buildingOnWrist&&!onArm)showWorkshopOnWrist();
     if(wristWorkshopActive.exchange(buildingOnWrist)&&!buildingOnWrist&&settlementOpen&&settlementView==SettlementView::Home)showSettlement();
-    if (!settingsOnly && !wrist.open && !wristDeployPending && !buildingOnWrist&&!nativeWristReady.load()) return;
+    const bool needHardware = settingsOnly && eyebot::native_tabs::installed && wristHardware.needsUpdate(onArm && wrist.open, now);
+    if (!needHardware && !wrist.open && !wristDeployPending && !buildingOnWrist && !nativeWristReady.load()) return;
     auto player = form(call(getPlayer));
-    if (settingsOnly && eyebot::native_tabs::installed)
+    if (needHardware)
         wristHardware.update(*scripts,scene::root(player),onArm&&wrist.open,now);
     if (!wrist.open && !wristDeployPending && !buildingOnWrist&&!nativeWristReady.load()) return;
     auto device = controlsBound ? form(call(controls.device)) : nullptr;
     if (wristDeployPending && device && player && scene::root(device) &&
         scene::cell(device) == scene::cell(player)) {
         wristDeployPending = false;
+    deployRequested = false;
         if (placeLens(device)) {
             parkOrigin = scene::field<scene::Vec>(device, 0x30);
             flightYaw = scene::field<scene::Vec>(device, 0x24).z * 57.2957795f;
@@ -1623,7 +2012,7 @@ void dispatchWrist(eyebot::WristPage::Button command) {
                 else refreshWrist();
             }else if(returnToBuild){
                 returnToBuild=false;
-                selectFilthyPage(pages::Workshop);
+                openSettlement();
             }
             if(settingsOnly && !onArm && !qaDirectory.empty()){
                 const auto ms=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-start).count();
@@ -1639,14 +2028,16 @@ void dispatchWrist(eyebot::WristPage::Button command) {
     }
     if(command==B::SettingsCycle||command==B::SettingsTab){if(!deviceEditor)cycleWristTabs();return;}
     if(settlementOpen){
+        if(workshopReadout())return;
         if(command==B::SettingsBack||command==B::Back)backSettlement();
         else if((command==B::SettingsLess||command==B::SettingsMore)&&deviceView.count>fc_settings::DeviceRows){
             const int step=command==B::SettingsMore?fc_settings::DeviceRows:-fc_settings::DeviceRows;
             settlementRow=std::clamp(int(deviceView.selected)+step,0,int(deviceView.count)-1);
             showSettlement();
         }
-        else if(command>=B::SettingsRow0&&command<=B::SettingsLast){
-            const unsigned row=fc_settings::firstVisible(deviceView)+command-B::SettingsRow0;
+        else if((command>=B::SettingsRow0&&command<=B::SettingsLast)||command==B::SettingsRow5||command==B::SettingsRow6){
+            const unsigned slot=command<=B::SettingsLast?command-B::SettingsRow0:5+command-B::SettingsRow5;
+            const unsigned row=fc_settings::firstVisible(deviceView)+slot;
             if(row<deviceView.count)activateSettlement(row);
         }
         return;
@@ -1663,24 +2054,38 @@ void dispatchWrist(eyebot::WristPage::Button command) {
         if(command==B::SettingsBack)editorCommand(fc_settings::EditorBack,deviceView);
         else if(command>=B::SettingsRow0&&command<=B::SettingsLast)
             editorCommand(fc_settings::EditorChoose,deviceView,int(command)-B::SettingsRow0);
+        else if(command==B::SettingsRow5||command==B::SettingsRow6)
+            editorCommand(fc_settings::EditorChoose,deviceView,5+(command-B::SettingsRow5));
         return;
     }
     if(deviceSettings){
-        if(command==B::SettingsBack)deviceAction(fc_settings::DeviceBack);
+        auto rowSlot=[](int cmd)->int{
+            if(cmd>=B::SettingsRow0&&cmd<=B::SettingsLast)return cmd-B::SettingsRow0;
+            if(cmd==B::SettingsRow5||cmd==B::SettingsRow6)return 5+(cmd-B::SettingsRow5);
+            return -1;
+        };
+        if(command>=B::SettingsSubTab0&&command<=B::SettingsSubTab5){
+            deviceAction(fc_settings::DeviceTab,int(command)-B::SettingsSubTab0,0);
+        }else if(command>=B::SettingsRow0Dec&&command<=B::SettingsRow6Dec){
+            const int row=fc_settings::firstVisible(deviceView)+(int(command)-B::SettingsRow0Dec);
+            if(row<int(deviceView.count))deviceAction(fc_settings::DeviceAdjust,row,-1);
+        }else if(command>=B::SettingsRow0Inc&&command<=B::SettingsRow6Inc){
+            const int row=fc_settings::firstVisible(deviceView)+(int(command)-B::SettingsRow0Inc);
+            if(row<int(deviceView.count))deviceAction(fc_settings::DeviceAdjust,row,1);
+        }else if(command==B::SettingsBack)deviceAction(fc_settings::DeviceBack);
         else if((command==B::SettingsLess||command==B::SettingsMore)&&deviceView.count>fc_settings::DeviceRows)
         {
             const int direction=command==B::SettingsMore?1:-1;
-            const int dest=std::clamp(int(deviceView.selected)+direction*fc_settings::DeviceRows,0,int(deviceView.count)-1);
+            const int dest=fc_settings::pageStep(deviceView,direction);
             fc_settings::View next=deviceView;
-            for(int i=0;i<std::abs(dest-int(deviceView.selected));++i)
-                if(!settingsCommand(fc_settings::DeviceMove,0,direction,&next))break;
+            focusSettingsRow(next,dest);
             showSettings(next);
         }
         else if(command==B::SettingsLess||command==B::SettingsMore)
             deviceAction(fc_settings::DeviceAdjust,deviceView.selected,command==B::SettingsMore?1:-1);
-        else if(command>=B::SettingsRow0&&command<=B::SettingsLast){
+        else if(const int slot=rowSlot(command); slot>=0){
             const int first=fc_settings::firstVisible(deviceView);
-            const int row=first+command-B::SettingsRow0;
+            const int row=first+slot;
             if(row<int(deviceView.count))deviceAction(fc_settings::DeviceSelect,row);
         }
         return;
@@ -1698,14 +2103,16 @@ void dispatchWrist(eyebot::WristPage::Button command) {
         else closeWrist();
     } else if (wrist.library) {
         if ((command == B::Previous || command == B::Next) && !library.empty()) {
+            clipPlayer.stop(); // A one-clip library can replay the same file.
             libraryIndex = (libraryIndex + (command == B::Next ? 1 : library.size()-1)) % library.size();
             wrist.showConfirmation(*gameConsole, false);
         } else if (command == B::Trash && !library.empty()) {
             wrist.showConfirmation(*gameConsole, true);
-            wristSelection = B::ConfirmTrash;
+            wristSelection = B::Back;
             highlightWrist();
             return;
         } else if (command == B::ConfirmTrash && wrist.confirming && !library.empty()) {
+            clipPlayer.stop();
             const auto selected = library[libraryIndex];
             if (eyebot::clips::trash(selected) && moviePath == selected && movieSaved) {
                 movieSaved = false;
@@ -1715,14 +2122,18 @@ void dispatchWrist(eyebot::WristPage::Button command) {
         }
     } else {
         auto device = form(call(controls.device));
-        if (!device) return;
+        if (!device && command!=B::Clips) return;
         const auto state = replay.state();
         switch (command) {
             case B::Deploy:
                 if (state == State::Recording) replay.recall();
                 if (state == State::Off) {
-                    scripts->call(controls.moveBeside, nullptr, nullptr, nullptr, 1, device);
-                    wristDeployPending = true;
+                    if (onArm) {
+                        scripts->call(controls.moveBeside, nullptr, nullptr, nullptr, 1, device);
+                        wristDeployPending = true;
+                    } else {
+                        deployRequested = true;
+                    }
                 }
                 break;
             case B::Stay:
@@ -1737,6 +2148,7 @@ void dispatchWrist(eyebot::WristPage::Button command) {
                 if (!movieSaved) saveRecording(device);
                 break;
             case B::Clips:
+                wristSelection=B::Next;
                 libraryIndex = 0;
                 wrist.showLibrary(*gameConsole, true);
                 break;
@@ -1762,10 +2174,10 @@ void dispatchWrist(eyebot::WristPage::Button command) {
 }
 
 void __cdecl wristChoose(Form*, void* parameters) {
-    if (!loaded || !wrist.available || !wristBound) return;
+    if (!loaded || !wrist.available || (!wristBound && !onArm)) return;
     const auto x = argument(parameters, "button");
     if (x.type != 1 || !std::isfinite(x.value.number) || x.value.number < eyebot::WristPage::Tab ||
-        x.value.number > (settingsOnly?eyebot::WristPage::EquipmentSubtab:eyebot::WristPage::SettingsLast) || std::floor(x.value.number) != x.value.number) return;
+        x.value.number > (settingsOnly?eyebot::WristPage::SettingsRow6Inc:eyebot::WristPage::SettingsLast) || std::floor(x.value.number) != x.value.number) return;
     dispatchWrist(static_cast<eyebot::WristPage::Button>(int(x.value.number)));
 }
 
@@ -1893,8 +2305,17 @@ void sample(uint64_t now) {
 void __cdecl message(Message* incoming) {
     switch (incoming->type) {
         case DeferredInit:
+            // Each DLL has its own adapter state. Enable the existing verified
+            // 1.2 loader for inventory and workshop pictures in this DLL too.
+            build_adapter::enableInventory120(GetModuleHandleW(L"TTWVR.dll"));
             wristReady = wrist.compile(*scripts, settingsOnly, recorderInstalled);
             getPlayer = scripts->expression("player");
+            if(GetFileAttributesA("Data\\NVSE\\user_defined_functions\\FilthyCasual\\Forts\\Party.txt")!=INVALID_FILE_ATTRIBUTES)
+                partyOrder=fc::nvse::loadFunction(*scripts,"Forts/Party");
+            if(GetFileAttributesA("Data\\FC Private Vault.esp")!=INVALID_FILE_ATTRIBUTES)
+                vaultOrder=fc::nvse::loadFunction(*scripts,"Forts/Vault");
+            if(GetFileAttributesA("Data\\FC Private House.esp")!=INVALID_FILE_ATTRIBUTES)
+                houseOrder=fc::nvse::loadFunction(*scripts,"Forts/House");
             if (settingsOnly && wristReady) {
                 eyebot::full_page::stockTab=[](int index){eyebot::native_tabs::request=eyebot::native_tabs::exitFullBase+index;};
                 eyebot::full_page::click=[](int id){dispatchWrist(static_cast<eyebot::WristPage::Button>(id));};
@@ -1929,6 +2350,9 @@ begin function {}
     SetFunctionValue actors
 end
 )");
+            if (settingsOnly && (!controlScripts || !getCell || !menuMode || !findDevices || !recorderCamera.hasStill() || !getReferences)) {
+                recorderInstalled = false;
+            }
             break;
         case PostLoadGame:
         case NewGame:
@@ -1937,8 +2361,26 @@ end
             authoredDeviceId = 0;
             loaded = (incoming->type == NewGame || incoming->data != nullptr) &&
                      getPlayer && (settingsOnly ? wristReady.load() : getCell && getReferences && menuMode);
+            if(loaded && vaultOrder)travelAction(vaultOrder,6);
+            if(loaded && houseOrder)travelAction(houseOrder,6);
             break;
+        case ExitGameConsole:
         case ExitGame:
+            if (!qaDirectory.empty() && !qaMainLoopMs.empty()) {
+                auto sorted = qaMainLoopMs;
+                std::sort(sorted.begin(), sorted.end());
+                double sum = 0;
+                for (double v : sorted) sum += v;
+                std::ofstream perf(qaDirectory + "\\eyebot-perf.json");
+                perf << "{\"samples\":" << sorted.size()
+                     << ",\"meanMs\":" << (sum / sorted.size())
+                     << ",\"p95Ms\":" << sorted[(sorted.size() - 1) * 95 / 100]
+                     << ",\"maxMs\":" << sorted.back()
+                     << ",\"recorderInstalled\":" << (recorderInstalled ? 1 : 0)
+                     << ",\"pilotFrames\":" << pilotFrames
+                     << ",\"sampleCalls\":" << sampleCalls
+                     << ",\"maxSampleUs\":" << maxSampleTime << "}\n";
+            }
             voice.shutdown();
             [[fallthrough]];
         case PreLoadGame:
@@ -1946,8 +2388,32 @@ end
             loaded = false;
             reset();
             break;
-        case MainLoop:
+        case MainLoop: {
             if (!loaded) break;
+            const uint64_t qaStart = !qaDirectory.empty() ? microseconds() : 0;
+            struct QaTimer {
+                uint64_t start;
+                ~QaTimer() {
+                    if (start && qaMainLoopMs.size() < 40000) {
+                        qaMainLoopMs.push_back(double(microseconds() - start) / 1000.0);
+                        if (qaMainLoopMs.size() % 500 == 0) {
+                            auto sorted = qaMainLoopMs;
+                            std::sort(sorted.begin(), sorted.end());
+                            double sum = 0;
+                            for (double v : sorted) sum += v;
+                            std::ofstream perf(qaDirectory + "\\eyebot-perf.json");
+                            perf << "{\"samples\":" << sorted.size()
+                                 << ",\"meanMs\":" << (sum / sorted.size())
+                                 << ",\"p95Ms\":" << sorted[(sorted.size() - 1) * 95 / 100]
+                                 << ",\"maxMs\":" << sorted.back()
+                                 << ",\"recorderInstalled\":" << (recorderInstalled ? 1 : 0)
+                                 << ",\"pilotFrames\":" << pilotFrames
+                                 << ",\"sampleCalls\":" << sampleCalls
+                                 << ",\"maxSampleUs\":" << maxSampleTime << "}\n";
+                        }
+                    }
+                }
+            } qaTimer{qaStart};
             tickWrist();
             if (!recorderInstalled) break;
             if (previewRequested && replay.state() == eyebot::State::Review && !replay.frames().empty()) {
@@ -1969,10 +2435,20 @@ end
                     if (showCommands) populateCommands();
                 }
             }
+            if (deployRequested && controlsBound) {
+                const auto menu = call(menuMode);
+                if (menu.type == 1 && menu.value.number == 0) {
+                    deployRequested = false;
+                    if (auto device = form(call(controls.device))) {
+                        scripts->call(controls.moveBeside, nullptr, nullptr, nullptr, 1, device);
+                        wristDeployPending = true;
+                    }
+                }
+            }
             processMovie();
             if (snapshot.waiting()) {
                 const auto menu = call(menuMode);
-                renderSnapshot(wrist.open || (menu.type == 1 && menu.value.number == 0));
+                renderSnapshot((onArm && wrist.open) || (menu.type == 1 && menu.value.number == 0));
             }
             if (replay.state() != eyebot::State::Recording) break;
             const auto now = microseconds();
@@ -1986,6 +2462,7 @@ end
                 maxSampleTime = std::max(maxSampleTime, elapsed);
                 ++sampleCalls;
             }
+        }
             break;
     }
 }
@@ -1994,8 +2471,12 @@ uint32_t pipboyTrigger(int kind,float pressure) {
     static bool down=false,owned=false;
     if(!(kind&8)||!std::isfinite(pressure)||pressure<=.20f){down=owned=false;return 0;}
     const auto pointer=filthyPointer.load();
-    const auto focus=pointer>>5;
-    const auto hit=unsigned(pointer&31);
+    const auto focus=pointer>>6;
+    auto hit=unsigned(pointer&63);
+    // A toggle or action spans the complete row, including the area used
+    // for +/- on numeric rows. Never translate an inactive arrow to a step.
+    if(hit>=pages::Row0Dec&&hit<=pages::Row6Inc&&!(visibleButtons.load()&(1ull<<hit)))
+        hit=pages::Row0+(hit-pages::Row0Dec)%fc_settings::DeviceRows;
     const auto now=GetTickCount64();
     const bool categoryGrip=fullPipboyGrips.load()!=0;
     unsigned action=0;
@@ -2007,10 +2488,17 @@ uint32_t pipboyTrigger(int kind,float pressure) {
             }
             return 1;
         }
-        if(wristInputOpen&&hit>=pages::Row0&&hit<=pages::MoreButton&&(visibleButtons.load()&(1u<<hit))){
-            constexpr unsigned buttons[]{7120,7121,7122,7123,7124,7116,7117,7118};
-            if(!down&&pressure>.55f)pointedButton=buttons[hit-pages::Row0];
-            if(!down&&pressure>.55f){down=owned=true;}
+        if(wristInputOpen&&hit>=pages::Row0&&hit<=pages::MoreButton&&(visibleButtons.load()&(1ull<<hit))){
+            unsigned btn=0;
+            if(hit>=pages::Row0&&hit<=pages::Row4)btn=7120+(hit-pages::Row0);
+            else if(hit==pages::Row5||hit==pages::Row6)btn=7145+(hit-pages::Row5);
+            else if(hit>=pages::Row0Dec&&hit<=pages::Row6Dec)btn=7160+(hit-pages::Row0Dec);
+            else if(hit>=pages::Row0Inc&&hit<=pages::Row6Inc)btn=7170+(hit-pages::Row0Inc);
+            else if(hit>=pages::SubTab0&&hit<=pages::SubTab5)btn=7150+(hit-pages::SubTab0);
+            else if(hit==pages::BackButton)btn=7116;
+            else if(hit==pages::LessButton)btn=7117;
+            else if(hit==pages::MoreButton)btn=7118;
+            if(btn&&!down&&pressure>.55f){pointedButton=btn;down=owned=true;}
             return 1;
         }
         if(hit==pages::CategoryTab&&!wristInputOpen)action=SelectFilthyTab;
@@ -2078,7 +2566,7 @@ uint32_t __cdecl wristInput(const char* name, int hand, int kind, float x, float
         if (settingsOnly && bit == 4 && owns && down && !(held & bit) && liveWristOpen) {
             std::lock_guard<std::mutex> lock(wristImageMutex);
             if (wristImage.settings && wristImage.activeFilthyPage == pages::General &&
-                wristImage.settingsView.page == fc_settings::WristHome) owns = false;
+                (wristImage.settingsView.page == fc_settings::WristHome || wristImage.settingsView.tabCount > 0)) owns = false;
         }
         if (down && !(held & bit)) {
             held |= bit;
@@ -2099,7 +2587,7 @@ uint32_t __cdecl wristInput(const char* name, int hand, int kind, float x, float
     if ((kind & 3) != 2 || hand < 0 || hand > 1 || std::strcmp(name,"thumbstick"))return 0;
     if(hand==1){
         const bool down=(kind&8)&&std::isfinite(x)&&std::isfinite(y)&&x*x+y*y>.04f;
-        if(wristInputOpen&&(wristSettingsInput||(wristEyebotInput&&!pilotActive))){
+        if(wristInputOpen&&!wristWorkshopActive&&(wristSettingsInput||(wristEyebotInput&&!pilotActive))){
             settingsX=down?x:0.f;settingsY=down?y:0.f;settingsAt=GetTickCount64();if(down)settingsStickDrain=true;return 1;
         }
         if(settingsStickDrain){if(!wristInputOpen || !down)settingsStickDrain=false;else return 1;}
@@ -2130,11 +2618,13 @@ extern "C" __declspec(dllexport) bool __cdecl FC_WristWorkshopHostReady() {
 extern "C" __declspec(dllexport) unsigned __cdecl FC_WristSettingsHostVersion() { return wristReady.load() ? 1u : 0u; }
 
 extern "C" __declspec(dllexport) unsigned __cdecl FC_FilthyPointerLayout(){
+    const unsigned sub=std::min<unsigned>(activeSubTabCount.load(),6u);
     return (fullFilthyPageState.load()&0xffu)|(compactSettings.load()?0x100u:0)|
-        (eyebot::native_tabs::ownsDataPanel()?pages::StockTabTargets:0);
+        (eyebot::native_tabs::ownsDataPanel()?pages::StockTabTargets:0)|
+        (sub<<pages::SubTabCountShift);
 }
 extern "C" __declspec(dllexport) void __cdecl FC_FilthyPointed(unsigned hit) {
-    filthyPointer=hit&&hit<=pages::StockDataTab&&fullPipboyReady.load()?(GetTickCount64()<<5)|hit:0;
+    filthyPointer=hit&&hit<=pages::StockDataTab&&fullPipboyReady.load()?(GetTickCount64()<<6)|hit:0;
 }
 
 extern "C" __declspec(dllexport) unsigned __cdecl FC_EyebotNativeCrt(unsigned flags) {
@@ -2164,6 +2654,11 @@ extern "C" __declspec(dllexport) bool __cdecl NVSEPlugin_Load(const NVSE* nvse) 
     char directory[MAX_PATH]{};
     const auto length = GetEnvironmentVariableA("SEATED_TEST_DIR", directory, MAX_PATH);
     if (length && length < MAX_PATH) qaDirectory.assign(directory, length);
+    if (settingsOnly) {
+        recorderInstalled =
+            GetFileAttributesA("Data\\NVSE\\Plugins\\FilthyField\\EyebotRecorder.ini") != INVALID_FILE_ATTRIBUTES ||
+            GetFileAttributesA("Data\\RobCo Eyebot.esp") != INVALID_FILE_ATTRIBUTES;
+    }
     if (!recorderInstalled) {
         return events->registerEvent("RobCo:EyebotWrist", 0, nullptr, 6) &&
                events->listen("RobCo:EyebotWrist", wristChoose) &&

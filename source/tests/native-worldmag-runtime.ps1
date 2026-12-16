@@ -82,7 +82,8 @@ try {
  Assert-Equal $a.worldmagRecovery.installed 1 'Exact-build native worldmag recovery is installed'
  Send-XR @('capture off','pace free 60','input clear','head pose 0 1.1 0 0 -25 0','btn a press 180')
  $script:Progress='load QA fixture';Send-Game @('load SC_QA_fixture')|Out-Null;Start-Sleep -Seconds 5
- if((Read-State).menu){Send-XR @('btn a press 180');Start-Sleep -Milliseconds 400}
+ for($startup=0;$startup -lt 12 -and (Read-State).menu;$startup++){Send-XR @('btn a press 180');Start-Sleep -Milliseconds 500}
+ Assert-Equal (Read-State).menu 0 'Magazine test enters gameplay before equipping'
  Park-Hands
  $script:Progress='native fixture setup'
  Send-Game @(('player.AddItem {0:X8} 1' -f $Weapon),'sc_weapons')|Out-Null;Start-Sleep -Milliseconds 350
@@ -96,7 +97,7 @@ try {
  Send-XR @('hand r grip pose 0.3 0.95 -0.45 0 55 0','hand l grip pose -0.5 0.75 -0.3 0 30 0');Start-Sleep -Seconds 1
  $a=Read-State;Assert-Equal $a.manualReload $true 'Native manual reload enabled'
  Assert-Equal $a.insertion.valid $true 'Current-build insertion diagnostic available before ejection'
- if($EmptyChamber){for($j=0;$j -lt 3;$j++){Send-XR @('btn menu press 80');Start-Sleep -Milliseconds 160};Start-Sleep -Milliseconds 600}
+ if($EmptyChamber -and !(Read-State).tutorial.enabled){for($j=0;$j -lt 2;$j++){Send-XR @('click l press 80');Start-Sleep -Milliseconds 160};Start-Sleep -Milliseconds 600;Assert-Equal (Read-State).tutorial.enabled $true 'Current double left-stick shortcut enables tutorial'}
  $initialCommitted=$a.worldmagRecovery.committed
  for($cycle=0;$cycle -lt 2;$cycle++) {
   $script:Progress="cycle $cycle native eject"
@@ -166,3 +167,4 @@ try {
  [ordered]@{pass=$false;weapon=$Weapon;rounds=$Rounds;progress=$script:Progress;target=$script:TargetRef;error=$errorText;state=$script:LastAddon}|ConvertTo-Json -Depth 20|Set-Content -LiteralPath $script:ResultPath
  throw "Native worldmag test failed at $script:Progress : $errorText (bounded dump: $script:ResultPath)"
 }
+

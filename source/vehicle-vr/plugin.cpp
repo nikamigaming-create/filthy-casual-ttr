@@ -12,6 +12,7 @@
 #include "../nvse_function.hpp"
 #include "../build_adapter.hpp"
 #include "../scene_adapter.hpp"
+#include "../kill_camera_head_adapter.hpp"
 #include "../reload_adapter.hpp"
 #include "../layer_discovery.hpp"
 #include "adapter.hpp"
@@ -30,15 +31,17 @@
 #include "stock_roadster_wheel.hpp"
 #include "stock_vertibird_cabin.hpp"
 #include "road_contacts.hpp"
+#include "cabin_geometry.hpp"
 #include "road_fit_native.hpp"
 #include "knee_steering.hpp"
+#include "saddle_reach.hpp"
 #include "animation_probe.hpp"
 #include "seated_animation.hpp"
 #include "ride_challenge.hpp"
 #include "../glass_effects.hpp"
 namespace {
 constexpr unsigned DrivingMode=1,FlightMode=2,BighornerMode=4,DeathclawMode=8;
-std::atomic<unsigned> controlsAvailable{0},requestedModes{DrivingMode};
+std::atomic<unsigned> controlsAvailable{0},requestedModes{DrivingMode|BighornerMode|DeathclawMode};
 unsigned installedModes=0;
 bool inputDrain[2][6]{},menuHeld[2][6]{};
 std::atomic<bool> nativeMenu{true};
@@ -73,6 +76,9 @@ stock_vertibird_cabin::Rig stockCabin;
 void* stockCabinAttempt=nullptr;
 Script *insertStockCabin{},*removeStockCabin{};
 bool stockCabinEnabled=false;
+Form* jeanBase{};
+Script *attachJean{},*hideRotorOverlay{};
+
 std::string modelSequences[4];float savedTurn=0;
 const vehicle_fleet::Model* findCarModel(Form* ref){
  if(!ref)return nullptr;
@@ -131,7 +137,32 @@ bool mountedEye(void* root,void* body,void* seat,scene::Vec& point){
  if(auto eye=scene::find(body,eyeName())){point=scene::world(eye).p;return true;}
  if(riding||!root||!body||!seat)return false;
  auto frame=scene::world(body);
- point=scene::world(seat).p+scene::rotate(frame,{0,0,cameraAnchorReady?cameraAnchorZ:0});
+ // Stock Seat is an actor origin. On the motorcycle it is at road level.
+ // Keep eye and controller origins in the same measured mesh frame.
+ if(!flying&&carModel){
+  const auto id=carModel->form;
+  scene::Vec eye{};
+  if(!strcmp(id,"00ABE5"))eye={0,29,94};
+  else if(!strcmp(id,"00B482"))eye={0,12,105};
+  else if(!strcmp(id,"00D4D8"))eye={0,5,114};
+  else if(auto fit=cabin_geometry::find(id))eye=fit->eye;
+  if(eye.z){auto base=scene::world(root);point=base.p+scene::rotate(base,eye)*base.scale;return true;}
+ }
+ // A matched stock rim gives the driver's sightline even when Seat is a
+ // floor-level root. Ignore steering rotation and preserve normal seat edits.
+ if(!flying&&stockWheel.root==root&&stockWheel.basis&&stockWheel.rim){
+  const auto hub=scene::world(stockWheel.basis);
+  scene::Vec view{0,-29.f,24.f};
+  if(carModel&&!strcmp(carModel->form,"006CB3"))view={7.f,-22.f,25.f};
+  if(carModel&&!strcmp(carModel->form,"00E3DC"))view={9.f,-22.f,35.f};
+  point=hub.p+scene::rotate(frame,view)*frame.scale;
+  return true;
+ }
+ // Stock Uhmatt meshes lack FCDriverEye and place Seat near bench height.
+ // Using the standing cameraAnchorZ puts eyes above the roof/windshield;
+ // clamp ground-car fallback eye height to seated cabin eye level (~42 units).
+ const float fallbackZ = (!flying && cameraAnchorReady) ? std::min(cameraAnchorZ, 42.f) : (cameraAnchorReady ? cameraAnchorZ : 0.f);
+ point=scene::world(seat).p+scene::rotate(frame,{0,0,fallbackZ});
  return true;
 }
 unsigned mountedMode(){
@@ -153,7 +184,7 @@ void prepareStockWheel(void* root){
  if(!carModel||!root||root==stockWheelAttempt)return;
  const stock_vehicle_wheel::Rim* spec=nullptr;
  constexpr struct {const char* family; const stock_vehicle_wheel::Rim* rim;} originalWheels[]{
-  {"00E6BC",&stock_vehicle_wheel::roadster}, {"006CB3",&stock_vehicle_wheel::pickup},
+  {"008966",&stock_vehicle_wheel::jeep}, {"00E6BC",&stock_vehicle_wheel::roadster}, {"006CB3",&stock_vehicle_wheel::pickup},
   {"00C8AA",&stock_vehicle_wheel::sportCoupe}, {"00D80D",&stock_vehicle_wheel::van},
   {"00EC79",&stock_vehicle_wheel::firetruck}, {"00E3DC",&stock_vehicle_wheel::flatbed}
  };
@@ -168,7 +199,7 @@ void prepareStockWheel(void* root){
  scene::Transform bind{};
  if(!insertStockWheel||!removeStockWheel||scene::find(root,"FCWheelCarrier")||!stockWheel.stockRim(root,*spec,bind))return;
  call(insertStockWheel,car);
- if(stockWheel.attach(root,*spec))log("Physical wheel bound to the original steering skin");
+ if(stockWheel.attach(root,*spec))log("Physical steering frame attached");
  else{
   call(removeStockWheel,car);
   if(auto basis=scene::find(root,"FCStockWheelBasis"))scene::moveParent(basis,nullptr);
@@ -186,7 +217,13 @@ void prepareStockCabin(void* root){
  clearStockCabin();stockCabinAttempt=root;
  if(!insertStockCabin||!removeStockCabin||scene::find(root,"FCCockpitCarrier")||!scene::find(root,"Bip01 Spine1"))return;
  call(insertStockCabin,car);
- if(stockCabin.mount(root))log("Attached installed Vertibird interior to native airframe");
+ if(stockCabin.mount(root)){
+  log("Attached installed Vertibird interior to native airframe");
+  if(jeanBase&&car&&scene::field<Form*>(car,0x20)==jeanBase&&attachJean){
+   call(attachJean,car);
+   stockCabin.fitJean();
+  }
+ }
  else{
   call(removeStockCabin,car);
   if(auto carrier=scene::find(root,"FCCockpitCarrier"))scene::moveParent(carrier,nullptr);
@@ -203,7 +240,8 @@ float wrap(float a){while(a>3.14159265f)a-=6.2831853f;while(a< -3.14159265f)a+=6
 #include "vehicle_commands.hpp"
 
 void* mountedRoot=nullptr;
-void invalidateMountedFrame(){resetGrips();vehicle_contact::reset();mounted_frame::reset();cameraAnchorReady=false;mountedYawReady=false;mountedRoot=nullptr;}
+bool pilotSeatSampled=false;
+void invalidateMountedFrame(){pilotSeatSampled=false;resetGrips();vehicle_contact::reset();mounted_frame::reset();cameraAnchorReady=false;mountedYawReady=false;mountedRoot=nullptr;}
 void suspendMounted(){vehicle_motion::clear();invalidateMountedFrame();active=false;steering=throttle=brake=0;flightX=flightY=0;flightButtons=0;grabbed[0]=grabbed[1]=false;}
 void clear(){vehicle_radio::reset();clearStockWheel();clearStockCabin();restoreDrive();if(car&&engineMode&&loaded)callOn(engineStop,car);restoreEnginePitch();engineMode=0;if(riding)stopRide(loaded);if(seatedPose&&player&&loaded&&seated_animation::ownsActive(player))call(stopPose);seated_animation::restore();seatedPose=false;invalidateMountedFrame();if(active)vehicle_perf::write(testDir);active=false;fittedFlightControls=false;flying=false;flightX=flightY=0;flightButtons=0;exitWas=reverseWas=false;car=nullptr;drivingScript=nullptr;steering=throttle=brake=wheelAngle=0;grabbed[0]=grabbed[1]=false;}
 void ensureSeatedPose(){
@@ -218,7 +256,11 @@ void ensureSeatedPose(){
  seated_animation::restore();auto result=call(sitPose);seatedPose=result.type==1&&result.value.number==1;
  seated_animation::noteRequest(player,root,seatedPose);
 }
+#include "passenger_ik.hpp"
+#include "tire_roll.hpp"
+void solvePassengers(void*,void*);
 #include "bighorner_ride.hpp"
+#include "cabin_seat.hpp"
 std::atomic<unsigned> publicationCalls{0},publicationApplied{0};DWORD mainThread=0;thread_local unsigned char* guardedPlayer=nullptr;thread_local unsigned char savedMountedControls=0;thread_local bool publicationCommitted=false;
 bool anchorPublication(void* actor,scene::Vec& origin){
  if(GetCurrentThreadId()!=mainThread||actor!=player||!guardedPlayer||!car)return false;
@@ -227,7 +269,33 @@ bool anchorPublication(void* actor,scene::Vec& origin){
  if(!carrier||!mountedEye(root,carrier,seat,checkedEye)){invalidateMountedFrame();return false;}
  auto point=scene::world(seat).p;auto actorPoint=scene::field<scene::Vec>(player,0x30);
  auto nativePoint=arcadeOwns&&roadFitEnabled?road_fit_native::current.nativePoint(point):point;
- if(scene::distance(nativePoint,actorPoint)>4){invalidateMountedFrame();return false;}
+ if(!testDir.empty()&&!riding){
+  static std::ofstream syncLog(testDir+"\\mounted-sync.jsonl");static unsigned serial=0;
+  if(syncLog&&serial++<70000){
+   syncLog<<"{\"bird\":"<<flying<<",\"gap\":"<<scene::distance(nativePoint,actorPoint)<<",\"ready\":"<<mountedYawReady<<",\"ref\":"<<car->id<<",\"tick\":"<<GetTickCount64()
+          <<",\"seat\":["<<nativePoint.x<<","<<nativePoint.y<<","<<nativePoint.z<<"],\"actor\":["<<actorPoint.x<<","<<actorPoint.y<<","<<actorPoint.z<<"]"<<"}\n";
+   if(serial%60==0)syncLog.flush();
+  }
+ }
+ // The stock aircraft advances before the rider on ascent/descent. After a
+ // verified boarding keep the same stage basis through short attachment lag.
+ // Initial boarding, new roots, teleports and detachments still fail closed.
+ const bool pilotLock=build_adapter::inventory120&&flying&&stockCabin.root==root&&
+                      cameraAnchorReady&&mountedYawReady&&root==mountedRoot;
+ const auto gap=scene::distance(nativePoint,actorPoint);
+ static ULONGLONG alignedAt=0;
+ const auto now=GetTickCount64();
+ if(!pilotLock)alignedAt=0;
+ if(gap<=4.f)alignedAt=now;
+ // Never carry a stale attachment. Allow a late landing update only while
+ // the same aircraft and seat were aligned in the preceding 100 ms.
+ const bool transient=pilotLock&&alignedAt&&now-alignedAt<=100&&gap<=32.f;
+ if(!std::isfinite(gap)||(gap>4.f&&!transient)){invalidateMountedFrame();return false;}
+ // The pilot script snaps PlayerPos again on its first attachment tick.
+ // Require consecutive aligned samples before committing the boarding basis.
+ if(build_adapter::inventory120&&flying&&!cameraAnchorReady&&!pilotSeatSampled){
+  pilotSeatSampled=true;return false;
+ }
  if(!cameraAnchorReady){
   auto offset=origin.z-point.z;if(!std::isfinite(offset)||std::abs(offset)>180)return false;
   cameraAnchorZ=offset;cameraAnchorReady=true;
@@ -238,10 +306,25 @@ bool anchorPublication(void* actor,scene::Vec& origin){
 // Native TTR has later seated/camera corrections after the initial origin.
 // Publish the mounted origin after those corrections, before cameras and hands
 // consume it. Do not overwrite the physical tracked poses or the on-foot path.
+void updateEngineAudio(){
+ if(!car||!engineDrive||!engineIdle||!engineStop)return;
+ // Original engine assets, one state transition at a time. Also restores audio
+ // after loading a save already seated (native Driving==1 never runs then).
+ auto speed=callOn(getVar,car,"Momentum");int sound=(throttle>.15f||(speed.type==1&&speed.value.number>8))?2:1;
+ if(sound!=engineMode){callOn(engineStop,car);callOn(sound==2?engineDrive:engineIdle,car);engineMode=sound;}
+ if(getEnginePitch&&setEnginePitch){
+  if(!enginePitchOwned){auto p=call(getEnginePitch);if(p.type==1&&std::isfinite(p.value.number)){savedEnginePitch=enginePitch=float(p.value.number);enginePitchOwned=true;}}
+  if(enginePitchOwned){auto d=call(getDelta);float dt=d.type==1?std::clamp(float(d.value.number),0.f,.05f):0;float speedFraction=arcadeOwns?std::abs(driveState.speed)/std::max(1.f,driveConfig.topSpeed):float(speed.value.number)/120.f;
+   float target=savedEnginePitch-8+42*std::clamp(speedFraction,0.f,1.f)+10*throttle;float next=arcade_drive::approach(enginePitch,target,dt*40);
+   if(int(next)!=int(enginePitch)){unsigned bits;memcpy(&bits,&next,4);call(setEnginePitch,bits);}enginePitch=next;
+  }
+ }
+}
 void updateSteering();
 void finalizePublication(void* manager){
  vehicle_perf::Scope timing(2,!testDir.empty()&&active);
  if(GetCurrentThreadId()!=mainThread)return;
+ if(guardedPlayer&&active&&car&&manager&&flying&&pilotSeatSampled&&!cameraAnchorReady)return;
  if(!guardedPlayer||!active||!cameraAnchorReady||!car||!manager){invalidateMountedFrame();return;}
  auto root=scene::root(car);
  if(root!=mountedRoot){invalidateMountedFrame();return;}
@@ -250,15 +333,13 @@ void finalizePublication(void* manager){
  // Do not leave a partially overwritten camera origin/attached flag when a
  // fitted flight or creature rig is absent. Validate the complete frame first.
  if(!body||!mountedEye(root,body,seat,eyePoint)){invalidateMountedFrame();return;}
+ const bool v120=build_adapter::inventory120!=nullptr;
+ const unsigned originOff=v120?0xD04u:0xB04u,attachedOff=v120?0xD45u:0xB21u,yawOff=v120?0xD60u:0xB3Cu;
  auto point=scene::world(seat).p;
- scene::field<scene::Vec>(manager,0xB04)={point.x,point.y,point.z+cameraAnchorZ};
- // TTR resets this each publication. Its native attached-camera branch sets
- // the same flag: both coordinate conversions then use this origin directly,
- // instead of mixing the walking-height reference with the moving seat.
- scene::field<unsigned char>(manager,0xB21)=1;
+ scene::field<scene::Vec>(manager,originOff)={point.x,point.y,point.z+cameraAnchorZ};
  // Carry the tracking-space heading with the rendered chassis, preserving
  // the rider's initial relative heading and all physical HMD free look.
- if(body){auto t=scene::world(body);float yaw=std::atan2(t.r[0][1],t.r[1][1]);auto& nativeYaw=scene::field<float>(manager,0xB3C);
+ if(body){auto t=scene::world(body);float yaw=std::atan2(t.r[0][1],t.r[1][1]);auto& nativeYaw=scene::field<float>(manager,yawOff);
   auto nativeBasis=mounted_frame::nativeBasis(manager);
   bool calibrating=!mountedYawReady;
   if(calibrating){
@@ -276,18 +357,37 @@ void finalizePublication(void* manager){
   const mounted_frame::Mat stageToCabin={{{1,0,0},{0,0,-1},{0,1,0}}};
   auto desired=mounted_frame::mul(mounted_frame::mul(bodyNow,stageToCabin),mounted_frame::transpose(mountedStageHeading));
   auto correction=mounted_frame::mul(desired,mounted_frame::transpose(nativeBasis));
-  if(calibrating){
-   scene::Vec nativeHead;mounted_frame::originalToWorld(manager,&nativeHead,&scene::field<scene::Vec>(manager,0x20));
-   auto delta=mounted_frame::apply(correction,nativeHead-scene::field<scene::Vec>(manager,0xB04));
+  // Convert the boarding HMD and both hands in the same attachment mode.
+  // The first saddle or aircraft after walking can inherit the standing origin.
+  static scene::Vec boardingStage{};
+  if(v120)scene::field<unsigned char>(manager,attachedOff)=1;
+  if(calibrating||v120){
+   scene::Vec headStage=calibrating?scene::field<scene::Vec>(manager,0x20):boardingStage;
+   if(calibrating&&v120){
+    using EyeFn=float(__cdecl*)();auto core=GetModuleHandleW(L"SeatedControls.dll");
+    auto fn=core?reinterpret_cast<EyeFn>(GetProcAddress(core,"SC_LiveEyeMeters")):nullptr;
+    float eyeM=fn?fn():0.f;
+    if(std::isfinite(eyeM)&&eyeM>.3f&&eyeM<2.5f&&std::abs(eyeM-headStage.y)>.35f)headStage.y=eyeM;
+   }
+   // Reproject the fixed boarding pose as native scale settles. Never
+   // recenter from the current HMD or a seat edit would cancel free look.
+   if(calibrating)boardingStage=headStage;
+   scene::Vec nativeHead;mounted_frame::originalToWorld(manager,&nativeHead,&headStage);
+   auto delta=mounted_frame::apply(correction,nativeHead-scene::field<scene::Vec>(manager,originOff));
    mountedEyeOffset=mounted_frame::apply(mounted_frame::transpose(bodyNow),delta);
+   if(calibrating&&!testDir.empty()&&file){fprintf(file,"Mounted eye stage=%.3f cabin offset=%.2f\n",headStage.y,mountedEyeOffset.z);fflush(file);}
   }
+  // TTR resets this each publication. Its native attached-camera branch sets
+  // the same flag: both coordinate conversions then use this origin directly,
+  // instead of mixing the walking-height reference with the moving seat.
+  scene::field<unsigned char>(manager,attachedOff)=1;
   // Seat/root stays on the real floor. The eye anchor absorbs the user's
   // standing-height calibration at boarding without sinking the actor model.
   using SeatOffset=float(__cdecl*)(int);auto core=GetModuleHandleW(L"SeatedControls.dll");auto offset=core?reinterpret_cast<SeatOffset>(GetProcAddress(core,"SC_SeatOffset")):nullptr;
   int mode=riding?(ridingDeathclaw?4:3):flying?2:1;float seatOffset=offset?offset(mode):0;
   if(!std::isfinite(seatOffset))seatOffset=0;
-  auto origin=eyePoint-mounted_frame::apply(bodyNow,mountedEyeOffset)+mounted_frame::apply(bodyNow,{0,0,seatOffset*70.f});
-  scene::field<scene::Vec>(manager,0xB04)=origin;
+  auto origin=eyePoint-mounted_frame::apply(bodyNow,mountedEyeOffset)+mounted_frame::apply(bodyNow,v120&&!riding?cabin_seat::current.units():scene::Vec{0,0,seatOffset*70.f});
+  scene::field<scene::Vec>(manager,originOff)=origin;
   mounted_frame::write({manager,correction,origin});
   if(riding&&!testDir.empty()){static std::ofstream o(testDir+"\\ride-frame.jsonl",std::ios::trunc);static unsigned count=0;if(o&&count++<12000){LARGE_INTEGER q;QueryPerformanceCounter(&q);o<<"{\"pid\":"<<GetCurrentProcessId()<<",\"frame\":"<<publicationCalls.load()<<",\"qpc\":"<<q.QuadPart<<",\"carrier\":["<<t.p.x<<","<<t.p.y<<","<<t.p.z<<"],\"up\":["<<t.r[0][2]<<","<<t.r[1][2]<<","<<t.r[2][2]<<"],\"forward\":["<<t.r[0][1]<<","<<t.r[1][1]<<","<<t.r[2][1]<<"]}\n";if(count%60==0)o.flush();}}
 
@@ -295,7 +395,38 @@ void finalizePublication(void* manager){
   if(!testDir.empty())for(int h=0;h<2;h++)earlyRaw[h]=vehicle_adapter::rawStageGrip(manager,h);
  }
 }
+ // Isolated simulator recording only. 1.2 compensates the head offset for
+ // its tiny neck scale. Preserve the live world centers and orientations
+ // when expanding the two bones for a detached camera. Use the existing
+ // transaction so the next native pose always starts with the hidden head.
+ void publishSimRiderHead(){
+  using namespace kill_camera_head;
+  if(testDir.empty()||kill_camera_head::count||!build_adapter::inventory120||
+     !GetModuleHandleW(L"bvr_xrsim32.dll"))return;
+  if(!std::ifstream(testDir+"\\\\external-eye.flag"))return;
+  auto root=scene::root(player);
+  auto neck=scene::find(root,"Bip01 Neck1"),head=scene::find(root,"Bip01 Head");
+  if(!neck||!head||scene::parent(head)!=neck||!scene::parent(neck))return;
+  auto n=scene::world(neck),h=scene::world(head);
+  float scale=scene::world(scene::parent(neck)).scale;
+  if(!(scale>.5f&&scale<2&&n.scale<.01f&&h.scale<.01f&&scene::distance(n.p,h.p)<20))return;
+  n.scale=h.scale=scale;
+  world_shadow_head::View view;
+  view.children(head,h);
+  if(view.count+10>saved.size())view.count=1;
+  publishPose(neck,n);
+  for(unsigned j=0;j<view.count;j++)publishPose(view.poses[j].node,view.poses[j].value);
+  for(auto name:{"FaceGenFace","FaceGenHairNoHat","FaceGenMouth","FaceGenTeethUpper","FaceGenTeethLower",
+                 "FaceGenEyeLeft","FaceGenEyeRight","FaceGenTongue","BSFaceGenNiNodeBiped"}){
+   if(auto part=scene::find(root,name)){
+    remember(part);scene::field<unsigned>(part,0x30)&=~1u;
+    if(!strcmp(name,"FaceGenFace")||!strcmp(name,"FaceGenHairNoHat"))scene::update(part);
+   }
+  }
+ }
+
 void beginPublication(){
+ kill_camera_head::restore();
  mounted_frame::nativeSetup=true;publicationCommitted=false;
  vehicle_perf::Scope timing(1,!testDir.empty()&&active);
  ++publicationCalls;
@@ -310,7 +441,11 @@ void beginPublication(){
  // SyncPos must never feed the visual offset into player collision. The
  // camera/hand frame below is allowed to use the fitted render seat instead.
  if(arcadeOwns&&roadFitEnabled)road_fit_native::restore(car);
- ++publicationApplied;if(riding){updateRideNodes();call(rideRefresh);}else call(refreshSeat,car);
+ ++publicationApplied;
+ if(riding){
+  if(buttercup::isHorse(ridingSpecies)&&!buttercup::pose(root,false,rideSpeed)){invalidateMountedFrame();return;}
+  updateRideNodes();call(rideRefresh);
+ }else call(refreshSeat,car);
  if(arcadeOwns&&roadFitEnabled&&!flying&&!riding)road_fit_native::apply(car,player,lastDriveDelta);
  if(arcadeOwns&&!testDir.empty()&&publicationCalls.load()%20==0){
   std::ofstream out(testDir+"\\road-fit.json");out<<"{\"pid\":"<<GetCurrentProcessId()<<",\"car\":"<<car->id<<",\"applied\":"<<road_fit_native::applied<<",\"showing\":"<<road_fit_native::showing<<",\"offset\":"<<road_fit_native::offset<<",\"gapBefore\":"<<road_fit_native::maxGapBefore<<",\"gapAfter\":"<<road_fit_native::maxGapAfter<<"}";
@@ -370,7 +505,10 @@ void recordHandFrame(){
  }out<<"]}\n";if(count%60==0)out.flush();
 }
 scene::Transform publishedUICarrier{};void* publishedUINode=nullptr;
+void measureGroundGrip(void* rig,void* vehicleRoot);
+void sampleCabin(void* rig,void* vehicleRoot,void* body);
 void endPublication(){
+
  if(GetCurrentThreadId()==mainThread&&roadFitEnabled){
   for(auto& p:parkedFits)if(auto ref=vehicle_adapter::lookup(p.id);ref&&ref!=car)p.fit.finishPublication(ref);
   if(arcadeOwns&&car)road_fit_native::current.finishPublication(car);
@@ -379,9 +517,98 @@ void endPublication(){
  if(GetCurrentThreadId()==mainThread&&publicationCommitted&&active&&car&&player){
   vehicle_perf::Scope timing(5,!testDir.empty());
   auto vehicleRoot=scene::root(car);auto body=mountedCarrier(vehicleRoot),seat=scene::find(vehicleRoot,seatName());
+  if(build_adapter::inventory120&&!flying&&!riding)measureGroundGrip(scene::root(player),vehicleRoot);
   if(body){publishedUICarrier=scene::world(body);publishedUINode=body;}
-  if(seated_animation::apply(scene::root(player),body,seat,riding)){if(riding)spreadRideLegs();else if(!flying)knee_steering::apply(scene::root(player),body,scene::find(vehicleRoot,"FCSteeringWheel"),kneeDriving,steering);}
+  if(seated_animation::apply(scene::root(player),body,seat,riding,cabin_seat::current.units())){if(riding)spreadRideLegs();else if(!flying)knee_steering::apply(scene::root(player),body,scene::find(vehicleRoot,"FCSteeringWheel"),kneeDriving,steering);}
+  if(riding&&buttercup::isHorse(ridingSpecies)){
+   if(body){
+    auto frame=scene::world(body);
+    passenger_ik::rider(scene::root(player),frame,frame.p,true,car->id);
+   }
+  }else if(!riding&&body&&seat&&seated_animation::hipSeat==seat&&build_adapter::inventory120){
+   auto frame=scene::world(body);
+   auto pivot=scene::world(seat).p+scene::rotate(frame,seated_animation::neutralHips+cabin_seat::current.units());
+   if(!flying&&carModel){
+    // Use the cushion, independent of the HMD at boarding. Camera, saved
+    // seat edits and the calibrated grip sockets keep their own origins.
+    if(auto fit=cabin_geometry::find(carModel->form)){
+     auto contact=fit->hip;
+     auto basis=scene::world(vehicleRoot);
+     pivot=basis.p+scene::rotate(basis,contact)*basis.scale+scene::rotate(frame,cabin_seat::current.units());
+    }
+   }
+   passenger_ik::rider(scene::root(player),frame,pivot,false,car->id);
+  }
+  // The native torso can take another frame to settle after boarding.
+  // Only correct a live, unoccupied palm against its same-publication target.
+  if(body&&build_adapter::inventory120&&!nativeMenu&&!cabin_seat::editing){
+   for(int h=0;h<2;h++){
+    auto& target=vehicle_grip::targets[h];
+    if(target.active&&(riding||flying||!grabbed[h])&&!handOccupied[h]){
+     auto rig=scene::root(player);
+     float before=!testDir.empty()?scene::distance(scene::palm(rig,h),target.pose.p):0;
+     if(!riding&&scene::distance(scene::palm(rig,h),target.pose.p)<=3.f)continue;
+     bool applied=saddle_reach::apply(rig,h,target.pose.p,false,!riding||grabbed[h]);
+     if(before>3&&file){
+      static unsigned reports=0;
+      if(reports++%120==0){
+       auto upper=scene::find(rig,h?"Bip01 R UpperArm":"Bip01 L UpperArm");
+       auto parent=upper?scene::parent(upper):nullptr;
+       fprintf(file,"Reach h=%d parent=%s miss=%.2f after=%.2f changed=%d\n",h,parent?scene::name(parent):"-",before,scene::distance(scene::palm(rig,h),target.pose.p),applied);fflush(file);
+      }
+     }
+    }
+   }
+  }
+  if(body&&!riding&&build_adapter::inventory120){
+   if(!flying)tire_roll::publish(vehicleRoot,carModel,steering);
+   if(!flying&&carModel&&!kneeDriving){
+    auto fit=cabin_geometry::find(carModel->form);
+    float deck=fit?fit->floor:0.f;
+    if(deck){
+     auto frame=scene::world(vehicleRoot);
+     auto pilot=scene::root(player);
+     auto pelvis=scene::find(pilot,"Bip01 Pelvis");
+     if(pelvis&&frame.scale>.05f){
+      auto hips=scene::inverseRotate(frame,scene::world(pelvis).p-frame.p)*(1.f/frame.scale);
+       // The Roadster rim sits directly above both knees. Keep the feet
+       // inside its short footwell and let the thighs clear the side grips.
+       const bool roadster=!strcmp(carModel->form,"00E6BC");
+      for(int i=0;i<2;i++){
+       auto a=scene::find(pilot,i?"Bip01 R Thigh":"Bip01 L Thigh");
+       auto b=scene::find(pilot,i?"Bip01 R Calf":"Bip01 L Calf");
+       auto c=scene::find(pilot,i?"Bip01 R Foot":"Bip01 L Foot");
+       float side=i?1.f:-1.f;
+       scene::Vec ankle{hips.x+side*10.f,hips.y+33.f,deck+12.f};
+       passenger_ik::solve(a,b,c,frame.p+scene::rotate(frame,ankle)*frame.scale,
+                           scene::rotate(frame,{side*(roadster?.43f:.15f),1,.5f}));
+      }
+     }
+    }
+   }
+   if(flying&&stockCabin.carrier&&!stockCabin.propeller&&scene::find(vehicleRoot,"FCTransportChair")){
+    auto pilot=scene::root(player);
+    auto cabin=scene::world(stockCabin.carrier);
+    for(int i=0;i<2;i++){
+     auto a=scene::find(pilot,i?"Bip01 R Thigh":"Bip01 L Thigh");
+     auto b=scene::find(pilot,i?"Bip01 R Calf":"Bip01 L Calf");
+     auto c=scene::find(pilot,i?"Bip01 R Foot":"Bip01 L Foot");
+     auto target=cabin.p+scene::rotate(cabin,{i?37.f:15.f,172,498})*cabin.scale;
+     passenger_ik::solve(a,b,c,target,scene::rotate(cabin,{i?.14f:-.14f,.35f,1}));
+    }
+   }
+   solvePassengers(vehicleRoot,body);
+  }
+  if(body&&!nativeMenu&&!flying)for(int h=0;h<2;h++){
+   if(vehicle_grip::targets[h].active&&!handOccupied[h])saddle_reach::stabilize(scene::root(player),h,body);
+   else saddle_reach::estimates[h]={};
+  }
+  if(riding&&buttercup::isHorse(ridingSpecies))seatPartyRider();
+  if(!testDir.empty()&&build_adapter::inventory120&&body)sampleCabin(scene::root(player),vehicleRoot,body);
  }else seated_animation::pending={};
+ // Seated animation updates the spine and its hidden head descendants.
+ // Expand only the simulator tracking-camera head, after the final IK pass.
+ if(player&&!testDir.empty()&&GetCurrentThreadId()==mainThread)publishSimRiderHead();
  if(GetCurrentThreadId()==mainThread&&!publicationCommitted)mounted_frame::reset();
  vehicle_perf::Scope timing(3,!testDir.empty()&&active);
  auto birdRoot=(!testDir.empty()&&GetCurrentThreadId()==mainThread&&car&&flying)?scene::root(car):nullptr;
@@ -399,7 +626,7 @@ void endPublication(){
   }
  if(guardedPlayer&&!flying&&publicationCommitted){
   // Steering and grip constraints publish before the native contact/arm solve.
-  if(!testDir.empty()&&car){static std::ofstream trace(testDir+"\\car-rig.jsonl",std::ios::trunc);static unsigned count=0;
+  if(!testDir.empty()&&car&&build_adapter::heldModule()){static std::ofstream trace(testDir+"\\car-rig.jsonl",std::ios::trunc);static unsigned count=0;
    auto b=build_adapter::heldModule();auto m=reinterpret_cast<void*(__cdecl*)()>(b+0x141CD)();auto rt=scene::root(car);auto w=scene::find(rt,"FCSteeringWheel"),st=scene::find(rt,"Seat");
    if(m&&st&&count++<12000){auto origin=scene::field<scene::Vec>(m,0xB04),anchor=scene::field<scene::Vec>(m,0xB10),seat=scene::world(st).p,wheel=w?scene::world(w).p:seat;
     auto carrier=mountedCarrier(rt);auto ct=scene::world(carrier);auto relative=scene::inverseRotate(ct,wheel-seat)*(1/ct.scale);float bodyYaw=std::atan2(ct.r[0][1],ct.r[1][1]);
@@ -479,17 +706,7 @@ void tick(){
   call(allowDriveCombat);
  }
  active=true;prepareStockWheel(scene::root(car));ensureSeatedPose();vehicle_radio::tick();updateDrive();
- // Original engine assets, one state transition at a time. Also restores audio
- // after loading a save already seated (native Driving==1 never runs then).
- auto speed=callOn(getVar,car,"Momentum");int sound=(throttle>.15f||(speed.type==1&&speed.value.number>8))?2:1;
- if(sound!=engineMode){callOn(engineStop,car);callOn(sound==2?engineDrive:engineIdle,car);engineMode=sound;}
- if(getEnginePitch&&setEnginePitch){
-  if(!enginePitchOwned){auto p=call(getEnginePitch);if(p.type==1&&std::isfinite(p.value.number)){savedEnginePitch=enginePitch=float(p.value.number);enginePitchOwned=true;}}
-  if(enginePitchOwned){auto d=call(getDelta);float dt=d.type==1?std::clamp(float(d.value.number),0.f,.05f):0;float speedFraction=arcadeOwns?std::abs(driveState.speed)/std::max(1.f,driveConfig.topSpeed):float(speed.value.number)/120.f;
-   float target=savedEnginePitch-8+42*std::clamp(speedFraction,0.f,1.f)+10*throttle;float next=arcade_drive::approach(enginePitch,target,dt*40);
-   if(int(next)!=int(enginePitch)){unsigned bits;memcpy(&bits,&next,4);call(setEnginePitch,bits);}enginePitch=next;
-  }
- }
+ updateEngineAudio();
 
 }
 // Read-only support casts at original wheel-bone centres. Actor collision and
@@ -523,22 +740,33 @@ void updateDrive(){
  bool importedContacts=scene::find(root,"FCRoadContact0")!=nullptr;
  bool measuredTyres=scene::find(root,"FCRoadWheel0")!=nullptr;
  // The stock Roadster's four suspension pivots coincide with its tyre centres.
- // Other stock rigs have not established that mapping. Keep native handling.
+ // Other known stock rigs use their own support nodes and measured height.
  const bool stockRoadster=carModel&&!strcmp(carModel->form,"00E6BC")&&!importedContacts&&!measuredTyres;
- if((!importedContacts||!measuredTyres)&&!stockRoadster){if(arcadeOwns)restoreDrive();return;}
- const char* wheelNames[]={"Bip01 HandLeft","Bip01 HandRight","Bip01 FootLeft","Bip01 FootRight"};
+ const bool stockUhmatt=carModel&&!importedContacts&&!measuredTyres;
+ if((!importedContacts||!measuredTyres)&&!stockUhmatt){if(arcadeOwns)restoreDrive();return;}
+ const auto axles=carModel?vehicle_fleet::stockAxles(*carModel):vehicle_fleet::Axles{};
  const char* tyreNames[]={"FCRoadWheel0","FCRoadWheel1","FCRoadWheel2","FCRoadWheel3"};
  const char* radiusNames[]={"FCRoadRadius0","FCRoadRadius1","FCRoadRadius2","FCRoadRadius3"};
  const char* contactNames[]={"FCRoadContact0","FCRoadContact1","FCRoadContact2","FCRoadContact3"};
- void* wheels[4]{};for(int i=0;i<4;i++){wheels[i]=scene::find(root,measuredTyres?tyreNames[i]:importedContacts?contactNames[i]:wheelNames[i]);if(!wheels[i])return;}
+ void* wheels[4]{};int supports=0;
+ for(int i=0;i<4;i++){
+  auto name=measuredTyres?tyreNames[i]:importedContacts?contactNames[i]:axles.nodes[i];
+  if(!name)continue;
+  wheels[i]=scene::find(root,name);
+  if(!wheels[i]){if(arcadeOwns)restoreDrive();return;}
+  ++supports;
+ }
+ if(supports<2){if(arcadeOwns)restoreDrive();return;}
  auto delta=call(getDelta);float dt=delta.type==1?float(delta.value.number):0;
  lastDriveDelta=dt;
  auto menu=call(getMenu);bool live=menu.type==1&&menu.value.number==0;
  Hand h[2];{std::lock_guard<std::mutex> guard(lock);h[0]=hands[0];h[1]=hands[1];}
  auto now=GetTickCount64();for(auto& v:h)live=live&&v.valid&&now-v.time<200&&now-v.poseAt<200;
  wheelHits=0;float normalZ=0;scene::Vec roadNormal{},wheelPoints[4]{},roadPoints[4]{};
+ const float rootZ=scene::world(root).p.z;
  for(int i=0;i<4;i++){
-  auto p=scene::world(wheels[i]).p;float radius=importedContacts?0:(i<2?27.11194f:45.11193f)*scene::world(root).scale;
+  if(!wheels[i])continue;
+  auto p=scene::world(wheels[i]).p;float radius=importedContacts?0:(stockRoadster?(i<2?27.11194f:45.11193f)*scene::world(root).scale:std::clamp(p.z-rootZ,10.f,55.f));
   if(measuredTyres){auto radial=scene::find(wheels[i],radiusNames[i]);if(!radial)return;radius=scene::distance(p,scene::world(radial).p);}
   wheelPoints[i]=p-scene::Vec{0,0,radius};scene::Vec end=p+scene::Vec{0,0,-radius-60},normal{};Form* hit{};
   bool found=road_contacts::ray(p+scene::Vec{0,0,8},end,normal,hit,car,player);
@@ -546,7 +774,7 @@ void updateDrive(){
   if(found&&normal.z>.35f){++wheelHits;normalZ+=normal.z;roadNormal=roadNormal+normal;roadPoints[i]=end;}
  }
  if(!arcadeOwns){
-  if(stockRoadster&&wheelHits<2)return;
+  if(stockUhmatt&&wheelHits<2)return;
   vehicle_motion::beforeOwnedMotion=road_fit_native::restore;
   if(!vehicle_motion::install()){log("Native vehicle motion guard refused; original driving retained");arcadeEnabled=false;return;}
   for(int i=0;i<4;i++){auto e=callOn(readFrequency,car,driveSequences[i]);savedFrequency[i]=(e.type==1&&std::isfinite(e.value.number)&&e.value.number>0&&e.value.number<=10)?float(e.value.number):0;}
@@ -556,7 +784,7 @@ void updateDrive(){
   arcadeOwns=true;driveState={};log("Continuous car handling acquired; native collision retained");
  }
  auto freqBefore=callOn(readFrequency,car,driveSequences[2]);
- float traction=wheelHits>=2?std::clamp(normalZ/4.f,0.f,1.f):0;
+ float traction=wheelHits>=2?std::clamp(normalZ/float(supports),0.f,1.f):0;
  auto fuel=callOn(getVar,car,"Fuel");
  float pedal=(h[1].triggerClaim?h[1].trigger:0)-(h[0].triggerClaim?h[0].trigger:0);
  // Fuel loss removes engine thrust, not braking. Keep the opposite pedal
@@ -609,6 +837,7 @@ void updateDrive(){
    }
    if(lost>=5 && !vehicleHit){
     for(int i=reverse?2:0,last=i+2;i<last;++i){
+     if(!wheels[i])continue;
      auto start=wheelPoints[i]+scene::Vec{0,0,30};auto end=start+direction*55;
      scene::Vec normal{};Form* object{};
      if(!road_contacts::ray(start,end,normal,object,car,player)||std::abs(normal.z)>.55f)continue;
@@ -640,13 +869,16 @@ void updateDrive(){
  // Original script multiplies StickX * TurnSpeed once per update, and flips
  // steering in reverse. Normalize the native turn rate by measured delta time.
  float divisor=result.reverse?.33f:1.f;
- float perUpdate=std::abs(steering)>.1f?std::abs(result.yawRate/steering)*std::clamp(dt,0.f,.05f)/divisor:0;
+ float perUpdate=std::abs(steering)>.0001f&&result.yawRate*steering*(result.reverse?-1.f:1.f)>0
+  ?std::abs(result.yawRate/steering)*std::clamp(dt,0.f,.05f)/divisor:0;
  variable("MaxTurnSpeed",perUpdate);
  // Wheel animation may follow speed, but desired travel is supplied separately
  // at native movement extraction, before collision. Clip wrap cannot add travel.
  float frequency=result.frequency;
  unsigned bits;memcpy(&bits,&frequency,4);if(savedFrequency[result.reverse?3:2]>0)callOn(setFrequency,car,driveSequences[result.reverse?3:2],bits);
- if(!testDir.empty()){
+ static ULONGLONG lastArcadeReport=0;
+ if(!testDir.empty()&&now-lastArcadeReport>=50){
+  lastArcadeReport=now;
   auto freqAfter=callOn(readFrequency,car,driveSequences[2]);std::ofstream out(testDir+"\\arcade-drive.json");out<<"{\"active\":true,\"pid\":"<<GetCurrentProcessId()<<",\"car\":"<<car->id<<",\"fuel\":"<<(fuel.type==1?fuel.value.number:-1)<<",\"live\":"<<live<<",\"pedal\":"<<pedal<<",\"wheelHits\":"<<wheelHits<<",\"traction\":"<<traction<<",\"speedMps\":"<<driveState.speed<<",\"yawRate\":"<<result.yawRate<<",\"frequency\":"<<result.frequency<<",\"frequencyBefore\":"<<freqBefore.value.number<<",\"frequencyAfter\":"<<freqAfter.value.number<<",\"rootZ\":"<<scene::world(root).p.z<<",\"wheelsZ\":[";for(int i=0;i<4;i++){if(i)out<<",";out<<wheelPoints[i].z;}out<<"],\"roadZ\":[";for(int i=0;i<4;i++){if(i)out<<",";out<<roadPoints[i].z;}out<<"]}";
  }
 }
@@ -839,7 +1071,10 @@ void indexVehicleFamilies(){
  sprintf_s(message,"Indexed %zu installed Uhmatt vehicle bases",fleetModels.size());
  log(message);
 }
+// TTR 1.2 ground driving uses the car mod's own seat, script and physics.
+#include "ground_driving_120.hpp"
 void __cdecl message(Message* m){
+ if(ground120){groundMessage(m);return;}
  if(m->type==DeferredInit){
   drivingFeature=fc_feature_client::enabled("Driving");
   getPlayer=compile("player",true);getMenu=compile("MenuMode",true);
@@ -892,15 +1127,15 @@ void __cdecl message(Message* m){
   log(ready?"Vehicle bridge ready":"Vehicle bridge failed");
  }
  if(m->type==PostLoadGame||m->type==NewGame){clear();bighorner_tack::nextStock=0;rideRestorePending=false;loaded=m->type==NewGame||m->data!=nullptr;auto p=call(getPlayer);player=p.type==2?p.value.form:nullptr;vehicle_glazing::subscribeProjectiles();}
- if(m->type==PreLoadGame||m->type==ExitMenu||m->type==ExitGame){restoreParked();parkedFits.clear();parkedScan=0;rideRestorePending=false;rideHostileRef=0;if(riding)stopRide(false);seatedPose=false;clear();loaded=false;player=nullptr;}
- if(m->type==PreLoadGame||m->type==ExitMenu||m->type==ExitGame)vehicle_glazing::clear();
+ if(m->type==PreLoadGame||m->type==ExitMenu||exitToDesktop(m->type)){restoreParked();parkedFits.clear();parkedScan=0;rideRestorePending=false;rideHostileRef=0;if(riding)stopRide(false);seatedPose=false;clear();loaded=false;player=nullptr;}
+ if(m->type==PreLoadGame||m->type==ExitMenu||exitToDesktop(m->type))vehicle_glazing::clear();
  if(m->type==MainLoop&&ready)syncVehicleFeatures();
  if(m->type==MainLoop&&loaded){vehicle_glazing::tick();}
  if(m->type==MainLoop&&controlsAvailable&&loaded){tick();if(!testDir.empty()){static ULONGLONG last=0;auto now=GetTickCount64();if(now-last>3000){last=now;vehicle_perf::write(testDir);}}}
 }
 }
-extern "C" __declspec(dllexport) void __cdecl FC_VehicleFeaturesChanged(bool driving,bool,bool){
- requestedModes=driving?DrivingMode:0u;
+extern "C" __declspec(dllexport) void __cdecl FC_VehicleFeaturesChanged(bool driving,bool flight,bool ride){
+ requestedModes=(driving?DrivingMode:0u)|(flight?FlightMode:0u)|((ride||driving||flight)?(BighornerMode|DeathclawMode):0u);
 }
 extern "C" __declspec(dllexport) bool __cdecl FC_VehicleActive(){return active&&(requestedModes.load()&mountedMode());}
 extern "C" __declspec(dllexport) unsigned __cdecl FC_VehicleInput(const char* name,int hand,int kind,float x,float y){
@@ -913,7 +1148,11 @@ extern "C" __declspec(dllexport) unsigned __cdecl FC_VehicleInput(const char* na
  if(nativeMenu&&pressed)menuHeld[hand][control]=true;
  if(!pressed)menuHeld[hand][control]=false;
  bool logicalValid=valid&&!(active&&menuHeld[hand][control]);
- bool radioOwns=control==2&&vehicle_radio::input(hand,logicalValid&&x>.5f,mounted&&!riding&&!handOccupied[hand]);
+ bool adjust=mounted&&cabin_seat::editing;
+ bool prompt=mounted&&cabin_seat::offer&&control==2&&hand==0;
+ if(adjust&&pressed)menuHeld[hand][control]=true;
+ if(adjust)logicalValid=valid;
+ bool radioOwns=!adjust&&!prompt&&control==2&&vehicle_radio::input(hand,logicalValid&&x>.5f,mounted&&!riding&&!handOccupied[hand]);
  if(control==0){
   // A squeeze belongs to the interaction where it STARTED. Carrying a native
   // magazine past the wheel/flight handle must not turn that held squeeze into
@@ -922,7 +1161,7 @@ extern "C" __declspec(dllexport) unsigned __cdecl FC_VehicleInput(const char* na
   if(!mounted||!logicalValid||x<.35f||handOccupied[hand]){h.gripClaim=false;h.rimPressAt=0;}
   else if(h.grip<=.65f&&x>.65f){
    h.gripClaim=controlNear[hand];
-   h.rimPressAt=!flying&&!riding?now:0;
+   h.rimPressAt=!riding?now:0;
   }
   h.grip=logicalValid?x:0;h.time=now;
  }if(control==1){
@@ -938,6 +1177,12 @@ extern "C" __declspec(dllexport) unsigned __cdecl FC_VehicleInput(const char* na
  if(control==2)vehicleOwns=mounted&&flying&&(!fittedFlightControls||controlHeld[hand])&&!weaponVisible&&!handOccupied[hand];
  if(control==3&&hand==0&&!flying)vehicleOwns=false; // deliberate native Y pause
  if(riding&&(control==1||control==2||control==5||(control==3&&hand==0)))vehicleOwns=false;
+ if(adjust||prompt){
+  if(pressed)inputDrain[hand][control]=true;
+  if(control==0){h.grip=0;h.gripClaim=false;h.rimPressAt=0;}
+  if(control==1){h.trigger=0;h.triggerClaim=false;}
+  vehicleOwns=true;
+ }
  vehicleOwns=vehicleOwns||radioOwns;
  if(vehicleOwns&&pressed&&!menuHeld[hand][control])inputDrain[hand][control]=true;
  bool consume=vehicleOwns||inputDrain[hand][control];if(!pressed)inputDrain[hand][control]=false;return consume?1:0;
@@ -947,7 +1192,10 @@ extern "C" __declspec(dllexport) bool __cdecl NVSEPlugin_Load(const NVSE* n){
  vehicle_glazing::events=static_cast<vehicle_glazing::Events*>(n->queryInterface(8));
  file=_fsopen((std::string(n->runtimeDirectory())+"FilthyCasualVehicles.log").c_str(),"w",_SH_DENYNO);
  rideArrays=static_cast<Arrays*>(n->queryInterface(5));scripts=static_cast<Scripts*>(n->queryInterface(6));commands=static_cast<Table*>(n->queryInterface(3));auto msgs=static_cast<Messaging*>(n->queryInterface(2));
- if(!scripts||!commands||!msgs||!build_adapter::verifiedTTWVR(GetModuleHandleW(L"TTWVR.dll")))return false;
+ const auto build=build_adapter::identifyTTWVR(GetModuleHandleW(L"TTWVR.dll"));
+ ground120=build==build_adapter::TtrBuild::V120;
+ if(ground120&&!build_adapter::enableInventory120(GetModuleHandleW(L"TTWVR.dll")))return false;
+ if(!scripts||!commands||!msgs||(!ground120&&build!=build_adapter::TtrBuild::V117))return false;
  wchar_t path[MAX_PATH]{};GetModuleFileNameW(GetModuleHandleW(L"FilthyCasualVehicles.dll"),path,MAX_PATH);auto slash=wcsrchr(path,L'\\');if(!slash)return false;*slash=0;
  arcadeEnabled=GetPrivateProfileIntW(L"Driving",L"ExperimentalArcadeHandling",0,(std::wstring(path)+L"\\FilthyCasualVehicles.ini").c_str())!=0;
  vehicle_glazing::candidate=GetPrivateProfileIntW(L"Glass",L"Experimental",0,(std::wstring(path)+L"\\FilthyCasualVehicles.ini").c_str())!=0;
@@ -976,6 +1224,7 @@ extern "C" __declspec(dllexport) const fc_provider::Provider* __cdecl FC_Control
 }
 
 extern "C" __declspec(dllexport) bool __cdecl FC_VehicleHandContact(int hand){return hand>=0&&hand<2&&controlHeld[hand];}
+extern "C" __declspec(dllexport) bool __cdecl FC_PassengerSeatsReady(){return ground120&&companionSeats.ready;}
 
 // Returns the last completed native carrier frame; MainLoop may snapshot it
 // to open UI, and post-publication consumers receive the current transaction.
@@ -997,3 +1246,16 @@ extern "C" __declspec(dllexport) bool __cdecl FC_NativeTrackingHook(const unsign
 
 
 extern "C" __declspec(dllexport) unsigned __cdecl FC_FeatureGateVersion(){return 1;}
+
+extern "C" __declspec(dllexport) unsigned __cdecl FC_CabinSeat(char* text,unsigned size,int command){
+ using namespace cabin_seat;
+ if(command==0){
+  std::lock_guard<std::mutex> g(hudLock);
+  if(hud.empty())return 0;
+  strncpy_s(text,size,hud.c_str(),_TRUNCATE);return 1;
+ }
+ if(!cabin_seat::ref||!active||!car||car->id!=cabin_seat::ref)return 0;
+ if(command==2)pending=true;
+ if(text&&size)strncpy_s(text,size,label.c_str(),_TRUNCATE);
+ return 1;
+}

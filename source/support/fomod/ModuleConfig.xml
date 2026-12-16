@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://qconsulting.ca/fo3/ModConfig5.0.xsd">
+  <moduleName>Filthy Casuals Support Logger</moduleName>
+  <requiredInstallFiles>
+    <file source="NVSE/Plugins/000_FilthyCasualsSupport.dll" destination="NVSE/Plugins/000_FilthyCasualsSupport.dll" />
+    <file source="Support-Logger-README.txt" destination="Support-Logger-README.txt" />
+    <file source="Support-Logger-LICENSE.txt" destination="Support-Logger-LICENSE.txt" />
+  </requiredInstallFiles>
+</config>

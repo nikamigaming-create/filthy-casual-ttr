@@ -1,0 +1,23 @@
+int menuID
+int index
+ref blueprint
+ref handler
+int pluginIndex
+begin function {menuID}
+  if FCCityPlansEnabled == 0
+    return
+  endif
+  let pluginIndex := GetModIndex "Filthy City Plans.esp"
+  let handler := CompileScript "FilthyCasual/City/Register.txt"
+  if handler == 0
+    return
+  endif
+  let index := player.GetNumItems
+  while index > 0
+    let index := index - 1
+    let blueprint := player.GetInventoryObject index
+    if eval blueprint && (GetSourceModIndex blueprint) == pluginIndex
+      Call handler blueprint 1
+    endif
+  loop
+end

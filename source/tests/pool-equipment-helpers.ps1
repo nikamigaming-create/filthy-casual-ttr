@@ -31,6 +31,13 @@ function Pool-Look([double[]]$Target,[int]$Duration=1000){
 }
 function Load-PoolEquipment {
  Send-XR @('capture off','pace free 60','input clear','head pose 0 1.1 0 0 -15 0')
+ if($privateQA -and $env:FC_QA_INITIAL_SAVE -eq 'FC_Stocked'){
+  Park-Hands
+  Assert-Equal (Get-Native 'player.GetInCell GSProspectorSaloonInterior') 1 'Stocked saloon loaded'
+  Send-Game @('CloseAllMenus','player.SetWeaponOut 0')|Out-Null
+  Start-Sleep -Milliseconds 800
+  return
+ }
  Start-Sleep -Seconds 12
  Send-Game @('load SC_QA_fixture')|Out-Null
  Start-Sleep -Seconds 5

@@ -1,0 +1,16 @@
+--- a/plugin.cpp
++++ b/plugin.cpp
+@@ -990,6 +990,13 @@
+     state<<"{\"pid\":"<<GetCurrentProcessId()<<",\"openHand\":"<<openHand<<",\"aidHand\":"<<aidHand.load()<<",\"weaponHand\":"<<weaponHand.load()<<",\"heightMenu\":"<<(heightMenu?"true":"false")<<",\"heightOffset\":"<<heightOffset.load()<<",\"physicalHeight\":"<<physicalHeight.load()<<",\"menu\":"<<number(getMenu)<<",\"uiEpoch\":"<<uiEpoch.load();
+     state<<",\"dialoguePlacements\":"<<presentation_adapter::placements.load()<<",\"dialogueTargetDistance\":"<<presentation_adapter::lastDistance.load()<<",\"dialogueSideDegrees\":"<<presentation_adapter::lastAngle.load();
+     tutorialDiagnostics(state);presentation_adapter::diagnostics(state);reload_trace_adapter::diagnostics(state);physical_reload_adapter::diagnostics(state);
++    {const auto d=native_worldmag_recovery::readInsertion();state<<",\"insertion\":{\"valid\":"<<(d.valid?"true":"false");
++     if(d.valid){auto t=physical_reload_adapter::trackingPoint({d.rest.p[0],d.rest.p[1],d.rest.p[2]});auto h=physical_reload_adapter::trackingPoint({d.held.p[0],d.held.p[1],d.held.p[2]});
++      state<<",\"target\":["<<t.x<<","<<t.y<<","<<t.z<<"],\"held\":["<<h.x<<","<<h.y<<","<<h.z<<"]";
++      scene::Transform rest{},held{};memcpy(&rest,&d.rest,sizeof(rest));memcpy(&held,&d.held,sizeof(held));
++      state<<",\"restBasis\":";physical_reload_adapter::trackingBasis(state,rest);state<<",\"heldBasis\":";physical_reload_adapter::trackingBasis(state,held);}
++     state<<",\"pouchValid\":"<<(d.pouchValid?"true":"false");if(d.pouchValid){auto p=physical_reload_adapter::trackingPoint({d.pouch[0],d.pouch[1],d.pouch[2]});state<<",\"pouchTarget\":["<<p.x<<","<<p.y<<","<<p.z<<"]";}state<<"}";}
++
+     {DialogueAnchor anchor{};bool valid=presentation_adapter::readSpeaker(anchor);state<<",\"speakerSourceId\":"<<presentation_adapter::speakerId<<",\"speakerFrameUpdates\":"<<presentation_adapter::speakerFrameUpdates.load()<<",\"speakerNameActive\":"<<(valid?"true":"false")<<",\"speakerNameTracking\":["<<anchor.position[0]<<","<<anchor.position[1]<<","<<anchor.position[2]<<"]";
+      using Debug=void(__cdecl*)(char*,unsigned);auto layer=GetModuleHandleW(L"SeatedInput.dll");auto debug=layer?reinterpret_cast<Debug>(GetProcAddress(layer,"SC_LabelDebug")):nullptr;
+      if(debug){char json[512]{};debug(json,sizeof(json));state<<",\"speakerNameCrop\":"<<json;}}

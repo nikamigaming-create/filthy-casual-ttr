@@ -1,0 +1,115 @@
+int fcoperation
+int fcindex
+int fccount
+int fcfreeMode
+ref fclist
+ref fcitem
+ref fcfn
+ref fcfreeFlag
+ref fcplansEnabled
+int fccity
+int fcPlanId
+string_var fcCategory
+begin function {fcoperation, fcindex}
+  SetFunctionValue 0
+  let fccity := GetModIndex "Filthy City Plans.esp"
+  if fccity < 255
+    let fcfreeFlag := GetFormFromMod "Filthy City Plans.esp" "000901"
+    let fcplansEnabled := GetFormFromMod "Filthy City Plans.esp" "000900"
+    if eval fcfreeFlag && fcplansEnabled && (GetGlobalValue fcfreeFlag) && (GetGlobalValue fcplansEnabled)
+      let fcfreeMode := 1
+    endif
+  endif
+  if fcoperation == 0 && aaaObjectPlaceingQuest.Stage == 0
+    let fcfn := CompileScript "FilthyCasual/Forts/OpenCatalog.txt"
+    if eval !fcfn
+      return
+    endif
+    if eval (Call fcfn) == 0
+      return
+    endif
+  endif
+  if aaaObjectPlaceingQuest.Stage != 2
+    return
+  endif
+  if fcoperation == 3
+    if fcindex != -1 && fcindex != 1
+      return
+    endif
+    if fcfreeMode
+      let fcfn := CompileScript "FilthyCasual/City/FreeCatalog.txt"
+      let fcindex := fcindex * 2
+      if fcfn
+        SetFunctionValue (Call fcfn fcindex)
+      endif
+    else
+      SetFunctionValue (Call aaaWFBuildCatFN fcindex)
+    endif
+    return
+  endif
+  let fclist := aaaObjectPlaceingQuest.FormList
+  if eval !fclist
+    return
+  endif
+  let fccount := ListGetCount fclist
+  if fcoperation == 0 || fcoperation == 5
+    SetFunctionValue fccount
+    return
+  elseif fcoperation == 4
+    SetFunctionValue fclist
+    return
+  elseif fcoperation == 6
+    if fcfreeMode && fclist != aaaWFAllPreviews
+      let fcCategory := GetEditorID fclist
+      SetFunctionValue (sv_SubString fcCategory 10)
+    elseif fcfreeMode
+      SetFunctionValue "Fort equipment"
+    else
+      SetFunctionValue aaaWFBuildCat
+    endif
+    return
+  endif
+  if fcindex < 0 || fcindex >= fccount
+    return
+  endif
+  let fcitem := ListGetNthForm fclist fcindex
+  if eval !fcitem
+    return
+  endif
+  if fcoperation == 7
+    ; Resolve the highlighted world form without changing the active preview.
+    SetFunctionValue (ListGetNthForm fclist fcindex)
+    return
+  endif
+  if fcoperation == 1
+    if fclist == aaaWFFortPlansForm
+      let fcitem := ListGetNthForm aaaWFFortPlanItems fcindex
+    elseif fcfreeMode
+      if fclist == aaaWFAllPreviews
+        let fcitem := ListGetNthForm aaaWFAllPlans fcindex
+      else
+        let fcPlanId := (GetLocalRefIndex fcitem) - 4194304
+        let fcitem := BuildRef fccity fcPlanId
+      endif
+    endif
+    if eval !fcitem
+      let fcitem := ListGetNthForm fclist fcindex
+    endif
+    let fcCategory := GetName fcitem
+    if eval (sv_Length fcCategory) == 0
+      let fcCategory := GetEditorID fcitem
+    endif
+    SetFunctionValue fcCategory
+  elseif fcoperation == 2
+    if fcfreeMode
+      let fcfn := CompileScript "FilthyCasual/City/FreeCatalog.txt"
+      if fcfn
+        SetFunctionValue (Call fcfn 3 fcindex)
+      endif
+    else
+      set aaaObjectPlaceingQuest.FormListIndex to fcindex
+      set aaaObjectPlaceingQuest.NextObject to 1
+      SetFunctionValue 1
+    endif
+  endif
+end

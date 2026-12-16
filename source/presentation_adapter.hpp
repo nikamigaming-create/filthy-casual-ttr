@@ -16,7 +16,7 @@ namespace presentation_adapter {
 using Vec=scene::Vec;
 struct Pose {Vec position;float rotation[4];bool valid;unsigned char pad[3];};
 static_assert(sizeof(Pose)==32);
-inline unsigned char* base=nullptr;inline std::atomic<bool> enabled{false};
+inline unsigned char* base=nullptr;inline bool is120=false;inline std::atomic<bool> enabled{false};
 inline thread_local float targetDistance=0;
 inline std::atomic<unsigned> placements{0};
 inline std::atomic<float> lastDistance{0},lastAngle{0};
@@ -35,14 +35,14 @@ inline void setSpeaker(unsigned id,Vec world){
  speakerWorld=world;
 }
 inline Vec* __fastcall publishSpeaker(void* manager,void*,Vec* out,const Vec* world){
- auto convert=reinterpret_cast<Vec*(__thiscall*)(void*,Vec*,const Vec*)>(base+0x711040);
+ auto convert=reinterpret_cast<Vec*(__thiscall*)(void*,Vec*,const Vec*)>(base+(is120?0x8A7DE0u:0x711040u));
  auto result=convert(manager,out,world);
  if(!enabled)return result;
  ++speakerFrameUpdates;
  std::lock_guard<std::mutex> lock(speakerMutex);
- if(speakerId&&reinterpret_cast<int(__cdecl*)()>(base+0xDFE4)()==0x3F1){
+ if(speakerId&&reinterpret_cast<int(__cdecl*)()>(base+(is120?0x1004Bu:0xDFE4u))()==0x3F1){
   Vec point{};convert(manager,&point,&speakerWorld);
-  const auto eye=*reinterpret_cast<Vec*>(static_cast<unsigned char*>(manager)+0x20);
+  const auto eye=*reinterpret_cast<Vec*>(static_cast<unsigned char*>(manager)+(is120?0x60u:0x20u));
   speakerAnchor={speakerEpoch,{point.x,point.y,point.z},{eye.x,eye.y,eye.z}};
   speakerPublished=GetTickCount64();
  }
@@ -98,23 +98,23 @@ inline void testScopeSchedule(bool inFrame){
  auto settings=reinterpret_cast<unsigned char*(__cdecl*)()>(b+0xB235)();settings[0x541]=inFrame?1:0;
 }
 inline Vec* __fastcall targetToTracking(void* manager,void*,Vec* out,const Vec* world){
- auto result=reinterpret_cast<Vec*(__thiscall*)(void*,Vec*,const Vec*)>(base+0x711040)(manager,out,world);
+ auto result=reinterpret_cast<Vec*(__thiscall*)(void*,Vec*,const Vec*)>(base+(is120?0x8A7DE0u:0x711040u))(manager,out,world);
  if(!enabled)return result;
- const auto head=*reinterpret_cast<Vec*>(static_cast<unsigned char*>(manager)+0x20);
+ const auto head=*reinterpret_cast<Vec*>(static_cast<unsigned char*>(manager)+(is120?0x60u:0x20u));
  targetDistance=scene::distance(*result,head);
  speakerTracking=*result;
  return result;
 }
 inline bool __cdecl besideSpeaker(const Pose* head,const Vec* toward,Pose* out,Vec* direction,float nativeDegrees){
- const auto place=reinterpret_cast<bool(__cdecl*)(const Pose*,const Vec*,Pose*,Vec*,float)>(base+0x707220);
+ const auto place=reinterpret_cast<bool(__cdecl*)(const Pose*,const Vec*,Pose*,Vec*,float)>(base+(is120?0x89C3C0u:0x707220u));
  if(!enabled)return place(head,toward,out,direction,nativeDegrees);
  Vec offset=*toward;
  // Only Dialogue (3F1). Other target panels keep their native placement.
- int menu=reinterpret_cast<int(__cdecl*)()>(base+0xDFE4)();
+ int menu=reinterpret_cast<int(__cdecl*)()>(base+(is120?0x1004Bu:0xDFE4u))();
  if(menu==0x3F1&&std::isfinite(targetDistance)&&targetDistance>0.01f){
-  const auto settings=reinterpret_cast<unsigned char*(__cdecl*)()>(base+0xB235)();
-  float distance=*reinterpret_cast<float*>(settings+0x5E8);
-  float width=*reinterpret_cast<float*>(settings+0x5E4);
+  const auto settings=reinterpret_cast<unsigned char*(__cdecl*)()>(base+(is120?0xAC870u:0xB235u))();
+  float distance=*reinterpret_cast<float*>(settings+(is120?0x614u:0x5E8u));
+  float width=*reinterpret_cast<float*>(settings+(is120?0x610u:0x5E4u));
   if(std::isfinite(distance)&&distance>=0.75f&&std::isfinite(width)&&width>0){
    // Clear the speaker's silhouette by the panel's half-width plus a small
    // body margin. Choose whichever side has more forward-view space.
@@ -148,38 +148,46 @@ inline const char* install(bool configured=false){
  char test[8]{};const bool privateTest=GetEnvironmentVariableA("SC_TEST_PRESENTATION",test,8)&&!strcmp(test,"1");
  if(!configured&&!privateTest)return "world panels disabled by configuration";
  if(base)return "already installed";
- auto b=build_adapter::heldModule();if(!b)return "refused unsupported build";
+ auto b=build_adapter::inventory120?build_adapter::inventory120:build_adapter::heldModule();if(!b)return "refused unsupported build";
+ const bool v120=build_adapter::inventory120!=nullptr;
  const unsigned char conversion[]={0x83,0xEC,0x60,0x56,0x8B,0xF1,0x57};
  const unsigned char helper[]={0x55,0x8B,0xEC,0x83,0xE4,0xF8,0x83,0xEC,0x5C};
- if(!callMatches(b+0x70A534,b+0x2A400)||!callMatches(b+0x70A602,b+0x13C5)||!trackingConversionVerified(b+0x711040,conversion,sizeof(conversion))||memcmp(b+0x707220,helper,sizeof(helper)))return "refused dialogue call guards";
- if(!callMatches(b+0x70FE06,b+0x2A400))return "refused speaker publication guard";
+ const unsigned rvaTargetCall=v120?0x89F7C4u:0x70A534u;
+ const unsigned rvaTargetThunk=v120?0x3092Cu:0x2A400u;
+ const unsigned rvaPlaceCall=v120?0x89F892u:0x70A602u;
+ const unsigned rvaPlaceThunk=v120?0x1442u:0x13C5u;
+ const unsigned rvaToTracking=v120?0x8A7DE0u:0x711040u;
+ const unsigned rvaPlaceFn=v120?0x89C3C0u:0x707220u;
+ const unsigned rvaSpeakerCall=v120?0x8A6B66u:0x70FE06u;
+ if(!callMatches(b+rvaTargetCall,b+rvaTargetThunk)||!callMatches(b+rvaPlaceCall,b+rvaPlaceThunk)||!trackingConversionVerified(b+rvaToTracking,conversion,sizeof(conversion))||memcmp(b+rvaPlaceFn,helper,sizeof(helper)))return "refused dialogue call guards";
+ if(!callMatches(b+rvaSpeakerCall,b+rvaTargetThunk))return "refused speaker publication guard";
  // Reserve both sites before changing either; install only at DeferredInit.
  DWORD old1{},old2{};
- if(!VirtualProtect(b+0x70A534,5,PAGE_EXECUTE_READWRITE,&old1))return "refused target protection";
- if(!VirtualProtect(b+0x70A602,5,PAGE_EXECUTE_READWRITE,&old2)){DWORD ignored;VirtualProtect(b+0x70A534,5,old1,&ignored);return "refused pose protection";}
- base=b;
- // Read-only lens probe, only in this explicitly enabled diagnostic route.
- if(privateTest&&callMatches(b+0x3D78CE,b+0x1F96)){
+ if(!VirtualProtect(b+rvaTargetCall,5,PAGE_EXECUTE_READWRITE,&old1))return "refused target protection";
+ if(!VirtualProtect(b+rvaPlaceCall,5,PAGE_EXECUTE_READWRITE,&old2)){DWORD ignored;VirtualProtect(b+rvaTargetCall,5,old1,&ignored);return "refused pose protection";}
+ base=b;is120=v120;
+ // Read-only lens probe, only in this explicitly enabled diagnostic route (1.1.7).
+ if(!v120&&privateTest&&callMatches(b+0x3D78CE,b+0x1F96)){
   DWORD old{};if(VirtualProtect(b+0x3D78CE,5,PAGE_EXECUTE_READWRITE,&old)){
    int rel=int(reinterpret_cast<unsigned char*>(&inspectLens)-(b+0x3D78D3));memcpy(b+0x3D78CF,&rel,4);
    FlushInstructionCache(GetCurrentProcess(),b+0x3D78CE,5);DWORD ignored;VirtualProtect(b+0x3D78CE,5,old,&ignored);
   }
  }
- int first=int(reinterpret_cast<unsigned char*>(&targetToTracking)-(b+0x70A539));
- int second=int(reinterpret_cast<unsigned char*>(&besideSpeaker)-(b+0x70A607));
- memcpy(b+0x70A535,&first,4);memcpy(b+0x70A603,&second,4);
- FlushInstructionCache(GetCurrentProcess(),b+0x70A534,5);FlushInstructionCache(GetCurrentProcess(),b+0x70A602,5);
- DWORD ignored;VirtualProtect(b+0x70A602,5,old2,&ignored);VirtualProtect(b+0x70A534,5,old1,&ignored);
+ int first=int(reinterpret_cast<unsigned char*>(&targetToTracking)-(b+rvaTargetCall+5));
+ int second=int(reinterpret_cast<unsigned char*>(&besideSpeaker)-(b+rvaPlaceCall+5));
+ memcpy(b+rvaTargetCall+1,&first,4);memcpy(b+rvaPlaceCall+1,&second,4);
+ FlushInstructionCache(GetCurrentProcess(),b+rvaTargetCall,5);FlushInstructionCache(GetCurrentProcess(),b+rvaPlaceCall,5);
+ DWORD ignored;VirtualProtect(b+rvaPlaceCall,5,old2,&ignored);VirtualProtect(b+rvaTargetCall,5,old1,&ignored);
  DWORD oldSpeaker{};
- if(VirtualProtect(b+0x70FE06,5,PAGE_EXECUTE_READWRITE,&oldSpeaker)){
-  int rel=int(reinterpret_cast<unsigned char*>(&publishSpeaker)-(b+0x70FE0B));memcpy(b+0x70FE07,&rel,4);
-  FlushInstructionCache(GetCurrentProcess(),b+0x70FE06,5);VirtualProtect(b+0x70FE06,5,oldSpeaker,&ignored);
+ if(VirtualProtect(b+rvaSpeakerCall,5,PAGE_EXECUTE_READWRITE,&oldSpeaker)){
+  int rel=int(reinterpret_cast<unsigned char*>(&publishSpeaker)-(b+rvaSpeakerCall+5));memcpy(b+rvaSpeakerCall+1,&rel,4);
+  FlushInstructionCache(GetCurrentProcess(),b+rvaSpeakerCall,5);VirtualProtect(b+rvaSpeakerCall,5,oldSpeaker,&ignored);
  }
  // The scope capture and fix are exercised only in the isolated fixture.
 #ifdef FC_SCOPE_DIAGNOSTICS
- if(privateTest&&!scope_surface_adapter::install(b))return "world panels: scope test guard refused";
+ if(!v120&&privateTest&&!scope_surface_adapter::install(b))return "world panels: scope test guard refused";
 #endif
- if(!floating_hud_adapter::install(b))return "dialogue installed; floating HUD guards refused";
- return "installed dialogue placement and stable world HUDs with loot paging";
+ if(!floating_hud_adapter::install(b,v120))return "dialogue installed; floating HUD guards refused";
+ return v120?"TTR 1.2 installed dialogue placement and stable world HUDs":"installed dialogue placement and stable world HUDs with loot paging";
 }
 }

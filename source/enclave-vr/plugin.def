@@ -1,0 +1,12 @@
+EXPORTS
+NVSEPlugin_Query
+NVSEPlugin_Load
+FC_InteractionProviderV1
+FC_ControlsProviderV1
+FC_EnclaveMode
+FC_FortMessages
+
+FC_FieldHandContact
+
+FC_NativePoseOwner
+FC_NativePoseSubscribe

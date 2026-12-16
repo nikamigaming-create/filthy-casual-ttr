@@ -1,0 +1,5 @@
+string_var key
+int value
+begin function {key,value}
+SetFunctionValue (SetModLocalData key value)
+end

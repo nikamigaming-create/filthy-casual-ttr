@@ -5,7 +5,7 @@
 // character collision/gravity. This controller never teleports a vehicle.
 namespace arcade_drive {
 struct Config {float topSpeed=16,reverseSpeed=4,acceleration=9,braking=24,coast=.22f,steerDegrees=30,wheelbase=3.55f,drag=.0018f;};
-struct State {float speed=0,steer=0;};
+struct State {float speed=0,steer=0;int brakingDirection=0;};
 struct Result {float yawRate=0,frequency=0;bool reverse=false;};
 // Remember an uphill approach through the last axle leaving a crest.
 // The vertical impulse goes to the native character controller once.
@@ -37,14 +37,22 @@ inline float approach(float value,float target,float amount){return value+std::c
 inline Result step(State& s,const Config& c,float pedal,float steering,float contact,float dt,bool live){
  if(!std::isfinite(dt)||dt<=0)return {};dt=std::min(dt,.05f);
  if(!std::isfinite(contact))contact=0;contact=std::clamp(contact,0.f,1.f);
- pedal=live?axis(pedal):0;steering=live?axis(steering):0;
+ // Steering is already normalized by the rim/stick handoff. A second
+ // dead zone here makes the visible wheel turn while the car goes straight.
+ pedal=live?axis(pedal):0;
+ // A continuous brake input cannot become propulsion when speed reaches zero.
+ const int direction=pedal>0?1:pedal<0?-1:0;
+ if(live&&direction!=s.brakingDirection)s.brakingDirection=0;
+ if(s.speed*pedal<0)s.brakingDirection=direction;
+ if(s.brakingDirection&&s.speed==0)pedal=0;
+ steering=live&&std::isfinite(steering)?std::clamp(steering,-1.f,1.f):0;
  s.steer=approach(s.steer,steering,dt*7.f);
  // Neutral is a free roll, not a commanded zero-speed cruise target. Rolling
  // resistance needs tyre contact; air drag remains in flight. Integrate the
  // quadratic drag analytically so changing render cadence does not change it.
  if(!live){s.speed=approach(s.speed,0,c.braking*dt);}
  else if(s.speed*pedal<0){
-  // Opposite pedal brakes to zero before reversing on a later update.
+  // Reverse requires a fresh squeeze once stopped.
   s.speed=approach(s.speed,0,c.braking*std::abs(pedal)*contact*dt);
  }else{
   float v=std::abs(s.speed),rolling=std::max(0.f,c.coast)*contact,drag=std::max(0.f,c.drag);

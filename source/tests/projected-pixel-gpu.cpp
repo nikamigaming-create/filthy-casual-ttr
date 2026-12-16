@@ -4,6 +4,7 @@
 #include <cassert>
 #include <cstdio>
 #include <cstring>
+#define FC_SHADER_DIAGNOSTICS
 #include "projected_lighting.hpp"
 #pragma comment(lib,"d3d9.lib")
 #pragma comment(lib,"user32.lib")
@@ -183,6 +184,57 @@ int main(int argc,char** argv){
   readback->UnlockRect();printf("eye %.1f wrist hit %.0f empty changed %u wall lit %u\n",eyeOffset,nearHit,emptyChanged,wallLit);
   if(emptyChanged||wallLit!=W/2*H)return 4;
  }
+ // A lit shaft in clear air must stop at a foreground wall before the lens.
+ depth->LockRect(0,&lock,nullptr,0);
+ for(unsigned y=0;y<H;++y)for(unsigned x=0;x<W;++x)
+  reinterpret_cast<float*>(static_cast<char*>(lock.pBits)+y*lock.Pitch)[x]=x<W/2?1.f:.1f;
+ depth->UnlockRect(0);
+ assert(SUCCEEDED(d->ColorFill(rt,nullptr,0xff000000)));assert(copyScene(d));
+ float volume[64]{};volume[0]=volume[5]=65;volume[10]=100;volume[15]=1;
+ volume[18]=25;volume[19]=300;volume[22]=1;volume[23]=.95f;volume[27]=.99f;
+ volume[24]=volume[25]=volume[26]=volume[49]=1;
+ d->BeginScene();assert(composite(d,depth,volume,full));d->EndScene();
+ assert(SUCCEEDED(d->GetRenderTargetData(rt,readback)));readback->LockRect(&lock,nullptr,D3DLOCK_READONLY);
+ unsigned airPixels=0,foregroundLeaks=0;
+ std::vector<DWORD> shaft(W*H);
+ for(unsigned y=0;y<H;++y)for(unsigned x=0;x<W;++x){
+  shaft[y*W+x]=reinterpret_cast<DWORD*>(static_cast<char*>(lock.pBits)+y*lock.Pitch)[x];
+  const DWORD value=shaft[y*W+x]&255;
+  if(x<W/2)airPixels+=value>1;else foregroundLeaks+=value!=0;
+ }
+ readback->UnlockRect();printf("bounded volume: %u air pixels, %u foreground leaks\n",airPixels,foregroundLeaks);
+ if(!airPixels||airPixels>=W*H/4||foregroundLeaks)return 8;
+ // A blocked surface sample must not stamp a second silhouette into clear air.
+ IDirect3DTexture9* blocker=nullptr;
+ assert(SUCCEEDED(d->CreateTexture(1,1,1,0,D3DFMT_R32F,D3DPOOL_MANAGED,&blocker,nullptr)));
+ blocker->LockRect(0,&lock,nullptr,0);*static_cast<float*>(lock.pBits)=0;blocker->UnlockRect(0);
+ // Only the far surface (z=100) is blocked. The four scattering samples are closer.
+ volume[42]=.01f;volume[43]=-.99f;volume[47]=volume[48]=1;
+ d->SetTexture(2,blocker);
+ assert(SUCCEEDED(d->ColorFill(rt,nullptr,0xff000000)));assert(copyScene(d));
+ d->BeginScene();assert(composite(d,depth,volume,full));d->EndScene();
+ assert(SUCCEEDED(d->GetRenderTargetData(rt,readback)));readback->LockRect(&lock,nullptr,D3DLOCK_READONLY);
+ unsigned phantom=0;
+ for(unsigned y=0;y<H;++y){
+  auto pixels=reinterpret_cast<DWORD*>(static_cast<char*>(lock.pBits)+y*lock.Pitch);
+  for(unsigned x=0;x<W/2;++x)phantom+=pixels[x]!=shaft[y*W+x];
+ }
+ readback->UnlockRect();
+ printf("surface shadow duplicated into clear air: %u pixels\n",phantom);
+ if(phantom)return 9;
+ // Now block the entire column, including all four scattering samples.
+ volume[42]=0;volume[43]=.5f;
+ assert(SUCCEEDED(d->ColorFill(rt,nullptr,0xff000000)));assert(copyScene(d));
+ d->BeginScene();assert(composite(d,depth,volume,full));d->EndScene();
+ assert(SUCCEEDED(d->GetRenderTargetData(rt,readback)));readback->LockRect(&lock,nullptr,D3DLOCK_READONLY);
+ unsigned leaks=0;
+ for(unsigned y=0;y<H;++y){
+  auto pixels=reinterpret_cast<DWORD*>(static_cast<char*>(lock.pBits)+y*lock.Pitch);
+  for(unsigned x=0;x<W;++x)leaks+=(pixels[x]&0xffffff)!=0;
+ }
+ readback->UnlockRect();d->SetTexture(2,nullptr);blocker->Release();
+ printf("fully blocked shaft leaks: %u pixels\n",leaks);
+ if(leaks)return 10;
  d->SetRenderTarget(1,nullptr);auxiliary->Release();release();depth->Release();readback->Release();upload->Release();rt->Release();d->Release();api->Release();DestroyWindow(win);
  puts("PASS actual flashlight shader preserves geometry pixel positions across full, reduced and offset viewports");
 }

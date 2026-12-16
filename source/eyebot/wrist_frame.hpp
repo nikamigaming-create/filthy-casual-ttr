@@ -6,11 +6,20 @@ namespace eyebot::wrist_frame {
 constexpr uint32_t Width = 256, Height = 256;
 constexpr unsigned Visible = 1, Focused = 2;
 enum FilthyPage : uint8_t { NoPage, General, Eyebot, Voice, Pool, Workshop, Equipment };
-enum PointerTarget : uint8_t { PointerMiss, CategoryTab, GeneralTab, EyebotTab, VoiceTab, PoolTab, WorkshopTab, EquipmentTab,
-    Row0,Row1,Row2,Row3,Row4,BackButton,LessButton,MoreButton,StockStatsTab,StockItemsTab,StockDataTab };
+enum PointerTarget : uint8_t {
+    PointerMiss, CategoryTab, GeneralTab, EyebotTab, VoiceTab, PoolTab, WorkshopTab, EquipmentTab,
+    Row0, Row1, Row2, Row3, Row4, Row5, Row6,
+    Row0Dec, Row1Dec, Row2Dec, Row3Dec, Row4Dec, Row5Dec, Row6Dec,
+    Row0Inc, Row1Inc, Row2Inc, Row3Inc, Row4Inc, Row5Inc, Row6Inc,
+    SubTab0, SubTab1, SubTab2, SubTab3, SubTab4, SubTab5,
+    BackButton, LessButton, MoreButton, StockStatsTab, StockItemsTab, StockDataTab
+};
 constexpr unsigned StockTabTargets = 0x200;
-// Logical centers match FilthyPages in the native 960 x 768 menu.
-constexpr PointerTarget fullMenuPointer(float u,float v,uint8_t tabs=0x7e,bool compact=false,bool stockTabs=false) {
+// Bits 10..12 of layout carry the active flat modular sub-tab count (0..6).
+constexpr unsigned SubTabCountShift = 10;
+constexpr unsigned SubTabCountMask = 7u << SubTabCountShift;
+// Logical centers match FilthyPages and general_settings.xml in the native 960 x 768 menu.
+constexpr PointerTarget fullMenuPointer(float u,float v,uint8_t tabs=0x7e,bool compact=false,bool stockTabs=false,unsigned subTabCount=0) {
     if (v >= .87f && v <= .94f) {
         if (u >= .805f && u <= .94f) return CategoryTab;
         if (stockTabs) {
@@ -20,12 +29,24 @@ constexpr PointerTarget fullMenuPointer(float u,float v,uint8_t tabs=0x7e,bool c
         }
     }
     const float x=u*960.f,y=v*768.f;
-    if(x>=60 && x<=(compact?590:900) && y>=145 && y<452){
-        const int offset=int(y-145);
-        if(offset%63<55)return PointerTarget(Row0+offset/63);
+    if (subTabCount > 1 && y >= 82.f && y <= 130.f && x >= 50.f && x <= 910.f) {
+        const float span = 840.f / float(subTabCount);
+        const int idx = int((x - 60.f) / span);
+        if (idx >= 0 && idx < int(subTabCount)) return PointerTarget(SubTab0 + idx);
     }
-    if(y>=578 && y<=618){
-        if(x>=85 && x<=215)return BackButton;
+    if(x>=60 && x<=(compact?590:900) && y>=156 && y<520){
+        const int offset=int(y-156);
+        const int r=offset/52;
+        if(r>=0 && r<7 && offset%52<46){
+            if (!compact && subTabCount > 0) {
+                if (x >= 520.f && x <= 595.f) return PointerTarget(Row0Dec + r);
+                if (x >= 800.f && x <= 900.f) return PointerTarget(Row0Inc + r);
+            }
+            return PointerTarget(Row0+r);
+        }
+    }
+    if(y>=586 && y<=628){
+        if(!subTabCount && x>=85 && x<=215)return BackButton;
         if(x>=332 && x<=418)return LessButton;
         if(x>=448 && x<=533)return MoreButton;
     }

@@ -7,6 +7,7 @@ using namespace fc_controls;
 int main(){
  Profile p,roundtrip;assert(decode(encode(p),roundtrip));assert(encode(p)==encode(roundtrip));assert(!decode("FilthyCasualControls 9\n",roundtrip));auto saved=encode(roundtrip);assert(!decode(encode(p)+"junk",roundtrip));assert(encode(roundtrip)==saved);
  std::ostringstream old;old<<"FilthyCasualControls 1\n";for(int i=0;i<24;i++)old<<i<<' '<<(i<19?i:7)<<" -1 0 600\n";Profile migrated;assert(decode(old.str(),migrated));assert(migrated.bindings[19].source==19&&migrated.bindings[20].source==20);for(int i=21;i<26;i++)assert(migrated.bindings[i].source==7);
+ std::ostringstream legacy3;legacy3<<"FilthyCasualControls 3\n1\nonfoot\n";for(int i=0;i<26;i++)legacy3<<i<<" -1 -1 0 600\n";Profiles migrated3;assert(decode(legacy3.str(),migrated3));assert(migrated3.get("onfoot").bindings[26].source==-1);migrated3.get("onfoot").bindings[26]={9,1,Hold,800};Profiles round4;assert(decode(encode(migrated3),round4));assert(round4.get("onfoot").bindings[26].source==9);
  Frame f;for(auto&v:f)v.active=true;Engine e;e.profile.bindings[5]={7,-1,Level,600};e.update(f,0,false);f[7].value=.8f;e.update(f,10,false);assert(e.output[5].value==.8f);e.update(f,20,true);e.update(f,30,false);assert(e.output[5].value==0);f[7].value=0;e.update(f,40,false);f[7].value=1;e.update(f,50,false);assert(e.output[5].value==1);
  e.profile.bindings[5]={7,2,Hold,600};e.reset();f={};for(auto&v:f)v.active=true;e.update(f,100,false);f[7].value=f[2].value=1;e.update(f,200,false);e.update(f,799,false);assert(!e.output[5].value);e.update(f,800,false);assert(e.output[5].value==1);f[2].value=0;e.update(f,900,false);assert(!e.output[5].value);f[7].active=false;e.update(f,950,false);assert(!e.output[5].active);
  e.profile.bindings[19]={20,19,DoubleTap,450};e.reset();f={};for(auto&v:f)v.active=true;f[19].value=1;e.update(f,1000,false);f[20].value=1;e.update(f,1100,false);f[20].value=0;e.update(f,1180,false);f[20].value=1;e.update(f,1280,false);f[20].value=0;e.update(f,1360,false);assert(e.output[19].value==1);e.update(f,1370,false);assert(e.output[19].value==0);
@@ -28,6 +29,18 @@ int main(){
  Profiles many;for(int i=0;i<31;i++)many.get("absent."+std::to_string(i));auto currentProfiles=profiles;auto currentBank=bank;profiles=many;bank="new.mode";assert(!storeBank());assert(profiles.modes.size()==32);profiles=currentProfiles;bank=currentBank;
  // Every advertised source routes, serializes and releases, including extra controls.
  for(int src=0;src<sourceCount;src++){Engine test;test.profile.bindings[5]={src,-1,Level,600};Frame f{};f[src].active=true;test.update(f,100,false);f[src].value=.75f;test.update(f,200,false);assert(test.output[5].value==.75f);f[src].active=false;test.update(f,300,false);assert(!test.output[5].active&&test.output[5].value==0);Profile copy;assert(decode(encode(test.profile),copy)&&copy.bindings[5].source==src);}
+ // The native device editor uses the same binding engine as the larger HUD.
+ fc_settings::View device;
+ assert(wrist(fc_settings::EditorOpen,0,device)&&ownWrist());frame();
+ assert(wrist(fc_settings::EditorRead,0,device)&&device.page==fc_settings::WristControls&&device.count==fc_settings::DeviceRows);
+ assert(wrist(fc_settings::EditorChoose,0,device));frame();frame();assert(phase==2);
+ click(2);assert(phase==3&&proposal.source==2);
+ assert(wrist(fc_settings::EditorRead,0,device));
+ assert(wrist(fc_settings::EditorChoose,int(device.selected),device));frame();assert(phase==0);
+ assert(engine.profile.bindings[selected].source==2);
+ assert(wrist(fc_settings::EditorBack,0,device));frame();assert(!ownWrist()&&!visible);
+ assert(!wrist(fc_settings::EditorRead,0,device));
+ puts("PASS: native device remapping selects, captures, applies and backs out through the shared editor");
  puts("PASS: all 70 input sources route, release and survive profile roundtrip");
  puts("PASS: strict profiles, atomic save protection, analog, release barriers, holds, combos, double taps, live UI capture/apply/cancel, addon bindings, inactive input, unbind activity");
 }

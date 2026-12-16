@@ -148,12 +148,43 @@ def author_item(item):
     result=author(distance,lateral);result['form']=form
     return result
 
+def update_lead_leg(item):
+    """Refresh the planted-leg keys in a previously authored pose bank."""
+    import stroke_study as stroke
+    distance,lateral,_=item
+    path=ROOT/'build/pool-vr/mod/meshes/Characters/_Male/IdleAnims/FilthyCasualPool'/f'SpecialIdle_FCPool_D{distance}_X{lateral}.kf'
+    data=N.Data()
+    with path.open('rb') as src:data.read(src)
+    bones=('Bip01 L Thigh','Bip01 L Calf','Bip01 L Foot')
+    tracks={b.node_name.decode():b.interpolator.data for b in data.roots[0].controlled_blocks if b.node_name.decode() in bones}
+    if set(tracks)!=set(bones):raise ValueError(f'{path}: missing lead leg')
+    poses={}
+    for name,track in tracks.items():
+        for key in track.quaternion_keys:
+            t=key.time
+            # Only the cue arm moves between the completed step and recovery.
+            if 1.2<=t<=5.95:t=1.2
+            if t not in poses:
+                local,*_=stroke.body_and_feet(t,distance,lateral,lead_only=True)
+                poses[t]={bone:quat(local[bone][:3,:3]) for bone in bones}
+            key.value.x,key.value.y,key.value.z,key.value.w=map(float,poses[t][name])
+    tmp=path.with_suffix('.kf.tmp')
+    with tmp.open('wb') as dest:data.write(dest)
+    tmp.replace(path)
+
 if __name__=='__main__':
     import argparse
-    parser=argparse.ArgumentParser();parser.add_argument('--workers',type=int,default=4);args=parser.parse_args()
+    parser=argparse.ArgumentParser();parser.add_argument('--workers',type=int,default=4)
+    parser.add_argument('--lead-leg-only',action='store_true',help='Update three leg tracks in an existing local bank')
+    args=parser.parse_args()
     jobs=[(d,x,0x900+i) for i,(d,x) in enumerate((d,x) for d in range(50,181,5) for x in range(-30,31,5))]
     manifest=[]
     with ProcessPoolExecutor(max_workers=max(1,min(16,args.workers))) as workers:
+        if args.lead_leg_only:
+            for i,_ in enumerate(workers.map(update_lead_leg,jobs),1):
+                if i%65==0:print('Updated leg tracks',i,'/',len(jobs),flush=True)
+            print('Updated the planted leg in',len(jobs),'native idles')
+            raise SystemExit(0)
         for result in workers.map(author_item,jobs):
             manifest.append(result)
             if len(manifest)%13==0:print('Authored pose distance',result['distance'],flush=True)

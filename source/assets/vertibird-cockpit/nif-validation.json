@@ -1,0 +1,68 @@
+{
+  "original": true,
+  "sha256": "1f942195b0832efd6dbf05dfc2a1b874be3fa4b28f4d780e0cb5c9ca1575eb6b",
+  "bytes": 10558639,
+  "shapes": [
+    {
+      "name": "FCCabin_amber_0",
+      "vertices": 2448,
+      "triangles": 1272
+    },
+    {
+      "name": "FCCabin_black_0",
+      "vertices": 7680,
+      "triangles": 4064
+    },
+    {
+      "name": "FCCabin_fabric_0",
+      "vertices": 18432,
+      "triangles": 9024
+    },
+    {
+      "name": "FCCabin_glass_0",
+      "vertices": 42,
+      "triangles": 22
+    },
+    {
+      "name": "FCCabin_green_0",
+      "vertices": 326,
+      "triangles": 160
+    },
+    {
+      "name": "FCCabin_ivory_0",
+      "vertices": 56584,
+      "triangles": 32308
+    },
+    {
+      "name": "FCCabin_paint_0",
+      "vertices": 9246,
+      "triangles": 4530
+    },
+    {
+      "name": "FCCabin_rubber_0",
+      "vertices": 12480,
+      "triangles": 6180
+    },
+    {
+      "name": "FCCabin_steel_0",
+      "vertices": 54484,
+      "triangles": 28264
+    },
+    {
+      "name": "FCCabin_trim_0",
+      "vertices": 15872,
+      "triangles": 7768
+    },
+    {
+      "name": "FCCyclicLeft_rubber_0",
+      "vertices": 384,
+      "triangles": 188
+    },
+    {
+      "name": "FCCyclicRight_rubber_0",
+      "vertices": 384,
+      "triangles": 188
+    }
+  ],
+  "roundtrip": true
+}

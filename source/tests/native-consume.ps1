@@ -11,7 +11,13 @@ function Pick-Food {
  for($page=0;$page -lt 4;$page++){
   $a=Get-Addon
   $p=@($a.previews|Where-Object form -eq 86427)
-  if($p.Count){Touch-Slot $p[0].slot 0 | Out-Null;Start-Sleep -Milliseconds 700;return}
+  if($p.Count){
+   Touch-Slot $p[0].slot 1 | Out-Null
+   Start-Sleep -Milliseconds 700
+   Assert-Equal (Get-Addon).nativeGrabHand 1 'Native food hand active before action'
+   Assert-Equal (Get-Addon).openHand -1 'Selector closed before action'
+   return
+  }
   Send-XR @('btn a press 180');Start-Sleep -Milliseconds 300
  }
  throw 'Food not in fixture'
@@ -31,5 +37,6 @@ foreach($nativeGrip in @($false,$true)){
 Send-XR @('btn y press 180');Start-Sleep -Milliseconds 500
 Assert-Equal (Get-Native 'MenuMode') 1 'Y remains native Pause'
 Send-Game @('CloseAllMenus') | Out-Null
+if ($privateQA) {return}
 $records|ConvertTo-Json -Depth 6|Set-Content "$script:Repo\evidence\native-consume.json"
 $records|ConvertTo-Json -Depth 6|Write-Output

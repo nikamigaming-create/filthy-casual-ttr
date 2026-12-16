@@ -1,0 +1,8 @@
+string_var id
+float yaw
+ref target
+begin function {id,yaw}
+let target := StringToRef "$id"
+target.SetAngle Z yaw
+SetFunctionValue 1
+end

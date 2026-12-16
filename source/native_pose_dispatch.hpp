@@ -22,18 +22,20 @@ inline bool local(Callback before,Completed after){
  for(unsigned i=0;i<count;i++)if(listeners[i].before==before&&listeners[i].after==after)return true;
  if(count>=4)return false;
  if(!original){
-  auto b=build_adapter::heldModule();if(!b)return false;
+  auto b=build_adapter::inventory120?build_adapter::inventory120:build_adapter::heldModule();if(!b)return false;
+  const bool v120=build_adapter::inventory120!=nullptr;
+  const unsigned entryRva=v120?0x4B1640u:0x468C10u,flagsRva=v120?0x4B1C0Eu:0x4691D7u;
   const unsigned char entry[]={0x53,0x8B,0xDC,0x83,0xEC,0x08};
   const unsigned char flags[]={0x0F,0xB6,0x87,0x80,0x06,0x00,0x00};
-  if(memcmp(b+0x468C10,entry,6)||memcmp(b+0x4691D7,flags,7))return false;
+  if(memcmp(b+entryRva,entry,6)||memcmp(b+flagsRva,flags,7))return false;
   auto stub=static_cast<unsigned char*>(VirtualAlloc(nullptr,16,MEM_COMMIT|MEM_RESERVE,PAGE_READWRITE));if(!stub)return false;
-  memcpy(stub,entry,6);stub[6]=0xE9;*reinterpret_cast<int*>(stub+7)=int((b+0x468C16)-(stub+11));
+  memcpy(stub,entry,6);stub[6]=0xE9;*reinterpret_cast<int*>(stub+7)=int((b+entryRva+6)-(stub+11));
   DWORD old=0;if(!VirtualProtect(stub,16,PAGE_EXECUTE_READ,&old)){VirtualFree(stub,0,MEM_RELEASE);return false;}
-  if(!VirtualProtect(b+0x468C10,6,PAGE_EXECUTE_READWRITE,&old)){VirtualFree(stub,0,MEM_RELEASE);return false;}
+  if(!VirtualProtect(b+entryRva,6,PAGE_EXECUTE_READWRITE,&old)){VirtualFree(stub,0,MEM_RELEASE);return false;}
   original=reinterpret_cast<Frame>(stub);
-  b[0x468C10]=0xE9;*reinterpret_cast<int*>(b+0x468C11)=int(reinterpret_cast<unsigned char*>(&publish)-(b+0x468C15));b[0x468C15]=0x90;
-  FlushInstructionCache(GetCurrentProcess(),b+0x468C10,6);FlushInstructionCache(GetCurrentProcess(),stub,16);
-  DWORD ignored=0;VirtualProtect(b+0x468C10,6,old,&ignored);
+  b[entryRva]=0xE9;*reinterpret_cast<int*>(b+entryRva+1)=int(reinterpret_cast<unsigned char*>(&publish)-(b+entryRva+5));b[entryRva+5]=0x90;
+  FlushInstructionCache(GetCurrentProcess(),b+entryRva,6);FlushInstructionCache(GetCurrentProcess(),stub,16);
+  DWORD ignored=0;VirtualProtect(b+entryRva,6,old,&ignored);
  }
  const unsigned index=count.load();listeners[index]={before,after};count.store(index+1);return true;
 }

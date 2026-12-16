@@ -1,0 +1,64 @@
+TTR 1.2 controls
+KUPOkinz's native controls and Filthy Flashlight 1.0.0 | December 5, 2026
+
+# Movement and devices
+## Controller layout
+A and B are on the right hand. X and Y are on the left. A/X means the activating hand's face button. These are the published default bindings. SteamVR or headset remaps can change them.
+## Calibrate and move
+Sit or stand at your playing height. Extend both arms forward and hold both triggers to calibrate. Left stick moves. Click it to sprint. Hold the click for one second to auto-walk. Right stick turns left/right, jumps on up and crouches on down. Hold either stick click over three seconds and use the opposite stick to adjust hand alignment.
+## Interact and navigate
+Point and press A/X to activate. Grip picks up an item. Scroll loot with the right stick. B opens V.A.T.S. Tap Y to pause, hold Y to wait, or hold longer to open the console. Triggers select pointed prompts. In dialogue, turn with the right stick. With voice enabled, hold A to speak and release to finish.
+## Wrist-Boy and Pip-Boy
+Use the right trigger near the wrist to open or close the worn screen. Hold right trigger and squeeze grip to change category. Grip changes page. Tap the left trigger near the wrist to open the paused Pip-Boy.
+## Filthy Flashlight
+Hold the left trigger near the Wrist-Boy to toggle the lamp, then aim with the left hand. Kupo supplies the existing power gesture. Filthy adds the knuckle-mounted light, visible beam and shadow projection. Change RT at Pause > VR Settings > Ray Tracing and return to play. One install covers both rendering modes.
+
+# Equipment and combat
+## Favorites, holsters and shoulders
+Click right stick, choose a direction and release for Favorites. Trigger a numbered slot to enable or disable it. Trigger empty space to change holster visibility. Hold grip for three seconds to move a slot; pull with the other grip to resize. Cycle a slot off and on to reset it. Grip at a shoulder to draw an unassigned weapon.
+## Carry and aim
+With Drop Weapons on, maintain grip to retain a weapon. Picking up or gravity-pulling a weapon temporarily equips it. While one-handing, hold A/X to assign it to the shoulder or place it in an empty holster. Hold A/X to toggle that hand's crosshair. Draw from two holsters to dual wield; reload one weapon at a time.
+## Fire and reload
+Weapon-hand trigger fires. Trigger at a bolt, slide or scope operates that part. Hold trigger for smoothing. A/X ejects. To retain a partial magazine, grip it, press A/X and return it to the pouch. Physically pick up loose ammunition or magazines and insert them. For an untrained magazine, take it from the weapon and hold A/X for one second to save the pose.
+## Ammo pouch and actions
+Hold trigger at the pouch for one second to choose ammo type. Hold grip there for three seconds to reposition it. Retract a bolt or slide and press A/X to lock. Hold A/X and pump with the other grip on pump-actions. For a loading gate, use A/X and flick the wrist.
+## Melee and throwing
+Swing to strike. Trigger is contextual for a heavy attack or block. Add directional movement for a special attack. An empty hand can punch while the other holds a weapon. For a throwable, draw with grip, pull with the opposite grip to prime and release the carrying grip to throw.
+
+# Backpack, aid and Filthy bindings
+## Carry and store items
+Release an item over either shoulder to stow it virtually. Reach behind a shoulder with trigger to pull out the physical backpack. Grip opposite sides and stretch using the triggers to resize. The pack tracks weight and stacks, retains placement, and has five exterior weapon surfaces. It returns beyond one metre.
+## Grab from a distance
+Point, grip and flick toward yourself to use gravity gloves. From the pack, draw food, drugs or healing items and hold A/X to use them.
+## Live-Stim
+Grip at the neck for a stim, hold trigger and inject. To treat a limb, hold A/X together with trigger while injecting. In Hardcore this can consume a Doctor's Bag.
+## Active Filthy controls on 1.2
+The near-wrist left-trigger hold is the only Filthy gameplay binding in the standalone release. Native Favorites, weapon grips, backpack, reload, sprint, wrist categories and healing keep Kupo's bindings. The installer lets you take this manual on its own.
+## Earlier Filthy scheme (RC24 / TTR 1.1.7)
+Weapon wheel: hold left thumbrest and double-tap right. Consumable wheel: hold right thumbrest and double-tap left. Center cap clears; B closes. The old FILTHY menu supported grip category navigation and pointer selection. These describe the earlier full suite. New 1.2 bindings for fingers, seated height, wheels and remapping are pending.
+
+# Installed profile settings
+## TTWVR 1.2 - Filthy Flashlight
+This is the reference play profile's INI snapshot from December 5, 2026. Players can have different values. The guide does not apply settings. The profile enables TTWVR 1.2, Filthy Flashlight and TTWVR LOD Medium.
+## Rendering
+Resolution 150% | Upscaler DLSS | Upscaler Level Performance | Ray Tracing On | Frame Gen Off | Sharpness 65% | Fov Render 65%
+## Tracking and interactions
+Full Body On | Camera Tracking Off | VR Scenes On | Turning Smooth | Turn Speed 50 | Loot Menu Both | Drop Weapons On
+## Display and audio
+UI Scale 65% | UI Opacity 0% | Experimental Gore On | HUD Off | Spectator View Right Eye | Voice Off
+## Filthy Flashlight settings
+Enabled 1 | GloveMount 1 | Brightness 1.3 | RangeMetres 15 | BeamDegrees 32 | Red 1.0 | Green 0.93 | Blue 0.78. The Filthy feature selection enables WristLight. Settings live in NVSE/Plugins/SeatedControls.ini inside the flashlight mod.
+## Sources
+KUPOkinz's TTR controls channel and December 1 release announcement; the installed TTR and Filthy INIs; and the released Filthy Flashlight package. The 1.2 announcement takes precedence for the backpack, loose ammo and limb healing.
+
+# Modular field options
+## Seated height
+The optional seated adjustment raises your view, hands and worn device together. Start with the 20 cm preset. Edit HeightOffsetCm in NVSE/Plugins/FilthyField/Height.ini and restart. A negative value lowers the view. Keep using both triggers and outstretched arms for native calibration.
+## Grip pressure
+During gameplay the grip engages at 55% travel and releases at 25%. Set Press and Release in Grip.ini. Native inventory and dialogue menus keep their own input. This changes squeeze effort; finger animation still follows the base game.
+## Walking stick response
+Move the left stick past 15% to start walking. At 60% travel you reach the running band. Edit Deadzone, WalkSpeed and RunStart in Walking.ini. Native sprint, auto-walk and hand alignment still use Kupo's stick-click controls.
+## Return empty bottles
+Drink a supported soda or liquor to receive its matching empty in inventory. The add-on checks the drink model. Other aid items keep their normal behavior.
+## Saloon workbench recipes
+At a workbench, look for Saloon Supplies. With Repair 15, two empty soda bottles make a drinking glass. The other recipes make a tin plate, metal spoon, coffee mug, clipboard and pool cue. Enable Filthy Saloon Supplies.esp in MO2.

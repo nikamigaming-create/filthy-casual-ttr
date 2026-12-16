@@ -108,7 +108,7 @@ DWORD WINAPI worker(void*){
  }while(true);
  note("Normal exit observed. Diagnostic capture complete.");return 0;
 }
-void __cdecl message(Message* m){if(m&&m->type<32&&m->type!=MainLoop)events.fetch_or(1u<<m->type);if(m&&(m->type==ExitGame||m->type==7)){stopping=true;note("NVSE exit received (type=%u). Latest log chunks already flushed.",m->type);}}
+void __cdecl message(Message* m){if(m&&m->type<32&&m->type!=MainLoop)events.fetch_or(1u<<m->type);if(m&&exitToDesktop(m->type)){stopping=true;note("NVSE exit received (type=%u). Latest log chunks already flushed.",m->type);}}
 bool begin(){
  if(initialized.exchange(true))return output!=INVALID_HANDLE_VALUE;
  started=GetTickCount64();GetSystemTimeAsFileTime(&startedFile);

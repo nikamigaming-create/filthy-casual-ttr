@@ -77,7 +77,9 @@ void checkPages() {
     for (unsigned i = 0; i < 6; ++i) {
         const float center = (80.f + i * 160.f) / 960.f;
         assert(fullMenuPointer(center, 642.f / 768.f) == GeneralTab + i);
-        assert(fullMenuPointer(center, .65f) == PointerMiss);
+        // Row6 in general_settings.xml spans y=468..514. Check its lower gutter too.
+        assert(fullMenuPointer(center, .65f) == Row6);
+        assert(fullMenuPointer(center, 516.f / 768.f) == PointerMiss);
     }
     const auto twoPages = bit(General) | bit(Equipment);
     assert(fullMenuPointer(.25f, .835f, twoPages) == GeneralTab);

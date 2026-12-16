@@ -1,0 +1,24 @@
+ref fcCandidate
+ref fcResident
+ref fcGroup
+array_var fcGroups
+int fcIndex
+begin function {fcCandidate, fcResident}
+    if eval !fcResident || !(IsFormValid fcResident)
+        return
+    endif
+    if fcResident.GetDead || fcResident.GetDisabled
+        return
+    endif
+    let fcGroups := fcResident.GetFactions
+    while fcIndex < ar_Size fcGroups
+        let fcGroup := fcGroups[fcIndex]
+        if eval fcGroup && fcGroup != fcCandidate
+            if eval (GetFactionCombatReaction fcCandidate fcGroup) == 1 || (GetFactionCombatReaction fcGroup fcCandidate) == 1
+                SetFunctionValue fcGroup
+                return
+            endif
+        endif
+        let fcIndex += 1
+    loop
+end

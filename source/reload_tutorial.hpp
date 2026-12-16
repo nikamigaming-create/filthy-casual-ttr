@@ -5,7 +5,15 @@ enum class Step {Hidden,ChooseWeapon,Unmapped,Automatic,Ready,RemoveMagazine,Fet
 enum class Mechanism {Generic,Magazine,Cell,Charger,Slide,Bolt,ChargingHandle,Cylinder,Gate,BreakAction,Pump,Lever};
 struct State {int weaponType=-1,reloadAnimation=-1;bool visible=false,weapon=false,manual=false,chamberKnown=false,chambered=false;int rounds=0,capacity=0,installed=-1,installedRounds=0,held=0;};
 inline Mechanism mechanism(const tutorial_data::Weapon* w,const State& s){
- if(!w)return Mechanism::Generic;
+ if(!w){
+  // Generalize to every firearm by FNV weaponType (3..8) and reloadAnimation.
+  if(s.reloadAnimation==20&&s.weaponType==3)return Mechanism::Gate;
+  if((s.reloadAnimation==8||s.reloadAnimation==9)&&s.weaponType==5)return Mechanism::BreakAction;
+  if(s.reloadAnimation==21&&s.weaponType==5)return Mechanism::Pump;
+  if(s.weaponType==4||s.weaponType==6)return Mechanism::Cell;
+  if(s.weaponType>=3&&s.weaponType<=8)return Mechanism::Magazine;
+  return Mechanism::Generic;
+ }
  if(w->charger.present)return Mechanism::Charger;
  if(w->loader.present)return Mechanism::Cylinder;
  auto handle=tutorial_data::key(w->handle.node),mag=tutorial_data::key(w->mag.node);
@@ -30,8 +38,16 @@ inline Mechanism mechanism(const tutorial_data::Weapon* w,const State& s){
 inline Step choose(const tutorial_data::Weapon* w,const State& s){
  if(!s.visible)return Step::Hidden;
  if(!s.weapon)return Step::ChooseWeapon;
- if(!w)return Step::Unmapped;
  if(!s.manual)return Step::Automatic;
+ if(!w||s.installed<0){
+  // Works for any firearm (and on TTR 1.2 without 1.1.7 mag-part hooks).
+  if(s.weaponType<3||s.weaponType>8)return Step::Unmapped;
+  const auto m=mechanism(w,s);
+  if(m==Mechanism::Gate||m==Mechanism::BreakAction||m==Mechanism::Pump||m==Mechanism::Cylinder){
+   return s.rounds<s.capacity?Step::LoadRounds:Step::Ready;
+  }
+  return s.rounds<=0?Step::RemoveMagazine:Step::Ready;
+ }
  // Chargers feed an internal magazine. Their native installed mode remains0;
  // A/X does not remove a detachable magazine. Held clip takes precedence over
  // the internal round count, which can fill while the clip is still in hand.

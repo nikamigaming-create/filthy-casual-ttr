@@ -1,0 +1,24 @@
+ref target
+ref item
+int mode
+begin function {target,item,mode}
+if mode == 0
+ SetFunctionValue (target.GetItemCount item)
+elseif mode == 3
+ SetFunctionValue target
+elseif mode == 4
+ SetFunctionValue item
+elseif mode == 5
+ SetFunctionValue (target.AuxVarGetFlt "_FC_BighornerStock_v1")
+elseif mode == 6
+ SetFunctionValue (target.GetAV DamageThreshold)
+elseif mode == 8
+ SetFunctionValue (target.GetDead)
+elseif mode == 7
+ SetFunctionValue (target.AuxVarGetFlt "_FC_Tack_v1" 3)
+elseif mode == 1
+ SetFunctionValue (target.AuxVarGetFlt "_FC_Tack_v1" 0)
+elseif mode == 2
+ SetFunctionValue (target.AuxVarGetFlt "_FC_Tack_v1" 1)
+endif
+end

@@ -14,7 +14,11 @@ public:
         Tab = 7101, Deploy, Stay, Snap, Record, Save, Clips, Navigate, Stow, Back,
         Previous, Next, Trash, ConfirmTrash,
         SettingsTab=7115, SettingsBack, SettingsLess, SettingsMore, SettingsCycle,
-        SettingsRow0=7120, SettingsLast=7124, GeneralSubtab, EyebotSubtab, VoiceSubtab, PoolSubtab, WorkshopSubtab, EquipmentSubtab
+        SettingsRow0=7120, SettingsLast=7124, GeneralSubtab, EyebotSubtab, VoiceSubtab, PoolSubtab, WorkshopSubtab, EquipmentSubtab,
+        SettingsRow5=7145, SettingsRow6=7146,
+        SettingsSubTab0=7150, SettingsSubTab5=7155,
+        SettingsRow0Dec=7160, SettingsRow6Dec=7166,
+        SettingsRow0Inc=7170, SettingsRow6Inc=7176
     };
 
     bool compile(Scripts& source, bool settingsOnly = false,bool recorder = true) {
@@ -157,20 +161,64 @@ public:
     }
 
     void settingsContent(Console& console,const fc_settings::View& view,const std::string& picture={}) const {
+        const bool flatTabs = view.tabCount > 0;
+        const int maxRows = int(fc_settings::MaxRows);
+        const int count = std::min<int>(view.count, maxRows);
+        const int first = fc_settings::firstVisible(view);
         if(auto root=panelRoot()){
             const std::string base="GLOW_BRANCH/RobCoEyebotWrist/Settings/";
             auto image=full_page::find(root,base+"EquipmentLayout");
             if(!picture.empty())full_page::text(image,"filename",picture.c_str());
             full_page::number(image,"visible",!picture.empty());
+            const int slot=int(view.selected)-first;
+            const bool focused=slot>=0&&slot<fc_settings::DeviceRows&&int(view.selected)<count;
+            for(auto name:{"FocusBand","FocusBar"}){
+                if(auto strip=full_page::find(root,base+name)){
+                    if(focused){
+                        full_page::number(strip,"y",156.f+52.f*slot);
+                        if(!strcmp(name,"FocusBand"))full_page::number(strip,"width",picture.empty()?852.f:542.f);
+                    }
+                    full_page::number(strip,"visible",focused?1.f:0.f);
+                }
+            }
             for(int i=0;i<fc_settings::DeviceRows;++i){
                 const auto row=base+"Row"+std::to_string(i);
                 full_page::number(full_page::find(root,row),"width",picture.empty()?840.f:530.f);
-                full_page::number(full_page::find(root,row+"/Value"),"x",picture.empty()?550.f:295.f);
+                full_page::number(full_page::find(root,row+"/Value"),"x",picture.empty()?520.f:295.f);
+            }
+            const unsigned tc = std::min<unsigned>(view.tabCount, fc_settings::MaxTabs);
+            if(auto marker=full_page::find(root,base+"TabMarker")){
+                const bool show=tc>1&&view.activeTab<tc;
+                if(show){
+                    const float span=840.f/float(tc);
+                    full_page::number(marker,"x",60.f+span*(float(view.activeTab)+.1f));
+                    full_page::number(marker,"width",span*.8f);
+                }
+                full_page::number(marker,"visible",show?1.f:0.f);
+            }
+            for(unsigned i=0;i<fc_settings::MaxTabs;++i){
+                const auto tabPath = base + "SubTab" + std::to_string(i);
+                auto node = full_page::find(root, tabPath);
+                const bool show = tc > 1 && i < tc;
+                if(node){
+                    full_page::number(node,"visible",show?1.f:0.f);
+                    full_page::number(node,"target",show?1.f:0.f);
+                    if(show){
+                        full_page::number(node,"_x",60.f + 840.f * (.5f + float(i)) / float(tc));
+                        full_page::text(node,"string",view.tabs[i].label);
+                        full_page::number(node,"_selected",i==view.activeTab?1.f:0.f);
+                    }
+                }
             }
         }
         label(console,"Settings/Title",settingsOnly_ && view.page==fc_settings::WristHome ? "FILTHY / GENERAL SETTINGS" : view.title);
-        const int count=std::min<int>(view.count,8);
-        const int first=fc_settings::firstVisible(view);
+        if (count > 0) {
+            char pos[24]{};
+            sprintf_s(pos, "%d / %d", int(std::min<unsigned>(view.selected, count - 1)) + 1, count);
+            label(console, "Settings/PageInfo", pos);
+        } else {
+            label(console, "Settings/PageInfo", " ");
+        }
         for(int i=0;i<fc_settings::DeviceRows;++i){
             const int index=first+i;
             const auto tile="Settings/Row"+std::to_string(i);
@@ -184,20 +232,40 @@ public:
                 if(!picture.empty()&&s.size()>limit)s=s.substr(0,limit-3)+"...";
                 return s;
             };
-            label(console,(tile+"/Caption").c_str(),(unsigned(index)==view.selected?"> ":"  ")+clipped(row.label,21));
-            label(console,(tile+"/Value").c_str(),clipped(row.value,18));
+            label(console,(tile+"/Caption").c_str(),(unsigned(index)==view.selected?"> ":"  ")+clipped(row.label,22));
+            std::string valStr = clipped(row.value, 18);
+            if (flatTabs && picture.empty() && !valStr.empty()) {
+                if (row.kind == fc_settings::Number) valStr = "<  " + valStr + "  >";
+                else if (row.kind == fc_settings::Toggle || row.kind == fc_settings::Action) valStr = "[ " + valStr + " ]";
+            }
+            label(console,(tile+"/Value").c_str(),valStr);
         }
         const auto* activeRow=count?&view.rows[std::min<unsigned>(view.selected,count-1)]:nullptr;
         label(console,"Settings/Detail",*view.note?view.note:activeRow?activeRow->detail:"");
-        label(console,"Settings/SelectLabel",activeRow&&activeRow->kind==fc_settings::Toggle?"Toggle":
+        const bool scroll=count>fc_settings::DeviceRows;
+        const bool number=activeRow&&activeRow->kind==fc_settings::Number;
+        const bool less=scroll?first>0:!flatTabs&&number;
+        const bool more=scroll?first+fc_settings::DeviceRows<count:!flatTabs&&number;
+        // Leave the center of the footer clear for explicit paging.
+        set(console,"Settings/FlatHint/visible",flatTabs&&!scroll);
+        if(flatTabs&&!scroll)label(console,"Settings/FlatHint",number?
+            "Stick left / right to adjust     Grip to switch tabs":
+            "A to select     Stick up / down to browse     Grip to switch tabs");
+        set(console,"Settings/Back/visible",!flatTabs);
+        set(console,"Settings/Back/target",!flatTabs);
+        set(console,"Settings/BackPrompt/visible",!flatTabs);
+        const bool selectable=activeRow&&activeRow->kind!=fc_settings::Unavailable&&(!flatTabs||scroll);
+        label(console,"Settings/SelectLabel",number&&flatTabs?"Stick L/R":
+            activeRow&&activeRow->kind==fc_settings::Toggle?"Toggle":
             activeRow&&!_strnicmp(activeRow->label,"Save",4)?"Save":"Select");
-        const bool selectable=count && activeRow->kind!=fc_settings::Unavailable;
-        set(console,"Settings/SelectLabel/visible",selectable);set(console,"Settings/SelectPrompt/visible",selectable);
-        const bool scroll = count>fc_settings::DeviceRows;
-        label(console,"Settings/Less",scroll?"Page up":"Less");
-        label(console,"Settings/More",scroll?"Page down":"More");
-        set(console,"Settings/Less/visible",scroll?first>0:activeRow&&activeRow->kind==fc_settings::Number);
-        set(console,"Settings/More/visible",scroll?first+fc_settings::DeviceRows<count:activeRow&&activeRow->kind==fc_settings::Number);
+        set(console,"Settings/SelectLabel/visible",selectable);
+        set(console,"Settings/SelectPrompt/visible",selectable&&!(number&&flatTabs));
+        label(console,"Settings/Less",scroll?"Prev":"Less");
+        label(console,"Settings/More",scroll?"Next":"More");
+        set(console,"Settings/Less/visible",less);
+        set(console,"Settings/Less/target",less);
+        set(console,"Settings/More/visible",more);
+        set(console,"Settings/More/target",more);
     }
 
     void showLibrary(Console& console, bool enable) {
@@ -211,6 +279,29 @@ public:
     void showConfirmation(Console& console, bool enable) {
         confirming = enable;
         set(console, "Page/Library/ConfirmTrash/visible", enable);
+    }
+
+    void layoutEyebot(Console& console, const int* activeIds, size_t count, const char* deployLabel, const char* feedLabel) const {
+        constexpr const char* flightTiles[]{
+            "Page/Flight/Deploy", "Page/Flight/Stay", "Page/Flight/Snap", "Page/Flight/Record",
+            "Page/Flight/Save", "Page/Flight/Clips", "Page/Flight/Navigate", "Page/Flight/Stow",
+            "Page/Flight/Back"
+        };
+        if (deployLabel) label(console, "Page/Flight/Deploy", deployLabel);
+        if (feedLabel) label(console, "Page/FeedLabel", feedLabel);
+        auto root = panelRoot();
+        for (int id = Deploy; id <= Back; ++id) {
+            int slot = -1;
+            for (size_t i = 0; i < count; ++i) if (activeIds[i] == id) { slot = int(i); break; }
+            const char* tile = flightTiles[id - Deploy];
+            const bool show = slot >= 0;
+            set(console, (std::string(tile) + "/visible").c_str(), show);
+            set(console, (std::string(tile) + "/target").c_str(), show);
+            if (show && root) {
+                auto node = full_page::find(root, std::string("GLOW_BRANCH/RobCoEyebotWrist/") + tile);
+                full_page::number(node, "_y", 232.f + slot * 62.f);
+            }
+        }
     }
 
     void highlight(Console& console, int button) const {

@@ -23,11 +23,12 @@ inline Script* meleeType=nullptr;
 inline Script* breakSound=nullptr;inline unsigned soundRequests=0;
 inline void* meleeRoot=nullptr;inline scene::Vec meleeTip{},lastMeleeTip{},lastMeleeGrip{},lastMeleeStage{};inline ULONGLONG meleeAt=0;
 inline bool meleeValid=false;
-inline unsigned received=0,broken=0;
+inline unsigned received=0,broken=0,gripFrames=0,swings=0;inline float peakSpeed=0;
 inline Events* events=nullptr;
 struct Fist {scene::Vec stage{},world{};ULONGLONG at=0,cooldown=0;bool valid=false;};
 inline Fist fists[2];
 inline bool candidate=false;inline Script* probeTarget=nullptr;
+inline unsigned particleBursts=0;
 inline bool supported(Form* ref){return ref&&((drivingFeature&&findCarModel(ref))||(flightFeature&&flightBase&&scene::field<Form*>(ref,0x20)==flightBase));}
 inline void segment(Shot& shot,scene::Vec next){
  if(!std::isfinite(next.x)||!std::isfinite(next.y)||!std::isfinite(next.z))return;
@@ -123,18 +124,24 @@ inline void restorePanes(Form* ref){
  else if(restoredPanes.size()<128)restoredPanes.push_back({ref->id,root});
 }
 inline void sampleFists(ULONGLONG now){
+ // Off the seat the cockpit menu cache is stale. Query the actual menu.
+ auto menu=call(getMenu);
+ bool blocked=menu.type!=1||menu.value.number!=0;
  auto manager=vehicle_adapter::manager();if(!manager)return;
  Hand input[2];{std::lock_guard<std::mutex> g(lock);input[0]=hands[0];input[1]=hands[1];}
  for(int hand=0;hand<2;hand++){
   auto& f=fists[hand];auto& in=input[hand];scene::Vec world{};
-  bool valid=in.valid&&now-in.time<150&&now-in.poseAt<150&&!nativeMenu&&in.grip>.65f&&!controlHeld[hand]&&
+  bool valid=in.valid&&now-in.time<150&&now-in.poseAt<150&&!blocked&&in.grip>.65f&&!controlHeld[hand]&&
     !vehicle_adapter::occupied(hand,weaponVisible)&&vehicle_adapter::gripPoint(manager,hand,world);
-  auto stage=vehicle_adapter::rawStageGrip(manager,hand);
+  if(valid)++gripFrames;
+  // Measure the same grip we intersect, converted back to tracking space.
+  auto stage=build_adapter::inventory120?vehicle_adapter::tracking(world):vehicle_adapter::rawStageGrip(manager,hand);
   auto dt=float(now-f.at)*.001f;float travel=scene::distance(stage,f.stage);
+  if(valid&&f.valid&&dt>.001f&&dt<.1f&&travel<.35f)peakSpeed=std::max(peakSpeed,travel/dt);
   // Real tracking-space speed, not vehicle/locomotion speed. Gaps and large
   // tracking jumps reseed, never punch. Ordinary gentle touches remain intact.
   if(valid&&f.valid&&dt>.001f&&dt<.1f&&travel<.35f&&travel/dt>=1.5f&&now>=f.cooldown){
-   auto delta=world-f.world;float length=scene::distance(delta,{});
+   ++swings;auto delta=world-f.world;float length=scene::distance(delta,{});
    if(length>.01f){Hit h;h.attacker=player?player->id:0;h.traced=true;h.damage=8;h.start=f.world;h.end=world+delta*(4/length);h.point=world;h.direction=delta;
     std::lock_guard<std::mutex> g(pendingLock);if(pending.size()<256)pending.push_back(h);
    }
@@ -239,6 +246,7 @@ inline void tick(){
    auto tx=call(texture[style.pattern]);if(tx.type!=2||!tx.value.form)continue;
    auto normal=h.direction*(-1/std::max(.001f,scene::distance(h.direction,{})));
    auto result=glass_effects::emit(point,normal,nullptr,node,tx.value.form,h.victim^received,h.damage);
+   if(result.particles)++particleBursts;
    // Preserve the native guarded point-sound path. If another sound hook
    // owns it, dispatch the game's glass sound through its public script API.
    if(!result.sound&&breakSound){auto audio=callOn(breakSound,ref);result.sound=audio.type==1&&audio.value.number==1;}
@@ -270,7 +278,7 @@ inline void tick(){
    if(normal.x*radial.x+normal.y*radial.y+normal.z*radial.z<0)normal=normal*(-1);
    auto normalTracking=vehicle_adapter::tracking(point+normal*70)-q;
    o<<"{\"name\":\""<<scene::name(p.node)<<"\",\"hidden\":"<<(scene::field<unsigned>(p.node,0x30)&1)<<",\"world\":["<<point.x<<","<<point.y<<","<<point.z<<"],\"tracking\":["<<q.x<<","<<q.y<<","<<q.z<<"],\"normal\":["<<normalTracking.x<<","<<normalTracking.y<<","<<normalTracking.z<<"]}";
-  }auto tip=vehicle_adapter::tracking(meleeTip);o<<"],\"scatterLanded\":"<<glazing_scatter::landed<<",\"soundRequests\":"<<soundRequests<<",\"meleeValid\":"<<meleeValid<<",\"meleeTip\":["<<tip.x<<","<<tip.y<<","<<tip.z<<"]}";
+  }auto tip=vehicle_adapter::tracking(meleeTip);o<<"],\"peakSpeed\":"<<peakSpeed<<",\"gripFrames\":"<<gripFrames<<",\"swings\":"<<swings<<",\"particles\":"<<particleBursts<<",\"scatterLanded\":"<<glazing_scatter::landed<<",\"soundRequests\":"<<soundRequests<<",\"meleeValid\":"<<meleeValid<<",\"meleeTip\":["<<tip.x<<","<<tip.y<<","<<tip.z<<"]}";
  }
 }
 inline void clear(){std::lock_guard<std::mutex> g(pendingLock);pending.clear();shots.clear();nearbyVehicles.clear();restoredPanes.clear();fists[0]={};fists[1]={};meleeValid=false;meleeRoot=nullptr;glazing_scatter::clear();received=broken=soundRequests=0;}

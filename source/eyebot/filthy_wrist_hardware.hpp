@@ -22,11 +22,16 @@ end
         scene::release(key);
         rig = key = faceLit = nullptr;
         retry = 0;
+        lastOpened = false;
+    }
+
+    bool needsUpdate(bool opened, uint64_t now) const {
+        return attach && (!key || now >= retry || opened != lastOpened);
     }
 
     void update(Scripts& scripts, void* root, bool opened, uint64_t now) {
         if (root != rig) { reset(); rig = root; }
-        if (!root || !attach || !build_adapter::heldModule()) return;
+        if (!root || !attach) return;
         if (now >= retry) {
             retry = now + 750;
             auto data = scene::find(root,"PipBoyButton03");
@@ -52,6 +57,7 @@ end
             faceLit = scene::find(key,"FCFilthyKeyLit");
         }
         setSelected(opened);
+        lastOpened = opened;
     }
 
     void setSelected(bool opened) {
@@ -70,6 +76,7 @@ private:
     void* key{};
     void* faceLit{};
     uint64_t retry{};
+    bool lastOpened = false;
 };
 
 } // namespace eyebot

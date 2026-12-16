@@ -29,6 +29,50 @@ begin function {aLP}
     let aLP["age"] += dt
     let aLP["frames"] += 1
     DispatchEvent "FC:PoolFrame" aLP
+    ; B can arrive with a new native pickup. Close now so no stale skip mask
+    ; reaches the table physics or draw writers in this final frame.
+    if eval aLP["vrEnd"]
+        Call (aLP["close"]) aLP
+        return
+    endif
+    let balls := aLP["balls"]
+    let cue := balls[0]
+    if eval (aLP["equipmentPause"]) == 0
+        let aLP["equipmentWasPaused"] := 0
+    endif
+    if eval aLP["equipmentPause"]
+        ; Native equipment owns the table until release. Do not accumulate
+        ; physics time or advance Sunny's planner/rules during this pause.
+        let aLP["accum"] := 0
+        if eval (aLP["equipmentWasPaused"]) == 0
+            let aLP["equipmentWasPaused"] := 1
+            let rActor := aLP["opponentRef"]
+            let rIdle := aLP["actorIdle"]
+            if eval rActor && rIdle && (rActor.IsIdlePlayingEx rIdle)
+                rActor.ForceStopIdle
+            endif
+            let aLP["actorStarted"] := 0
+            let aLP["actorReady"] := 0
+            let aLP["actorFollow"] := 0
+            let aLP["actorGapValid"] := 0
+            let aLP["actorIdleChosen"] := 0
+            let aLP["actorPositioned"] := 0
+            let aLP["actorSettled"] := 0
+            let aLP["actorAligned"] := 0
+            let aLP["actorAimTime"] := 0
+            let aLP["actorHitDone"] := 0
+            let aLP["actorOwnIdle"] := 0
+            let aLP["actorClockStall"] := 0
+            let aLP["actorClockWait"] := 0
+            let aLP["actorSettleTime"] := 0
+            if eval (aLP["moving"]) == 0 && (aLP["shotPending"]) == 0
+                let aLP["aiPlanned"] := 0
+                let aLP["aiAttempted"] := 0
+                let aLP["aiPlanning"] := 0
+                let aLP["aiWait"] := 0
+            endif
+        endif
+    elseif eval aLP["moving"]
 @@UPSTREAM_PHYSICS@@
     else
         let aLP["accum"] := 0
@@ -59,12 +103,16 @@ begin function {aLP}
             if eval (aLP["finished"])
                 if eval (aLP["settled"]) == 0
                     if eval (aLP["winner"]) == 0
-                        MessageEx "Pool: you win! B to leave the table."
+                        MessageEx "Pool: you win!"
                     else
-                        MessageEx "Pool: Sunny wins. B to leave the table."
+                        MessageEx "Pool: Sunny wins."
                     endif
                     let aLP["settled"] := 1
                 endif
+                Call (aLP["drawBalls"]) aLP
+                Call (aLP["audio"]) aLP dt
+                Call (aLP["close"]) aLP
+                return
             elseif eval aLP["turn"]
                 let aLP["aiWait"] += dt
                 if eval (aLP["aiAttempted"]) == 0 && (aLP["aiWait"]) >= 0.8
@@ -84,20 +132,41 @@ begin function {aLP}
                     let aLP["actorHitDone"] := 1
                 endif
             endif
+        elseif eval (aLP["mode"]) == 4 || (aLP["rules"]) > 0
+            if eval (aLP["shotPending"])
+                Call (aLP["resolveShot"]) aLP
+                MessageEx "Pool: %z" (aLP["notice"])
+            endif
+            if eval (aLP["finished"])
+                if eval (aLP["settled"]) == 0
+                    if eval (aLP["winner"]) == 0
+                        MessageEx "Pool: Player 1 wins!"
+                    else
+                        MessageEx "Pool: Player 2 wins!"
+                    endif
+                    let aLP["settled"] := 1
+                endif
+                Call (aLP["drawBalls"]) aLP
+                Call (aLP["audio"]) aLP dt
+                Call (aLP["close"]) aLP
+                return
+            endif
         elseif eval (cue[4]) == 0
             let aLP["inhand"] := 1
         endif
-        if eval (aLP["turn"]) == 0 && (aLP["finished"]) == 0
+        if eval ((aLP["turn"]) == 0 || (aLP["mode"]) == 4) && (aLP["finished"]) == 0
             if eval aLP["inhand"]
                 let valid := Call (aLP["valid"]) balls (aLP["vrBallX"]) (aLP["vrBallY"])
                 if eval valid && (aLP["vrPlace"])
                     let cue[0] := aLP["vrBallX"]
                     let cue[1] := aLP["vrBallY"]
+                    let cue[2] := 0
+                    let cue[3] := 0
                     let cue[4] := 1
                     let aLP["inhand"] := 0
                 endif
             elseif eval (aLP["vrShot"]) > 0
-                if eval (aLP["mode"]) == 2
+                if eval (aLP["mode"]) == 2 || (aLP["mode"]) == 4 || (aLP["rules"]) > 0
                     Call (aLP["shotStart"]) aLP
                 endif
                 let cue[2] := (aLP["vrNX"]) * (aLP["vrShot"])
@@ -112,7 +181,27 @@ begin function {aLP}
     let aLP["vrPlace"] := 0
     if eval (aLP["lastTurn"]) != (aLP["turn"])
         let aLP["lastTurn"] := aLP["turn"]
-        if eval aLP["turn"]
+        if eval (aLP["rules"]) == 1
+            MessageEx "Nine-ball: hit ball %.0f first." (aLP["lowest"])
+        elseif eval (aLP["mode"]) == 4
+            if eval aLP["turn"]
+                if eval (aLP["playerGroup"]) == 1
+                    MessageEx "Pool: Player 2's turn (Stripes)."
+                elseif eval (aLP["playerGroup"]) == 2
+                    MessageEx "Pool: Player 2's turn (Solids)."
+                else
+                    MessageEx "Pool: Player 2's turn. Table is open."
+                endif
+            else
+                if eval (aLP["playerGroup"]) == 1
+                    MessageEx "Pool: Player 1's turn (Solids)."
+                elseif eval (aLP["playerGroup"]) == 2
+                    MessageEx "Pool: Player 1's turn (Stripes)."
+                else
+                    MessageEx "Pool: Player 1's turn. Table is open."
+                endif
+            endif
+        elseif eval aLP["turn"]
             MessageEx "Pool: Sunny's turn."
         else
             if eval (aLP["playerGroup"]) == 1

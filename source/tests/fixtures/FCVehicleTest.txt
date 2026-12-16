@@ -1,0 +1,22 @@
+string_var id
+int action
+ref target
+float value
+begin function {id,action}
+ let target := StringToRef "$id"
+ if action == 4
+  SetFunctionValue target
+  return
+ elseif action == 5
+  SetFunctionValue (player.IsSneaking)
+  return
+ elseif action == 1
+  target.Activate player 1
+ elseif action == 2
+  target.SetVariable "Dismount" 1
+ elseif action == 3
+  target.AddItem (GetFormFromMod "UmDrivingVIIIb.esp" "000AE0") 2000
+  target.SetAngle Z 0
+ endif
+ SetFunctionValue 1
+end

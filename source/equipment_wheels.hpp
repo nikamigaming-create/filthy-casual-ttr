@@ -47,10 +47,12 @@ void render() {
     switch (state.screen) {
     case Screen::Wheels:
         title("EQUIPMENT WHEELS");
+        note("Choose a wheel to edit its six slots.");
         for (int h : {1,0}) if (available(h)) row(wheelNames[h],fc::wheels::profileName(h,state.active[h]));
         break;
     case Screen::Profiles:
         title(wheelNames[state.hand]);
+        note("Automatic lists everything you carry. Pick a named profile to edit.");
         for (int p = 0; p <= fc::wheels::profileCount; ++p) {
             const char* value = state.active[state.hand] == p ? "Active" :
                 p == 0 ? "All carried items" : (state.saved[state.hand] & (1 << p)) ? "Saved" : "Empty";
@@ -64,11 +66,13 @@ void render() {
             std::string name = item ? string(getName,item) : "Empty";
             row(("Slot " + std::to_string(i+1)).c_str(),name.c_str());
         }
+        note(state.draft!=state.original?"Unsaved changes. Save profile, then Use profile.":"Choose a slot to assign or remove an item.");
         row("Save profile",state.draft != state.original ? "Edited" : "");
         row("Use profile","",state.draft == state.original && (state.saved[state.hand] & (1 << state.profile)) ? Action : Unavailable);
         break;
     case Screen::Inventory: {
         title(("Select item for slot " + std::to_string(state.slot+1)).c_str());
+        note("Choose a carried item or Clear slot. Back keeps the previous item.");
         row("Clear slot","");
         int first = state.inventoryPage * itemsPerPage;
         for (int i = first; i < std::min(first+itemsPerPage,int(state.owned.size())); ++i)
@@ -157,7 +161,7 @@ void activate(int row, int direction, bool select) {
             state.slot = row; state.inventoryPage = 0; show(Screen::Inventory);
         } else if (row == fc::wheels::slotCount) {
             if (writeProfile(hand,state.profile,state.draft)) {
-                state.original = state.draft; refreshProfiles(); state.status = "Profile saved.";
+                state.original = state.draft; refreshProfiles(); state.status = "Saved. Choose Use profile to equip this wheel.";
             } else state.status = "Could not save profile.";
         } else if (state.draft == state.original && useProfile(hand,state.profile)) {
             refreshProfiles(); show(Screen::Profiles,state.profile); state.status = "Profile active.";

@@ -1,0 +1,6 @@
+float count
+begin function {}
+let count := GetModLocalData "FC.Empty.Pending.00022103"
+SetModLocalData "FC.Empty.Pending.00022103" 0
+SetFunctionValue count
+end

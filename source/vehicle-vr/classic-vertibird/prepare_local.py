@@ -4,7 +4,6 @@ from pathlib import Path
 from PIL import Image
 time.clock=time.perf_counter
 from pyffi.formats.nif import NifFormat as N
-sys.path.insert(0,r'D:\code\fnvvr\local\pydeps')
 from bethesda_structs.archive.bsa import BSAArchive
 p=argparse.ArgumentParser();p.add_argument('--game-data',type=Path,required=True);p.add_argument('--dependency-data',type=Path,required=True);p.add_argument('--output',type=Path,required=True);a=p.parse_args()
 out=a.output;out.mkdir(parents=True,exist_ok=True);local=out/'Data';needed={'meshes/vehicles/vertibirdground01.nif','meshes/furniture/enclavechair01.nif','meshes/clutter/junk/motorhandle01.nif'}

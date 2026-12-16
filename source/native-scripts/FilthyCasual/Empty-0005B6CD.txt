@@ -1,0 +1,14 @@
+ref used
+ref actor
+float count
+begin function {used}
+let actor := this
+if actor == player
+if eval GetModLocalData "FC.Empty.Enabled"
+if eval !(GetModLocalData "FC.Empty.Owned")
+let count := GetModLocalData "FC.Empty.Pending.0005B6CD"
+SetModLocalData "FC.Empty.Pending.0005B6CD" (count + 1)
+endif
+endif
+endif
+end

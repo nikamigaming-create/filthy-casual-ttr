@@ -1,0 +1,62 @@
+array_var aGame
+array_var aBalls
+array_var aBall
+array_var aPots
+int scenario
+int hitBall
+int i
+int detail
+begin function {scenario}
+    SetFunctionValue 0
+    if eval scenario >= 10
+        let detail := 1
+        let scenario -= 10
+    endif
+    let aGame := ar_Construct StringMap
+    let aGame["mode"] := 4
+    let aGame["turn"] := 0
+    let aGame["playerGroup"] := 0
+    let aGame["kitchen"] := 0
+    let aGame["valid"] := CompileScript "Minigames/Pool/ValidPosition.txt"
+    let aGame["legalTarget"] := CompileScript "FilthyCasualPool/SnookerLegal.txt"
+    let aGame["respot"] := CompileScript "FilthyCasualPool/SnookerRespot.txt"
+    Call (CompileScript "Minigames/Pool/Rack.txt") aGame
+    Call (CompileScript "FilthyCasualPool/SnookerRack.txt") aGame
+    Call (CompileScript "Minigames/Pool/ShotStart.txt") aGame
+    let aBalls := aGame["balls"]
+    let aPots := aGame["pots"]
+    let hitBall := 1
+    if eval scenario == 1
+        let hitBall := 11
+        let aGame["ballOn"] := 2
+    elseif eval scenario == 2
+        let hitBall := 12
+    elseif eval scenario == 3
+        let hitBall := 12
+        let aGame["ballOn"] := 12
+        let aGame["pointsB"] := 2
+    elseif eval scenario == 4
+        let hitBall := 7
+        let aGame["ballOn"] := 7
+    endif
+    let aGame["firstHit"] := hitBall
+    let aPots[hitBall] := 0
+    let aBall := aBalls[hitBall]
+    let aBall[4] := 0
+    Call (CompileScript "FilthyCasualPool/SnookerResolve.txt") aGame
+    if eval detail
+        SetFunctionValue ((aGame["pointsA"]) * 10000 + (aGame["pointsB"]) * 1000 + (aGame["turn"]) * 100 + (aGame["ballOn"]) * 2 + (aBall[4]))
+        return
+    endif
+    if eval scenario == 0
+        SetFunctionValue ((aGame["pointsA"]) == 1 && (aGame["ballOn"]) == 2 && (aBall[4]) == 0)
+    elseif eval scenario == 1
+        SetFunctionValue ((aGame["pointsA"]) == 6 && (aGame["ballOn"]) == 1 && (aBall[4]) == 1)
+    elseif eval scenario == 2
+        SetFunctionValue ((aGame["pointsB"]) == 7 && (aGame["turn"]) == 1 && (aBall[4]) == 1)
+    elseif eval scenario == 3
+        SetFunctionValue ((aGame["pointsA"]) == 7 && (aGame["finished"]) && (aGame["winner"]) == 0)
+    elseif eval scenario == 4
+        SetFunctionValue ((aGame["pointsA"]) == 2 && (aGame["ballOn"]) == 8 && (aBall[4]) == 0)
+    endif
+end

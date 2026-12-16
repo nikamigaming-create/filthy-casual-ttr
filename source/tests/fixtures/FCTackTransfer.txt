@@ -1,0 +1,10 @@
+ref item
+ref vendor
+begin function {item}
+let vendor := StringToRef "00104C7A"
+if vendor.GetItemCount item > 0
+ vendor.RemoveItem item 1 1
+ player.AddItem item 1 1
+endif
+SetFunctionValue (player.GetItemCount item)
+end

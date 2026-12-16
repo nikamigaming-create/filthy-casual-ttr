@@ -6,7 +6,7 @@ Send-Game @(('sc_pick {0:X8}' -f [uint32]$weapon))|Out-Null;Start-Sleep -Millise
 Send-XR @('hand r to grip .1 .85 -.48 35 55 0 800','hand l to grip -.35 .65 -.15 0 55 0 800');Start-Sleep -Milliseconds 1000
 $ammo=Get-Native 'player.GetCurrentAmmo';Send-Game @(('player.AddItem {0:X8} 60' -f [uint32]$ammo))|Out-Null
 if(!(Get-Addon).manualReload){Send-Game @('sc_reload')|Out-Null;Start-Sleep -Milliseconds 300}
-if(!(Get-Addon).tutorial.enabled){for($i=0;$i -lt 3;$i++){Send-XR @('btn menu press 80');Start-Sleep -Milliseconds 160};Start-Sleep -Milliseconds 500}
+if(!(Get-Addon).tutorial.enabled){for($i=0;$i -lt 2;$i++){Send-XR @('click l press 100');Start-Sleep -Milliseconds 130};Start-Sleep -Milliseconds 500}
 Send-XR @('trigger r pull 140');Start-Sleep -Milliseconds 600
 $a=Get-Addon
 Assert-Equal $a.tutorial.valid $true 'Mounted native gun metadata is available'

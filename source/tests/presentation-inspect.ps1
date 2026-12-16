@@ -65,7 +65,7 @@ foreach($weapon in @('00106FEB')) {
  Send-Game @('sc_scope_inline')|Out-Null
  Send-XR @("hand r grip pose $hx $hy $hz 0 $pitch 0",'hand l grip pose -0.02 0.93 -0.58 0 55 0','grip l 1','video on')
  $s=Get-Content "$script:Session\state.json" -Raw|ConvertFrom-Json
- $record=Start-Process -FilePath 'C:\Users\nbrys\AppData\Local\Programs\Python\Python311\python.exe' -ArgumentList @("`"$PSScriptRoot\record-eyes.py`"",'--pid',$s.pid,'--out',"`"$script:Repo\evidence\presentation-scope-$weapon.mp4`"",'--seconds',14,'--fps',30) -WindowStyle Hidden -PassThru
+ $record=Start-Process -FilePath 'C:\Users\Developer\AppData\Local\Programs\Python\Python311\python.exe' -ArgumentList @("`"$PSScriptRoot\record-eyes.py`"",'--pid',$s.pid,'--out',"`"$script:Repo\evidence\presentation-scope-$weapon.mp4`"",'--seconds',14,'--fps',30) -WindowStyle Hidden -PassThru
  try {
   $i=0
   foreach($pose in @("$hx $hy $hz 0 $pitch 0","$hx $hy $($hz-.15) -10 $pitch -15","$hx $hy $($hz-.15) 10 $pitch 15","$hx $hy $($hz-.35) -10 $pitch -15","$hx $hy $($hz-.35) 10 $pitch 15")) {

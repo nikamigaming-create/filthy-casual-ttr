@@ -20,7 +20,7 @@ Send-XR @('head to 0 1.1 0 10 0 0 500');Start-Sleep -Seconds 1
 Save-Eyes 'scope-pullback-headturn'
 Send-XR @('head to 0 1.1 0 0 0 0 400','hand r to grip 0.032 0.93 -0.18 0 55 0 400','video on')
 $s=Get-Content "$script:Session\state.json" -Raw|ConvertFrom-Json
-$record=Start-Process -FilePath 'C:\Users\nbrys\AppData\Local\Programs\Python\Python311\python.exe' -ArgumentList @("`"$PSScriptRoot\record-eyes.py`"",'--pid',$s.pid,'--out',"`"$script:Repo\evidence\scope-twist-before.mp4`"",'--seconds',18,'--fps',30) -WindowStyle Hidden -PassThru
+$record=Start-Process -FilePath 'C:\Users\Developer\AppData\Local\Programs\Python\Python311\python.exe' -ArgumentList @("`"$PSScriptRoot\record-eyes.py`"",'--pid',$s.pid,'--out',"`"$script:Repo\evidence\scope-twist-before.mp4`"",'--seconds',18,'--fps',30) -WindowStyle Hidden -PassThru
 try {
  foreach($pose in @('0.032 0.93 -0.18 -25 55 -15','0.032 0.93 -0.10 25 55 15','0.032 0.93 -0.06 0 40 0','0.032 0.93 -0.18 0 70 0','0.032 0.93 -0.30 -25 55 15','0.032 0.93 -0.10 25 55 -15','0.032 0.93 -0.02 0 55 0')){
   Send-XR @("hand r to grip $pose 1800");Start-Sleep -Milliseconds 2100

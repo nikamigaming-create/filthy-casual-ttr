@@ -20,9 +20,23 @@ function Pick-Food {
  throw 'Food not found'
 }
 function Mouth-Food {
+ if($privateQA -and (Get-Addon).aidGripLatch){
+  # Selection can end within the guard radius. Confirm a deliberate reach first.
+  Send-XR 'hand r to grip .38 .65 -.56 0 0 0 600'
+  Start-Sleep -Milliseconds 850
+  Assert-Equal (Get-Addon).mouthArmed $true 'Food moved clear of the face before approach'
+ }
  for($i=0;$i -lt 5;$i++){
   $a=Get-Addon;if(!$a.nativeGrabRef){return}
   $s=Get-Content "$script:Session\state.json" -Raw|ConvertFrom-Json
+  if($privateQA){
+   # The native eye transform includes seated offsets and the user's actual scale.
+   $p=@()
+   for($j=0;$j -lt 3;$j++){$p+=($s.handR.pos[$j]+$a.mouthTracking[$j]-$a.heldTracking[$j])}
+   Send-XR (("hand r to grip {0:F5} {1:F5} {2:F5} 0 0 0 600" -f $p[0],$p[1],$p[2]))
+   Start-Sleep -Milliseconds 850
+   continue
+  }
   $ex=$a.mouthPoint[0]-$a.heldCenter[0];$ey=$a.mouthPoint[1]-$a.heldCenter[1];$ez=$a.mouthPoint[2]-$a.heldCenter[2]
   $rx=$script:foodBasis[0];$ry=$script:foodBasis[1]
   $px=$s.handR.pos[0]+($rx*$ex+$ry*$ey)/70;$py=$s.handR.pos[1]+$ez/70;$pz=$s.handR.pos[2]-(-$ry*$ex+$rx*$ey)/70

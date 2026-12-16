@@ -1,0 +1,35 @@
+ref fcList
+ref fcPlan
+ref fcPiece
+int fcIdx
+int fcNumber
+int fcCount
+int fcMod
+int fcId
+string_var fcCategory
+begin function {}
+  if FCCityPlansEnabled == 0 || FCCityFreeBuilding == 0
+    return
+  endif
+  let fcList := aaaObjectPlaceingQuest.FormList
+  let fcIdx := aaaObjectPlaceingQuest.FormListIndex
+  if fcList == aaaWFAllPreviews
+    let fcCategory := "Fort equipment"
+    let fcPlan := ListGetNthForm aaaWFAllPlans fcIdx
+  else
+    if eval (ListGetFormIndex FCCityFreePalettes fcList) < 0
+      return
+    endif
+    let fcCategory := GetEditorID fcList
+    let fcCategory := sv_SubString fcCategory 10
+    let fcPiece := ListGetNthForm fcList fcIdx
+    let fcMod := GetModIndex "Filthy City Plans.esp"
+    let fcId := (GetLocalRefIndex fcPiece) - 4194304
+    let fcPlan := BuildRef fcMod fcId
+  endif
+  if fcPlan
+    let fcNumber := fcIdx + 1
+    let fcCount := ListGetCount fcList
+    SetFunctionValue (sv_Construct "%z  %g/%g|%n" fcCategory fcNumber fcCount fcPlan)
+  endif
+end

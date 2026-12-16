@@ -6,24 +6,8 @@ DURATION=7.2
 # Measured Sunny live root and hand scale; preserve native actor proportions.
 ACTOR_SCALE=.95
 CLOTH_HEIGHT=53.9
-CONTACT=4.62
-CUE_SLOPE=0.088
-BALL_RADIUS=2.66666675
-CONTACT_PULL=BALL_RADIUS/math.sqrt(1+CUE_SLOPE*CUE_SLOPE)
+from stroke_path import CONTACT, CUE_SLOPE, BALL_RADIUS, CONTACT_PULL, KEYS, ease, pull
 TUNING={'bridge_x': -0.4, 'bridge_z': 0.4, 'thumb_x': 0.0, 'thumb_z': 0.0, 'grip_x': 1.1632812499999998, 'grip_z': 0.13671875, 'grip_flex': -16.51171875, 'grip_thumb_x': -0.44999999999999996, 'grip_thumb_z': 1.691015625, 'bridge_flex1': -4.0, 'bridge_flex2': -1.0, 'bridge_flex3': -5.0, 'bridge_flex4': -8.5}
-# Cue tip distance behind the ball centre. Delivery continues beyond impact.
-KEYS=[(0,12),(.9,3.5),(1.4,3.5),(1.8,7),(2.15,3.5),(2.5,6),(2.85,3.5),(3.55,3.5),(4.1,9),(4.3,9),(4.62,CONTACT_PULL),(4.88,-5),(5.5,-5),(5.95,8),(7.2,8)]
-def ease(x):
- x=float(np.clip(x,0,1));return x*x*x*(10+x*(-15+6*x))
-def pull(t):
- for (t0,v0),(t1,v1) in zip(KEYS,KEYS[1:]):
-  if t<=t1:
-   u=float(np.clip((t-t0)/(t1-t0),0,1));h=t1-t0
-   m0=-42 if t0==CONTACT else 0;m1=-42 if t1==CONTACT else 0
-   if m0 or m1:return (2*u**3-3*u*u+1)*v0+(u**3-2*u*u+u)*h*m0+(-2*u**3+3*u*u)*v1+(u**3-u*u)*h*m1
-   return v0+(v1-v0)*ease(u)
- return KEYS[-1][1]
-
 def blend_rotation(r0,r1,w):
  q0=a.quat(r0);q1=a.quat(r1)
  if q0@q1<0:q1=-q1
@@ -32,7 +16,7 @@ def blend_rotation(r0,r1,w):
  q=q/np.linalg.norm(q);x,y,z,v=q
  return np.array([[1-2*(y*y+z*z),2*(x*y-z*v),2*(x*z+y*v)],[2*(x*y+z*v),1-2*(x*x+z*z),2*(y*z-x*v)],[2*(x*z-y*v),2*(y*z+x*v),1-2*(x*x+y*y)]])
 
-def pose(t,d=110,x=15):
+def body_and_feet(t,d,x,lead_only=False):
  local={k:v.copy() for k,v in a.bind.items()}
  # Anchor the stance to the physical table, not the actor-scaled root.
  bias=np.array([x,d,CLOTH_HEIGHT])*(1/ACTOR_SCALE-1)
@@ -40,7 +24,10 @@ def pose(t,d=110,x=15):
  yaw=math.radians(-45*w);hinge=math.radians(-80*w)
  body=a.world(local,'Bip01 NonAccum');body[:3,3]+=(np.array([x-30,d-80,-7])+bias)*w;body[2,3]-=math.sin(math.pi*w);body[:3,:3]=a.rotate([0,0,1],yaw)@body[:3,:3];a.set_world(local,'Bip01 NonAccum',body)
  spine=a.world(local,'Bip01 Spine');axis=a.rotate([0,0,1],yaw)@np.array([1,0,0]);spine[:3,:3]=a.rotate(axis,hinge)@spine[:3,:3];a.set_world(local,'Bip01 Spine',spine)
- for side,dx,dy,angle,delay in [('L',-30,53+(d-110),-15,0),('R',-3,5+(d-110),-55,.12)]:
+ # Keep the front boot behind the bridge. Its previous long step took the
+ # toe and knee underneath the rail on the break. Keep the rear boot planted.
+ for side,dx,dy,angle,delay in [('L',-26,24+(d-110),-25,0),('R',-3,5+(d-110),-55,.12)]:
+  if lead_only and side=='R':continue
   back=ease((t-5.95-delay)/(1.25-delay))
   dx+=x-15+bias[0];dy+=bias[1]
   step=ease((t-delay)/(1.2-delay))*(1-back)
@@ -49,6 +36,10 @@ def pose(t,d=110,x=15):
   if 5.95+delay<t<7.2:foot[2]+=3*math.sin(math.pi*back)
   a.ik(local,'Bip01 '+side+' Thigh','Bip01 '+side+' Calf','Bip01 '+side+' Foot',foot,[foot[0]+30*math.sin(math.radians(-angle*step)),foot[1]+30*math.cos(math.radians(angle*step)),35])
   f=a.world(local,'Bip01 '+side+' Foot');f[:3,:3]=a.rotate([0,0,1],math.radians(angle*step))@a.world(a.bind,'Bip01 '+side+' Foot')[:3,:3];a.set_world(local,'Bip01 '+side+' Foot',f)
+ return local,w,yaw,bias
+
+def pose(t,d=110,x=15):
+ local,w,yaw,bias=body_and_feet(t,d,x)
  for side in ['L','R']:
   hand='Bip01 '+side+' Hand'
   # Wrist frames: bridge palm down, fingers towards the target; rear fingers

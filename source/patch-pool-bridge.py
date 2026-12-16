@@ -1,0 +1,2 @@
+from pathlib import Path
+r=Path(r'D:\code\ttwvr-seated-controls');p=r/'pool-vr/player_pose.hpp';s=p.read_text();s=s.replace('forward=latched?candidate:nativeForward;','// The rear hand aims; the bridge supports the shaft and permits sliding.\n // Do not feed a collision-displaced bridge back into the cue direction.\n forward=nativeForward;');start=s.index(' if(latched&&c.leftFree&&c.leftGrip>.2f){',s.index('inline bool contactPose'));end=s.index('\n auto up=',start);s=s[:start]+s[end:];p.write_text(s)

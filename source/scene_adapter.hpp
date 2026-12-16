@@ -74,11 +74,14 @@ inline bool setWorld(void* node,const Transform& wanted){
 }
 struct WorldPin {
  void* node=nullptr;void* home=nullptr;void* anchor=nullptr;
- bool attach(void* source){
-  if(!source||!parent(source))return false;auto dest=parent(source);while(parent(dest))dest=parent(dest);
+ bool attach(void* source,bool keepParent=false){
+  if(!source||!parent(source))return false;
+  auto dest=parent(source);
+  if(!keepParent)while(parent(dest))dest=parent(dest);
   auto pose=world(source);node=source;home=parent(source);anchor=dest;retain(node);retain(home);retain(anchor);
-  moveParent(node,anchor);return setWorld(node,pose);
+  if(!keepParent&&anchor!=home)moveParent(node,anchor);
+  return setWorld(node,pose);
  }
- void restore(){if(!node)return;moveParent(node,home);release(anchor);release(home);release(node);node=home=anchor=nullptr;}
+ void restore(){if(!node)return;if(anchor!=home)moveParent(node,home);release(anchor);release(home);release(node);node=home=anchor=nullptr;}
 };
 }

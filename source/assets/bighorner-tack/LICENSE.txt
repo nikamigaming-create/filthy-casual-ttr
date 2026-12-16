@@ -1,0 +1,19 @@
+Bighorner tack materials
+
+The leather normal map derives from Brown Leather by Rob Tuytel,
+Poly Haven: https://polyhaven.com/a/brown_leather
+License: CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/
+Poly Haven license statement: https://polyhaven.com/license
+
+The active distressed leather diffuse was generated with built-in image_gen.
+Its prompt is recorded in materials/source/generation.json. The CC0 diffuse
+remains a source/reference and is not the active diffuse map.
+The original 1K source maps and SHA-256 hashes are recorded in
+materials/source/provenance.json. Filthy Casuals adds dust and edge wear.
+Other material maps and all saddle/armor geometry are authored for this mod.
+The privately owned Bighorner body/skeleton are fitting references only and
+are excluded from exported meshes and the redistributable Blender scene.
+
+The modular armor and panniers reference Bethesda Fallout: New Vegas armor
+textures from the installed game. Those textures and the private body/skeleton
+references are not included in this addon. Bethesda retains their rights.

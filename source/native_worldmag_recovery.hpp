@@ -477,3 +477,4 @@ inline void tick(bool allow) noexcept {
 // PreLoad/NewGame/exit: never reset poison in-process; an ambiguous Activate is terminal for this session.
 inline void reset() noexcept {cycleRequiredHand=-1;cycleWeapon=nullptr; enabled = false; pending = {}; }
 }
+

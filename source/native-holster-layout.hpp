@@ -1,9 +1,19 @@
 #pragma once
 
 // TTR 1.1.7 (119A085A…) reads SavedSlots at 2272F0. The eight native
-// fallback positions start at 1614A98, their bone anchors at 1038D78,
+// fallback positions start at 1614A98, their bone anchors at 1038D78 (stride 20),
 // and their enable bytes at 1614B18. 229920 obtains each bone frame through
 // 225590 and transforms the same local offset before native hit testing.
+//
+// TTR 1.2 (exact V120 digest, enabled via build_adapter::enableInventory120):
+// Evidence from the verified module:
+//   - "SavedSlots" string at RVA C56AA4 (xrefs 25C59E reader, 25DFC2 writer)
+//   - Reader 25C570 sets loaded byte at RVA 19186BB
+//   - Writer 25DFB0 loops point[8] at RVA 19186D0 (stride 16) and anchor[8] at
+//     RVA 132B000 (stride 32; +0 bone, +4 offset, +16 rebind)
+//   - enabled[8] at RVA 1918750 (checked at 2603EA and written at 25E214)
+//   - bonePose cdecl(int,Vec*,Vec*,float*) at RVA 259C50 (called at 260666)
+//   - markersVisible byte at RVA 1918760, toggle cdecl() at RVA 262770
 namespace workshop_native_holsters {
 struct Point { float forward, right, up, radius; };
 struct Anchor {
@@ -20,33 +30,55 @@ struct Layout {
 };
 static_assert(sizeof(Point)==16 && sizeof(Anchor)==20 && sizeof(Layout)==296);
 
-inline unsigned char* module() {
+struct Table {
+    unsigned char* base = nullptr;
+    unsigned point = 0, anchor = 0, anchorStride = 0, enabled = 0, loaded = 0;
+    unsigned readFn = 0, writeFn = 0, bonePoseFn = 0, markersVis = 0, toggleMarkersFn = 0;
+    bool is120 = false;
+};
+
+inline Table resolve() {
+    if (const auto b = build_adapter::inventory120) {
+        const unsigned char entry[]{0x83,0xEC,0x74,0xA1};
+        if (!std::memcmp(b+0x259C50,entry,sizeof entry) &&
+            *reinterpret_cast<void**>(b+0x2603C7) == b+0x19186D0 &&
+            *reinterpret_cast<void**>(b+0x2603CE) == b+0x132B01C) {
+            if (!b[0x19186BB]) reinterpret_cast<void(__cdecl*)()>(b+0x25C570)();
+            if (b[0x19186BB])
+                return {b,0x19186D0,0x132B000,0x20,0x1918750,0x19186BB,0x25C570,0x25DFB0,0x259C50,0x1918760,0x262770,true};
+        }
+        return {};
+    }
     const auto b = build_adapter::heldModule();
     const unsigned char entry[]{0x83,0xEC,0x74,0xA1};
-    if (!b || std::memcmp(b+0x225590,entry,sizeof entry)) return nullptr;
+    if (!b || std::memcmp(b+0x225590,entry,sizeof entry)) return {};
     if (*reinterpret_cast<void**>(b+0x22989B) != b+0x1614A98 ||
-        *reinterpret_cast<void**>(b+0x229896) != b+0x1038D78) return nullptr;
+        *reinterpret_cast<void**>(b+0x229896) != b+0x1038D78) return {};
     if (!b[0x1614A83]) reinterpret_cast<void(__cdecl*)()>(b+0x2272F0)();
-    if (!b[0x1614A83]) return nullptr;
-    return b;
+    if (!b[0x1614A83]) return {};
+    return {b,0x1614A98,0x1038D78,sizeof(Anchor),0x1614B18,0x1614A83,0x2272F0,0x228140,0x225590,0x1614B28,0x22A970,false};
+}
+
+inline unsigned char* module() {
+    return resolve().base;
 }
 
 inline bool read(Layout& result) {
-    const auto b = module();
-    if (!b) return false;
-    std::memcpy(result.point,b+0x1614A98,sizeof result.point);
+    const auto t = resolve();
+    if (!t.base) return false;
+    std::memcpy(result.point,t.base+t.point,sizeof result.point);
     for(unsigned i=0;i<8;++i){
         result.anchor[i]={};
-        std::memcpy(&result.anchor[i],b+0x1038D78+i*sizeof(Anchor),offsetof(Anchor,reserved));
+        std::memcpy(&result.anchor[i],t.base+t.anchor+i*t.anchorStride,offsetof(Anchor,reserved));
     }
-    std::memcpy(result.enabled,b+0x1614B18,sizeof result.enabled);
+    std::memcpy(result.enabled,t.base+t.enabled,sizeof result.enabled);
     return true;
 }
 
 inline bool bonePose(int bone, scene::Transform& pose) {
-    const auto b=module();
+    const auto t=resolve();
     scene::Vec angles{};
-    return b && reinterpret_cast<bool(__cdecl*)(int,scene::Vec*,scene::Vec*,float*)>(b+0x225590)
+    return t.base && reinterpret_cast<bool(__cdecl*)(int,scene::Vec*,scene::Vec*,float*)>(t.base+t.bonePoseFn)
         (bone,&pose.p,&angles,&pose.r[0][0]);
 }
 
@@ -62,13 +94,14 @@ inline bool volume(unsigned i, const Layout& layout, scene::Vec& world) {
     return std::isfinite(world.x) && std::isfinite(world.y) && std::isfinite(world.z);
 }
 
-// At 224F3D, the native long-grip timer selects the branch that arms
-// marker dragging. Jump to its existing wait path while locked. The ordinary
-// weapon use path at 225C50 and the marker visibility flag are independent.
+// At 224F3D (1.1.7), the native long-grip timer selects the branch that arms
+// marker dragging. Jump to its existing wait path while locked. On 1.2 we leave
+// native marker dragging untouched unless a verified patch is added.
 inline bool lockMovement(bool locked) {
-    const auto b = module();
-    if (!b) return false;
-    auto entry = b+0x224F3D;
+    const auto t = resolve();
+    if (!t.base) return false;
+    if (t.is120) return !locked;
+    auto entry = t.base+0x224F3D;
     constexpr unsigned char movable[]{0x0F,0x87,0xF5,0x02,0x00,0x00};
     constexpr unsigned char fixed[]{0x90,0xE9,0xF5,0x02,0x00,0x00};
     const auto target = locked ? fixed : movable;
@@ -85,21 +118,21 @@ inline bool lockMovement(bool locked) {
 }
 
 inline bool markersVisible() {
-    const auto b = module();
-    return b && b[0x1614B28] != 0;
+    const auto t = resolve();
+    return t.base && t.base[t.markersVis] != 0;
 }
 
 inline bool showMarkers(bool visible) {
-    const auto b = module();
-    if (!b) return false;
-    if (bool(b[0x1614B28]) != visible)
-        reinterpret_cast<bool(__cdecl*)()>(b+0x22A970)();
-    return bool(b[0x1614B28]) == visible;
+    const auto t = resolve();
+    if (!t.base) return false;
+    if (bool(t.base[t.markersVis]) != visible)
+        reinterpret_cast<bool(__cdecl*)()>(t.base+t.toggleMarkersFn)();
+    return bool(t.base[t.markersVis]) == visible;
 }
 
 inline bool apply(const Layout& layout) {
-    const auto b = module();
-    if (!b || build_adapter::grabbedItem()) return false;
+    const auto t = resolve();
+    if (!t.base || build_adapter::grabbedItem()) return false;
     for (unsigned i=0;i<8;++i) {
         const auto& p=layout.point[i]; const auto& a=layout.anchor[i];
         if (!std::isfinite(p.forward) || !std::isfinite(p.right) || !std::isfinite(p.up) ||
@@ -109,14 +142,14 @@ inline bool apply(const Layout& layout) {
             !std::isfinite(a.offset.z) || scene::distance(a.offset,{})>250.f ||
             a.rebind>1 || layout.enabled[i]>1) return false;
     }
-    std::memcpy(b+0x1614A98,layout.point,sizeof layout.point);
+    std::memcpy(t.base+t.point,layout.point,sizeof layout.point);
     // Older profile files may carry unrelated native bytes after the flag.
-    // Leave those three bytes with TTR when restoring each anchor.
+    // Leave trailing native bytes untouched when restoring each anchor.
     for(unsigned i=0;i<8;++i)
-        std::memcpy(b+0x1038D78+i*sizeof(Anchor),&layout.anchor[i],offsetof(Anchor,reserved));
-    std::memcpy(b+0x1614B18,layout.enabled,sizeof layout.enabled);
+        std::memcpy(t.base+t.anchor+i*t.anchorStride,&layout.anchor[i],offsetof(Anchor,reserved));
+    std::memcpy(t.base+t.enabled,layout.enabled,sizeof layout.enabled);
     // Stock numbered-holster movement uses this same no-argument writer.
-    reinterpret_cast<void(__cdecl*)()>(b+0x228140)();
+    reinterpret_cast<void(__cdecl*)()>(t.base+t.writeFn)();
     return true;
 }
 } // namespace workshop_native_holsters

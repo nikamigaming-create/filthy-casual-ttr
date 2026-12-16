@@ -1,0 +1,8 @@
+array_var gameState
+int iBall
+int target
+begin function {gameState, iBall}
+    let target := gameState["ballOn"]
+    ; 1 = red, 2 = any nominated colour, 7..12 = clearance in value order.
+    SetFunctionValue ((target == 1 && iBall >= 1 && iBall <= 6) || (target == 2 && iBall >= 7 && iBall <= 12) || (target >= 7 && iBall == target))
+end

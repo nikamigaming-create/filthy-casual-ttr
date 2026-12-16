@@ -9,6 +9,7 @@ namespace lamp_shadow_renderer {
 using scene::Vec;
 inline std::atomic<unsigned> generation{0};
 inline std::atomic<bool> gameplay{false};
+inline bool needsSampleableDepth=true;
 inline unsigned builtGeneration=~0u;
 inline bool valid=false,attempted=false;
 inline unsigned shaderCompiles=0;
@@ -32,12 +33,19 @@ struct Target {
  }
 };
 inline unsigned maps=0,failures=0,casterDraws=0,culledDraws=0;
+// Isolated simulator control for same-pose caster-on/off comparisons.
+inline int qaOmit=0;
 inline Target lampMap;
 inline float lampMatrix[16]{};
+inline void clearScene(){
+ valid=false;builtGeneration=~0u;
+ snapshot.clear();world_shadow_scene::cache.clear();world_shadow_scene::cacheBytes=0;
+ world_shadow_scene::uvCache.clear();world_shadow_scene::uvCacheBytes=0;
+}
 inline void release(bool programs=true){
  lampMap.release();drop(state);valid=attempted=false;builtGeneration=~0u;
  if(programs){drop(casterVS);drop(grassVS);drop(opaqueVS);drop(maskedVS);drop(casterPS);drop(declaration);}
- snapshot.clear();world_shadow_scene::cache.clear();world_shadow_scene::cacheBytes=0;
+ clearScene();
 }
 inline Vec unit(Vec v){float n=scene::distance(v,{});return n>.0001f?v*(1/n):Vec{0,0,1};}
 inline float dot(Vec a,Vec b){return a.x*b.x+a.y*b.y+a.z*b.z;}
@@ -91,12 +99,26 @@ inline bool map(IDirect3DDevice9* d,Target& target,const float* transform){
  float rasterOffset[4]={-1.f/vp.Width,1.f/vp.Height,0,0};d->SetVertexShaderConstantF(4,rasterOffset,1);
  d->SetRenderState(D3DRS_ZENABLE,TRUE);d->SetRenderState(D3DRS_ZWRITEENABLE,TRUE);d->SetRenderState(D3DRS_ZFUNC,D3DCMP_LESSEQUAL);
  shadow_visibility::Frustum lightFrustum(transform);
- for(auto& b:snapshot.batches){if(!lightFrustum.intersects(b.centre.x,b.centre.y,b.centre.z,b.radius)){++culledDraws;continue;}++casterDraws;float alpha[4]={b.translucent?2.f:(b.alpha?1.f:0.f),b.threshold,b.opacity,0};d->SetPixelShaderConstantF(4,alpha,1);d->SetTexture(0,b.alpha);
+ D3DTEXTUREADDRESS maskAddress=D3DTADDRESS_WRAP;
+ d->SetSamplerState(0,D3DSAMP_ADDRESSU,maskAddress);d->SetSamplerState(0,D3DSAMP_ADDRESSV,maskAddress);
+ d->SetSamplerState(0,D3DSAMP_MINFILTER,D3DTEXF_LINEAR);d->SetSamplerState(0,D3DSAMP_MAGFILTER,D3DTEXF_LINEAR);
+ for(auto& b:snapshot.batches){
+  if((qaOmit==1 && b.skinned)||(qaOmit==2 && !b.skinned && (b.alpha||b.grass>=0))||
+     (qaOmit==3 && !b.skinned && !b.alpha && b.grass<0))continue;
+  if(!lightFrustum.intersects(b.centre.x,b.centre.y,b.centre.z,b.radius)){++culledDraws;continue;}++casterDraws;float alpha[4]={b.translucent?2.f:(b.alpha?1.f:0.f),b.threshold,b.opacity,snapshot.restoreLegacyHead?0.f:1.f};d->SetPixelShaderConstantF(4,alpha,1);d->SetTexture(0,b.alpha);
+  if(b.alpha){
+   // Ground grass cards extend beyond their atlas (including the moving
+   // apex). Wrapping there projects an unrelated blade onto the card tip.
+   const auto address=b.grass>=0?D3DTADDRESS_CLAMP:D3DTADDRESS_WRAP;
+   if(address!=maskAddress){
+    d->SetSamplerState(0,D3DSAMP_ADDRESSU,address);d->SetSamplerState(0,D3DSAMP_ADDRESSV,address);
+    maskAddress=address;
+   }
+  }
   float pose[16]{};for(int r=0;r<3;r++){for(int c=0;c<3;c++)pose[r*4+c]=b.pose.r[r][c]*b.pose.scale;pose[r*4+3]=(&b.pose.p.x)[r];}pose[15]=1;d->SetVertexShaderConstantF(5,pose,4);
   d->SetVertexShader(b.gpu>=0?(b.alpha?maskedVS:opaqueVS):(b.grass>=0?grassVS:casterVS));
   d->SetVertexDeclaration(b.gpu>=0?snapshot.gpuMeshes[b.gpu].declaration:declaration);
   if(b.grass>=0){const auto& grass=snapshot.grasses[b.grass];d->SetVertexShaderConstantF(10,grass.wind,1);d->SetVertexShaderConstantF(11,grass.scale,1);d->SetVertexShaderConstantF(20,grass.positions.data(),228);}
-  d->SetSamplerState(0,D3DSAMP_ADDRESSU,D3DTADDRESS_WRAP);d->SetSamplerState(0,D3DSAMP_ADDRESSV,D3DTADDRESS_WRAP);d->SetSamplerState(0,D3DSAMP_MINFILTER,D3DTEXF_LINEAR);d->SetSamplerState(0,D3DSAMP_MAGFILTER,D3DTEXF_LINEAR);
   if(b.gpu>=0){if(b.alpha){float material[4]={b.vertexAlpha?1.f:0.f,0,0,0};d->SetVertexShaderConstantF(9,material,1);}const auto& gpu=snapshot.gpuMeshes[b.gpu];
    d->SetStreamSource(0,gpu.vb,0,gpu.stride);d->SetIndices(gpu.ib);
    result=d->DrawIndexedPrimitive(gpu.topology,gpu.base,0,gpu.vertices,0,gpu.triangles);
@@ -112,34 +134,48 @@ inline bool map(IDirect3DDevice9* d,Target& target,const float* transform){
 inline void draw(IDirect3DDevice9* d){
  projected_lighting::Parameters p;
  {std::lock_guard<std::mutex> lock(projected_lighting::parameterMutex);p=projected_lighting::parameters;}
- if(!gameplay||!p.active){if(state||attempted)release(false);return;}
+ if(!gameplay||!p.active){
+  if(!snapshot.restoreLegacyHead){
+   if(builtGeneration!=~0u){valid=false;builtGeneration=~0u;snapshot.clear();}
+  }else if(state||attempted)release(false);
+  return;
+ }
  const auto frame=generation.load();if(frame==builtGeneration)return;
  IDirect3DSurface9* ds=nullptr;d->GetDepthStencilSurface(&ds);
- if(!projected_depth_adapter::sampleTexture(ds)||!projected_lighting::worldTargetMatches(d,ds)){drop(ds);return;}
- builtGeneration=frame;valid=false;
+ if(!ds || (needsSampleableDepth && !projected_depth_adapter::sampleTexture(ds)) ||
+    !projected_lighting::worldTargetMatches(d,ds)){drop(ds);return;}
+ valid=false;
  float camera[64]{},eye[4]{};
  if(!projected_lighting::camera(camera,eye)||!prepare(d)){drop(ds);++failures;return;}
+ builtGeneration=frame;
  IDirect3DSurface9* rt[4]{};for(unsigned i=0;i<4;++i)d->GetRenderTarget(i,&rt[i]);
  if(!rt[0]){drop(ds);for(auto& t:rt)drop(t);return;}
  D3DVIEWPORT9 vp{};d->GetViewport(&vp);
  state->Capture();const bool began=SUCCEEDED(d->BeginScene());baseline(d);
  for(unsigned i=1;i<4;++i)d->SetRenderTarget(i,nullptr);
  Vec origin{p.origin[0],p.origin[1],p.origin[2]},viewer{eye[0],eye[1],eye[2]};
+ const Vec direction{p.direction[0],p.direction[1],p.direction[2]};
+ matrix(origin-viewer,direction,std::acos(p.direction[3])*2.15f,p.origin[3]);
+ shadow_visibility::Frustum frustum(lampMatrix);
+ snapshot.lampFrustum=&frustum;
  if(world_shadow_scene::collect(snapshot,viewer,true,false,p.origin[3]+scene::distance(viewer,origin))){
-  const Vec direction{p.direction[0],p.direction[1],p.direction[2]};
-  matrix(origin-snapshot.origin,direction,std::acos(p.direction[3])*2.15f,p.origin[3]);
   valid=lampMap.create(d,512,512,D3DFMT_R32F,true)&&map(d,lampMap,lampMatrix);
  }
+ snapshot.lampFrustum=nullptr;
  d->SetDepthStencilSurface(nullptr);d->SetRenderTarget(0,rt[0]);for(unsigned i=1;i<4;++i)d->SetRenderTarget(i,rt[i]);
  d->SetDepthStencilSurface(ds);state->Apply();d->SetViewport(&vp);if(began)d->EndScene();
  drop(ds);for(auto& t:rt)drop(t);if(!valid)++failures;
 }
 // Called inside the existing flashlight's saved D3D state. Relative-eye
 // projection keeps the shadow map's scene origin identical for either eye.
-inline bool bindLamp(IDirect3DDevice9* d,const float* eye,float* transform){
- if(!gameplay||!valid||builtGeneration!=generation.load())return false;
+inline bool eyeTransform(const float* eye,float* transform){
+ if(!gameplay||!valid||!lampMap.texture)return false;
  memcpy(transform,lampMatrix,64);float delta[4]={eye[0]-snapshot.origin.x,eye[1]-snapshot.origin.y,eye[2]-snapshot.origin.z,0};
  for(int r=0;r<4;r++)transform[r*4+3]+=lampMatrix[r*4]*delta[0]+lampMatrix[r*4+1]*delta[1]+lampMatrix[r*4+2]*delta[2];
+ return true;
+}
+inline bool bindLamp(IDirect3DDevice9* d,const float* eye,float* transform){
+ if(!eyeTransform(eye,transform))return false;
  sampler(d,2,lampMap.texture);return true;
 }
 }

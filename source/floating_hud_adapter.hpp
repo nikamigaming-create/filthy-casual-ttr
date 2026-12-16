@@ -29,7 +29,7 @@ struct Anchor {
   return fresh;
  }
 };
-inline unsigned char* base=nullptr;inline std::atomic<bool> enabled{false};
+inline unsigned char* base=nullptr;inline bool is120=false;inline std::atomic<bool> enabled{false};
 inline thread_local Anchor anchors[2];
 struct Target {uintptr_t key=0;unsigned form=0;Vec centre{};};
 inline thread_local Target targets[2];
@@ -63,7 +63,7 @@ inline bool horizontalInput(float x,bool active){
 }
 inline Vec lastWorld[2]{};
 template<int Kind> bool __cdecl target(void* ref,Vec* centre,float* extent){
- bool ok=reinterpret_cast<bool(__cdecl*)(void*,Vec*,float*)>(base+0x1C8650)(ref,centre,extent);
+ bool ok=reinterpret_cast<bool(__cdecl*)(void*,Vec*,float*)>(base+(is120?0x1F7790u:0x1C8650u))(ref,centre,extent);
  targets[Kind]={};
  if(ok&&ref){targets[Kind]={reinterpret_cast<uintptr_t>(ref),*reinterpret_cast<unsigned*>(static_cast<char*>(ref)+0xC),*centre};}
  return ok;
@@ -72,16 +72,16 @@ template<int Kind> Vec* __fastcall position(void* manager,void*,Vec* out,const V
  auto& a=anchors[Kind];const auto& t=targets[Kind];
  if(enabled&&t.key){
   Vec eye{};
-  reinterpret_cast<Vec*(__thiscall*)(void*,Vec*,const Vec*)>(base+0x70EC40)(manager,&eye,
-   reinterpret_cast<const Vec*>(static_cast<unsigned char*>(manager)+0x20));
-  auto nativeSettings=reinterpret_cast<unsigned char*(__cdecl*)()>(base+0xB235)();
+  reinterpret_cast<Vec*(__thiscall*)(void*,Vec*,const Vec*)>(base+(is120?0x8A5970u:0x70EC40u))(manager,&eye,
+   reinterpret_cast<const Vec*>(static_cast<unsigned char*>(manager)+(is120?0x60u:0x20u)));
+  auto nativeSettings=reinterpret_cast<unsigned char*(__cdecl*)()>(base+(is120?0xAC870u:0xB235u))();
   float units=*reinterpret_cast<float*>(nativeSettings+0x28);
   if(std::isfinite(units)&&units>1.f&&units<1000.f){
    if(a.sample(t.key,t.form,*world,eye,t.centre,units,GetTickCount64()))++relocations[Kind];
    ++samples[Kind];lastWorld[Kind]=a.position;world=&a.position;
   }else a.valid=false;
  }else a.valid=false;
- return reinterpret_cast<Vec*(__thiscall*)(void*,Vec*,const Vec*)>(base+0x711040)(manager,out,world);
+ return reinterpret_cast<Vec*(__thiscall*)(void*,Vec*,const Vec*)>(base+(is120?0x8A7DE0u:0x711040u))(manager,out,world);
 }
 template<int Kind> float* __fastcall rotation(void* manager,void*,float* out,const Matrix* world){
  auto& a=anchors[Kind];
@@ -89,7 +89,7 @@ template<int Kind> float* __fastcall rotation(void* manager,void*,float* out,con
   if(!a.rotationValid){a.rotation=*world;a.rotationValid=true;}
   world=&a.rotation;
  }
- return reinterpret_cast<float*(__thiscall*)(void*,float*,const Matrix*)>(base+0x710D30)(manager,out,world);
+ return reinterpret_cast<float*(__thiscall*)(void*,float*,const Matrix*)>(base+(is120?0x8A7AD0u:0x710D30u))(manager,out,world);
 }
 struct List {unsigned char* first;unsigned char* end;unsigned char* capacity;};
 inline int __cdecl selection(List* list,unsigned selected,int* remembered){
@@ -118,10 +118,10 @@ inline int __cdecl selection(List* list,unsigned selected,int* remembered){
  if(newIndex!=index){top=newTop;++pages;}
  return newIndex;
 }
-inline bool install(unsigned char* module){
+inline bool install(unsigned char* module,bool v120=false){
  if(base)return true;
  struct Site {unsigned rva,target;void* hook;};
- Site sites[]={
+ Site sites117[]={
   {0x11CAA6,0x2B85,reinterpret_cast<void*>(&target<0>)},
   {0x128893,0x2B85,reinterpret_cast<void*>(&target<1>)},
   {0x11CF57,0x2A400,reinterpret_cast<void*>(&position<0>)},
@@ -129,16 +129,27 @@ inline bool install(unsigned char* module){
   {0x11CF7E,0x1901,reinterpret_cast<void*>(&rotation<0>)},
   {0x128E09,0x1901,reinterpret_cast<void*>(&rotation<1>)},
   {0x1276A9,0x13A4E0,reinterpret_cast<void*>(&selection)}};
+ // TTR 1.2 (exact V120 digest): verified target-info and container-loot sites.
+ // Native loot scrolling is left untouched on 1.2.
+ Site sites120[]={
+  {0x12DE46,0x302B,reinterpret_cast<void*>(&target<0>)},
+  {0x13A8A3,0x302B,reinterpret_cast<void*>(&target<1>)},
+  {0x12E2F7,0x3092C,reinterpret_cast<void*>(&position<0>)},
+  {0x13ADF2,0x3092C,reinterpret_cast<void*>(&position<1>)},
+  {0x12E31E,0x1A28,reinterpret_cast<void*>(&rotation<0>)},
+  {0x13AE19,0x1A28,reinterpret_cast<void*>(&rotation<1>)}};
+ const Site* sites=v120?sites120:sites117;
+ const unsigned count=v120?6u:7u;
  DWORD protections[7]{};unsigned reserved=0;
- for(const auto& s:sites){int rel{};memcpy(&rel,module+s.rva+1,4);
+ for(unsigned i=0;i<count;++i){const auto& s=sites[i];int rel{};memcpy(&rel,module+s.rva+1,4);
   if(module[s.rva]!=0xE8||module+s.rva+5+rel!=module+s.target)return false;}
- for(const auto& s:sites){
+ for(unsigned i=0;i<count;++i){const auto& s=sites[i];
   if(!VirtualProtect(module+s.rva,5,PAGE_EXECUTE_READWRITE,&protections[reserved])){
    DWORD ignored;while(reserved){--reserved;VirtualProtect(module+sites[reserved].rva,5,protections[reserved],&ignored);}return false;
   }++reserved;
  }
- base=module;
- for(unsigned i=0;i<7;++i){const auto& s=sites[i];int rel=int(static_cast<unsigned char*>(s.hook)-(module+s.rva+5));
+ base=module;is120=v120;
+ for(unsigned i=0;i<count;++i){const auto& s=sites[i];int rel=int(static_cast<unsigned char*>(s.hook)-(module+s.rva+5));
   memcpy(module+s.rva+1,&rel,4);FlushInstructionCache(GetCurrentProcess(),module+s.rva,5);
  }
  // Sites share memory pages. Write the complete set before restoring, then

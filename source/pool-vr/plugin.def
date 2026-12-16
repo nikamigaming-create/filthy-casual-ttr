@@ -4,3 +4,8 @@ EXPORTS
  NVSEPlugin_Load
  FC_PoolInput
  FC_PoolActive
+ FC_PoolSettings
+ FC_PoolStatus
+
+ FC_NativePoseOwner
+ FC_NativePoseSubscribe

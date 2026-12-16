@@ -1,7 +1,9 @@
 from pathlib import Path
+from steering_rim import align
 import time,hashlib,json,os
 time.clock=time.perf_counter
 from pyffi.formats.nif import NifFormat as N
+from roadster_tyres import fit
 source=Path(os.environ.get('FC_CAR_DATA',r'D:\TTWVR\MO2\mods\Uhmatt Drivable Cars 8b'))/'Meshes/Creatures/MkTRoadster/Roadster.nif'
 out=Path(os.environ.get('FC_OUTPUT_DATA',r'D:\TTWVR\MO2\mods\Filthy Casual Vehicles - Development'))/'Meshes/Creatures/MkTRoadster/Roadster.nif'
 d=N.Data()
@@ -39,6 +41,11 @@ for prop in second.properties:
  if hasattr(prop,'shader_flags'):prop.shader_flags.sf_skinned=0
 for v in second.data.vertices:v.x-=center[0];v.y-=center[1];v.z-=center[2]
 second.data.update_center_radius();pivot.add_child(second)
+def rim_marker(name):
+ n=N.NiNode();n.name=name;n.flags=14;n.scale=1;n.rotation.set_identity();carrier.add_child(n)
+ return n
+align(pivot,rim_marker(b'FCWheelRight'),rim_marker(b'FCWheelUp'))
+
 
 
 # Keep the source driver's authored X/Y location. Correct full-frame transforms
@@ -61,6 +68,7 @@ old_parent.remove_child(seat);carrier.add_child(seat)
 # pelvis-to-seat support offset measured on the native Vertibird chair; the
 # native seated clip pelvis is36.85 above its root. Camera anchor stays separate.
 seat.translation.z=57.53+6.99-36.85
+fit(skel,d)
 
 
 out.parent.mkdir(parents=True,exist_ok=True)

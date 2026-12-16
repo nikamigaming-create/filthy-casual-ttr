@@ -37,13 +37,13 @@ int main(){
  assert(a.sample(2,8,{4,50,0},{90,0,0},{0,120,0},70,1301));
  // Regression for shared-page installation: no write may happen after an
  // earlier site restores the same page; final permissions must be original.
- auto memory=static_cast<unsigned char*>(VirtualAlloc(nullptr,0x130000,MEM_COMMIT|MEM_RESERVE,PAGE_READWRITE));
+ auto memory=static_cast<unsigned char*>(VirtualAlloc(nullptr,0x140000,MEM_COMMIT|MEM_RESERVE,PAGE_READWRITE));
  assert(memory);
- unsigned sites[]={0x10846F,0x1133ED,0x108925,0x113854,0x10894C,0x11387B,0x112273};
- unsigned callTargets[]={0x25D1,0x25D1,0x218A5,0x218A5,0x16FE,0x16FE,0x123460};
+ unsigned sites[]={0x11CAA6,0x128893,0x11CF57,0x128DE2,0x11CF7E,0x128E09,0x1276A9};
+ unsigned callTargets[]={0x2B85,0x2B85,0x2A400,0x2A400,0x1901,0x1901,0x13A4E0};
  for(unsigned i=0;i<7;i++){memory[sites[i]]=0xE8;int rel=int(callTargets[i]-sites[i]-5);memcpy(memory+sites[i]+1,&rel,4);}
  memory[sites[6]]=0x90;assert(!install(memory));assert(!base);
- memory[sites[6]]=0xE8;DWORD old{};assert(VirtualProtect(memory,0x130000,PAGE_EXECUTE_READ,&old));
+ memory[sites[6]]=0xE8;DWORD old{};assert(VirtualProtect(memory,0x140000,PAGE_EXECUTE_READ,&old));
  assert(install(memory));
  for(auto site:sites){MEMORY_BASIC_INFORMATION info{};assert(VirtualQuery(memory+site,&info,sizeof(info)));assert(info.Protect==PAGE_EXECUTE_READ);}
  VirtualFree(memory,0,MEM_RELEASE);base=nullptr;

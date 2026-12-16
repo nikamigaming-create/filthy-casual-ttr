@@ -1,0 +1,158 @@
+int action
+int slot
+int choice
+ref shell
+ref entrance
+ref fixture
+ref candidate
+float nearest
+float yaw
+float dx
+float dy
+float dz
+float cx
+float sy
+float facing
+int price
+begin function {action,slot,choice}
+  SetFunctionValue -1
+  let entrance := player.AuxVarGetRef "_FCHomeDoor"
+  let shell := player.AuxVarGetRef "_FCHomeShell"
+  if action == 7
+    SetFunctionValue FCCityFreeBuilding
+    return
+  endif
+  if action == 0
+    if player.GetInCell FCHomeInterior
+      SetFunctionValue 2
+    elseif eval entrance && (IsFormValid entrance)
+      SetFunctionValue 1
+    else
+      SetFunctionValue 0
+    endif
+    return
+  endif
+  if action == 5 || action == 4
+    if slot == 0
+      let fixture := FCHomeBed
+      let price := 8
+    elseif slot == 1
+      let fixture := FCHomeLocker
+      let price := 6
+    elseif slot == 2
+      let fixture := FCHomeTable
+      let price := 15
+    else
+      return
+    endif
+    if action == 5
+      SetFunctionValue (fixture.GetDisabled)
+      return
+    endif
+    if player.GetInCell FCHomeInterior == 0 || player.IsInCombat
+      return
+    endif
+    if fixture.GetDisabled == 0
+      SetFunctionValue -4
+      return
+    endif
+    if player.GetDistance fixture < 130
+      SetFunctionValue -5
+      return
+    endif
+    if FCCityFreeBuilding
+      let price := 0
+    endif
+    if player.GetItemCount SpareParts < price
+      SetFunctionValue -3
+      return
+    endif
+    fixture.Enable
+    let dx := fixture.GetPos X
+    let dy := fixture.GetPos Y
+    let dz := fixture.GetPos Z
+    fixture.SetPosEx dx dy dz
+    if price > 0
+      player.RemoveItem SpareParts price 1
+    endif
+    SetFunctionValue 1
+    return
+  endif
+  if action == 1
+    if eval entrance || (player.GetParentWorldspace == 0) || player.IsInCombat || aaaObjectPlaceingQuest.Stage != 0
+      return
+    endif
+    let nearest := 1000
+    let candidate := GetFirstRef 0 1 1
+    while candidate
+      if eval (candidate.GetBaseObject) == FCCityPiece3D923B && (candidate.GetDisabled) == 0 && (candidate.GetDistance player) < nearest && (candidate.GetScale) == 1
+        let nearest := candidate.GetDistance player
+        let shell := candidate
+      endif
+      let candidate := GetNextRef
+    loop
+    if eval !shell
+      return
+    endif
+    let price := 24
+    if FCCityFreeBuilding
+      let price := 0
+    endif
+    if player.GetItemCount SpareParts < price
+      SetFunctionValue -3
+      return
+    endif
+    let entrance := player.PlaceAtMe OffDoorHotelBlankSmL01 1 150 0
+    if eval !entrance
+      return
+    endif
+    entrance.SetPersistent 1
+  elseif action == 6
+    if eval !entrance || !(IsFormValid entrance)
+      return
+    endif
+    if eval !shell || !(IsFormValid shell) || shell.GetDisabled
+      if player.GetInCell FCHomeInterior
+        FCHomeExit.SetDoorTeleport entrance
+      else
+        entrance.Disable
+        entrance.MarkForDelete
+        player.AuxVarErase "_FCHomeDoor"
+        player.AuxVarErase "_FCHomeShell"
+      endif
+      return
+    endif
+  else
+    return
+  endif
+  ; Nelson bungalow socket in local coordinates. Face outward on return.
+  let yaw := shell.GetAngle Z
+  let cx := Cos yaw
+  let sy := Sin yaw
+  let dx := (shell.GetPos X) - 225 * cx + 90 * sy
+  let dy := (shell.GetPos Y) + 225 * sy + 90 * cx
+  let dz := (shell.GetPos Z) + 7
+  entrance.SetScale 1.10
+  entrance.SetPosEx dx dy dz
+  entrance.SetAngle Z yaw
+  let dx := dx - 115 * cx
+  let dy := dy + 115 * sy
+  let dz += 12
+  let facing := yaw - 90
+  entrance.SetDoorTeleport FCHomeExit -275 0 12 90
+  FCHomeExit.SetDoorTeleport entrance dx dy dz facing
+  if action == 1
+    if eval !(entrance.IsLoadDoor) || !(FCHomeExit.IsLoadDoor)
+      entrance.Disable
+      entrance.MarkForDelete
+      return
+    endif
+    shell.SetPersistent 1
+    player.AuxVarSetRef "_FCHomeDoor" entrance
+    player.AuxVarSetRef "_FCHomeShell" shell
+    if price > 0
+      player.RemoveItem SpareParts price 1
+    endif
+  endif
+  SetFunctionValue 1
+end

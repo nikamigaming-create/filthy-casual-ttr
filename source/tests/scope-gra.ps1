@@ -17,7 +17,7 @@ foreach($weapon in $weaponIds){
  Assert-Equal (Get-Addon).weaponHand 1 "GRA $weapon equipped"
  Send-XR @('hand r grip pose 0.08 0.93 -0.65 0 55 0','hand l grip pose -0.10 0.88 -0.65 0 55 -20','video on')
  $s=Get-Content "$script:Session\state.json" -Raw|ConvertFrom-Json
- $record=Start-Process -FilePath 'C:\Users\nbrys\AppData\Local\Programs\Python\Python311\python.exe' -ArgumentList @("`"$PSScriptRoot\record-eyes.py`"",'--pid',$s.pid,'--out',"`"$script:Repo\evidence\scope-outdoor-$weapon-before.mp4`"",'--seconds',16,'--fps',30) -WindowStyle Hidden -PassThru
+ $record=Start-Process -FilePath 'C:\Users\Developer\AppData\Local\Programs\Python\Python311\python.exe' -ArgumentList @("`"$PSScriptRoot\record-eyes.py`"",'--pid',$s.pid,'--out',"`"$script:Repo\evidence\scope-outdoor-$weapon-before.mp4`"",'--seconds',16,'--fps',30) -WindowStyle Hidden -PassThru
  try {
   foreach($pose in @('0.08 0.93 -0.65 -25 55 -20','0.08 0.93 -0.65 25 55 20','0.032 0.93 -0.65 0 40 0','0.032 0.93 -0.65 0 70 0','0.032 0.93 -0.40 -15 55 15','0.032 0.93 -0.18 15 55 -15','0.032 0.93 -0.08 0 55 0')){
    Send-XR @("hand r to grip $pose 1500");Start-Sleep -Milliseconds 1850

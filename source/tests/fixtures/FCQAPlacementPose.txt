@@ -1,0 +1,64 @@
+ref piece
+ref object
+int mode
+float x
+float y
+float z
+float v
+float pitch
+float roll
+begin function {mode, piece, x, y, z}
+  SetFunctionValue 0
+  let object := aaaObjectPlaceingQuest.ActiveMarker
+  if mode == 1
+    if object
+      object.SetPos Z z
+      SetFunctionValue 1
+    endif
+    return
+  elseif mode == 2
+    if object
+      object.SetAngle X x
+      SetFunctionValue 1
+    endif
+    return
+  elseif mode == 3
+    if object
+      SetFunctionValue (object.GetPos Z)
+    endif
+    return
+  elseif mode == 4
+    if object
+      SetFunctionValue (object.GetPos X)
+    endif
+    return
+  elseif mode == 5
+    if object
+      SetFunctionValue (object.GetPos Y)
+    endif
+    return
+  endif
+  let object := GetFirstRef 0 1 1
+  while object
+    if eval object != aaaObjectPlaceingQuest.ActiveMarker && object.GetBaseObject == piece && !object.GetDisabled && !object.GetContainer
+      let v := object.GetPos X
+      if eval (abs (v - x)) < 1
+        let v := object.GetPos Y
+        if eval (abs (v - y)) < 1
+          let v := object.GetPos Z
+          if eval (abs (v - z)) < 1
+            let pitch := object.GetAngle X
+            let roll := object.GetAngle Y
+            if (abs pitch) <= 1 || (abs pitch) >= 359
+              if (abs roll) <= 1 || (abs roll) >= 359
+                SetFunctionValue object
+                return
+              endif
+            endif
+          endif
+        endif
+      endif
+    endif
+    let object := GetNextRef
+  loop
+end

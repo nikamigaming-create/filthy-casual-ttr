@@ -13,13 +13,39 @@ inline unsigned char* liveReloadSettings() {
     auto settings = reinterpret_cast<unsigned char*(__cdecl*)()>(b + 0xB235)();
     return settings == b + 0x10EAAD0 ? settings : nullptr;
 }
+// TTR 1.2 (exact V120 digest, enabled via enableInventory120). Evidence from
+// the verified module: the Reload INI loader at RVA AC930 stores the "bManual"
+// string (RVA AA53E0, sole xref at B1318) into [this+0x4D0] and the following
+// bool at [this+0x4D1]. The settings singleton getter is cdecl/no-arg at
+// RVA AC870 (thunk CB44) and returns the static at RVA 13DE3B0. The same
+// +0x2C shift versus 1.1.9 (0x4A4 bManual, 0x4A5 discard) holds for both bools.
+inline unsigned char* liveReloadSettings120() {
+    auto b = inventory120;
+    if (!b) return nullptr;
+    auto settings = reinterpret_cast<unsigned char*(__cdecl*)()>(b + 0xAC870)();
+    return settings == b + 0x13DE3B0 ? settings : nullptr;
+}
+inline unsigned char* manualReloadByte() {
+    if (inventory120) {
+        auto s = liveReloadSettings120();
+        return s && s[0x4d0] <= 1 && s[0x4d1] <= 1 ? s + 0x4d0 : nullptr;
+    }
+    auto s = liveReloadSettings();
+    return s && s[0x4a4] <= 1 ? s + 0x4a4 : nullptr;
+}
 inline bool readManualReload(bool& enabled) {
-    auto settings = liveReloadSettings();
-    if (!settings || settings[0x4a4] > 1) return false;
-    enabled = settings[0x4a4] != 0;
+    auto flag = manualReloadByte();
+    if (!flag) return false;
+    enabled = *flag != 0;
     return true;
 }
 inline bool setManualReload(bool enabled) {
+    auto flag = manualReloadByte();
+    if (!flag) return false;
+    *reinterpret_cast<volatile unsigned char*>(flag) = enabled ? 1 : 0;
+    return true;
+}
+inline bool setManualReloadLegacy(bool enabled) {
     auto settings = liveReloadSettings();
     if (!settings || settings[0x4a4] > 1) return false;
     // Native INI loader A18B8 writes this same one-byte bManual cache.

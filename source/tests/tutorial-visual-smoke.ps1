@@ -8,11 +8,23 @@ Park-Hands
 Send-Game @('player.AddItem 0000434F 1','sc_weapons')|Out-Null;Start-Sleep -Milliseconds 250
 Send-Game @('sc_pick 0000434F')|Out-Null;Start-Sleep -Seconds 1
 Send-XR @('hand r grip pose .22 .95 -.43 0 55 0','hand l grip pose -.3 .75 -.23 0 55 0')
-for($n=0;$n -lt 3;$n++){Send-XR @('btn menu press 80');Start-Sleep -Milliseconds 160}
-Start-Sleep -Seconds 1
-$a=Get-Addon
-
+. "$PSScriptRoot/filthy-feature-ui-helpers.ps1"
+Open-General
+$restoreOff=!(Get-Addon).tutorial.enabled
+try {
+ if($restoreOff){Row 'Weapon tutorial'}
+ Assert-Equal (Get-Addon).tutorial.enabled $true 'Player enabled weapon tutorial in FILTHY'
+ Send-Game 'CloseAllMenus'|Out-Null
+ Send-Game @('player.EquipItem 0000434F','player.SetWeaponOut 1')|Out-Null;Start-Sleep -Seconds 2
+ $a=Get-Addon
+ Assert-Equal $a.tutorial.valid $true 'Game published valid tutorial weapon metadata'
+ Assert-Equal ($a.tutorial.visualElements -gt 0) $true 'Weapon tutorial shows visible elements'
 Save-Eyes 'tutorial-visual-bounds'
 Send-XR @('head to .04 1.1 0 10 -20 0 1000','hand r to grip .1 .90 -.50 -10 60 0 1200')
 Start-Sleep -Milliseconds 1500
 Save-Eyes 'tutorial-visual-bounds-moved'
+
+ Assert-Equal (Get-Addon).tutorial.valid $true 'Tutorial survives moving the head and weapon'
+}finally{
+ if($restoreOff){Send-Game 'CloseAllMenus'|Out-Null;Open-General;Row 'Weapon tutorial';Send-Game 'CloseAllMenus'|Out-Null}
+}

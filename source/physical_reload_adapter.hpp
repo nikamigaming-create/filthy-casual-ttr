@@ -404,15 +404,33 @@ inline void* dropAmmo(void* player,void* ammo,unsigned count){
 }
 // FNV ExtraDataList+04 chain; ExtraCount type24 stores a signed16 count at0C.
 inline unsigned stackCount(void* ref){if(!ref)return 0;auto p=scene::field<void*>(ref,0x48);unsigned guard=0;while(p&&guard++<256){if(scene::field<unsigned char>(p,4)==0x24)return unsigned(std::max(0,int(scene::field<short>(p,0xC))));p=scene::field<void*>(p,8);}return 1;}
+inline bool trackingToWorld120(scene::Vec tracking,scene::Vec& world){
+ auto b=build_adapter::inventory120;if(!b)return false;
+ auto manager=reinterpret_cast<void*(__cdecl*)()>(b+0x17102u)();if(!manager)return false;
+ reinterpret_cast<scene::Vec*(__thiscall*)(void*,scene::Vec*,const scene::Vec*)>(b+0x8A5970u)(manager,&world,&tracking);
+ return std::isfinite(world.x)&&std::isfinite(world.y)&&std::isfinite(world.z);
+}
 inline scene::Vec trackingPoint(scene::Vec point){
+ if(build_adapter::inventory120){
+  scene::Vec o{},x{},y{},z{};
+  if(!trackingToWorld120({0,0,0},o)||!trackingToWorld120({1,0,0},x)||!trackingToWorld120({0,1,0},y)||!trackingToWorld120({0,0,1},z))return {};
+  x=x-o;y=y-o;z=z-o;
+  auto dot=[](scene::Vec a,scene::Vec b){return a.x*b.x+a.y*b.y+a.z*b.z;};
+  float det=dot(x,scene::cross(y,z));if(!std::isfinite(det)||std::abs(det)<.0001f)return {};
+  auto d=point-o;
+  return {dot(d,scene::cross(y,z))/det,dot(d,scene::cross(z,x))/det,dot(d,scene::cross(x,y))/det};
+ }
  auto b=build_adapter::heldModule();scene::Vec result{};
- if(b){auto manager=reinterpret_cast<void*(__cdecl*)()>(b+0x141CD)();
-  if(manager)reinterpret_cast<scene::Vec*(__thiscall*)(void*,scene::Vec*,const scene::Vec*)>(b+0x711040)(manager,&result,&point);}
+ if(b){
+  auto manager=reinterpret_cast<void*(__cdecl*)()>(b+0x141CDu)();
+  if(manager)reinterpret_cast<scene::Vec*(__thiscall*)(void*,scene::Vec*,const scene::Vec*)>(b+0x711040u)(manager,&result,&point);
+ }
  return result;
 }
 // Invert the native world-to-tracking transform around a nearby point, avoiding
 // large-world cancellation. Uses the host mapping, including seated/vehicle offsets.
 inline bool worldTrackingPoint(scene::Vec tracking,scene::Vec reference,scene::Vec& world){
+ if(build_adapter::inventory120)return trackingToWorld120(tracking,world);
  auto o=trackingPoint(reference);
  auto x=trackingPoint(reference+scene::Vec{70,0,0})-o;
  auto y=trackingPoint(reference+scene::Vec{0,70,0})-o;
@@ -423,9 +441,12 @@ inline bool worldTrackingPoint(scene::Vec tracking,scene::Vec reference,scene::V
  return std::isfinite(world.x)&&std::isfinite(world.y)&&std::isfinite(world.z);
 }
 inline scene::Vec gripPoint(int hand){
- auto b=build_adapter::heldModule();scene::Vec point{};float rotation[9]{};
- if(b){auto manager=reinterpret_cast<void*(__cdecl*)()>(b+0x141CD)();
-  if(manager)reinterpret_cast<bool(__thiscall*)(void*,bool,bool,scene::Vec*,float*)>(b+0x70ACB0)(manager,hand!=0,false,&point,rotation);}
+ auto b=build_adapter::inventory120?build_adapter::inventory120:build_adapter::heldModule();scene::Vec point{};float rotation[9]{};
+ if(b){
+  const bool v120=build_adapter::inventory120!=nullptr;
+  auto manager=reinterpret_cast<void*(__cdecl*)()>(b+(v120?0x17102u:0x141CDu))();
+  if(manager)reinterpret_cast<bool(__thiscall*)(void*,bool,bool,scene::Vec*,float*)>(b+(v120?0x89FF40u:0x70ACB0u))(manager,hand!=0,false,&point,rotation);
+ }
  return point;
 }
 

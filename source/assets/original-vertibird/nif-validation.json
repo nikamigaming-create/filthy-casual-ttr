@@ -1,0 +1,193 @@
+{
+  "original": true,
+  "sha256": "06d333bfb0fab2bdb4b8745f3b6eb4dbe18139609a98609b934aff8ddf3e3ffe",
+  "bytes": 4311157,
+  "shapes": [
+    {
+      "name": "FCAirframe_amber_0",
+      "vertices": 344,
+      "triangles": 176
+    },
+    {
+      "name": "FCAirframe_brass_0",
+      "vertices": 1696,
+      "triangles": 3016
+    },
+    {
+      "name": "FCAirframe_dark_0",
+      "vertices": 9320,
+      "triangles": 10392
+    },
+    {
+      "name": "FCAirframe_edge_0",
+      "vertices": 4496,
+      "triangles": 5280
+    },
+    {
+      "name": "FCAirframe_glass_0",
+      "vertices": 304,
+      "triangles": 592
+    },
+    {
+      "name": "FCAirframe_ivory_0",
+      "vertices": 13328,
+      "triangles": 10524
+    },
+    {
+      "name": "FCAirframe_leather_0",
+      "vertices": 3888,
+      "triangles": 1944
+    },
+    {
+      "name": "FCAirframe_lume_0",
+      "vertices": 548,
+      "triangles": 380
+    },
+    {
+      "name": "FCAirframe_olive_0",
+      "vertices": 2116,
+      "triangles": 3320
+    },
+    {
+      "name": "FCAirframe_red_0",
+      "vertices": 456,
+      "triangles": 652
+    },
+    {
+      "name": "FCAirframe_rubber_0",
+      "vertices": 5088,
+      "triangles": 3756
+    },
+    {
+      "name": "FCAirframe_steel_0",
+      "vertices": 19088,
+      "triangles": 41524
+    },
+    {
+      "name": "FCCyclicLeft_dark_0",
+      "vertices": 48,
+      "triangles": 48
+    },
+    {
+      "name": "FCCyclicLeft_red_0",
+      "vertices": 96,
+      "triangles": 188
+    },
+    {
+      "name": "FCCyclicLeft_rubber_0",
+      "vertices": 1176,
+      "triangles": 2028
+    },
+    {
+      "name": "FCCyclicLeft_steel_0",
+      "vertices": 24,
+      "triangles": 32
+    },
+    {
+      "name": "FCCyclicRight_dark_0",
+      "vertices": 48,
+      "triangles": 48
+    },
+    {
+      "name": "FCCyclicRight_red_0",
+      "vertices": 96,
+      "triangles": 188
+    },
+    {
+      "name": "FCCyclicRight_rubber_0",
+      "vertices": 1176,
+      "triangles": 2028
+    },
+    {
+      "name": "FCCyclicRight_steel_0",
+      "vertices": 24,
+      "triangles": 32
+    },
+    {
+      "name": "FCGearLeft_edge_0",
+      "vertices": 16,
+      "triangles": 16
+    },
+    {
+      "name": "FCGearLeft_rubber_0",
+      "vertices": 640,
+      "triangles": 1280
+    },
+    {
+      "name": "FCGearLeft_steel_0",
+      "vertices": 320,
+      "triangles": 600
+    },
+    {
+      "name": "FCGearNose_edge_0",
+      "vertices": 16,
+      "triangles": 16
+    },
+    {
+      "name": "FCGearNose_rubber_0",
+      "vertices": 640,
+      "triangles": 1280
+    },
+    {
+      "name": "FCGearNose_steel_0",
+      "vertices": 320,
+      "triangles": 600
+    },
+    {
+      "name": "FCGearRight_edge_0",
+      "vertices": 16,
+      "triangles": 16
+    },
+    {
+      "name": "FCGearRight_rubber_0",
+      "vertices": 640,
+      "triangles": 1280
+    },
+    {
+      "name": "FCGearRight_steel_0",
+      "vertices": 320,
+      "triangles": 600
+    },
+    {
+      "name": "FCRotorLeft_brass_0",
+      "vertices": 48,
+      "triangles": 48
+    },
+    {
+      "name": "FCRotorLeft_dark_0",
+      "vertices": 24,
+      "triangles": 36
+    },
+    {
+      "name": "FCRotorLeft_ivory_0",
+      "vertices": 12,
+      "triangles": 6
+    },
+    {
+      "name": "FCRotorLeft_steel_0",
+      "vertices": 144,
+      "triangles": 284
+    },
+    {
+      "name": "FCRotorRight_brass_0",
+      "vertices": 48,
+      "triangles": 48
+    },
+    {
+      "name": "FCRotorRight_dark_0",
+      "vertices": 24,
+      "triangles": 36
+    },
+    {
+      "name": "FCRotorRight_ivory_0",
+      "vertices": 12,
+      "triangles": 6
+    },
+    {
+      "name": "FCRotorRight_steel_0",
+      "vertices": 144,
+      "triangles": 284
+    }
+  ],
+  "roundtrip": true
+}

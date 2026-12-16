@@ -54,7 +54,10 @@ def shape(name,vertices,triangles,uvs,properties,normals=None):
  sh=N.NiTriShape();sh.name=name.encode();sh.flags=14;sh.scale=1;sh.rotation.set_identity();dat=N.NiTriShapeData();sh.data=dat;dat.num_vertices=len(vv);dat.has_vertices=True;dat.vertices.update_size()
  for dst,v in zip(dat.vertices,vv):dst.x,dst.y,dst.z=v
  dat.num_uv_sets=1;dat.uv_sets.update_size()
- for dst,v in zip(dat.uv_sets[0],uu):dst.u,dst.v=v
+ for dst,v in zip(dat.uv_sets[0],uu):dst.u,dst.v=v[:2]
+ if uu and len(uu[0])==6:
+  dat.has_vertex_colors=True;dat.vertex_colors.update_size()
+  for dst,v in zip(dat.vertex_colors,uu):dst.r,dst.g,dst.b,dst.a=v[2:]
  dat.set_triangles(tt);dat.has_normals=True;dat.normals.update_size()
  if normals is None:
   positions=np.array(vv);norm=np.zeros_like(positions)
@@ -100,6 +103,11 @@ for m in source_geometry['meshes']:
  group=m['group']
  if group not in by_group or m['name']=='VertibirdHull01:2':continue
  original=by_group[group][m['name']];ps=[clone(p) for p in original.properties]
+ # Carry source shading through the same splits/deformation as UV coordinates.
+ # Keeping only UVs loses the original cabin's baked occlusion and black trim.
+ if original.data.has_vertex_colors:
+  assert len(original.data.vertex_colors)==len(m['uvs'])
+  m={**m,'uvs':[list(uv)+[c.r,c.g,c.b,c.a] for uv,c in zip(m['uvs'],original.data.vertex_colors)]}
  for p in ps:
   if hasattr(p,'shader_flags'):p.shader_flags.sf_skinned=0
  vertices=np.array(m['vertices']);triangles=m['triangles']
@@ -157,7 +165,7 @@ for m in source_geometry['meshes']:
    shape('FCFalloutOverheadHousing',np.concatenate([pv,pv+[0,0,2]]).tolist(),closed,np.concatenate([pu,pu]).tolist(),[clone(p) for p in ps])
    # Two short mount lugs join the complete housing to the real retained roof rib.
    # Use the original housing material and UV patch, not an untextured overlay.
-   metal_uv=pu[np.argmin(np.linalg.norm(pv-np.array([0,127,623]),axis=1))]
+   metal_uv=pu[np.argmin(np.linalg.norm(pv-np.array([0,127,623]),axis=1))][:2]
    for x in (-10,10):
     box=[[x+dx,127+dy,z] for z in (623,632) for dy in (-1.2,1.2) for dx in (-1.2,1.2)]
     faces=[[0,2,3],[0,3,1],[4,5,7],[4,7,6],[0,1,5],[0,5,4],[2,6,7],[2,7,3],[0,4,6],[0,6,2],[1,3,7],[1,7,5]]

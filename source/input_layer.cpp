@@ -132,6 +132,16 @@ namespace {
   if(n=="squeeze")mapped=comfort_xr::squeeze(h,v)||mapped;
   if(mode)v.value=mode==2&&v.active?1.f:0.f;
   VirtualSample cached;if(virtualState(info->action,h,mapped||mode!=0,v.value,0,v.active,v.time,cached)){out->currentState=cached.x;out->isActive=cached.active;out->changedSinceLastSync=cached.changed;out->lastChangeTime=cached.time;}
+  static const bool traceGrips=GetEnvironmentVariableA("FC_QA_READER_TRACE",nullptr,0)>0;
+  if(traceGrips&&n=="squeeze"){
+   static std::atomic<unsigned> last[2]{},changes{};
+   const unsigned flags=(v.active?1u:0u)|(out->currentState>.65f?2u:0u)|(out->changedSinceLastSync?4u:0u)|(mode<<3);
+   if(last[h].exchange(flags)!=flags&&changes++<96){
+    char marker[96]{};
+    sprintf_s(marker,"BOOK squeeze hand=%d mode=%u output=%.2f active=%d changed=%d",h,mode,out->currentState,out->isActive,out->changedSinceLastSync);
+    gestureDiagnostic(marker,0);
+   }
+  }
   return r;
  }
  XrResult XRAPI_CALL onVector(XrSession s,const XrActionStateGetInfo* info,XrActionStateVector2f* out){
