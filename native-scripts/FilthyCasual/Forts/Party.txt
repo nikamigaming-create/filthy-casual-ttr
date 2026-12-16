@@ -1,0 +1,75 @@
+int action
+array_var team
+ref member
+ref waiting
+int idx
+int total
+int changed
+float angle
+float dx
+float dy
+begin function {action}
+    SetFunctionValue -1
+    if aaaSettlementMainLogic.SettlementStarted == 0
+        return
+    endif
+    if player.IsInCombat
+        SetFunctionValue -2
+        return
+    endif
+    let waiting := GetFormFromMod "FalloutNV.esm" "02FA29"
+    if eval !waiting
+        return
+    endif
+    let team := GetTeammates
+    let total := ar_Size team
+    while idx < total
+        let member := team[idx]
+        let idx += 1
+        if eval member && (IsFormValid member) && member != player && member.GetPlayerTeammate && member.GetDead == 0 && member.GetDisabled == 0 && member.IsInCombat == 0
+            if action == 3
+                if member.GetDistance aaaSettlementMapMarker < 720
+                    let changed += 1
+                endif
+            elseif action == 4
+                if member.GetDistance player < 480
+                    let changed += 1
+                endif
+            elseif action == 1
+                if eval (member.AuxVarGetFlt "_FCAtFort") == 0
+                    if eval (member.GetCurrentPackage) == DefaultFollowPlayerClose
+                        member.AuxVarSetFlt "_FCFollowClose" 1
+                    endif
+                    let angle := 45 * changed
+                    let dx := (Cos angle) * (160 + 12 * changed)
+                    let dy := (Sin angle) * (160 + 12 * changed)
+                    member.MoveTo aaaSettlementMapMarker dx dy 12
+                    member.AddScriptPackage waiting
+                    member.AuxVarSetFlt "_FCAtFort" 1
+                    member.EvaluatePackage
+                    let changed += 1
+                endif
+            elseif action == 2
+                if eval (member.AuxVarGetFlt "_FCAtFort") == 1
+                    if eval (member.GetCurrentPackage) == waiting
+                        member.RemoveScriptPackage
+                    endif
+                    member.AuxVarErase "_FCAtFort"
+                    let angle := 45 * changed
+                    let dx := (Cos angle) * (140 + 12 * changed)
+                    let dy := (Sin angle) * (140 + 12 * changed)
+                    member.MoveTo player dx dy 12
+                    member.EvaluatePackage
+                    if eval (member.AuxVarGetFlt "_FCFollowClose") == 1
+                        if eval (member.GetCurrentPackage) != DefaultFollowPlayerClose
+                            member.AddScriptPackage DefaultFollowPlayerClose
+                        endif
+                        member.AuxVarErase "_FCFollowClose"
+                    endif
+                    let changed += 1
+                endif
+            endif
+        endif
+    loop
+    SetFunctionValue changed
+end

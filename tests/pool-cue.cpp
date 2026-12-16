@@ -1,5 +1,6 @@
 #include "../pool-vr/cue.hpp"
 #include "../pool-vr/visible_pose_contract.hpp"
+#include "../pool-vr/shot_input.hpp"
 #include <cassert>
 #include <cstdio>
 int main(){
@@ -11,6 +12,44 @@ int main(){
  assert(c.take(p,2401,10000)==Step::Reset);p.qpc=2500;assert(c.take(p,2500,10000)==Step::First);
  p.sequence++;p.qpc=2499;assert(c.take(p,2500,10000)==Step::Reset);c.reset();assert(!c.previous.sequence);}
  using namespace poolcue;
+ assert(bridgeDirectionSign(-3.f)==-1.f && bridgeDirectionSign(25.f)==1.f);
+ assert(bridgeAimWeight(3.23f)==0.f && bridgeAimWeight(21.f)==1.f);
+ assert(bridgeAimWeight(14.f)==.5f);
+ for(float along:{0.f,8.f,52.f,102.f})
+  assert(touchingShaft({-along,1,0},{},{1,0,0},102,4.5f));
+ assert(!touchingShaft({11,0,0},{},{1,0,0},102,4.5f));
+ assert(!touchingShaft({-115,0,0},{},{1,0,0},102,4.5f));
+ assert(!touchingShaft({-52,9,0},{},{1,0,0},102,4.5f));
+ assert(braced({-40,1,0},{-89,0,0},{},{1,0,0},102,1));
+ assert(!braced({-90,0,0},{-89,0,0},{},{1,0,0},102,1));
+ assert(braced({-40,3,0},{-89,0,0},{},{1,0,0},102,1));
+ assert(!braced({-40,16,0},{-89,0,0},{},{1,0,0},102,1));
+ assert(aboveCloth(34,20)&&!aboveCloth(34,-62));
+ assert(clothDepth(27.566667f,0,1)==0&&clothDepth(24.f,0,1)>1.4f);
+ assert(blockedAdvance(1,-.25f,12)==4 && blockedAdvance(20,-.03f,12)==12);
+ assert(blockedAdvance(3,-.2f,-8)==0&&blockedAdvance(2,0,10)==0);
+ auto pull=[](unsigned interval,float peak){
+  SqueezeShot shot; uint64_t t=1000;
+  shot.sample(0,t,true);
+  for(int i=1;i<=8;++i){t+=interval;assert(shot.sample(peak*i/8,t,true)==0);}
+  const float pace=shot.sample(0,t+12,true);
+  assert(shot.sample(0,t+22,true)==0); return pace;
+ };
+ assert(pull(100,.55f)>0 && pull(100,.55f)<pull(100,1.f));
+ assert(pull(100,1.f)<pull(10,1.f));
+ assert(pull(10,.18f)==0);
+ FollowThrough swing;swing.begin(1000,-8,10,1.f);
+ assert(swing.offset(1000)==-8&&swing.offset(1080)>-8);
+ assert(swing.offset(1320)>9&&swing.offset(1700)==0&&swing.done(1700));
+ swing.hit=true;assert(swing.offset(1700)==10&&!swing.done(1700));
+ swing.begin(1800,-8,5,1.f,false);
+ assert(!swing.canStrike && swing.offset(1930)>-8);
+ assert(bridgeAlong(70,70)==1&&bridgeAlong(0,0)==0&&bridgeAlong(6,-6)>0);
+ SqueezeShot cancelled;
+ cancelled.sample(0,100,true);cancelled.sample(.7f,120,true);
+ assert(cancelled.sample(0,130,false)==0 && cancelled.sample(0,140,true)==0);
+ cancelled.sample(.8f,160,true);assert(cancelled.sample(0,500,true)==0);
+ puts("PASS analog cue pace, depth, speed, single release and tracking interruption");
  assert(stanceDistance(500,250,1,0)>150);
  assert(stanceDistance(500,250,0,1)<110);
  assert(stanceDistance(100,250,1,0)<75);

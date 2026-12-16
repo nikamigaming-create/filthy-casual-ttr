@@ -1,0 +1,178 @@
+; Actions 0-2 read the directory. 3 inspects eligibility, 4 recruits.
+; 5 reads base policy, 6 changes it, 7 compares two selected factions.
+int fcaction
+int fcslot
+int fcotherSlot
+ref fcorigin
+ref fcother
+ref fcresident
+ref fcguard
+int fcidx
+int fccount
+int fcmixed
+int fcforward
+int fcreverse
+int fcvacancy
+string_var fclabel
+ref fcRivalCheck
+ref fcDirectory
+array_var fcDuty
+array_var fcEntry
+begin function {fcaction, fcslot, fcotherSlot}
+    let fcmixed := aaaSettlementMapMarker.AuxVarGetFlt "_FCCompanyAllowRivals"
+    if fcaction == 0 || fcaction == 8
+        let fcDirectory := FCCompanyDirectory
+        if fcotherSlot == 1
+            let fcDirectory := FCCompanyMojave
+        elseif fcotherSlot == 2
+            let fcDirectory := FCCompanyCapital
+        endif
+        if fcaction == 0
+            SetFunctionValue (ListGetCount fcDirectory)
+        else
+            let fcorigin := ListGetNthForm fcDirectory fcslot
+            SetFunctionValue (ListGetFormIndex FCCompanyDirectory fcorigin)
+        endif
+        return
+    elseif fcaction == 5
+        SetFunctionValue fcmixed
+        return
+    elseif fcaction == 6
+        let fcmixed := 1 - fcmixed
+        aaaSettlementMapMarker.AuxVarSetFlt "_FCCompanyAllowRivals" fcmixed
+        SetFunctionValue fcmixed
+        return
+    endif
+    if fcslot < 0 || fcslot >= ListGetCount FCCompanyDirectory
+        return
+    endif
+    let fcorigin := ListGetNthForm FCCompanyDirectory fcslot
+    if fcaction == 1
+        let fclabel := GetName fcorigin
+        if eval (sv_Length fclabel) == 0
+            let fclabel := GetEditorID fcorigin
+        endif
+        SetFunctionValue fclabel
+        return
+    elseif fcaction == 7
+        if fcotherSlot < 0 || fcotherSlot >= ListGetCount FCCompanyDirectory
+            return
+        endif
+        let fcother := ListGetNthForm FCCompanyDirectory fcotherSlot
+        let fcforward := GetFactionCombatReaction fcorigin fcother
+        let fcreverse := GetFactionCombatReaction fcother fcorigin
+        SetFunctionValue (fcforward * 4 + fcreverse)
+        return
+    endif
+    let fcidx := ListGetFormIndex FCCompanyOrigins fcorigin
+    if fcidx < 0
+        SetFunctionValue "No recruit identified in this load order."
+        return
+    endif
+    let fcguard := ListGetNthForm FCCompanyGuards fcidx
+    if fcaction == 2
+        let fcother := ListGetNthForm FCCompanySources fcidx
+        if eval fcother == fcorigin
+            SetFunctionValue "Local volunteer (no listed member)"
+            return
+        endif
+        let fclabel := GetName fcother
+        if eval (sv_Length fclabel) == 0
+            let fclabel := GetEditorID fcother
+        endif
+        SetFunctionValue fclabel
+        return
+    endif
+    if fcaction != 3 && fcaction != 4
+        return
+    endif
+    if aaaSettlementMainLogic.SettlementStarted == 0
+        SetFunctionValue "Establish a fort first."
+        return
+    endif
+    let fcidx := 0
+    let fcvacancy := -1
+    let fccount := aaaSettlementMapMarker.AuxVarSize "_FCCompanyGuards"
+    while fcidx < fccount
+        let fcresident := aaaSettlementMapMarker.AuxVarGetRef "_FCCompanyGuards" fcidx
+        if eval fcresident && IsFormValid fcresident
+            if fcresident.GetDead == 0 && fcresident.GetDisabled == 0
+                let fcother := fcresident.AuxVarGetRef "_FCCompanyOrigin"
+                if eval fcother && fcother != fcorigin && fcmixed == 0
+                    if eval (GetFactionCombatReaction fcorigin fcother) == 1 || (GetFactionCombatReaction fcother fcorigin) == 1
+                        let fclabel := sv_Construct "Rivals here: %n" fcother
+                        SetFunctionValue fclabel
+                        return
+                    endif
+                endif
+            else
+                let fcvacancy := fcidx
+            endif
+        else
+            let fcvacancy := fcidx
+        endif
+        let fcidx += 1
+    loop
+    if fcmixed == 0
+        let fcRivalCheck := CompileScript "FilthyCasual/Forts/ResidentRival.txt"
+        if eval !fcRivalCheck
+            SetFunctionValue "Resident roster unavailable."
+            return
+        endif
+        let fcidx := 0
+        let fccount := ListGetCount aaaWFSettlerRefs
+        while fcidx < fccount
+            let fcresident := ListGetNthForm aaaWFSettlerRefs fcidx
+            if eval fcresident && (fcresident.GetItemCount aaaSandBoxShelterFlagsList) > 0 && (fcresident.GetInCell aaaDummyCell) == 0
+                let fcother := Call fcRivalCheck fcorigin fcresident
+                if eval fcother
+                    let fclabel := sv_Construct "Resident rival: %n" fcother
+                    SetFunctionValue fclabel
+                    return
+                endif
+            endif
+            let fcidx += 1
+        loop
+        let fcDuty := GetArrayVariable "wfGuardRef" aaaWFAtomicShop
+        if eval (ar_Size fcDuty) > 0
+            foreach fcEntry <- fcDuty
+                if eval (TypeOf fcEntry["value"]) != "Form"
+                    SetFunctionValue "Guard roster unavailable. Try again after the fort updates."
+                    return
+                endif
+                let fcresident := fcEntry["value"]
+                let fcother := Call fcRivalCheck fcorigin fcresident
+                if eval fcother
+                    let fclabel := sv_Construct "Guard rival: %n" fcother
+                    SetFunctionValue fclabel
+                    return
+                endif
+            loop
+        endif
+    endif
+    if aaaSettlementDaysCounter.guardcount >= aaaSettlementDaysCounter.guardcap
+        let fclabel := sv_Construct "Guard posts full (%g/%g). Expand fort capacity." aaaSettlementDaysCounter.guardcount aaaSettlementDaysCounter.guardcap
+        SetFunctionValue fclabel
+        return
+    elseif aaaSettlementSuppliesStorageLogic.foodcount < 10
+        SetFunctionValue "Requires 10 food in fort supplies."
+        return
+    elseif fcaction == 3
+        SetFunctionValue "Ready to recruit for 10 fort food."
+        return
+    endif
+    let fcresident := aaaSettlementMapMarker.PlaceAtMe fcguard 1
+    if eval !fcresident
+        SetFunctionValue "The guard could not be deployed."
+        return
+    endif
+    fcresident.SetPersistent 1
+    fcresident.AuxVarSetRef "_FCCompanyOrigin" fcorigin
+    aaaSettlementMapMarker.AuxVarSetRef "_FCCompanyGuards" fcresident fcvacancy
+    set aaaSettlementSuppliesStorageLogic.foodcount to aaaSettlementSuppliesStorageLogic.foodcount - 10
+    set aaaSettlementDaysCounter.guardcount to aaaSettlementDaysCounter.guardcount + 1
+    set aaaSettlementDaysCounter.citizencount to aaaSettlementDaysCounter.citizencount + 1
+    fcresident.EvaluatePackage
+    let fclabel := sv_Construct "Recruited. Guards %g/%g. Food left %g." aaaSettlementDaysCounter.guardcount aaaSettlementDaysCounter.guardcap aaaSettlementSuppliesStorageLogic.foodcount
+    SetFunctionValue fclabel
+end

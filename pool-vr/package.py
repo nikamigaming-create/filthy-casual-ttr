@@ -12,7 +12,7 @@ B = R / 'build/pool-vr'
 M = B / 'mod'
 VERSION = '0.3.0-beta'  # Existing public version remains unchanged.
 VATS_TEXTURES = ['cue', 'object', 'scratch', 'card', *('ball-'+str(i) for i in range(1,16)), 'search', 'ready', 'no-route', 'planning']
-TTR_HASH = '7EB72860D209D9B9BDD774607220EE63323367AA9FA525F6EB1B23184F30F91E'
+TTR_HASH = re.search(r'NativeHostSha256\[\]="([A-F0-9]{64})"', (P/'pool_grip_data.hpp').read_text()).group(1)
 
 
 def portable_importer():
@@ -61,7 +61,12 @@ def collect():
                  'CandidateInsertion.txt', 'recipe.json', 'import_pool.py']:
         add('setup/' + name, P / 'setup' / name)
     add('setup/equipment_scripts.py', P / 'equipment_scripts.py')
+    add('setup/nine_ball.py', P / 'nine_ball.py')
+    add('setup/snooker_assets.py', P / 'snooker_assets.py')
+    for script in sorted((P/'snooker').glob('Snooker*.txt')):
+        add('NVSE/user_defined_functions/FilthyCasualPool/'+script.name,script)
     add('setup/cue_storage.py', P / 'cue_storage.py')
+    add('setup/scoreboard_assets.py', P / 'scoreboard_assets.py')
     files['setup/equipment_assets.py'] = portable_importer()
     add('meshes/FilthyCasual/pool-vats.nif', B / 'planner-assets/meshes/FilthyCasual/pool-vats.nif')
     for name in VATS_TEXTURES:
@@ -101,12 +106,14 @@ def main():
     manifest = {
         'addon': 'Filthy Casual Pool', 'version': VERSION, 'channel': 'solo-vats-development-candidate',
         'published': False, 'standalone': True, 'supportedTTWVR': TTR_HASH,
-        'requires': ['Working supported TTR 1.1.2 setup', 'Pool Tables Of The Mojave v4',
+        'requires': ['Working supported TTR 1.1.7 setup', 'Pool Tables Of The Mojave v4',
                      'Owned Fallout New Vegas Data', 'Python 3 with numpy and PyFFI'],
         'optional': ['Compatible Filthy Casual TTR addon'],
         'generatedLocally': ['Equipment NIFs/textures and Equipment.esp', 'Start.txt', 'Tick.txt',
                             'StateDefaults.txt', 'BindScripts.txt', 'PlanCandidate.txt',
-                            'DrawBalls.txt', 'ClearTable.txt', 'RoomDecor.txt', 'Equipment*.txt'],
+                            'DrawBalls.txt', 'ClearTable.txt', 'RoomDecor.txt', 'Equipment*.txt',
+                            'NineRack.txt','NineResolve.txt','MatchPhysics.txt','PlanBall.txt',
+                            'FallbackOpponent.txt','SnookerPaint.txt','Snooker ball swatches'],
         'files': [{'path': name, 'sha256': hashlib.sha256(raw).hexdigest()} for name, raw in sorted(files.items())],
     }
     files['manifest.json'] = (json.dumps(manifest, indent=2) + '\n').encode()

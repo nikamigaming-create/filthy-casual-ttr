@@ -330,8 +330,14 @@ static XrResult impl_EnumerateViewConfigurationViews(XrInstance instance, XrSyst
     for (uint32_t i = 0; i < 2; ++i) {
         views[i].type = XR_TYPE_VIEW_CONFIGURATION_VIEW;
         views[i].next = nullptr;
-        views[i].recommendedImageRectWidth = g.recommendedWidth;
-        views[i].recommendedImageRectHeight = g.recommendedHeight;
+        // Optional per-process recording profile. Keep the native eye aspect
+        // and the final compositor, avoid supersampling on a busy QA GPU.
+        char film[4]{};
+        const bool specified = GetEnvironmentVariableA("FC_XRSIM_DELIVERY",film,sizeof film)==1;
+        const bool delivery = specified && film[0]=='1';
+        const bool compact = specified && film[0]=='2';
+        views[i].recommendedImageRectWidth = compact ? 774u : delivery ? 1032u : g.recommendedWidth;
+        views[i].recommendedImageRectHeight = compact ? 828u : delivery ? 1104u : g.recommendedHeight;
         views[i].maxImageRectWidth = 16384;
         views[i].maxImageRectHeight = 16384;
         views[i].recommendedSwapchainSampleCount = 1;
@@ -371,20 +377,28 @@ static XrResult impl_GetD3D11GraphicsRequirements(XrInstance instance, XrSystemI
     IDXGIFactory1* factory = nullptr;
     if (SUCCEEDED(CreateDXGIFactory1(IID_PPV_ARGS(&factory))) && factory) {
         IDXGIAdapter1* adapter = nullptr;
-        SIZE_T best = 0;
+        DXGI_ADAPTER_DESC1 best{};
+        bool found = false;
+        UINT selected = 0;
         for (UINT i = 0; factory->EnumAdapters1(i, &adapter) == S_OK; ++i) {
             DXGI_ADAPTER_DESC1 desc{};
-            adapter->GetDesc1(&desc);
-            const bool software = (desc.Flags & DXGI_ADAPTER_FLAG_SOFTWARE) != 0;
-            if (!software && desc.DedicatedVideoMemory >= best) {
-                best = desc.DedicatedVideoMemory;
-                reqs->adapterLuid = desc.AdapterLuid;
-                XRSIM_LOG_ONCE("xrsim: reporting adapter '%ls' LUID %08lX-%08lX (%llu MB)",
-                               desc.Description, desc.AdapterLuid.HighPart,
-                               desc.AdapterLuid.LowPart,
-                               static_cast<unsigned long long>(desc.DedicatedVideoMemory >> 20));
+            if (SUCCEEDED(adapter->GetDesc1(&desc)) &&
+                !(desc.Flags & DXGI_ADAPTER_FLAG_SOFTWARE) &&
+                (!found || desc.DedicatedVideoMemory > best.DedicatedVideoMemory)) {
+                // Keep the first hardware adapter on a memory tie, as DXGI orders
+                // the primary adapter first. Compatibility layers can publish ties.
+                best = desc;
+                selected = i;
+                found = true;
             }
             adapter->Release();
+        }
+        if (found) {
+            reqs->adapterLuid = best.AdapterLuid;
+            XRSIM_LOG_ONCE("xrsim: reporting adapter %u '%ls' LUID %08lX-%08lX (%llu MB)",
+                           selected, best.Description, best.AdapterLuid.HighPart,
+                           best.AdapterLuid.LowPart,
+                           static_cast<unsigned long long>(best.DedicatedVideoMemory >> 20));
         }
         factory->Release();
     }

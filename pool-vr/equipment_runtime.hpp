@@ -159,7 +159,8 @@ void equipmentDiagnostics(){
   std::ofstream diag(testDir+"\\pool-weapon.json");
   diag<<"{\"equipped\":"<<(equipped.type==2&&equipped.value.form?equipped.value.form->id:0)<<",\"drawn\":"<<(drawn.type==1?drawn.value.number:0)<<",\"weaponRoot\":"<<reinterpret_cast<uintptr_t>(wp.weaponRoot)<<",\"leaf\":"<<reinterpret_cast<uintptr_t>(leaf);
   if(leaf){pool_visible::Sample completed;const bool paired=pool_player_pose::read(completed);auto t=paired?completed.pose:scene::world(leaf);auto p=pooladapter::tracking(t.p);auto tip=t.p+scene::rotate(t,{0,-50.66993332f,0})*t.scale;auto q=pooladapter::tracking(tip);auto end=pooladapter::tracking(tip+scene::rotate(t,{0,-70,0}));
-   diag<<",\"pairedSequence\":"<<pool_player_pose::sample.stamp.sequence<<",\"pairedQpc\":"<<pool_player_pose::sample.stamp.qpc<<",\"bridgeLatched\":"<<(pool_player_pose::latched?"true":"false")<<",\"bridgeDistance\":"<<pool_player_pose::bridgeDistance<<",\"bridgeAngle\":"<<pool_player_pose::angleDegrees;
+   diag<<",\"poseState\":\""<<pool_player_pose::poseState<<"\",\"bridgeTableLocal\":";auto loc=pool_player_pose::bridgeTableLocal;diag<<"["<<loc.x<<","<<loc.y<<","<<loc.z<<"]";
+   diag<<",\"pairedSequence\":"<<pool_player_pose::sample.stamp.sequence<<",\"pairedQpc\":"<<pool_player_pose::sample.stamp.qpc<<",\"bridgeLatched\":"<<(pool_player_pose::latched?"true":"false")<<",\"stancePhase\":"<<pool_player_pose::phase.load()<<",\"stanceReady\":"<<(pool_player_pose::stanceReady.load()?"true":"false")<<",\"bridgeDistance\":"<<pool_player_pose::bridgeDistance<<",\"bridgeAngle\":"<<pool_player_pose::angleDegrees;
   auto pv=[&](const char* label,scene::Vec world){auto v=pooladapter::tracking(world);diag<<",\""<<label<<"\":["<<v.x<<","<<v.y<<","<<v.z<<"]";};
   pv("rearSocket",pool_player_pose::rear);pv("bridgeSocket",pool_player_pose::bridge);
   diag<<",\"contactApplications\":"<<pool_player_pose::contactApplications<<",\"contactRefusals\":"<<pool_player_pose::contactRefusals;
@@ -179,7 +180,22 @@ void equipmentDiagnostics(){
   }diag<<"}";
  }
  std::ofstream out(testDir+"\\pool-equipment.json");
- out<<"{\"available\":"<<(ss.available?"true":"false")<<",\"grabs\":"<<equipmentGrabs<<",\"placements\":"<<equipmentPlacements<<",\"items\":[";
+ // Publish the native table basis with the same equipment snapshot. This
+ // remains usable even on the last ball, when fitting a plane is impossible.
+ auto emitPoint=[&](scene::Vec p){out<<'['<<p.x<<','<<p.y<<','<<p.z<<']';};
+ const auto& tableFrame=stanceTable;
+ const float csTable=std::cos(stanceYaw),snTable=std::sin(stanceYaw);
+ const auto center=tableFrame.p+scene::Vec{0,0,27.566667f*tableFrame.scale};
+ const auto longAxis=scene::Vec{csTable,-snTable,0}*tableFrame.scale;
+ const auto shortAxis=scene::Vec{snTable,csTable,0}*tableFrame.scale;
+ const auto originTrack=pooladapter::tracking(center);
+ out<<"{\"tableWorld\":[";
+ emitPoint(longAxis);out<<',';emitPoint(shortAxis);out<<',';emitPoint(center);
+ out<<"],\"tableTracking\":[";
+ emitPoint((pooladapter::tracking(center+longAxis*70.f)-originTrack)*(1.f/70));
+ out<<',';emitPoint((pooladapter::tracking(center+shortAxis*70.f)-originTrack)*(1.f/70));
+ out<<',';emitPoint(originTrack);
+ out<<"],\"available\":"<<(ss.available?"true":"false")<<",\"grabs\":"<<equipmentGrabs<<",\"placements\":"<<equipmentPlacements<<",\"items\":[";
  for(unsigned i=0;i<24;i++){
   auto ref=equipmentRefs[i];auto item=pool_equipment::readReference(ref);
   pool_visible::Sample publication;bool published=false;
@@ -249,7 +265,7 @@ void equipmentDiagnostics(){
 void matchDiagnostics(void* a){
  if(testDir.empty())return;auto balls=arr(a,"balls");
  std::ofstream out(testDir+"\\pool-match-state.json");out<<'{';
- for(const char* key:{"mode","frames","turn","shots","moving","finished","winner","playerGroup","opponentGroup","inhand","shotsLeft","breakShot","equipmentPause","shotPending","actorStarted","actorAimTime","actorFollow"})out<<'"'<<key<<"\":"<<num(a,key)<<',';
+ for(const char* key:{"mode","rules","lowest","generation","frames","turn","shots","moving","finished","winner","playerGroup","opponentGroup","inhand","shotsLeft","breakShot","equipmentPause","shotPending","actorStarted","actorAimTime","actorFollow"})out<<'"'<<key<<"\":"<<num(a,key)<<',';
  out<<"\"balls\":[";
  for(int i=0;i<16;i++){if(i)out<<',';auto b=arrayIndex(balls,i);out<<'[';for(int j=0;j<5;j++){if(j)out<<',';out<<at(b,j);}out<<']';}out<<"]}";
 }

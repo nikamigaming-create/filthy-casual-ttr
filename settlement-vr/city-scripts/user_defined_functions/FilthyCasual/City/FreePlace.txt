@@ -1,0 +1,159 @@
+ref fcList
+ref fcGhost
+ref fcType
+ref fcPiece
+ref fcPlan
+ref fcHandler
+int fcIdx
+int fcSlot
+int fcMod
+int fcPlanId
+float fcDistance
+float fcLimit
+float fcYaw
+float fcPitch
+float fcRoll
+float fcSize
+float fcX
+float fcY
+float fcZ
+begin function {}
+  ; 0 leaves the normal builder in charge. 1 consumes this placement input.
+  SetFunctionValue 0
+  if FCCityPlansEnabled == 0 || FCCityFreeBuilding == 0
+    return
+  endif
+  let fcList := aaaObjectPlaceingQuest.FormList
+  if eval fcList != aaaWFAllPreviews && (ListGetFormIndex FCCityFreePalettes fcList) < 0
+    return
+  endif
+  SetFunctionValue 1
+  if aaaObjectPlaceingQuest.sDoonce != 0
+    return
+  endif
+  if aaaObjectPlaceingQuest.NextObject || aaaObjectPlaceingQuest.Timer > 0
+    ; The player clicked during the native preview cooldown. Retry this
+    ; click only while the same preview and placement stage are active.
+    SetFunctionValue 2
+    return
+  endif
+  let fcGhost := aaaObjectPlaceingQuest.ActiveMarker
+  let fcIdx := aaaObjectPlaceingQuest.FormListIndex
+  let fcType := ListGetNthForm fcList fcIdx
+  if eval !fcGhost || !fcType || fcGhost.GetBaseObject != fcType
+    return
+  endif
+  let fcPitch := fcGhost.GetAngle X
+  let fcRoll := fcGhost.GetAngle Y
+  if (abs fcPitch) > 1 && (abs fcPitch) < 359
+    return
+  endif
+  if (abs fcRoll) > 1 && (abs fcRoll) < 359
+    return
+  endif
+  let fcSlot := -1
+  if fcList == aaaWFAllPreviews
+    let fcSlot := fcIdx
+    let fcPlan := ListGetNthForm aaaWFAllPlans fcIdx
+    if fcPlan == 0
+      return
+    endif
+  endif
+  ; Recheck the actual marker, including native snapping, before committing.
+  if aaaSettlementMainLogic.SettlementStarted && fcSlot != 0 && fcPlan != aaaWFPlanWorkbench
+    let fcDistance := fcGhost.GetDistance WaterWellRef
+    let fcLimit := aaaSettlementMainLogic.DistanceX
+    if fcSlot >= 5 && fcSlot <= 8
+      if fcDistance < 2000 || fcDistance > 6000
+        return
+      endif
+    elseif aaaWFBuildAnywhere == 0
+      if fcSlot == 39
+        let fcLimit += 3000
+      endif
+      if fcDistance > fcLimit
+        MessageEx "Outside the fort. Move closer to the well."
+        return
+      endif
+    endif
+  endif
+  if aaaObjectPlaceingQuest.Stage == 2
+    set aaaObjectPlaceingQuest.Stage to 5
+    set aaaObjectPlaceingQuest.Timer to .25
+    return
+  elseif aaaObjectPlaceingQuest.Stage != 5
+    return
+  endif
+  let fcX := fcGhost.GetPos X
+  let fcY := fcGhost.GetPos Y
+  let fcZ := fcGhost.GetPos Z
+  let fcYaw := fcGhost.GetAngle Z
+  let fcSize := fcGhost.GetScale
+  if fcSlot >= 0 && fcSlot < 40 && fcSlot != 10
+    if aaaWFFortBridge.iGo || aaaWFFortBridge.iStep
+      return
+    endif
+    if aaaSettlementMainLogic.Stage != 0 && aaaSettlementMainLogic.Stage != 7
+      return
+    endif
+    if fcSlot == 37 || fcSlot == 38
+      if aaaSettlementDaysCounter.guardcount >= aaaSettlementDaysCounter.guardcap
+        MessageEx "Guard posts full. Expand fort capacity first."
+        return
+      endif
+    endif
+    let fcHandler := CompileScript "FilthyCasual/City/FreeFortPiece.txt"
+    if fcHandler == 0
+      return
+    endif
+    aaaWFPlaceMarkerRef.Enable
+    aaaWFPlaceMarkerRef.MoveTo player
+    aaaWFPlaceMarkerRef.SetPos X fcX
+    aaaWFPlaceMarkerRef.SetPos Y fcY
+    aaaWFPlaceMarkerRef.SetPos Z fcZ
+    aaaWFPlaceMarkerRef.SetAngle X fcPitch
+    aaaWFPlaceMarkerRef.SetAngle Y fcRoll
+    aaaWFPlaceMarkerRef.SetAngle Z fcYaw
+    if eval (Call fcHandler fcSlot aaaWFPlaceMarkerRef fcPlan) == 0
+      return
+    endif
+  else
+    if fcSlot == 10
+      let fcType := aaaSettlementWoodFence
+    endif
+    if fcSlot == -1
+      ; Forts uses these plan/piece pairs to pack placed objects and return
+      ; the contents of a container to the player.
+      let fcMod := GetModIndex "Filthy City Plans.esp"
+      let fcPlanId := (GetLocalRefIndex fcType) - 4194304
+      let fcPlan := BuildRef fcMod fcPlanId
+      let fcHandler := CompileScript "FilthyCasual/City/Register.txt"
+      if eval !fcHandler || !fcPlan
+        return
+      endif
+      if eval (Call fcHandler fcPlan 1) != 1
+        return
+      endif
+    endif
+    let fcPiece := player.PlaceAtMe fcType 1
+    if fcPiece == 0
+      return
+    endif
+    fcPiece.SetPos X fcX
+    fcPiece.SetPos Y fcY
+    fcPiece.SetPos Z fcZ
+    fcPiece.SetAngle X fcPitch
+    fcPiece.SetAngle Y fcRoll
+    fcPiece.SetAngle Z fcYaw
+    if fcSize > 0 && fcSize != 1
+      fcPiece.SetScale fcSize
+    endif
+    Call aaaWFLightUpFN fcPiece
+    PlaySound aaaWFSndPutDown
+    ; Only a committed free object has a reference. Cancel and review never publish.
+    SetFunctionValue fcPiece
+  endif
+  set aaaObjectPlaceingQuest.Timer to .35
+  set aaaObjectPlaceingQuest.Stage to 2
+  set aaaWFBuildDirty to 1
+end

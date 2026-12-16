@@ -9,9 +9,7 @@ Send-Game @('player.SetPosEx 384 7056 384.1','player.SetAngle Z 0','player.SetGh
 Send-XR 'hand l to grip -0.22 0.95 -0.46 0 50 0 1200';Start-Sleep -Seconds 2
 
 Send-XR 'hand l to grip -0.22 0.95 -0.46 -32 50 0 1000';Start-Sleep -Seconds 2
-Save-Eyes 'projected-edge-haze-on'|Out-Null
-Send-Game 'sc_haze_off'|Out-Null;Start-Sleep -Seconds 1
-Save-Eyes 'projected-edge-haze-off'|Out-Null
+Save-Eyes 'projected-edge-on'|Out-Null
 Send-Game 'sc_projected_off'|Out-Null;Start-Sleep -Seconds 2
 Save-Eyes 'projected-edge-native'|Out-Null
 Send-Game 'TogglePipBoyLight 0'|Out-Null;Start-Sleep -Seconds 1

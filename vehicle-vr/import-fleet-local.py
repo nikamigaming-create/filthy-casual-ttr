@@ -4,6 +4,7 @@ from pathlib import Path
 time.clock=time.perf_counter
 from pyffi.formats.nif import NifFormat as N
 import numpy as np
+from steering_rim import align
 p=argparse.ArgumentParser();p.add_argument('--source',type=Path,required=True);p.add_argument('--output',type=Path,required=True);p.add_argument('--inventory',type=Path);p.add_argument('--resume',action='store_true')
 a=p.parse_args()
 def records(data,start=0,end=None):
@@ -29,7 +30,10 @@ else:
  catalog=Path(__file__).with_name('fleet_catalog.hpp').read_text()
  fleet=[{'id':ident,'name':name,'model':creatures[int(ident,16)][b'MODL'].rstrip(b'\0').decode('ascii')}
         for ident,name in re.findall(r'\{"([0-9A-F]{6})","([^"]+)"',catalog)]
- if len(fleet)!=25:raise ValueError('Incomplete fleet catalog')
+ # The three bikes lack the multi-axle suspension used by this importer.
+ bikes={'00ABE5','00B482','00D4D8'}
+ if len(fleet)!=28 or not bikes.issubset({m['id'] for m in fleet}):raise ValueError('Incomplete fleet catalog')
+ fleet=[m for m in fleet if m['id'] not in bikes]
 def read(path):
  d=N.Data()
  with path.open('rb') as f:d.read(f)
@@ -141,20 +145,17 @@ for item in fleet:
   assert all(b.skin_instance.bones[0].name==bone.name for _,b in steering)
   rim=next((b for _,b in steering if b.name.endswith(b'A')),steering[0][1])
   points=np.array([v.as_tuple() for v in rim.data.vertices]);center=(points.min(0)+points.max(0))/2
-  _,_,vh=np.linalg.svd(points-center,full_matrices=False);normal=vh[-1]
-  if normal[1]>0:normal=-normal
-  right=np.array([1.,0,0]);up=np.cross(normal,right);up/=np.linalg.norm(up)
-  if up[2]<0:up=-up
-  radius=float(np.max(np.abs((points-center)@right)))
   pivot=node('FCSteeringWheel',center);carrier.add_child(pivot)
-  carrier.add_child(node('FCWheelRight',center+right*radius));carrier.add_child(node('FCWheelUp',center+up*radius))
+  right_marker=node('FCWheelRight');up_marker=node('FCWheelUp')
+  carrier.add_child(right_marker);carrier.add_child(up_marker)
   for mesh,b in steering:
    remove(mesh,b);b.skin_instance=None
    for prop in b.properties:
     if hasattr(prop,'shader_flags'):prop.shader_flags.sf_skinned=0
    for v in b.data.vertices:v.x-=float(center[0]);v.y-=float(center[1]);v.z-=float(center[2])
    b.data.update_center_radius();pivot.add_child(b)
-  wheelInfo={'center':center.tolist(),'radius':radius,'normal':normal.tolist()}
+  hub,radius,normal=align(pivot,right_marker,up_marker)
+  wheelInfo={'center':hub.tolist(),'radius':float(radius),'normal':normal.tolist()}
   for f,mesh in meshes:
    dest=a.output/f.relative_to(a.source);dest.parent.mkdir(parents=True,exist_ok=True)
    with dest.open('wb') as out:mesh.write(out)

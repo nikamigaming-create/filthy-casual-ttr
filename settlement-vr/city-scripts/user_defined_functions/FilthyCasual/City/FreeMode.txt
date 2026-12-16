@@ -1,0 +1,11 @@
+int fcToggle
+begin function {fcToggle}
+  SetFunctionValue -1
+  if FCCityPlansEnabled == 0
+    return
+  endif
+  if fcToggle && aaaObjectPlaceingQuest.Stage == 0 && aaaWFFortBridge.iGo == 0 && aaaWFFortBridge.iStep == 0
+    set FCCityFreeBuilding to 1 - FCCityFreeBuilding
+  endif
+  SetFunctionValue FCCityFreeBuilding
+end

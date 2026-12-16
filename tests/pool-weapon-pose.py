@@ -1,18 +1,19 @@
-import sys,json,importlib.util,time
+import os,sys,json,importlib.util,time
 from pathlib import Path
 import numpy as np
 r=Path(__file__).resolve().parents[1]
+sdir=Path(os.environ.get('SEATED_TEST_DIR') or str(r/'sim-session'))
 spec=importlib.util.spec_from_file_location('pose',r/'tests/pool-equipment-pose.py');p=importlib.util.module_from_spec(spec);spec.loader.exec_module(p)
 def read(name):
  for _ in range(20):
-  try:return json.loads((r/'sim-session'/name).read_text())
+  try:return json.loads((sdir/name).read_text())
   except (ValueError,OSError):time.sleep(.015)
  raise ValueError('Current snapshot incomplete: '+name)
 s=read('state.json');e=read('pool-equipment.json')
 hand=np.array(s['handR']['pos']);angles=s['handR']['ypr']
 mode=sys.argv[1]
 if mode=='wheel':
- a=read('addon-state.json');item=next(i for i in a['previews'] if i['form']==17222)
+ a=read('addon-state.json');item=next(i for i in a['previews'] if i['form']==(int(sys.argv[3],16) if len(sys.argv)>3 else 17222))
  rr,scale,off,_=p.world_tracking_map(e);target=np.array(item['center'])@rr*scale+off
  head=np.array(s['head']['pos']);head[1]+=float(a['heightOffset'])
  toward=head-target;toward[1]=0;toward=p.unit(toward)

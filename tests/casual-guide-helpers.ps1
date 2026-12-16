@@ -62,7 +62,7 @@ function Start-Take([string]$Name,[int]$Seconds){
         nativeSHA256=(Get-FileHash -LiteralPath $(if($script:CaptureNativePath){$script:CaptureNativePath}else{'D:\TTWVR\MO2\mods\TTWVR\NVSE\Plugins\TTWVR.dll'}) -Algorithm SHA256).Hash
         addonPath=$(if($env:FC_CAPTURE_ADDON_PATH){$env:FC_CAPTURE_ADDON_PATH}elseif($script:CaptureAddonPath){$script:CaptureAddonPath}else{'D:\TTWVR\MO2\mods\TTWVR - Tutorial Development\NVSE\Plugins\SeatedControls.dll'})
         addonSHA256=(Get-FileHash -LiteralPath $(if($env:FC_CAPTURE_ADDON_PATH){$env:FC_CAPTURE_ADDON_PATH}elseif($script:CaptureAddonPath){$script:CaptureAddonPath}else{'D:\TTWVR\MO2\mods\TTWVR - Tutorial Development\NVSE\Plugins\SeatedControls.dll'}) -Algorithm SHA256).Hash
-        vehicleSHA256=(Get-FileHash -LiteralPath (Join-Path (Split-Path $(if($env:FC_CAPTURE_ADDON_PATH){$env:FC_CAPTURE_ADDON_PATH}else{$script:CaptureAddonPath})) 'FilthyCasualVehicles.dll') -Algorithm SHA256).Hash
+        vehicleSHA256=$( $vp=Join-Path (Split-Path $(if($env:FC_CAPTURE_ADDON_PATH){$env:FC_CAPTURE_ADDON_PATH}elseif($script:CaptureAddonPath){$script:CaptureAddonPath}else{'D:\TTWVR\MO2\mods\TTWVR - Tutorial Development\NVSE\Plugins\SeatedControls.dll'})) 'FilthyCasualVehicles.dll'; if(Test-Path -LiteralPath $vp){(Get-FileHash -LiteralPath $vp -Algorithm SHA256).Hash}else{''} )
         capture='final composed eyes';nativeActions=$true
     }
     $provenance|ConvertTo-Json|Set-Content "$script:Guide\$Name-provenance.json"

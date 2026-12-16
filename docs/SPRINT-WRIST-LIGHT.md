@@ -1,6 +1,6 @@
 # Sprint and wrist-guided light
 
-Included in the Filthy Casual TTR core for the exact TTR 1.1.6 host listed in INSTALL.md. No extra flashlight or sprint mod is required.
+Included in the Filthy Casual TTR core for the exact TTR 1.1.7 host listed in INSTALL.md. No extra flashlight or sprint mod is required.
 
 ## Sprint
 
@@ -14,33 +14,30 @@ Open Settings and select Sprint. Use either stick up/down to choose a row and le
 
 ## Wrist light
 
-Use TTR's normal light toggle: hold Left Trigger near the Wrist-Boy. The lamp follows left-wrist aim and rests on top of the knuckles (`GloveMount=1`), with its power socket attached to the actual Pip-Boy. A flexible coiled cable connects them. No flat mounting plate is used. The lamp housing uses the completed hand transform. The retaining ring has been removed. Cable clearance remains independent; the housing no longer slides away from the glove. `GloveMount=0` retains the previous wired placement.
+With Wrist flashlight enabled in Feature Selection, hold the left trigger
+near the Wrist-Boy to use TTR’s usual light action. The lamp follows the
+left hand and rests on the knuckles. Its coiled cable plugs into the underside
+of the Wrist-Boy, below FILTHY.
 
-Select Wrist flashlight from Settings. Brightness, beam width, reach, colour and lamp position use the same pointer and stick controls as Sprint. Lamp position has separate forward/upward rows.
+Open **FILTHY → Wrist flashlight** for brightness, beam width, reach, colour,
+and position. Reach is a world distance, with a default of 35 metres. The
+projector uses each eye's rasterized coordinates when TTR scales the image.
+Turn Wrist flashlight off
+in Feature Selection to use TTR’s original light.
 
-`[WristLight]`: `Enabled=1`, `Brightness=1.3`, `BeamDegrees=32`, `RangeMetres=35`, `ForwardCm=-4.29`, `AboveCm=6.00`, `Red=1.0`, `Green=0.93`, `Blue=0.78`. `Enabled=0` returns to TTR's original lighting. The current local candidate uses depth-projected scene relighting and an authored soft haze. It is not ray-traced or shadow-mapped lighting. The published release still uses the older native-light approach.
+The projector shades visible surfaces at their world depth in each eye. Empty
+space stays dark, including when the lamp passes close to your face. The
+knuckle lamp and its cable remain visible on the hand. Local geometry casts
+into a shared shadow map. The material pass includes instanced grass and uses
+native vertex-buffer UVs for static cutout foliage. Distant terrain and
+object proxies are excluded. The stock beam mesh is detached while the
+projector is on and restored when it turns off.
 
+Ordinary alpha-blended materials in the flashlight beam use diffuse and material opacity for partial shadows, including bottle glass. Grass and masked leaves cast through their texture cutouts. A 512 × 512 map records which surfaces block light from the wrist.
 
-The projected path lights visible opaque surfaces within the wrist-directed beam, without selecting a small number of point-light contacts. Default maximum range is 35 metres. `[WristLight] Projected=0` restores the older contact-light path; unsupported depth formats also fall back to it. Existing brightness, colour, width and position controls are unchanged.
+## Headset check
 
-The visible haze has soft texture edges and a gradual fade, ending within 12 metres. Surface illumination continues to the configured maximum range. The projected path adds one custom scene-colour/depth pass; cached resources avoid per-frame allocation.
-
-## Final headset check
-
-1. Start the usual MO2 TTR entry through your normal runtime, seated.
-2. In darkness, switch on the light. Turn the wrist slowly above and below the cuff, including both extreme rolls. Check the plug, coil and whole barrel from both sides.
-3. Sprint straight and diagonally at the rim, ease off, exhaust AP and rearm. Test save/reload with the lamp on and movement stick released.
-
-The simulator can check attachment, lifecycle and input behavior. Your headset test is still required for fit and comfort; custom glove/Pip-Boy models are not comprehensively certified.
-
-## Projected shader candidate (not in the published release)
-
-The locally installed candidate includes guarded projected lighting controlled by
-`[WristLight] Projected`. It uses the current stereo camera and a soft beam mask
-over scene depth. It does not replace the lamp, cable or native light toggle.
-`Projected=0` selects the existing contact-light path. Unsupported depth formats
-also fall back. It is not certified for transparent materials or shadow occlusion.
-User-reported edge outlining is a visual acceptance gate, not a passed release
-claim. See `outputs/projected-light/` and current status before enabling/shipping.
-
-Hand-shadow puppets are requested but not implemented; this version does not cast finger silhouettes.
+In a dark area, aim across a near railing or sign, then down the road. Turn
+your head without changing where your wrist points. The light should stay
+on the same surfaces as you turn. Roll the wrist above and below the cuff
+to check the plug and coil.

@@ -1,42 +1,43 @@
 # Optional Filthy Casual Vehicles
 
-The current Filthy Casual TTR candidate includes the vehicle module. Enable
-Driving, Flight and Riding separately in feature settings. Pool is not included.
+## TTWVR 1.2 private Motorcycle compatibility test
+
+The regular 8b Motorcycle crashed on spawn with the stock rig in the private
+1.2 profile. To build only the local compatibility override, use the Python
+environment from requirements-local.txt and an empty destination.
+
+    python fit-motorcycle-local.py "<Uhmatt Drivable Cars 8b folder>" "<empty local override folder>"
+
+The output has a Meshes directory. Enable the override after the original
+car mod in the private MO2 profile. It keeps the regular bike's original
+geometry and textures, rebinds its single skin joint to the matching Classic
+chassis joint and uses the Classic skeleton and movement clips. Disable the
+override to revert. The generator checks the two input mesh hashes. Do not
+distribute the generated output. The full prepare-local.py route accepts
+--motorcycle together with --cars. The standalone route was used for QA.
+
+## Earlier release instructions
+
+The Filthy Casual TTR ZIP includes the vehicle module. Install it as one mod
+in MO2, below the dependencies for the vehicles you want. Launch your usual
+TTR entry. Enable Driving, Flight or Riding in **FILTHY → Features**, then restart.
 
 ## Required downloads (not bundled)
 
-- Working TTR 1.1.6, exact DLL SHA-256 `503266C4F4C2350B357C8C15021D8BDE28973254745D9302B8E3CFDE66489A27`.
+- Working TTR 1.1.7, exact DLL SHA-256 `119A085A5B0101F0618B8E076A421B4B89E30D72D9B6EAE874F4E5AF7BD3FB27`.
 - Cars: [Uhmatt Drivable Cars 8b](https://www.nexusmods.com/newvegas/mods/63890).
 - Flight: [Vertibird Player Home 4.18 + TTW patch 4.18c](https://www.nexusmods.com/newvegas/mods/60923) and [Pilot Inside](https://www.nexusmods.com/newvegas/mods/100171).
-- kNVSE and the original mods' requirements. Python 3.11 for local preparation.
+- kNVSE and the original mods' requirements. Riding needs only the base TTR setup.
 
-Install the current Filthy Casual TTR ZIP in MO2 below the original dependency mods. Before driving/flying,
-extract another copy of this ZIP to a work folder and prepare your private mesh override:
-
-```powershell
-python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r vehicle-vr/requirements-local.txt
-.\.venv\Scripts\python.exe vehicle-vr/prepare-local.py --game-data "D:\Games\Fallout New Vegas\Data" --cars "D:\MO2\mods\Uhmatt Drivable Cars 8b" --vertibird "D:\MO2\mods\Vertibird Player Home 4.18" --output "D:\MO2\mods\Filthy Casual Vehicles - Local Assets"
-```
-
-Use your actual folders. Omit `--cars` or `--vertibird` if you do not use that integration.
-Choose a new empty output folder; existing mods are never overwritten. Enable the generated
-Local Assets mod below Vehicles. The helper reads your owned files locally and produces the
-wheel attachment and fitted classic cockpit. No Fallout 4 installation is needed.
-Never distribute the generated Local Assets folder; it contains dependency/game-derived data.
+Stock car meshes use the original driver seat, native handling and stick steering.
+The fitted cockpit, physical wheel grips and arcade handling still depend on fitted
+nodes absent from the original vehicle downloads. Dependency-only flight has not
+passed runtime acceptance.
 
 ## Play
 
-- Car: right trigger accelerates, left trigger brakes then reverses; left stick steers. Release to coast. Drawing a gun frees both triggers; release them before accelerating again after holstering. Grip either side of the wheel independently. B exits.
-- Flight: grip the right cyclic to engage right-stick movement; grip the left collective to engage left-stick turning and climb/descent. The handles also provide physical pitch/bank and lift input. Releasing a handle disengages its flight inputs and frees that hand. B lands. With a gun drawn, A/X and triggers stay with the gun. Aircraft weapon triggers need a fresh press after holstering.
-- Free hands can select items, use native weapons and reload. The core's selectors travel with the cabin.
-- Hold left-stick click for settings. Ground/car/flight/creature heights save independently.
+- Car: right trigger accelerates, left trigger brakes then reverses, and left stick steers. Release to coast. Drawing a gun frees both triggers. After holstering, release the triggers before pressing again. B exits.
+- On-foot, car, flight and creature heights save independently.
 - Bighorner: both grips at its flank to mount, keep one hand gripping the body through the 30-second challenge, then left stick moves/right stick turns. B dismounts.
 - Deathclaw: sneak behind it while undetected, mount and hold on for 60 seconds. Dismount restores hostility.
 - ChallengeSeconds is configurable per species in FilthyCasualVehicles.ini; zero unlocks steering after a valid mount.
-
-Home rooms/facilities come from Vertibird Player Home. Visible companion seating and interactive cockpit instruments are not promised by this beta.
-
-Arcade handling is enabled by default. `[Driving] ArcadeHandling=0` retains the
-original dependency handling. A changed INI takes effect next launch. Separate
-wheel geometry supports physical rim grips; unsplit models use the left stick.

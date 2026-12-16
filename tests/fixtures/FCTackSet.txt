@@ -1,0 +1,34 @@
+ref animal
+ref piece
+int saddle
+int level
+int bags
+int i
+int wanted
+begin function {animal,saddle,level,bags}
+let i := 0
+while i < 5
+ if i == 0
+  let piece := GetFormFromMod "Filthy Casual Bighorner Tack.esp" "000800"
+  let wanted := saddle
+ elseif i == 1
+  let piece := GetFormFromMod "Filthy Casual Bighorner Tack.esp" "000801"
+  let wanted := level == 1
+ elseif i == 2
+  let piece := GetFormFromMod "Filthy Casual Bighorner Tack.esp" "000802"
+  let wanted := level == 2
+ elseif i == 3
+  let piece := GetFormFromMod "Filthy Casual Bighorner Tack.esp" "000803"
+  let wanted := level == 3
+ else
+  let piece := GetFormFromMod "Filthy Casual Bighorner Tack.esp" "000804"
+  let wanted := bags
+ endif
+ animal.RemoveItem piece (animal.GetItemCount piece) 1
+ if wanted
+  animal.AddItem piece 1 1
+ endif
+ let i += 1
+loop
+SetFunctionValue 1
+end

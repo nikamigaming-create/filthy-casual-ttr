@@ -11,15 +11,20 @@ inline Form* player{};inline void *rig{},*node{};inline ULONGLONG retry=0;
 inline std::atomic<int> mode{0},event{-1};inline std::atomic<bool> enabled{false};
 inline std::atomic<int> hovered{-1};inline std::atomic<bool> triggerDown{false};
 inline scene::Vec debugEmitter{},debugScreen[3]{};
-inline void *probeNode{},*beamNode{},*ringNode[2]{},*cableNode[64]{};
-inline scene::Vec aimDirection{},hit{},hitNormal{0,0,1};inline bool hitValid=false;inline bool armed[6]{};inline scene::Transform mount{};inline bool valid=false;
+// Collision supplies a length only. A parked placement marker may be anywhere.
+inline std::atomic<float> beamReach{250.f};
+inline void *probeNode{},*muzzleNode{},*plugNode{},*jackNode{},*beamNode{},*ringNode[2]{},*cableNode[64]{};
+inline void *greenBeam{},*redBeam{};
+inline scene::Vec aimDirection{},hit{},hitNormal{0,0,1};inline bool hitValid=false;inline bool armed[6]{};inline scene::Transform mount{};inline std::atomic<bool> valid{false};
+inline bool wristHost=false, cableFrame=false;
+inline scene::Vec cableAcross{};
 inline constexpr float cm=.6999125f;
 inline void hide(void* n,bool off,int depth=0){if(!n||depth>40)return;
  auto& flags=scene::field<unsigned>(n,0x30);if(off)flags|=1;else flags&=~1u;
  auto vt=scene::field<void**>(n,0);if(!reinterpret_cast<void*(__thiscall*)(void*)>(vt[3])(n))return;
  auto count=scene::field<unsigned short>(n,0xA6);auto children=scene::field<void**>(n,0xA0);if(children&&count<4096)for(unsigned i=0;i<count;i++)hide(children[i],off,depth+1);
 }
-inline void reset(){if(node)hide(node,true);scenePin.restore();field_screen::reset();player=nullptr;rig=node=nullptr;retry=0;valid=false;enabled=false;hovered=-1;triggerDown=false;mode=0;event=-1;memset(armed,0,sizeof armed);}
+inline void reset(){if(node)hide(node,true);scenePin.restore();field_screen::reset();player=nullptr;rig=node=nullptr;retry=0;valid=false;enabled=false;hovered=-1;triggerDown=false;mode=0;event=-1;wristHost=cableFrame=false;memset(armed,0,sizeof armed);}
 inline scene::Vec unit(scene::Vec p){float n=scene::distance(p,{});return n>.0001f?p*(1/n):scene::Vec{};}
 inline scene::Transform frame(scene::Vec pos,scene::Vec z,float scale){
  scene::Vec x=unit(scene::cross(std::abs(z.z)>.9f?scene::Vec{0,1,0}:scene::Vec{0,0,1},z)),y=scene::cross(z,x);scene::Transform t{};t.p=pos;t.scale=scale;
@@ -42,6 +47,36 @@ inline bool gripFrame(void* root,int h,scene::Transform& out){
  out.p=scene::palm(root,h);out.scale=vehicle_adapter::unitsPerMetre()/69.99125f;
  return std::isfinite(out.scale)&&out.scale>.01f;
 }
+inline void expose(void* child){
+ if(!child)return;
+ hide(child,false);
+ for(auto p=scene::parent(child);p;p=scene::parent(p)){
+  scene::field<unsigned>(p,0x30)&=~1u;if(p==node)break;
+ }
+}
+inline void coiledLead(scene::Vec start,scene::Vec end,scene::Vec up,scene::Vec leftHand,scene::Vec rightHand,float scale){
+ const auto delta=end-start;const float span=scene::distance(delta,{});
+ if(span<.1f){for(auto n:cableNode)hide(n,true);cableFrame=false;return;}
+ auto dot=[](scene::Vec a,scene::Vec b){return a.x*b.x+a.y*b.y+a.z*b.z;};
+ const auto axis=delta*(1/span);
+ auto across=(cableFrame?cableAcross:up);across=across-axis*dot(across,axis);
+ if(scene::distance(across,{})<.05f)across=scene::cross(axis,std::abs(axis.z)<.9f?scene::Vec{0,0,1}:scene::Vec{1,0,0});
+ across=unit(across);cableAcross=across;cableFrame=true;
+ const auto around=scene::cross(axis,across);
+ const auto bow=up*(5.f*cm*scale)+scene::Vec{0,0,-std::clamp(span*.16f,3.f,9.f)*scale};
+ auto keepClear=[&](scene::Vec point,scene::Vec centre,float radius){
+  const auto direction=point-centre;const auto distance=scene::distance(direction,{});
+  return distance<radius?centre+(distance>.01f?direction*(radius/distance):up*radius):point;
+ };
+ auto last=start;
+ for(int i=0;i<64;i++){
+  const float t=float(i+1)/64.f,envelope=std::sin(t*3.14159265f),phase=t*6*6.2831853f;
+  auto next=start+delta*t+bow*envelope+(across*std::cos(phase)+around*std::sin(phase))*(std::min(1.1f*cm*scale,span/19.f)*envelope);
+  if(i>2&&i<60){next=keepClear(next,leftHand,5.f*cm*scale);next=keepClear(next,rightHand,4.f*cm*scale);}
+  if(i==63)next=end;
+  segment(cableNode[i],last,next);last=next;
+ }
+}
 inline void publish(bool completed){
  valid=false;if(!completed||!player||!node||!enabled){if(node)hide(node,true);return;}
  auto root=scene::root(player);if(root!=rig){hide(node,true);scenePin.restore();field_screen::reset();node=rig=nullptr;return;}
@@ -56,29 +91,57 @@ inline void publish(bool completed){
  // back toward the wrist. Probe +Z uses that same handle axis, +Y forward.
  for(int row=0;row<3;row++){mount.r[row][1]=left.r[row][2];mount.r[row][2]=-left.r[row][1];}
  mount.p=left.p-scene::rotate(mount,{-4.2f*1.3f*cm,0,-4.8f*cm})*mount.scale;
- if(!scene::setWorld(node,mount)){hide(node,true);return;}hide(node,false);valid=true;bool liveScreen=field_screen::upload(node);
- // The probe emitter, visible beam and command hit share the same endpoint.
+ if(!scene::setWorld(node,mount)){hide(node,true);return;}hide(node,wristHost);bool liveScreen=!wristHost&&field_screen::upload(node);
+ if(wristHost){expose(probeNode);expose(beamNode);for(auto n:ringNode)expose(n);for(auto n:cableNode)expose(n);}
+ // Publish the ray from the final world transform of the visible probe.
  auto probe=probeNode;auto wrist=scene::find(root,"Bip01 R Hand");scene::Vec emitter{},socket{};
  if(probe&&wrist){
-  auto pose=right;pose.p=pose.p-scene::rotate(pose,{0,0,-.8f*cm})*pose.scale;auto y=scene::Vec{pose.r[0][1],pose.r[1][1],pose.r[2][1]};
+  auto pose=right;pose.p=pose.p-scene::rotate(pose,{0,0,-.8f*cm})*pose.scale;if(!scene::setWorld(probe,pose)){hide(node,true);return;}
+  const auto mounted=scene::world(muzzleNode?muzzleNode:probe);
+  const auto y=unit(scene::rotate(mounted,{0,1,0}));
   aimDirection=y;
-  scene::setWorld(probe,pose);emitter=pose.p+scene::rotate(pose,{0,9.3f*cm,5.7f*cm})*pose.scale;socket=pose.p+scene::rotate(pose,{0,0,-7*cm})*pose.scale;
-  debugEmitter=emitter;
+  emitter=muzzleNode?scene::world(muzzleNode).p:pose.p+scene::rotate(pose,{0,9.3f*cm,5.7f*cm})*pose.scale;socket=plugNode?scene::world(plugNode).p:pose.p+scene::rotate(pose,{0,0,-7*cm})*pose.scale;
+  debugEmitter=emitter;valid=true;
   const scene::Vec screenPoints[]={{-6.25f*1.3f,8.05f,1.8f},{6.25f*1.3f,8.05f,1.8f},{-6.25f*1.3f,-1.45f,1.8f}};
   for(int i=0;i<3;i++)debugScreen[i]=mount.p+scene::rotate(mount,screenPoints[i]*cm)*mount.scale;
-  field_screen::noPointer();auto end=hitValid?hit:emitter+y*(5*69.99125f*mount.scale);hovered=-1;
+  field_screen::noPointer();auto end=emitter+y*beamReach.load();hovered=-1;
   auto localOrigin=scene::inverseRotate(mount,emitter-mount.p)*(1/(mount.scale*cm));auto localDir=scene::inverseRotate(mount,y);
-  if(localDir.z<-.1f){float t=(1.8f-localOrigin.z)/localDir.z;auto p=localOrigin+localDir*t;if(t>0){
+  if(!wristHost&&localDir.z<-.1f){float t=(1.8f-localOrigin.z)/localDir.z;auto p=localOrigin+localDir*t;if(t>0){
    if(p.x>=-6.25f*1.3f&&p.x<=6.25f*1.3f&&p.y>=-1.45f&&p.y<=8.05f){hovered=field_screen::point(p.x,p.y,mode);end=mount.p+scene::rotate(mount,p*cm)*mount.scale;}
    for(int i=0;i<6;i++){float bx=i<3?-4.f+4*i:-4.3f+4.3f*(i-3),by=i<3?-4.f:-7.2f;float dx=p.x/1.3f-bx,dy=p.y-by;if(dx*dx+dy*dy<1.4f*1.4f){hovered=i;end=mount.p+scene::rotate(mount,p*cm)*mount.scale;break;}}
   }}
   segment(beamNode,emitter,end);
-  auto ring=ringNode[hitValid||hovered>=0?0:1];hide(ringNode[hitValid||hovered>=0?1:0],true);
-  if(ring){auto normal=hovered>=0?scene::Vec{mount.r[0][2],mount.r[1][2],mount.r[2][2]}:hitValid?hitNormal:y*(-1.f);scene::setWorld(ring,frame(end+normal*.12f,normal,mount.scale*(hovered>=0?.055f:1.f)));}
-  auto start=mount.p+scene::rotate(mount,{7*cm*1.3f,-9*cm,-5.3f*cm})*mount.scale;auto delta=socket-start;float length=scene::distance(delta,{});auto d=unit(delta),a=unit(scene::cross(d,{0,0,1})),b=scene::cross(d,a);
-  float radius=.5f*cm*mount.scale,sag=std::min(length*.13f,7.f*cm*mount.scale);scene::Vec last=start;
-  for(int i=0;i<64;i++){float t=float(i+1)/64,phase=t*8*6.2831853f,envelope=std::sin(t*3.14159265f);auto next=start+delta*t+scene::Vec{0,0,-4*sag*t*(1-t)}+(a*std::cos(phase)+b*std::sin(phase))*(radius*envelope);char name[32];sprintf_s(name,"FC_Cable%02d",i);segment(cableNode[i],last,next);last=next;}
+  const int hoveredControl=hovered.load();
+  const bool green=hitValid||(hoveredControl>=0&&hoveredControl!=3);
+  hide(greenBeam,!green);
+  hide(redBeam,green);
+  auto ring=ringNode[green?0:1];hide(ringNode[green?1:0],true);
+  hide(ring,false);
+  if(ring){auto normal=hovered>=0?scene::Vec{mount.r[0][2],mount.r[1][2],mount.r[2][2]}:hitValid?hitNormal:y*(-1.f);const auto contact=hovered<0&&hitValid?hit:end;scene::setWorld(ring,frame(contact+normal*.12f,normal,mount.scale*(hovered>=0?.055f:1.f)));}
+  if(wristHost){
+   auto search=root;while(scene::parent(search))search=scene::parent(search);
+   auto body=scene::find(search,"PipBoyArm:0");
+   auto device=body?scene::parent(body):scene::find(search,"PipBoyArm");
+   if(!device){body=scene::find(search,"PipBoyArmFemale:0");if(body)device=scene::parent(body);}
+   if(device){
+    const auto p=scene::world(device);
+    const auto button=scene::find(device,"PipBoyButton03");
+    // The second port sits beside the lamp jack, embedded into the same wall
+    // of the case. The ferrule lip starts inside the casing at each arm size.
+    const auto at=button?scene::local(button).p+scene::Vec{-.6f,-.70f,-1.20f}:scene::Vec{11.27f,-2.38f,3.11f};
+    const auto outward=unit(scene::rotate(p,{-.04f,-1.f,.14f}));
+    const auto seat=p.p+scene::rotate(p,at)*p.scale;
+    if(jackNode){expose(jackNode);scene::setWorld(jackNode,frame(seat,outward,p.scale));}
+    coiledLead(seat+outward*(jackNode?.9f*p.scale:0.f),socket,outward,left.p,right.p,right.scale);
+   }else{hide(jackNode,true);for(auto n:cableNode)hide(n,true);}
+  }else{
+   auto start=mount.p+scene::rotate(mount,{7*cm*1.3f,-9*cm,-5.3f*cm})*mount.scale;
+   const auto outward=unit(scene::rotate(mount,{1,0,0}));
+   if(jackNode){expose(jackNode);scene::setWorld(jackNode,frame(start,outward,mount.scale));}
+   coiledLead(start+outward*(jackNode?.9f*mount.scale:0.f),socket,outward,left.p,right.p,right.scale);
+  }
  }
+ if(wristHost)return;
  int current=mode;hide(scene::find(node,"FC_DisplayCommand"),liveScreen||current!=2);hide(scene::find(node,"FC_DisplayWorkshop"),liveScreen||current!=1);hide(scene::find(node,"FC_DisplayOff"),liveScreen||current!=0);
  auto lever=scene::find(node,"FC_ModeSwitch_Press");if(lever){scene::local(lever).p.x=(current-2)*4*cm*1.3f;scene::update(lever);}
  auto tip=scene::inverseRotate(mount,scene::world(finger).p-mount.p)*(1/(mount.scale*cm));
@@ -96,12 +159,14 @@ inline bool init(Scripts* s){api=s;
  return insert&&attach&&vehicle_adapter::heldPolicyVerified()&&native_pose_dispatch::subscribe(nullptr,publish);
 }
 inline void tick(Form* actor,int selected,bool gameplay,bool weapon){
- player=actor;mode=selected;enabled=gameplay&&selected&&actor&&!vehicle_adapter::occupied(0,weapon)&&!vehicle_adapter::occupied(1,weapon);
+ player=actor;mode=selected;enabled=gameplay&&selected&&actor&&(wristHost||!vehicle_adapter::occupied(0,weapon))&&!vehicle_adapter::occupied(1,weapon);
  if(!actor)return;auto root=scene::root(actor);if(root!=rig){if(node)hide(node,true);scenePin.restore();node=nullptr;rig=root;retry=0;}
  if(!enabled||!root){if(node)hide(node,true);return;}
  auto now=GetTickCount64();if(!node&&now>=retry){
   retry=now+1500;Element v;api->call(insert,nullptr,nullptr,&v,0);api->call(attach,nullptr,nullptr,&v,0);node=scene::find(root,"FCFieldMount");
-  if(node){probeNode=scene::find(node,"FC_Probe");beamNode=scene::find(node,"FC_PointerBeam");ringNode[0]=scene::find(node,"FC_TargetValid");ringNode[1]=scene::find(node,"FC_TargetInvalid");for(int i=0;i<64;i++){char n[32];sprintf_s(n,"FC_Cable%02d",i);cableNode[i]=scene::find(node,n);}scenePin.attach(node);}
+  if(node){probeNode=scene::find(node,"FC_Probe");muzzleNode=scene::find(probeNode,"FC_ProbeMuzzle");plugNode=scene::find(probeNode,"FC_ProbeSocket");jackNode=scene::find(node,"FC_WristJack");beamNode=scene::find(node,"FC_PointerBeam");ringNode[0]=scene::find(node,"FC_TargetValid");ringNode[1]=scene::find(node,"FC_TargetInvalid");for(int i=0;i<64;i++){char n[32];sprintf_s(n,"FC_Cable%02d",i);cableNode[i]=scene::find(node,n);}scenePin.attach(node);}
+  greenBeam=node?scene::find(beamNode,"FC_PointerBeam_Fixed_green"):nullptr;
+  redBeam=node?scene::find(beamNode,"FC_PointerBeam_Fixed_red"):nullptr;
  }
 }
 }

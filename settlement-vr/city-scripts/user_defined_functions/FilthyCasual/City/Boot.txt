@@ -1,0 +1,44 @@
+int enabled
+int index
+int pluginIndex
+int pos
+ref crafted
+ref inventory
+ref blueprint
+ref piece
+begin function {enabled}
+  let crafted := CompileScript "FilthyCasual/City/Register.txt"
+  let inventory := CompileScript "FilthyCasual/City/Inventory.txt"
+  set FCCityPlansEnabled to 0
+  if eval !crafted || !inventory
+    return
+  endif
+  SetOnCraftingEventHandler crafted enabled
+  SetOnMenuCloseEventHandler inventory enabled 1008
+  SetOnMenuCloseEventHandler inventory enabled 1053
+  if enabled
+    set FCCityPlansEnabled to 1
+    Call inventory 0
+  else
+    let pluginIndex := GetModIndex "Filthy City Plans.esp"
+    let index := ListGetCount aaaWFAllPlans
+    while index > 0
+      let index := index - 1
+      let blueprint := ListGetNthForm aaaWFAllPlans index
+      if eval blueprint && (GetSourceModIndex blueprint) == pluginIndex
+        let piece := ListGetNthForm aaaWFAllPreviews index
+        ListRemoveNthForm aaaWFAllPlans index
+        ListRemoveNthForm aaaWFAllPreviews index
+        let pos := ListGetFormIndex aaaWFAddonPlans blueprint
+        if pos >= 0
+          ListRemoveNthForm aaaWFAddonPlans pos
+        endif
+        let pos := ListGetFormIndex aaaWFPackableProps piece
+        if pos >= 0
+          ListRemoveNthForm aaaWFPackableProps pos
+        endif
+      endif
+    loop
+  endif
+  SetFunctionValue 1
+end

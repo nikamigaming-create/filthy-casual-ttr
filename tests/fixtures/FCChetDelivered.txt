@@ -1,0 +1,18 @@
+ref base
+ref vehicle
+int action
+begin function {base, action}
+ let vehicle := GetFirstRef 200 1
+ while vehicle
+  if vehicle.GetBaseObject == base
+   if action == 1
+    vehicle.Activate player 1
+   elseif action == 2
+    player.MoveTo vehicle 0 -100 0
+   endif
+   SetFunctionValue vehicle
+   return
+  endif
+  let vehicle := GetNextRef
+ loop
+end

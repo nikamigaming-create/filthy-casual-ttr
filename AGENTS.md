@@ -15,6 +15,21 @@
 - Update status, build compatibility evidence, and controls documentation when
   behavior changes. Keep commits focused and distinguish WIP from verified work.
 
+## VR recording
+
+- Use this checkout's `xrsim/runtime.json` for simulator footage. It loads the
+  shared compositor that resolves projection and quad poses from the same frame
+  snapshot, including after recentering.
+- For first-person showcases, capture the full composed right eye with
+  `tests/record-eyes.py --eye right`. Keep that eye and framing through Wrist-Boy
+  page changes. Pad for the delivery aspect ratio and keep stock-to-add-on
+  handoffs continuous. Label independent camera shots as their own view.
+  All gameplay recording entry points must use the current final-eye feed.
+  If that feed is unavailable, fail the take. Game-window and desktop mirrors
+  and raw projection images are for diagnostics only.
+- For stereo QA, keep the stereo recording and review both eyes. For a physical
+  headset point of view, record the headset session itself.
+
 ## User storage direction - 15 November 2026
 
 This direction supersedes earlier requirements to archive historical local

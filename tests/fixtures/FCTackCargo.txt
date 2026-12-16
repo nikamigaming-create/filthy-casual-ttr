@@ -1,0 +1,4 @@
+ref animal
+begin function {animal}
+SetFunctionValue (animal.GetItemCount Caps001)
+end

@@ -1,5 +1,7 @@
 # Enclave Commander: optional VR integration assessment
 
+December 13, 2026 / Local pair test uses FalloutNV.exe SHA-256 `518c87f58a6c4d9826e9ef8fbb7f4213882fa70822675610d45aea2464502a57` and nvse_loader.exe SHA-256 `da4204a0e940693a553ce0636a0ac7eb91eb1db149289684676093e01cc9a5eb`. The launcher checks both before creating a temporary second executable and verifies the original on exit. No new engine offsets or calling convention changes. The --sites binary uses xNVSE script calls and fixed FalloutNV.esm statics. The optional mirror test maps six temporary Company guards by slot and applies host position, health and death snapshots. It does not bind arbitrary Enclave squads or persist changes.
+
 Inspected 14 November 2026. Download: Enclave Commander NV Edition V1dot0-44657-1-0.zip.
 Upstream: https://www.nexusmods.com/newvegas/mods/44657
 Original J3X; New Vegas conversion RickerHK. No installation or play-profile changes.

@@ -4,7 +4,7 @@ Optional development integration for TTR. The core Filthy Casuals mod and Pool
 are independent; neither is required to drive using the default controls.
 
 Target TTWVR.dll SHA-256:
-`503266C4F4C2350B357C8C15021D8BDE28973254745D9302B8E3CFDE66489A27`.
+`119A085A5B0101F0618B8E076A421B4B89E30D72D9B6EAE874F4E5AF7BD3FB27`.
 Unknown builds refuse hooks. Build x86 with `vehicle-vr\build.cmd`.
 
 ## Native dependencies
@@ -14,6 +14,14 @@ Download separately: [Uhmatt Drivable Cars 8b](https://www.nexusmods.com/newvega
 and [Pilot Inside](https://www.nexusmods.com/newvegas/mods/100171).
 The current development catalog covers 25 car/utility families. Roadster has the most complete physical-control coverage; the remaining cockpit fits are still being reviewed. This repository contains no original dependency
 or game models/textures. It is not a turnkey vehicle installer.
+
+Basic car driving now uses the original driver-seat node when the private mesh
+override is absent. Physical wheel grips still require the local import.
+The fitted flight cockpit still requires its local assets. Native handling is
+the default with either mesh set. Set `[Driving] ExperimentalArcadeHandling=1`
+in `FilthyCasualVehicles.ini` and restart to try arcade handling with measured
+wheel meshes. The legacy default-on key does not enable it. Suspension
+presentation remains disabled.
 
 ## Controls
 
@@ -82,3 +90,6 @@ B closes a selector without also exiting the car. Default shortcut: keep the
 opposite thumb rest touched and double-tap the right rest for weapons or the
 left rest for consumables. Both actions also appear in each vehicle's control
 mapping options. On foot, selectors retain their original world anchor.
+
+Without prepared tyre markers, cars retain the dependency's native handling.
+The arcade handling override requires the measured local wheel import.

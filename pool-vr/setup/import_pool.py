@@ -46,6 +46,7 @@ def generate_scripts(upstream, output, private_root, recipe):
     udf.mkdir(parents=True, exist_ok=True)
     equipment = module('equipment_scripts')
     equipment.generate(udf, source, private_root)
+    module('nine_ball').generate(udf, source)
     original = normalized(source / 'Open.txt')
     if original.count('; BEGIN STATE DEFAULTS') != 1 or original.count('; END STATE DEFAULTS') != 1:
         raise ValueError('Original state-default markers changed')

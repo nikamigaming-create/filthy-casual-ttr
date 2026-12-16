@@ -8,6 +8,9 @@ Send-Game @('coc GSProspectorSaloonInterior')|Out-Null
 Start-Sleep -Seconds 5
 Send-Game @('player.MoveTo 00107D7B 0 -160 -24','player.SetWeaponOut 0')|Out-Null
 Start-Sleep -Seconds 2
+Send-Game @('CloseAllMenus')|Out-Null
+Start-Sleep -Seconds 2
+for($i=0;$i -lt 5 -and (Get-Native 'MenuMode') -ne 0;$i++){Send-XR @('btn b press 180');Start-Sleep -Milliseconds 900}
 $eq=Get-Content "$script:Session\pool-equipment.json" -Raw|ConvertFrom-Json
 Assert-Equal $eq.available $true 'Exact-build native equipment observer is active'
 Assert-Equal @($eq.items | Where-Object valid).Count 24 'All four cues, rack, chalk and sixteen balls have loaded native roots'

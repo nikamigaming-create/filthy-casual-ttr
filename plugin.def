@@ -18,10 +18,21 @@ SC_Head
  SC_Mouth
 
 SC_SeatOffset
+SC_LiveEyeMeters
 
  SC_FeaturesView
  SC_FeatureHover
+ FC_CrashStrength
+ FC_BringCompanions
  FC_FeatureEnabled
 
  SC_SettingsView
  SC_SettingsHover
+ FC_WristSettings
+ FC_EquipmentWheels
+ FC_WheelProfile
+ FC_WheelProfiles
+ FC_UseWheelProfile
+
+ FC_ComfortConfig
+ FC_SkeletalFingers

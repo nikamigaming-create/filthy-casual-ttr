@@ -1,0 +1,27 @@
+ref fcBase
+ref fcRef
+int fcCount
+int axis
+float coord
+begin function {fcBase,axis}
+  let fcCount := 0
+  let fcRef := GetFirstRef 0 1 1
+  while fcRef
+    if eval (fcRef.GetBaseObject) == fcBase && fcRef != aaaObjectPlaceingQuest.ActiveMarker && (fcRef.GetDisabled) == 0 && (fcRef.GetContainer) == 0
+      let fcCount += 1
+      if axis == 1
+        let coord := fcRef.GetPos X
+      elseif axis == 2
+        let coord := fcRef.GetPos Y
+      elseif axis == 3
+        let coord := fcRef.GetPos Z
+      endif
+    endif
+    let fcRef := GetNextRef
+  loop
+  if axis > 0
+    SetFunctionValue coord
+  else
+    SetFunctionValue fcCount
+  endif
+end

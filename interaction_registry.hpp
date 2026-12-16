@@ -1,24 +1,64 @@
 #pragma once
 #include "interaction_provider.hpp"
+#include <windows.h>
 #include <tlhelp32.h>
-#include <vector>
+#include <algorithm>
+#include <array>
+#include <atomic>
 #include <mutex>
+
 namespace interaction_registry {
-inline std::mutex mutex;inline uint64_t scanned=0;
-inline std::vector<const fc_interaction::Provider*> providers;
-inline void refresh(uint64_t now){std::lock_guard<std::mutex> lock(mutex);
- if(scanned&&now-scanned<1000)return;scanned=now;
- auto snapshot=CreateToolhelp32Snapshot(TH32CS_SNAPMODULE,GetCurrentProcessId());if(snapshot==INVALID_HANDLE_VALUE)return;
- MODULEENTRY32W entry{};entry.dwSize=sizeof(entry);
- if(Module32FirstW(snapshot,&entry))do{
-  auto query=reinterpret_cast<fc_interaction::Query>(GetProcAddress(entry.hModule,"FC_InteractionProviderV1"));if(!query)continue;
-  const auto* p=query();if(!p||p->size!=sizeof(*p)||p->abi!=fc_interaction::version||!p->input)continue;
-  if(std::find(providers.begin(),providers.end(),p)==providers.end()&&providers.size()<32)providers.push_back(p);
- }while(Module32NextW(snapshot,&entry));CloseHandle(snapshot);
+class Providers {
+    std::array<const fc_interaction::Provider*, 32> entries{};
+    std::atomic<size_t> published{};
+
+public:
+    // Discovery serializes writers. Provider descriptors live for the process.
+    void add(const fc_interaction::Provider* provider) {
+        if (!provider || provider->abi != fc_interaction::version ||
+            provider->size != sizeof(*provider) || !provider->input) return;
+        const auto count = published.load(std::memory_order_relaxed);
+        const auto end = entries.begin() + count;
+        if (count == entries.size() || std::find(entries.begin(), end, provider) != end) return;
+        entries[count] = provider;
+        published.store(count + 1, std::memory_order_release);
+    }
+
+    unsigned input(const char* name, int hand, int kind, float x, float y) const {
+        const auto count = published.load(std::memory_order_acquire);
+        unsigned owner = 0;
+        for (size_t i = 0; i < count; ++i) {
+            // Later providers still receive neutral input to drain a previous hold.
+            const auto next = entries[i]->input(name, hand, kind, owner ? 0.f : x, owner ? 0.f : y);
+            if (!owner) owner = next;
+        }
+        return owner;
+    }
+
+    void aim(int hand, const fc_interaction::Ray& ray) const {
+        const auto count = published.load(std::memory_order_acquire);
+        for (size_t i = 0; i < count; ++i) {
+            if (const auto callback = entries[i]->aim) callback(hand, &ray);
+        }
+    }
+};
+
+inline Providers providers;
+
+inline void refresh(uint64_t now) {
+    static std::mutex discovery;
+    static uint64_t lastScan = 0;
+    std::lock_guard<std::mutex> lock(discovery);
+    if (lastScan && now - lastScan < 1000) return;
+    lastScan = now;
+    const auto modules = CreateToolhelp32Snapshot(TH32CS_SNAPMODULE, GetCurrentProcessId());
+    if (modules == INVALID_HANDLE_VALUE) return;
+    MODULEENTRY32W module{};
+    module.dwSize = sizeof(module);
+    for (BOOL valid = Module32FirstW(modules, &module); valid; valid = Module32NextW(modules, &module)) {
+        auto query = reinterpret_cast<fc_interaction::Query>(GetProcAddress(module.hModule, "FC_InteractionProviderV1"));
+        if (query) providers.add(query());
+    }
+    CloseHandle(modules);
 }
-inline std::vector<const fc_interaction::Provider*> snapshot(){std::lock_guard<std::mutex> lock(mutex);return providers;}
-inline unsigned input(const char* name,int hand,int kind,float x,float y){unsigned owned=0;
- for(auto p:snapshot()){unsigned next=p->input(name,hand,kind,owned?0:x,owned?0:y);if(!owned)owned=next;}return owned;
-}
-inline void aim(int hand,const fc_interaction::Ray& ray){for(auto p:snapshot())if(p->aim)p->aim(hand,&ray);}
 }

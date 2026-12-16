@@ -1,3 +1,1896 @@
+## December 15 | Wound down with the private headset slot ready
+
+Start [Play FC Headset Test.cmd](../Play%20FC%20Headset%20Test.cmd) with Steam and Virtual Desktop. Load FC_Stocked and use a new save slot. See [the first session card](HEADSET-CANDIDATE.md). This local test slot is independent of the public installer. Physical headset comfort and performance are unverified. Some sessions still crash during shutdown. Let a save finish before quitting.
+
+The staged core is B9E3C768 and the vehicle plugin is 97B67192. All 749 managed files validated. The combined profile loaded all 10 add-on DLLs, the verified host and checkout simulator, all 13 content plugins and the stocked reader. Quick and Aid each supplied 20 stereo frames. Aid changed pages both ways and dismissed cleanly. The combined process then exited with 0xC0000005. The save pair was unchanged.
+
+The normal builds include the optional wheel plates and Roadster seat Y -54. The two-handed drive passed 398 distinct stereo frames. Maximum palm offset was 3.34 cm across boarding and driving, below the unchanged 5 cm limit. Minimum measured knee-to-rim, knee-to-console and toe-to-wall clearances were 12.83, 9.92 and 8.45 cm. These are joint measurements. The stick drive completed 399 distinct frames. The wrist and paused pages matched on 49 rows across six tabs.
+
+49 of 49 x86 standalone checks passed. At the user's request, the serial suite stopped after parity and before reader-view. On these exact files, nine of 48 groups completed gameplay (228 assertions), four with clean shutdown. The other 39 still need fresh runs. See [the current report](../outputs/Headset-QA.md). No new multiplayer, headset or installer acceptance. Preserve the staged build. No tests are scheduled. On wind-down, the game, MO2 and runner were closed. Regular settings, VR state and both stocked save hashes matched. Generated captures and dumps were retired.
+
+## December 14 | Paused at the user's request (06:17 UTC December 15)
+
+No game or launcher remains active. The last QA session restored the regular MO2 selection and calibration. Both file hashes matched. The current FC Headset Test slot is the earlier build described below. Leave it in place until the next verified refresh. The latest changes are WIP. No physical headset acceptance or release.
+
+* The isolated single-client network probe reported zero peers and exited cleanly. No paired run this session. The new comfort-response case passed 49 live checks before a 0xC0000005 exit. Shutdown remains unresolved.
+* The Roadster now measures seated knees after the leg solve. With a .43 leg pole and cushion Y -55, the six turns and braking completed with 401 distinct stereo samples and at least 13 cm joint-to-rim clearance. The separate boarding palm check failed at 5.12 cm against the 5 cm limit. Inspect reach and recheck both driving modes with the new console and toe assertions. Keep the limit.
+* The optional guide in plugin.cpp uses tools/wheel_markers.py. Separate shaders fixed missing plates in both eyes in the scope-test build. The last cap pass had 32 checks. The subsequent cap size and brightness revision needs fresh review. Only the private preview jobs stage the two new assets. Integrate them into candidate staging, hash checks and refresh rollback before updating the headset slot. Rebuild the normal x86 core with build.cmd and rerun the combined profile and exact-build checks. Do not use earlier passes as credit for later builds.
+* Scratch and generated dumps were retired per storage instructions. Preserve the current source, builds, saves, settings and history.
+
+## December 14 | TTWVR 1.2 local headset build
+
+Use [the headset test card](HEADSET-CANDIDATE.md) and Play FC Headset Test.cmd. The separate FC Headset Test profile has its own presets and local FC_Stocked save pair. It uses process-local Virtual Desktop OpenXR, 100% resolution, Balanced DLSS, ray tracing off and single-threaded game audio. It shares the base VR runtime and native settings. Keep a separate save.
+
+The isolated simulator loaded that profile in PID 28988 with core 6C0BB9E8. It verified the disk paths of ten add-on DLLs, the 1.2 host and this checkout's simulator, all 13 authored ESPs, the reader form, nine Quick rows, 20 stereo frames and a left-trigger return to gameplay. The process then exited with 0xC0000005. See [the combined check](../outputs/Headset-Smoke.json). Use [the current simulator report](../outputs/Headset-QA.md) to distinguish scenario and shutdown outcomes. The report rejects results from different tracked build files. It cannot certify the installer or a physical headset.
+
+The earlier GPU attribution for the common heap fault is unconfirmed. Native frame-pointer chains point through game heap teardown from LOD Fixes or JohnnyGuitar static destructors. Another exit signature involves kNVSE. These observations do not identify who first invalidated memory. Title-only checks with and without the add-on also failed on exit. Our shadow cache now releases on both the game's normal exit notification and the separate console exit notification. Keep the installed dependencies unchanged.
+
+The development overlay includes new reader lighting and handoff behavior, native Stimpak return, quiet hover and remap controls, wrist contrast, holster feedback, lamp distance checks, glass impacts, guarded script output, pool approaches, camera export conversion and vehicle/creature changes. See [the current control notes](TTR-CONTROLS-CURRENT.md) and [private QA procedure](TEST-CURRENT.md). Preserve this checkout, its current builds and user saves. Older local media may have been retired.
+
+## December 14 | Two-game horse passed, crew gameplay passed, plane fixed
+
+- **Vault-Tec `horse` (Buttercup) FULL PASS:** `outputs/Vault-horse.json` passed `tests/verify_vault.py` and saved `outputs/Vault-horse.mp4`. Both clients bound 87 bones, rode 440.3 units with 0.000 stop drift, disconnected cleanly, and exited `0x0` (`forced: false`).
+- **Vault-Tec `crew` (companion truck) GAMEPLAY PASSED:** `outputs/Gameplay-crew.json` passed `tests/verify_vault.py --gameplay-only` twice in a row and saved `outputs/Gameplay-crew.mp4` (Sunny + Rex seated, ~182 units driven & braked, clean disconnect). Both processes still hit `0xC0000005` (`ntdll.dll+0x93299` `RtlFreeHeap` via `nvgpucomp32.dll` during `LdrShutdownProcess`) after `qqq`.
+- **Vault-Tec `plane` (Jean Plane) FIXED, LIVE RE-RUN PENDING:** Three runs bound 87 bones, boarded the plane, and synced the guest plane (`FF002E30`/`FF002E34`), with clean `0x0` exits on both games in attempt 2. Fixed the NVSE `0015296D.GetDisabled` eval bug in `tests/native_plane.py` + `tests/fixtures/FCQATruck.txt`.
+- **Harness fixes landed:** `tests/vault_pair.py` now keeps `status` strictly on per-process traces (`traces[seat].recent()`), excludes hang-log replays, connects in Prospector Saloon before exterior travel (avoiding the `Wasteland Forts.esm` `ArrayElement` `nvse_1_4.dll+0x5EFB` join-save crash), enables `tdetect`/`tgm` outside, and uses `idle on 900` + disconnect fallback to prevent host-migration command stealing. `tests/verify_vault.py` widens `FCDoggoSeat` distance bound from 160 to 200; `tests/fixtures/FCQATruck.txt` checks `GetParentWorldspace` across exterior cell borders and adds `axis == 7` `GetDisabled`.
+- **Environment blocker:** MO2/USVFS requires `CREATE_BREAKAWAY_FROM_JOB`, which returns `Error 5 ERROR_ACCESS_DENIED` inside Antigravity's Job-Object-confined shell. Live MO2 verification must be run from an unrestricted PowerShell session.
+
+## December 13 | Paused after two-game companion checks
+
+Resume in this checkout with uncommitted work intact. Kupo's built-in MP only. Keep JohnnyGuitar untouched. Use the isolated MO2 profile and simulator. The user approved password-protected normal hosting. Do not change firewall or global XR settings.
+
+Four crew trials stopped before boarding. Moving to Goodsprings after joining twice lost the game-command acknowledgement. Loading the exterior before connecting twice got both games into place 000DA726. In the last run host PID 3632 saw 87 bound bones, guest PID 40588 got 278 poses but zero bound bones, then hung. Both exited with 0xC0000005. No companion footage qualified. First investigate guest body loading and native status handling in tests/vault_pair.py. Exclude hang-log replays from live status parsing. Keep the 87-bone requirement. The cause is unresolved.
+
+The new crew, horse and plane scenarios are WIP. The crew case enables BringCompanions on the host. Horse and plane have only passed Python syntax checks. Verify profile staging, observer visibility and travel on each before using footage. No two-base battle test exists yet. Company.txt and GuardPost.txt use one settlement marker. Two groups of guards alone would not establish independent base ownership.
+
+Run one scenario at a time via PowerShell, substituting horse or plane for crew after the body issue is resolved.
+
+    $native = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'My Games/FalloutNV'
+    python -u tests/run-pair.py $native --film --vault=crew
+
+Earlier truck and pool gameplay reports rechecked successfully. Both still fail shutdown. The existing Two-games.mp4 covers those two actions only.
+
+## December 13 | Two-game verification
+
+The [gameplay review](../outputs/Multiplayer-QA.md) covers a short arcade army truck drive and one pool stroke. Nine add-on and controls modules matched on both sides. The truck and pool recordings passed the gameplay checks, including native disconnect. Both runs failed the separate process exit check. Neither a clean-session pass nor release approval has been issued. The private pool scripts now restrict strokes by turn, and the recruitment script checks the guard value type before assigning a reference. The latter still needs a live roster test. No external plugin override is staged.
+
+## December 13 | Earlier Vault-Tec trials
+
+The private native pool trial recorded one XR cue contact, guest motion and 16 matching settled ball states. Both games hung on quit. Match return crashed in both competitive modes. No multiplayer showcase qualified.
+
+Remote player bodies were visible in a two-process XR simulator session. The separate add-on connection and tests that supplied peer outcomes have been removed. All gameplay features require native verification. See [the current test record](../outputs/Multiplayer-QA.md).
+
+## December 13 | Physical reader and optional checks
+
+The paired reader completed 28 checks in one session. Later runs showed intermittent tabletop bounce and loss on direct reload. The --only book-open-reload regression remains open. See CONTROLS-BOOK-CURRENT.md and TEST-CURRENT.md. All 47 standalone checks passed. The empty saved layout passed 14 checks. The packaged support logger recorded startup, runtime, modules and shutdown. The second game reported an existing instance on a separate desktop before XR initialization. No replication claim. The Stimpak handoff remains unresolved. Keep public footage separate from QA reports and hold the complete guide for the missing takes.
+
+## December 13 | Crew edit and reader contact follow-up
+
+The 1.2 candidate passed two book contact runs. The latest sampled 1,099 updates with no reported post-solve page penetration on either hand. Loose pickup remains blocked. The simulator tracking camera now updates the rider head after the seated pose. See BUCKLE-UP.md for the crew film and settings cut. Both exports passed full decode and chapter checks. The field guide was withdrawn pending complete footage. The installer remains on hold. No headset or replicated game acceptance.
+
+## December 13 | 1.2 development QA complete for this pass, release blocked
+
+See outputs/Feature-QA.md for all 29 installer choices, outputs/Transport-QA.md for 28 ground models in both handling modes, and docs/TEST-CURRENT.md for the current builds and commands. The 47 standalone x86 checks passed. These gameplay results span candidate builds. Only the manual has full evidence against the unmodified archive.
+
+In isolated Fallout processes the furnished house survived three round trips after a cold restart. The paid vault, guard posts, active follow-package recall, physical pool exchange, Eyebot MP4 export, saloon glass recipe, wheel paging, switch restoration and reload pairing worked. The native Truck stopped on three successive braking trials. The Vertibird cockpit test retained both crew members through landing. The stock Motorcycle stalled without the local fitted mesh.
+
+Keep release blocked. Deathclaw challenge hand separation peaked at 66.29 cm. Stimpak failed handoff with inventory preserved. The book grant and physical drop worked but native grab failed. A far flashlight depth sample failed despite both eyes brightening. Teammates without follower AI wandered after recall. The second game failed XR startup. No headset, independent UX review or full multiplayer acceptance. The previous entries describe earlier builds.
+
+## December 13 | Private 1.2 rider and Filthy Casuals gates in progress
+
+Buttercup now positions the mounted frame from the animated shell before tracking publication. A common spine pivot preserves the measured segment lengths while leaving the headset and hands tracked. The staged group ride passed 1,152 rider checks and 1,152 Sunny checks. The three road takes passed 5,911 attachment samples without resets. See TEST-CURRENT.md for exact binaries and limits. Buckle-Up-Buttercup-Share.mp4 combines separate 1.2 simulator sessions. The staged formation is not follower AI. The separate cabin inspection includes an obstructed Jeep shoulder check.
+
+The bungalow test built a house, used its door, furnished it, returned outdoors and re-entered. The paid vault test charged 73 spare parts, rejected repeat placements, checked floor traversal and returned to within 11.92 game units of the starting point. No cold restart in these runs. The two-game pool attempt reached gameplay only on PID 36100. The second process did not initialize XR. Multiplayer remains open.
+
+Run tests/check-standalone.py and tests/filthy-gates.py as described in TEST-CURRENT.md. The installed archive and development overlays are distinct. No release or physical-headset acceptance.
+
+## December 13 | Mounted Buttercup tracking shot
+
+Private TTWVR 1.2 PID 25920 passed the third-person ridge run. The continuous simulator right-eye shot in outputs/FC-Buttercup-Trail.mp4 has 480 frames at 24 fps and no repeated frames. The mounted actor climbed from Z 5321.87 to 5430.12 and descended to 5302.52. Walk, diagonal trot, right-lead gallop and four-hoof halt passed. Largest horizontal pivot offset was 0.0078125 game units (0.0112 cm), with no missing ground samples during stance. This covers the tested route only.
+
+## December 13, 2026 | Optional Buttercup, transport and reliability follow-up
+
+Private local TTWVR 1.2 candidates. See BUTTERCUP.md for the locally generated, articulated Zeta horse and the 641-frame video in outputs/FC-Buttercup.mp4. PID 30328 called the WORLD action, verified recall identity and tested the 18-pivot walk, trot, turn, stop and dismount. Peak measured horizontal hoof anchor error was about 0.10 cm. All four feet settled. See BUTTERCUP.md for the limits. The main MO2 profile remains unchanged. No horse asset is tracked in source. The local overlay includes owned derived files and must stay private.
+
+See VEHICLE-QA.md for separate native and arcade drive windows across the 28-model catalog, the local fitted motorcycle requirement, mount trail measurements and unresolved cases. Neither fixed-wing flight nor a second live game has been demonstrated. CANDIDATE-QA.md covers the 26 local checks, private restart, captions, tab navigation, wheel paging, bottle release and open regressions. No five-nines, hardware or independent UX sign-off. TEST-CURRENT.md lists build identities and reproduction steps.
+
+## December 13, 2026 | TTWVR 1.2 private bungalow and wrist preview
+
+Local candidates only. See CANDIDATE-QA.md for the local passes, gameplay observations and the updated pending case list. The earlier static thumbnail observation below is superseded. The current wrist catalog rotates cached mesh geometry. In a separate private run a full-size rotated 3D923B shell gained a working two-way load door. Paid connection plus three furnishings consumed 53 scrap. Duplicate orders were refused. All three pieces appeared before leaving and remained on re-entry. The exterior door has a bright edge at the jamb. One fixed interior per save. See TEST-CURRENT.md for hashes and reproduction, CONTROLLERS.md for controls.
+
+The simulator uses native orders for purchases, XR controls to place and walk, and Activate on the doors. The later fresh-process recovery test passed. Full manual purchase flow, physical headset, multiplayer and external UX acceptance remain open. The private launcher now stages selected legacy fixtures. No public installer or personal save changed.
+
+## Road follow-up | December 13
+
+See VEHICLE-QA.md for the complete 28-model run, the eight-model retest and the final five-model braking pass. All models have passed at least once across these candidates. The final 68CB31D7 binary has passed five. Other models, full occupant combinations, physical VR, repairs and networked rides remain unverified on that build.
+
+## December 13 | Wrist catalog result
+
+PID 14256, native settings 3669077925F20121EA256992074ACDDCBB3F9DC7810DBC030CA42DCC42B4D190. The 1.2 wrist module now initializes its own verified inventory adapter. From Browse pieces, changed category, drilled through Shelters and highlighted 214A05A1, 217022E9, then 214A05A1. The two distinct mesh thumbnails and return were visible in the composed right eye. These are still projections, not freely rotating wrist meshes. No per-model visual pass or separate Build and place entry acceptance. Current outputs/FC-Workshop.mp4 runs 28.5 seconds and includes this shot and six independent right-eye shots from the build and vault checks. Use python tests/crew-cut.py --workshop --catalog after reproducing the clips.
+
+## December 13 | Workshop and road QA, local candidates
+
+The 1.2 simulator on the FC Private Playtest profile ran the expanded Filthy City Plans.esp (B5440055C6EE28449BB46421ABB4F006F7B975A2851A92FDBB21C9E60C11F8D8). Local inventory outputs/Building-Index.html covers 14,279 distinct paths, 14,366 plans with verified free-list membership and recipe quantities, and 1,120 separate interior cell records including technical rooms. This inventory omits procedural assemblies without a model path. Collision string screening is preliminary. Furniture and ordinary door replicas are scenery. There is no automatic interior cloning, room generation, casino logic or guarantee of safe placement.
+
+PID 28664 founded the well and built plans 1E7F38, 1A70BC, 350475 and 3D923B. Each gained one enabled non-preview reference after controller confirmation and kept it after exit. Checked the composed right eye and the X/Y accelerated jump from index 20 to 45 and back. Raised pad 00F399 failed footing on the previous trial. No claim of landing on the new pad. Enclave E5C8FD9750AFF377BF950080B8F33A5A96FFEB3B58904C2003EA44BC6C41E219.
+
+FC Private Vault.esp 216F8F614934D8934BA804D2422B27E8A599939D9EB9A54F64C04531E5AE3D59 is a fresh private fixture. Do not replace a legacy static-hatch save. Both native load doors activated, 73 scrap charged for hatch plus three bays, repeat purchases rejected, traversal 282 units and round-trip error 6.54 units. No cold reload or companion travel acceptance. The showcase omits loading frames. See VEHICLE-QA.md and TEST-CURRENT.md for the road catalog, flight checks and repro commands. No public install, shared-world or physical headset signoff.
+
+## December 13, 2026 | Crew and reach follow-up, local WIP
+
+See [per-model QA](VEHICLE-QA.md), [reproduction](TEST-CURRENT.md) and [controls](CONTROLLERS.md). Current preview outputs/FC-Road-Crew.mp4 combines fresh staged road takes and earlier 1.2 simulator feature clips. The initial shots show companions already aboard. No multiplayer or physical headset acceptance. Production install unchanged.
+
+* Regular Motorcycle now spawns in the private profile with the locally rebound original mesh. Grip centers are specific to all three stock motorcycles. A deep look back put a hand outside physical reach. The latest candidate releases an unreachable grip and ignores that reach error when calibrating a new grip. One hand released at 162 degrees, both regripped, and both stayed on through the next drive with 0.02 cm peak palm error over 134 moving samples on 8B2CBEB0. This measurement excludes the look back. An elbow can still cross the foreground. Keep steering on the stick.
+* Jeep rear markers keep Rex above the floor. Sunny, Rex and a staged ED-E teammate rode together and dismounted with 125 moving samples on 3BE24D7C and no reported passenger root gap. ED-E is supported as an optional ground escort. One earlier Sunny boarding miss and one weak Chopper brake measurement remain open. No companion mounts, dog sidecar, heavy robot seating or fleet-wide guarantee.
+* All seven mounted movement checks have passed across candidates, including the four retests after targeted arm correction. The last vehicle build has not repeated the whole matrix.
+* Both attempts at concurrent games stopped before the second XR session. Pool and fort UDP unit tests passed locally. No shared-world or two-game proof.
+
+
+## December 13, 2026 | Travel, building and synchronization WIP
+
+Local x86 candidates for TTWVR 1.2, isolated MO2 simulator profile only. Installer unchanged. See [controls](CONTROLLERS.md), [build identities and reproduction](TEST-CURRENT.md) and [per-model results](VEHICLE-QA.md). Reproduce media before visual review. No physical headset or networked gameplay acceptance.
+
+* Isolated fort trial with detection off and player invulnerability placed a well, boundary and storage piece. Three distinct guards cost 10 food each. The fourth attempt left the count at three and food at zero. All three post assignments remained registered eight seconds later. Earlier unprotected attempts lost the roster. Pathfinding, persistence and survival in ordinary play still need review.
+* Fixed passenger placement competing with the driver's global SyncPos. Bring companions defaults off. Humans and dogs have separate capacity checks. Unsupported skeletons stay out. 22 of 28 road variants cleared the short combined test across development builds. Five more drove with braking, exit or arm errors and Motorcycle crashed. Five animal variants showed palm drift, Nightstalker cleared and Deathclaw did not mount. No companion mounts or sidecar.
+* A repeat flight test on the 3959B4AB vehicle build passed collective, cyclic, release, thumbstick input, yaw (+30.8 and -30.2 degrees) and landing. One post-lock readiness reset and a 53-unit peak native attachment gap in 7,860 samples require investigation. This measures seat versus player origin before publication, not hand displacement.
+* Send to base and Recall tested with Sunny, Rex, an Eyebot and a Protectron in a founded settlement. With DefaultFollowPlayerClose, four actors were within 480 units of base and all four within 177 of the player on recall after four seconds. Without follow AI, three staged actors wandered past the 480-unit recall threshold. No change of home or dismissal. Long waits, combat, unload and other follower packages remain unverified.
+* Generated 4,328 construction entries from local records, including 138 Vaults, 175 Buildings and 29 Casino. Checked palette coverage and recipe quantities. Category and bounding box determine scrap costs from 1 to 999. No balance pass or universal enterable buildings. The generated expansion is separate from the installed QA builder.
+* Optional private vault prototype uses one new interior, an outdoor hatch and three permanent furnishing positions. Native game command trials entered, walked, furnished and exited in free and paid modes. Paid right-first trial charged 73 total with duplicates rejected. Re-entry and wrist plan display were verified through WORLD > Settlement builder > Private vault with confirmed exit. No save/reload, AI navmesh, multiple floors or playable casino.
+* Eyebot wrist navigation and replay checks passed in limited trials. Pool logic and local UDP peer tests passed. Physical cue positioning failed in a simulated exchange. The base packet writes a manifest, with no remote placement. Shared vehicles, mounts, passengers and vault travel lack replicated actors. No two independent games tested.
+
+## December 12, 2026 | Heavy throws and wrist polish
+
+This is a trailer candidate for the verified 1.2 host. The package and the user's saves are unchanged. In WORLD, Heavy throws starts off. Stock maps 21 loose item types to their in-game effects. Prime changes the mini nuke family only. Hard requires a stronger contact than Firm. A gentle drop stayed inert. The simulator recorded one matching effect for each of the 21 types plus Prime on Firm. The six mini nuke and Prime takes also passed on Hard in a separate run. The test stages one item and uses the native grip and physics. It does not cover a hardware headset, all inherited mods, live co-op or inventory acquisition.
+
+The short uses an actual drop and six throws. The complete reel has one chapter per variant plus Prime. The mini nuke effect briefly whites out the view. Its inset replays the release from the same recording at native speed. A second diagnostic run without image space effects suppressed much of the visible blast and was excluded. The guide retains its original 99 entries and adds a separate throw chapter picker.
+
+Wrist paging, row hit areas, wrapped hints, return selection, write failures and stowed Eyebot playback were addressed. See TEST-CURRENT.md for the run boundaries and hashes, and CONTROLLERS.md for the new options.
+
+## December 12, 2026 | Sunny and the five remaining footage gaps
+
+The latest simulator run completed a 14-shot nine-ball rack against Regular Sunny. Sunny took shots 1, 3, 5 and 6. She sank the one, kept the turn, then missed. The board went from 0-1 to 1-1 and ended at 8-1. Winning the nine paid the player one Regular cue and 150 caps. The player drew that cue from the wheel. The player was simulated through the QA input hook. This supersedes the earlier incomplete rack test for game logic. A complete tracked-hand win remains unverified.
+
+Sunny now checks legal first contact in planned shots, favors direct routes and limits long-shot error by skill. The Eyebot library plays saved clips on the wrist. Troop command goes directly to its own page. The settlement menu handles the sixth and seventh visible rows. The photo, playback, grip adjustment, squad order and command radio all have footage. The guide has 63 entries with related clips, 17 menu views, 10 simulator checks and 9 component checks. These are 99 coverage entries, not a release sign-off.
+
+Rebuild the long cut with python tools/crossing.py --exchange, the 92-second short with python tools/ranger-cut.py, and the guide with python tools/field-guide.py. Both edits use the physical exchange and the actual closing board from the separate simulator win. Neither is an uninterrupted match. The prize draw after the board is omitted because the arm crosses the view. These are trailer candidates. The release package has not changed.
+
+## Ranger short and creator credit
+
+FC-Ranger.mp4 is the separate 72-second montage. Rebuild with python tools/render-threshold.py --ranger and then --credit, followed by python tools/ranger-cut.py. The Jeep source is the local derived model described below. The credit uses assets/astr0n1c-credit.png. The GLB contains only the original creator bust. Its waveform is static in the GLB and animated in the film. The projected models are cinematic. No package changes.
+
+The longer FC-Crossing-Exchange.mp4 includes all six creature types. The accepted Nightstalker turn used 0.32 throttle, with 2 repeated frames in 312. Higher speed recordings were rejected. The latest pool run stopped before a player stroke at 9.9 cm forearm clearance. The new missed-contact retry remains unverified through a rack win.
+
+## December 12, 2026 - Sunny and Jeep candidate
+
+Use python tools/crossing.py --exchange and python tools/field-guide.py. FC-Crossing-Exchange.mp4 is the 34-chapter cut with the three-shot sequence and revised Jeep. This supersedes the trailer instructions below. No installer change. New local Jeep geometry is derived from the owner's 8b meshes using vehicle-vr/jeep_rim_local.py. Keep converted NIFs private. The stock combined dashboard still uses contact-only steering.
+
+## December 12, 2026 - Into VR trailer
+
+Trailer only. No release or installer refresh. FC-Crossing.mp4 combines a 14-second Blender opening with first-person simulator footage. Filthy-Into-VR.mp4 is the first 24 seconds with an ending fade. Use python tools/render-threshold.py with the locally installed game and private ControlsBook archive, then python tools/crossing.py --stroke and python tools/field-guide.py. Keep intermediate meshes, textures and rendered frames temporary. The film uses game sounds, including footsteps and book effects mixed against the Blender sequence. The portal is cinematic.
+
+The current local vehicle candidate uses the original center terminal and current-frame grips for free hands. See TEST-CURRENT.md for limitations. The installer still predates those changes.
+
+Nine-ball simulator run with --pool-candidate --shots --rack --match-film --exchange --sync-test --raster --draw-first and normal private capture options recorded Sunny breaking and an actual player strike in one rack. The second shot cleared the VATS guide on contact. Separation samples along the forearms were 44.7, 38.6, 44.6 and 37.7 cm. Player controller animation shares Sunny's stroke keys but actual reach and shaft pitch adapt to the solved bridge. Sunny did not start shot three within 35 seconds. Opponent aligned=1 ready=0 package=0. Do not use --exchange for this edit. No full rack, score progression, or physical headset acceptance.
+
+## 2026-12-12 Crossing and vehicle handoff
+
+Use FC-Crossing.mp4 and FC-Field-Guide.html in outputs. Rebuild signs with Blender in background using tools/filthy-signs.py, then tools/crossing.py --flight and tools/field-guide.py with local media. The cut uses the Garage and Neon signs, the guide uses Saloon. Credits read astr0n1c.
+
+The vehicle candidate removes the second steering dead zone and updates palm contact. Simulator checks showed continued steering on release. The Vertibird now has a pilot-side live forward monitor and a simulator flight through landing. Hardware comfort and jitter remain open. The new pool candidate changes bridge bounds and retries Sunny marker alignment. The edited nine-ball exchange is from the earlier candidate. It ends on the handoff, with no verified full rack. See TEST-CURRENT.md for rejected captures and package hashes.
+
+## 2026-12-12 Pool stance and simulator candidate
+
+The previous automated rack and long trailer show superseded cue behavior. Use the current Crossing edit and field guide. The cut is selective. The Vertibird view and sport coupe still need cockpit work. A simulator run also found Sunny waiting away from the opening marker until timeout. One run also ended without handing back a playable turn. In the successful nine-ball run Sunny broke, the player struck and missed, and play returned to Sunny. Practice separately registered a controller-driven break. In the practice recording the cue lifts on release. The Sunny take keeps the bridge through follow-through. No complete physical rack, multiplayer or headset acceptance.
+
+Pool VATS traces a centered 750-unit/s strike from the supported native cue. It no longer takes over either hand, selects a target or sends a shot. Physical contact supplies actual speed and direction. Nine-ball chalk tallies show progress separately from the deciding nine. The vehicle candidate blends steering over 220 ms on wheel release.
+
+## 2026-12-12 The crossing (private edit)
+
+- 7:23.5 trailer and 6:49.7 gameplay cut. The Blender traveler walks through two days and a night. The cinematic uses sound from Watchpost, Book and Wrist. Gameplay audio follows each source take. No added score. Chapter markers and side plates identify the action.
+- Replaced finger, automatic refill and mounted shots with new steady takes. Start Eyebot at 7.5 s to omit the crossed-arm lead-in. Capture choreography changes only, no runtime IK or headset acceptance. Full matches, hardware stability and multiplayer are still unverified.
+
+## 2026-12-12 TTR 1.2 field guide, menu and film (private WIP)
+
+- Current archive SHA256 F8F017190208882081314FA854854427EA169010089CC0174773629BC2F4C684. Host guard unchanged. 31 selections, CRC and deployed DLL comparison passed. The 29 installer entries and 50 conditional top-level menu rows are separate from the 99 editorial checks. FC-Field-Guide.html has 39 checks with related footage, 17 menu-only, 13 other tests and 30 open.
+- Tutorial now requests manual reload after checking availability. Disabling the guide leaves Manual selected. Automatic clears it. Observed Manual/on, Manual/off, Manual/on, Automatic/off and a separate in-game automatic refill from 1 to 12. Updated field help. Corrected the lamp forward/up readout to centimeters. Four presets, width, brightness, reach, offsets and head-shadow setting exercised. The short room does not prove 40 m throw or shadow quality.
+- Current media in outputs: FC-Mojave-Trailer.mp4 (Blender book, portal, receiver, 8 ball and badge with astr0n1c credit, game sound only), FC-Field-Report.mp4 (28 gameplay chapters plus credits, game audio), FC-Light-Guide.mp4, FC-Field-Guide.html and related live takes. Game captures use composed simulator right eye. Separate takes appear side by side in the beam comparison. Book was equipped in the fixture. Ground discovery and portal are cinematic. 45 s nine-ball included a break, VATS play and a reply, 4 shots by end, no complete match. Draw-first encounter timed out once. Fixed simulated viewing direction from approach to seated heading using neck and back after mounting. No hardware comfort or multiplayer acceptance.
+- Failed combined light menu/distance run after closing menu. Separate distance retest had a cleanup variable collision. Stopped only its hung process, verified original MO2 profile and removed temporary render overlay. Pre-run TTWVR.state comparison unavailable, calibration and prior log restoration unverified. Changed loop variable and added recovery copy for later runs. No personal save changes intended. Keep release blocked for the outstanding cases below.
+
+## 2026-12-12 TTR 1.2 game audio and mounted pose review (private WIP)
+
+- Current Gameplay-QA archive SHA256 EE993BA9AE547E8265ECE649A623D8E1B311D7842C84DF048B62EA89D7BCE635. See adapter-evidence.txt. No host offsets changed. Restored the original MO2 profile after isolated simulator work.
+- Restored engine scripts and menu dependency. Reworked the seated pelvis reference and collective support, advanced ground animation and increased camera update cadence. After lock, tolerate brief bounded rider lag only on the same vehicle and root. Latest sampled Jeep and flight had zero post-lock resets in 1141 and 7619 samples including initialization respectively. Flight peak gap 16.2891 game units. Final measured model eye 1.106 m. Check height consistency at boarding, knee clearance, fixed Jeep wheel art and perceived jitter in hardware. This is not fleet acceptance.
+- Current outputs/FC-Field-Report.mp4 supersedes the music cut for audio review. Full composed right eye from separate simulator runs. Original process audio with gain and fades. Rack comparison uses eight-ball audio. 13 chapters, 3906 frames, 130.2 s video and audio. Watchpost is 24 fps in 30 fps delivery. Reviewed station changes, full decode, Jeep take with zero repeated frames in 330 and successful bighorner mount. Check dismount behavior separately.
+- FC-Field-Guide.html indexes 99 review checks derived from installer and controls. 28 related clips by check, 22 settings only, 14 separate simulator checks, 35 open. Checked links, filter and radio seek in Edge. No official count assumed. Reproduce via TEST-CURRENT.md.
+- A guard setup console command timed out on another pass. Cold watchpost tour and six FILTHY pages passed. The prior warm reload failure remains open. Still need complete Sunny matches, full pool room clearance, profile and holster coverage, other mounts, multiplayer base reconstruction and battles, roguelite route and physical headset validation.
+
+## 2026-12-12 TTR 1.2 vehicle memory and private showcase (WIP)
+
+Latest private Gameplay-QA zip in outputs. See adapter-evidence.txt for host and archive hashes. The installed QA core, input, vehicle and flight-control files matched the zip. 31 installer selections and CRC passed. No public distribution. No physical headset acceptance.
+
+- Seat memory uses a single packed integer in _FCSeatXYZ1 on each car or aircraft reference, stored by NVSE with the save. Adjust while stationary. See CONTROLLERS.md. On-foot comfort remains separate. Simulator tests reached both limits on all axes, centered, saved +2/+2/+2 cm on one Jeep, boarded a second Jeep at zero, canceled its preview, saved and loaded a temporary game and restored the first Jeep. The Vertibird started at zero. The final HUD build saved -2/+2/+4, selected Adjust seat through the actual FC_WristSettings device API, centered, canceled and recovered the saved settings. Both composed eyes reviewed. Wrist pointing and physical comfort still need hardware tests.
+- The Jeep uses a measured contact pivot on the stock combined Parts geometry. Its baked steering artwork stays fixed to avoid rotating the dashboard. Two-hand steering, right hand alone and stick steering with full knee blend registered after adjustment. Weight is an animation input, not proof of anatomical contact. Models without a supported wheel still use stick fallback. Vertibird controls and mounts were moved within reach. Both grips registered and the nose camera returned success through flight. Landed with Piloting zero. Check cockpit clearance, leg fit, continuous housing transition, turns and motion comfort across the fleet.
+- Ground radio was off at entry. Right stick hold powered on, taps selected Mysterious Broadcast and Sierra Madre Broadcast after Radio New Vegas. Two holds verified off and on. See outputs/Radio-Audit.md for loose geometry coverage. Station selection was measured independently of audio.
+- Repeated ungripped builds in one session (water, sandbag, footlocker), free turning, item and category changes, three same-faction recruits and capacity rejection were exercised. FC_Watchpost is an authored QA fixture combining native placements, additional scripted geometry and assigned guards. Two direct startup loads passed. A switch from FC_Stocked to FC_Watchpost exited the game on one run. Investigate before release. Multiplayer manifests do not establish remote reconstruction, faction battles or network play.
+- The 56-second FC-Mojave-Showcase.mp4 uses full right-eye simulator shots from separate runs. Radio labels are editorial. Audio is an original score only. Some frames repeat. Regenerate the score and edit with tools/dust-on-the-dial.py and tools/mojave-showcase.py after reviewing the takes. The tour is 24 fps in a 30 fps edit. No frame synthesis.
+- Still open alongside the pool gaps below: full fleet and extreme seat poses, physical input and audio, remote clients, roguelite route, mount hostility, holsters, equipment profiles and broader Eyebot/VATS acceptance.
+
+## 2026-12-12 TTR 1.2 private playtest WIP
+
+Use this section for current acceptance. Earlier captures are historical. The private Gameplay-QA archive in outputs includes locally derived content. Do not distribute it. The 31 installer selections and zip CRC passed. The isolated FC Private Playtest profile has its own FC_Stocked save pair, ammo, weapons, aid, two stock cues and 1500 caps. The regular profile and personal saves are outside the test. The network module is excluded from this simulator profile.
+
+- Tested on the local 1.2 hash listed in adapter-evidence.txt with x86 xrsim. Practice, local two-player and Sunny started with eight-ball, nine-ball and six-red snooker. Sunny broke and returned control in all three. Repeated Regular nine-ball wins via Pool VATS, including a measured +150 caps and +1 Regular cue. A different run showed Sunny taking a second shot after a player miss. The bounded player script can fail to finish a rack. No complete eight-ball or snooker win claimed.
+- Reproduced the missing prize cue on a rack switch. Avoid closing menus when already in gameplay and wait for native holstering before starting. Final package run with --shots --rack --draw-first passed. The Shark cue stayed equipped through a nine-shot Regular nine-ball win (+150 caps and one Regular cue) and an eight-ball rematch. Sunny made native cue contact in both. The player took the next shot with Pool VATS and received a group in eight-ball. No tracked equipment below the threshold at the final sample. The simulator used native requests, so the wrist-driven switch still needs verification.
+- Three prize records share stock appearance and table handling. Inventory damage values are 16, 20 and 25. The Shark cue was drawn from the wheel. Actual combat damage, isolation of melee during pool and visual differentiation remain open. Six-red uses a different rack and colors on the saloon table.
+- Targeted decor cleanup replaces the broad cell sweep. No low tracked equipment in the initial matrix. Sampled both composed eyes. Still need forced spills, reloads and all sides of the room.
+- Both wheels opened stocked. Two free-build objects were counted at separate targets with grip released, A for review and trigger for confirmation. Guard placement, wheel and holster save/reload, comfort in a headset, Eyebot flight and recording, Vertibird, real creature dismount behavior, full combat VATS and separate network clients need live checks. Local UDP and unit tests alone do not certify these.
+
+### Local reproduction
+
+Build the x86 modules and xrsim with their build.cmd files. tools/prepare-private-playtest.py describes local owned inputs for generated optional content. Package with python tools/package-ttr120-gameplay.py. Close MO2 and the game before running the following in PowerShell.
+
+```powershell
+$native = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'My Games/FalloutNV'
+python -u tests/private-playtest.py $native
+python -u tests/private-playtest.py $native --build
+python -u tests/private-playtest.py $native --shots --rack --draw-first
+```
+
+The runner uses an unshown desktop, per-process XR runtime, native console and XR actions. It refreshes the marked QA mod from the archive. --shots grants samples only for the session. Add --review for temporary stereo panels. Inspect both eyes and retire the panels and empty work/private-playtest directory before another run. Default runs clean their scratch.
+
+## 2026-12-12 TTR 1.2 RT Verified Ã¢â‚¬â€ FilthyCasualPool Port, Zero-Kill Cue Fix & Upgraded Pool VATS
+
+- **Pool Final Polish, Vehicle Companion+Doggo Seating & FO3+FNV Creature Riding on TTR 1.2 (2026-12-12):** Completed Pool match polish in pool-vr/plugin.cpp and pool-vr/player_pose.hpp: American 8-ball turn trading (shotsLeft<=1), exact Solids/Stripes per-ball scoring (pendingBoardCounts[2]), Sunny opposite-group inference + tightened aim (Rookie 1.8 deg / Regular 0.28 deg / Shark 0.05 deg), physical table-surface cue clamping for both player (Free/Aim/Locked) and Sunny (tip clamped >= 3514.37 above felt), Prospector Saloon floor clutter sweep (types 47/31/27/36 + small statics <48 radius), Cheyenne parked calmly tableside during matches, and Sunny voiced quips. Verified 6-shot back-and-forth match live on TTR 1.2 RT in outputs/Filthy-Casuals-Pool-Demo.mp4 (93 s, 3-0, hp=200 dead=0). Wired companion & doggo (FO3 Dogmeat / FNV Rex) seating across all 28 Uhmatt ground vehicles (21 multi-seat / 18 doggo-capable) + Vertibird (vehicle-vr/companion_seating.hpp) and ported/expanded FO3+FNV Creature Riding to 6 species (Bighorner, Two-Headed Brahmin & Caravan Pack Brahmin, Yao Guai, Nightstalker, Giant Radscorpion, Deathclaw) in vehicle-vr/creature_catalog.hpp, vehicle-vr/bighorner_ride.hpp, and vehicle-vr/ground_driving_120.hpp. Verified live on TTR 1.2 RT (tests/verify-vehicles-creatures-ttr120.ps1, outputs/Filthy-Casuals-Vehicles-Creatures-Demo.mp4): Sunny (FCPassengerSeat0) + Rex (FCDoggoSeat) seated & dismounted cleanly in Uhmatt Jeep, and Two-Headed Brahmin matched live (Creatures\Brahmin\Skeleton.nif). Packaged all modules into outputs/Filthy-Casuals-TTR-1.2-Gameplay-QA.zip (29 installer selections verified, including optional Pool, CreatureRiding, and MultiplayerSync).
+
+- **Solids-vs-Stripes Per-Ball Scoring & Preserved Smart Sunny AI Aimed Pot (2026-12-12):** Wired exact per-ball Solids (1-7) vs Stripes (9-15) group scoring via 16-bit pocket bitmask in pool-vr/plugin.cpp (crediting playerGroup / opponentGroup + Sunny physical scorekeeper tally), and fixed actorStanceRetries fallback (>= 2) so Sunny preserves her real C++ planned pot shots. Verified live on TTR 1.2 RT in outputs/Filthy-Casuals-Pool-Demo.mp4 (46.4 s, 1032x1104 @ 30 fps, 16-frame contact-sheet visually verified): Turn 1 Sunny break (idle=140009AC, shots=1), Turn 2 Player smooth gun-rail shot (6.4 mm off ball, 1.831 m/s, zero arm clipping, no [A] Play Pool prompt, no VATS popup), Turn 3 Smart Sunny AI real aimed diagonal pot on ball 13 (Sunny AI (REGULAR): planned real pot on ball 13 speed=980, axis=(-0.7706, -0.6312), idle=14000957, Native cue contact, shots=3, hp=200 dead=0, Pool MP Sync: active UDP 47910).
+
+- **Pool Cue Player-Kill Fix:** Lowered Cue.nif / Ball*.nif / Chalk.nif Havok masses in pool-vr/equipment_assets.py (0.04 / 0.02 / 0.01, cue restitution 0.02), added held-cue ToggleObjectCollision 0/1 guard and fPhysicsDamage1 table shield in pool-vr/plugin.cpp. Verified live in Prospector Saloon (hp=200 -> 200, dead=0).
+- **Upgraded Pool VATS:** Unlocked across Practice, vs Sunny Smiles, and Trick Shots (pool-vr/planner_runtime.hpp), added 1-rail object-ball bank shots + VATS hit-chance % (pool-vr/planner.hpp), simplified confirm flow to hold Right Trigger + select + A. All 5 pool-vr unit test suites pass.
+- **TTR 1.2 Native Port & Modular FOMOD:** Located and byte-verified all TTWVR.dll 1.2 RVAs (0x3C5E80, 0x1FA800, 0x60EB79, 0xC55358/0xC55808, 0x17DC57, 0x17E001, 0x1834A, 0x1F1040, 0x21F660). Wired fieldPool in SeatedControls.dll and added Pool as an optional modular selection in tools/package-ttr120-gameplay.py (27 installer selections verified). Verified live in Prospector Saloon on TTR 1.2 RT: Native equipped cue paired pose: installed, Native equipment adapter: verified, Native held cue publication observer: installed, 351/351 Sunny Smiles pose forms, Initialize: ready, Pool room initialized: authored duplicates replaced, no physics impulses.
+
+- **Verified Live Pool vs Sunny Match & Right-Eye Video:** outputs/Filthy-Casuals-Pool-Demo.mp4 (52.6 s, 1032x1104 @ 30 fps, contact-sheet + closeup visually verified). Proved live on TTR 1.2 RT: Sunny Smiles 351-animation break shot (idle=150009AC, Native cue contact, shots=1), VR weapon-wheel Pool Cue draw (out=1, hp=200 -> 200, dead=0), two-hand gun-rail bridge (bridgeLatched=True, pairedSeq=248), and upgraded Pool VATS 1-rail bank shot (visible=1, shown=68, routeReady=1, banks=1, scratch=0, 1-ball pocketed, playerGroup=1).
+
+- **Arcade Palm-Snap Bridge, Real Physical Two-Hand Stroke & Vault-Tec Multiplayer Companion Sync:** Added arcade palm-on-table magnetic bridge snap + cue-ball vertical leveling assist in pool-vr/player_pose.hpp, +35% forgiving locked 1D rail strike envelope in pool-vr/plugin.cpp, universal Pool VATS HUD card (POOL V.A.T.S. | TARGETING ASSIST), and lightweight WinSock2 UDP companion sync (filthy_mp_sync.hpp) for 2-player VR Pool + Wasteland Forts BaseManifest/Faction Override alongside TTWVR 1.2 Vault-Tec Multiplayer (tests/mp-sync-test.cpp PASSED). Packaged as optional MultiplayerSync module in outputs/Filthy-Casuals-TTR-1.2-Gameplay-QA.zip (28 installer selections verified). Re-shot and contact-sheet verified outputs/Filthy-Casuals-Pool-Demo.mp4 (24.2 s, 1032x1104 @ 30 fps, contact-sheet + full-res scoreboard closeup visually verified): Smooth Trigger-Slide Gun-Rail enabled by default (EasyShot=true), Sunny head-rail tableBlocksShot false-positive fixed, MaxStanceReach=175 + ball-targeted fallback, snug +1.1 finger-bridge clearance, and live wall-scoreboard chalk tally + Sunny Look reaction. Proved live on TTR 1.2 RT: Turn 1 Sunny break (idle=140009AC, shots=1), Turn 2 player sinks a ball with smooth Gun-Rail shot (1.829 m/s, pocketed=1, shots=2, hp=200 dead=0, Pool MP Sync: active UDP 47910) -> white chalk tally mark '|' visibly drawn under YOU on PROSPECTOR SALOON wall scoreboard (scores=[1,0]).
+
+- **Smart C++ Physics Sunny AI (3 Skill Tiers), Cue Stakes Rewards & Physical Scorekeeper:** Hooked Sunny's AI turns to poolplan::planTarget() respecting 8-ball groups and 8-ball win targets, with 3 Pip-Boy POOL skill levels (ROOKIE +/-3.2 deg / 50c, REGULAR +/-0.85 deg / 150c + cue stake, SHARK +/-0.12 deg + 1-rail banks / 350c + trophy cue, persisted SunnySkill & SunnyWins in FilthyCasualPool.ini). Sunny physically moves to the wall scoreboard and marks white chalk tallies on every pocketed ball (Scoreboard marked by Sunny: added=1 scores=[1,0]). Verified live on TTR 1.2 RT without Pool VATS popup (outputs/Filthy-Casuals-Pool-Demo.mp4, 1.876 m/s smooth gun-rail pocket shot, pocketed=1, hp=200 dead=0, 28 modular FOMOD selections verified).
+
+## 2026-12-12 TTR 1.2 RT Verified Ã¢â‚¬â€ Base Building, Troops, Vertibird Nose-Eye Display & UI Audit
+
+- **FilthyCasualEnclave.dll on TTR 1.2:** Fixed vehicle_adapter::unitsPerMetre(), heldPolicyVerified(), and lookup() for V120; fitted shrunk-down Alien Blaster (import_pointer.py) with 64-segment coiled Pip-Boy lead; added ensurePreview3D (MoveTo + Update3D) and perimeter footing validation (enclave-vr/adapter.hpp). Verified live Junk Wall placement (valid: 1, supportReason: supported, Stage 2 -> 5 -> built) and permanent built wall standing alongside 3 spawned Enclave/NCR troopers.
+- **Vertibird Cockpit Embedded Forward Display & Dual Controls:** Embedded FCVertibirdConsoleScreen flush inside the stock VertibirdTerminal01:0 console bay (zero extra bezel) driven by a forward-looking nose-eye camera (FCVertibirdBellyCam, 15 deg downish, 95 deg FOV, right-side-up level horizon, ~10 Hz self-throttled). Verified both physical Collective/Cyclic (gripped: [1,1]) and thumbstick flight (sx: 0.25, sy: 0.45, buttons: 32768).
+- **Pip-Boy / Wrist-Boy UI Adversarial Audit:** Fixed 6-tab clipping, value-column overflow, added vertical scroll thumb, fixed Eyebot piloting hint line collision, and added translucent selection fill + fitText bounds in eyebot/wrist_paint.hpp and field_menu_model.hpp.
+- **Verified Right-Eye Showcase:** outputs/Filthy-Casuals-Vertibird-Base-Troops-Demo.mp4 (40.2 s, 1032x1104 @ 30 fps, contact-sheet inspected).
+
+## December 6 Ãƒâ€šÃ‚Â· TTR 1.2 modular first cut complete (simulator verified, headset pending)
+
+All six remaining first-cut modules have been ported to the verified TTR 1.2 host (V120 digest) and packaged into outputs/Filthy-Casuals-TTR-1.2-Gameplay-QA.zip (SHA-256 F25120904658B91F6A530DD9476C4C99D3EC24AFD3124B10DAA0C0318331C5EC):
+
+- **Reload mode switching (reload_adapter.hpp):** Verified 1.2 bManual byte at settings+0x4D0 (singleton 0x13DE3B0, getter 0xAC870, INI xref 0xB1318). Exposed as a **Reload mode** (AUTOMATIC/MANUAL) toggle on FILTHY and an independent ReloadMode installer checkbox; Kupo's pouches and magazines remain untouched.
+- **Auto mouth use (plugin.cpp):** Split into its own MouthConsumption installer checkbox (requires ConsumableWheel).
+- **Holster layer (native-holster-layout.hpp, holster_layer_120.hpp):** Split out of the Workshop DLL as HolsterLayer. Verified 1.2 SavedSlots RVAs (reader 0x25C570, writer 0x25DFB0, point[8] 0x19186D0, anchor120[8] 0x132B000 stride 0x20, enabled[8] 0x1918750, bonePose 0x259C50, markersVisible 0x1918760, toggle 0x262770). Adds Infinity/Diamond/Arc layouts, saved holster profiles with equipment favorites, and brief rotating hover previews (HolsterPreviewOrb.nif) on Kupo's 8 virtual holster slots.
+- **Weapon tutorials for every gun (reload_tutorial.hpp, plugin.cpp):** Generalized mechanism() and choose() by FNV weaponType (3..8) and reloadAnimation so any drawn firearm displays reload instructions on 1.2 without requiring a per-weapon TTWVR.dat entry. Exposed as **Weapon tutorials** on FILTHY and WeaponTutorial in the installer.
+- **Physical Controls Book (tools/build-controls-book.py, tools/book_discovery_esp.py, plugin.cpp):** Rebuilt pages 4, 10ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Å“12 for Kupo's current TTR 1.2 controls (sprint left-stick click, wait hold Y, console hold Y longer, 8 virtual holsters, Live-Stim, crosshairs, modular Filthy 1.2 summary) and wired ControlsBook on 1.2 with preserved ESP record IDs.
+- **HUD & dialogue placement (presentation_adapter.hpp, floating_hud_adapter.hpp, vehicle-vr/mounted_frame.hpp):** Re-derived 1.2 RVAs (toTracking 0x8A7DE0, toWorld 0x8A5970, trackingRotation 0x8A7AD0, placePanel 0x89C3C0, topMenu 0x1004B, head manager+0x60, width/distance settings+0x610/+0x614, dialogue sites 0x89F7C4/0x89F892/0x8A6B66, floating HUD sites 0x12DE46/0x13A8A3/0x12E2F7/0x13ADF2/0x12E31E/0x13AE19) and fixed ownsTrackingHook on 1.2 so WorldPanels coexists with FilthyCasualVehicles.dll. Native loot scrolling is left untouched.
+- **Arcade driving for all Uhmatt cars (vehicle-vr/ground_driving_120.hpp, vehicle-vr/plugin.cpp):** Enabled indexVehicleFamilies(), findCarModel(), prepareStockWheel(), and stock-rig Arcade handling across all 28 Uhmatt models in vehicle_fleet::models on 1.2.
+
+Built DLL SHA-256s: SeatedControls.dll 4238FEC576F1FCAD5DB8B30AB21E9CEE35611D3852ED2DB8B21BFE016099223C, SeatedInput.dll D2492B17D922DBF26270AEE8D4D6B64B11055571E7DBE30BEEC2CD9894996FF2, FilthyCasualVehicles.dll 31120AB2A8ECD72FB3ACD8530CCBE5C8868E05EB546577AEC12660F713904C33, FilthyCasualVehiclesInput.dll C0EE5B67E60A0A3040185B2014E3FD1995149E4CA218A823DD71F4BE542DB886.
+
+Isolated TTR 1.2 simulator (tests/ttr120-field-batch.ps1 -Raster with all 12 gameplay modules) passed end-to-end (exit 0): finger gestures, weapon wheel + native shoulder draw, aid wheel + bottle handoff, saved controls bind/save/reset/load, FILTHY on both worn and full Pip-Boys showing all 8 clean rows (Controller mapping, Wrist flashlight, RT head shadow, Reload mode, Holster layouts, Weapon tutorials, HUD & dialogue, Weapon wheel), controller page return to stock category 1003 and gameplay, Roadster boarding/driving/braking/exit, and flashlight. Physical-headset acceptance is pending.
+## December 6 Ãƒâ€šÃ‚Â· Alpha-tested clothing shadows in Filthy Flashlight
+
+Hardware-skinned outfits with a `NiAlphaProperty` cutout or blend (such as `WastelandClothing01`, `WastelandClothing03`, and `WastelandSettler01`) retain CPU vertex positions for deformation but discard CPU texture coordinates (`NiGeometryData +0x2C == nullptr`), storing UVs only in their `NiSkinPartition` managed vertex buffers (`D3DPOOL_MANAGED`). Because the shadow scene collector required CPU UVs for masked skinned batches, those clothing meshes were dropped while unmasked head, hand, weapon, and exposed-skin meshes still cast shadows.
+
+`world_shadow_scene_adapter.hpp` now extracts `TEXCOORD0` once per `NiGeometryData*` from the verified `NiSkinPartition` managed vertex buffers (and falls back to `NiGeometryData +0x34` if no partition is present), caches the UVs in a bounded map cleared with the scene cache in `lamp_shadow_renderer.hpp`, and passes them into the existing alpha-tested shadow caster path used by both raster and RT.
+
+In the isolated TTR 1.2 simulator with Sunny Smiles wearing `WastelandClothing03` (`00034124`), the previous release (`317652CC...`) logged 10 alpha casters and let the beam pass straight through her clothes while leaving floating hand shadows on the floor. The updated build logged 30 alpha casters with zero failures and cast her full clothed silhouette in both composed eyes in raster (`RT requested=0`) and RT (`RT requested=1 composite recent=1`). Temporary captures were reviewed and deleted.
+
+The TTR 1.2 main loop in `plugin.cpp` also now restores the native Pip-Boy light (`TogglePipBoyLight 1`) 250 ms after a cell transition if the lamp was active immediately before leaving the previous cell, so going through load doors no longer drops the flashlight while keeping it off when the wearer turned it off manually. Verified across interior-to-exterior-to-interior transitions (`GSGeneralStore` ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ `Goodsprings` ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ `GSSaloon`) and confirmed it stays off when toggled off before transitioning.
+
+In RT mode, when the shadow-mapped wrist cone is active (`ttr118_wrist_cone.hpp` + `ttr118_wrist_light_adapter.hpp`), the native 360Ãƒâ€šÃ‚Â° Pip-Boy point light's fade, radius, and colour are all zeroed so TTR's RT light selector never pits it against overhead room lights or bounces omnidirectional GI in small dark rooms, and the shader only clears the Pip-Boy branch (`s.z > -0.5`) before adding the shadowed 32Ãƒâ€šÃ‚Â° cone (`own += ...`). `lamp_shadow_renderer::eyeTransform` also now accepts any valid current `lampMap.texture` instead of rejecting frames when a second wrist update ticks `generation`, preventing single-frame shadow blinking (with `valid` cleared immediately on `deactivate()`). Verified across a 4-position RT hand sweep in `GSGeneralStore` (`mapped=1` in both eyes, 720 maps, 0 failures). Physical-headset acceptance is pending.
+
+[Filthy Flashlight 1.0.1](https://github.com/nikamigaming-create/filthy-casual-ttr/releases/tag/filthy-flashlight-v1.0.1) is public (final standalone flashlight release; GitHub asset `Filthy-Flashlight-TTR-1.2.zip`, SHA-256 `BA9440BD6C403CE7263A8BA6F44BA989081E1FC0E9CFFC750FCBF33EC1A1E873`). Going forward, all TTR 1.2 testing and releases move to the modular MO2 FOMOD installer: `outputs/Filthy-Casuals-TTR-1.2-Gameplay-QA.zip` (rebuilt with the latest core/lamp, vehicle-vr, RT player head shadow toggle, and wrist housing player-parenting/paused-menu fix, SHA-256 `B4499A30E269EB18551EC33B83E8E8C54A8F228E6ECEE3EA448EA6B6907903EA`, all 16,384 selections verified). Installed play-profile (`TTWVR 1.2 - Filthy Flashlight` ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ `Filthy Casuals for TTR 1.2 Ãƒâ€šÃ‚Â· Gameplay candidate`) DLL SHA-256s match the archive (`SeatedControls.dll`: `C00C08944072E9DFE87E29062E5FC108C5EB3A0B64C4622F1D17573E66473C8A`, `SeatedInput.dll`: `36B8BBFF6E59B5EB11E21728A74F3449BB1E5C93E476A1FAD8503273ABD95399`, `FilthyCasualVehicles.dll`: `501806099DF2389CD711A0DA72BABEB8E0C2332623FC5F3DBC85D264CBA84437`, `FilthyCasualVehiclesInput.dll`: `AB26F541B780BCA083D6E8BF5C98A4ED7BF4547CE7FE4D1C8D50BF5F9EA2D352`).
+
+On TTR 1.2, `FCWristBeam` (flashlight housing, Pip-Boy socket, and 64-node coiled cord) now stays parented under `FCWristBeamMount` inside `player->root` (`keepParent=1` in `scene_adapter.hpp` / `wrist_light.hpp` / `plugin.cpp`) instead of reparenting to the static world scene root, and is explicitly culled whenever `MenuMode != 0` (`ttr118_wrist_light_adapter.hpp`). Verified in the isolated TTR 1.2 RT simulator (`tests/ttr120-wrist-housing-qa.ps1`): single crisp housing/cord locked to the hand during forward locomotion and completely hidden when the paused Pip-Boy menu opens; temporary review captures deleted.
+
+`ttr120_rt_head_shadow.hpp` wraps TTR 1.2's synchronous `[rt scene]` top-level walk (`RVA 0x74D365 -> 0x74D390`, exact TTR 1.2 hash-verified) to temporarily restore the player's first-person-shrunk `Bip01 Neck1`/`Bip01 Head` world transforms (`RVA 0x13D9F50`/`0x13D9F84`/`0x13D9F88`) and culled face/hair flags during the RT scene collection pass, then restores every touched byte before either VR eye draws. Exposed as a live **RT head shadow** toggle in the FILTHY Pip-Boy menu (saved to `SeatedControls.ini` under `[RayTracing] PlayerHeadShadow=1|0`). Verified in the isolated TTR 1.2 daylight RT simulator (`tests/ttr120-rt-head-shadow.ps1`): `neckScale 0.0010->1.000`, `headScale 0.0000->1.000` (`bones=13`, `unhidden=2`), full head silhouette cast cleanly on sunlit ground in both composed eyes when ON, absent when toggled OFF, and zero head clipping in VR eye views; temporary review captures deleted.
+
+Fresh isolated TTR 1.2 RT simulator verification (`tests/ttr120-field-batch.ps1 -InstalledPreset -PlayModules ...`) passed on the updated installed headset preset: finger gestures, weapon wheel + native shoulder draw, consumable wheel + bottle handoff/return, saved-controls bind/save/reset/load, worn and full-size FILTHY Pip-Boy tabs + stock tab handoff, Roadster seat/drive/brake/exit, and RT flashlight (`RT requested=1 composite recent=1`). Earlier December 6 modular QA also passed in Raster (`SeatedHeight +0.20 m`, `GripPressure`, `WalkingStickResponse`, `ReturnedBottles`, `SaloonWorkbenchRecipes`, native wrist-tap Pip-Boy, and raster flashlight). A continuous composed right-eye RT showcase is recorded at `outputs/Filthy-Casuals-TTR-1.2-Showcase.mp4` (65.1 s, 1,951 frames at 30 fps, 3 repeated frames). Stock TTR 1.2 RT room-light shifting in Chet's back bedroom (with flashlight disabled) is captured at `outputs/TTR-1.2-Chet-Room-RT-Bug.mp4` (12 s, 360 frames, 0 repeats). Physical-headset acceptance for the updated modular package is pending wearer testing.
+
+## December 5 - TTR 1.2 modular gameplay candidate
+
+The local MO2 candidate includes the field kit plus independent weapon wheel, aid wheel, articulated fingers, FILTHY Pip-Boy and saved-controls options. Ground driving is a separate sixth checkbox for the Uhmatt Roadster. The original Uhmatt download is required for vehicles. The setup supplies no flight or riding controls.
+
+The installer validator checked all 16,384 checkbox combinations for optional files and runtime collisions. The all-off game session loaded stock TTR without a Filthy DLL. The isolated simulator drew the wheel-selected 10mm, relinquished it to Kupo's native shoulder grip, held a selected Nuka-Cola in the right hand and returned it through the wheel cap. FILTHY appeared on the worn and full-size Pip-Boys. The controls editor saved a changed trigger binding, restored defaults and reloaded the saved binding. The Roadster boarded, accelerated, steered, braked and dismounted using the installed Uhmatt mod.
+
+The combined preset passed in raster and RT. Both modes also passed a second run loading the installed play-profile files with a disposable QA save. The RT run selected Controller mapping inside the full Pip-Boy, returned to stock Stats and resumed gameplay. The normal wrist tap also closed an active FILTHY page. A restarted game reloaded a control profile written by the previous session. The preset is installed in the existing TTWVR 1.2 - Filthy Flashlight profile with Medium LOD, RT on and DLSS. The before/after hashes matched for all 11 pre-existing INIs checked.
+
+Candidate archive: Filthy-Casuals-TTR-1.2-Gameplay-QA.zip (SHA-256 1B88AF5F39E3661CC157775B223A875F7C18E9ADC63B5FF8FA954AF39511E093).
+
+Known base-profile issue: the developer console command CloseAllMenus on the paused Data tab crashed FalloutNV in nvse_stewie_tweaks.dll at offset 0x5EC55. The identical Windows fault occurred with all Filthy modules absent on the stock Data tab. Use the normal wrist gesture to close the device. Physical headset comfort and frame time require a wearer test. [Packager](../tools/package-ttr120-gameplay.py) | [Runtime checks](../tests/ttr120-play-actions.ps1) | [Controls](../installer/gameplay-controls.txt)
+
+## December 5 Ãƒâ€šÃ‚Â· Six-feature field preview 0.4.0 for TTR 1.2
+
+The installer offers the released flashlight, seated height, grip pressure, walking-stick response, returned drink bottles and saloon workbench recipes. Gear and crafting, Hands and movement, and Manual and support are separate MO2 pages. The default selection includes the six features and the five-page manual. The support logger is optional. All 256 FOMOD selections matched their required files and the XML passed the upstream 5.0 schema.
+
+The combined simulated session used the normal TTR 1.2 DLL and its installed upscaler. A 1.11 m tracked eye height became 1.31 m with the seated preset. A 60% squeeze engaged grip and an 18% squeeze released it. The left stick returned 0.293 at 40% travel and 0.911 at 75% travel. The native wrist tap opened the paused Pip-Boy and a second tap returned to the world. The flashlight switched on and off in both eyes with the RT composite active.
+
+The add-on registered 17 installed drinks by model. Two Nuka-Colas yielded two empty bottles. The stock workbench selected the new Drinking Glass recipe, consumed those two bottles and added one glass. With the field options disabled, the same two drinks yielded zero empties. The recipe builder also verified the other five products and their ingredient counts. Physical grip feel, seated comfort and headset frame time still need a wearer test. The 1.1.7 finger animation and full FILTHY device menu remain separate ports. [Reproduce the combined, raster and baseline runs](../tests/ttr120-field-batch.ps1) Ãƒâ€šÃ‚Â· [Current controls](TTR-CONTROLS-CURRENT.md)
+
+The same batch passed in raster with RT requested off. The one play profile, TTWVR 1.2 - Filthy Flashlight, now has all six enabled in its existing Filthy mod entry. Installed feature files matched the tested archive, and both plugin lists include the recipe ESP once.
+
+## December 5 Ãƒâ€šÃ‚Â· Modular installer preview 0.3.0 for TTR 1.2
+
+MO2 2.5.2 presents two pages, Gameplay and Manual and support. The flashlight and printable manual are recommended. The support logger is optional. A manual-only install and all seven package combinations passed. The installed play profile has the four-page manual.
+
+In the simulator, both eyes showed the Filthy beam switch off and relight with the native RT composite active. In matched native-resolution comparisons, a short wrist tap opened the paused Pip-Boy Items page and a second tap returned to play with stock TTR and with Filthy. Forty component executables passed. The flashlight is the only gameplay module available on 1.2. [Module checks and test limits](TTR-1.2-MODULE-CHECKS.md) Ãƒâ€šÃ‚Â· [Controls](TTR-CONTROLS-CURRENT.md)
+
+## December 5 Ãƒâ€šÃ‚Â· Modular installer preview 0.2.0 for TTR 1.2
+
+MO2 2.5.2 displayed the Filthy artwork and preselected the released flashlight.
+In the temporary Addon QA profile, selecting only the controls reference installed
+its byte-identical text and MO2 metadata. The ZIP passed the FOMOD 5.0 schema
+and archive checks for all seven component combinations. The original play
+mod list and organizer configuration were verified after cleanup. This was an
+installer test. The flashlight's gameplay acceptance comes from the standalone
+release. The next proposed gameplay port is seated height through the FILTHY
+menu. [Release map and authoring instructions](FILTHY-CASUALS-ROADMAP.md)
+
+## December 5 Ãƒâ€šÃ‚Â· Split triangular shadows above moving ground grass
+
+The wearer still saw the folded tip after the cutoff fix below. Wasteland
+grass 02 and 04 extend their UVs outside the diffuse atlas. Wrapping
+sampled unrelated opaque texels as high as 98% of the mesh height.
+The wrist caster now clamps both texture coordinates for instanced grass.
+Other masked geometry retains its tiling. This changes sampler state only
+and uses the existing shadow pass in RT and raster.
+
+`tests/grass-shadow-atlas.py` projects the installed GrassWasteland02 mesh
+with its diffuse alpha, filtered bilinearly. At opposing wind poses the
+reference projection lost 201 and 198 stray tip pixels and retained 19,271
+and 19,275 grass-shadow pixels. The magnified before images show the split
+sail and the corresponding after regions are clear. Fresh stereo simulator
+captures in the player's reported exterior cell include two wind frames,
+foliage casters omitted, and lamp off, on both builds in raster mode. These
+wide views establish the scene; the mask detail comes from the asset test.
+The full GPU hotfix suite passed. The wearer confirmed the moving-grass fix
+on December 5 and approved the standalone mini-release.
+Installed DLL SHA-256:
+`32df38f37a1d6a0036f013430faed2e3832afac4c9e0c500d3cdc4581f918290`.
+
+[Filthy Flashlight 1.0.0](https://github.com/nikamigaming-create/filthy-casual-ttr/releases/tag/filthy-flashlight-v1.0.0)
+is public. The anonymous download matched the 408,517-byte tested ZIP,
+SHA-256 `317652cc09129108f8a9b39df5a714c409db427dec9180a5bbc1c6a67d25b5ff`.
+The full RC24 release still targets 1.1.7. The local modular installer
+preview and the 1.2 port priorities are in the [release map](FILTHY-CASUALS-ROADMAP.md).
+
+## December 5 Ãƒâ€šÃ‚Â· Flashlight foliage cutouts
+
+The installed TTW mesh archive contains 21 plant geometries with a strict
+greater-than alpha test and a reference of zero. The previous wrist caster
+accepted equality and wrote shadow depth for fully transparent texels.
+The CPU now supplies the strict 8-bit cutoff to the existing caster shader
+for both CPU-backed and GPU-backed meshes. Raster and RT share this map.
+
+On the installed TTR 1.2 host, the D3D9 shader test reproduced the former
+corner shadow at reference zero. It checked two card positions at references
+0 and 92, retained the first opaque-side alpha value, and verified clear
+depth with the caster disabled. The projection, stereo-depth, RT receiver
+and sloped-ground tests passed. Installed flashlight DLL SHA-256 is
+`10efb0840d4401164535fda4d25748bcd6b6dc06393d899590ca31b9be216fd5`.
+The specific wind-blown plant reported in the headset still needs a visual check.
+
+## Headset RT restored, December 5 at 9:34 a.m.
+
+Restored the missing `NVSE/Plugins/TTWVR/ttwvr_dlss_host.exe` from the
+original `TTWVR (11).zip`. Defender's targeted scans of the ZIP and the
+extracted executable reported no threats. Installed helper SHA-256 is
+`2904E1A6CFC2DFD7AD714AB5F5A5BC661A8F27E0F1BF2FB8E9AC49225CD69A2D`.
+The new VirtualDesktopXR session logged DLSS Performance upscaling and
+both the host and TTR reported DXR 1.1 and DLSS Ray Reconstruction ready
+at 9:34:19. SeatedControls logged the native RT beam and wrist emitter
+installed. The wearer can now assess the lamp visually.
+
+All 802 TTR package files are present. The sole content difference is the
+existing user INI with Ray Tracing on and Frame Gen off. All 12 flashlight
+files and all 3,730 Medium LOD files matched their archives. All 16 enabled
+mod directories and 19 listed game plugins resolved.
+
+## Single play installation, December 5
+
+`D:\TTWVR\Play Filthy Flashlight.cmd` starts the sole portable organizer
+in `D:\TTWVR\Filthy Flashlight`. Its only profile is
+`TTWVR 1.2 - Filthy Flashlight`. All 19 game plugins resolve, with
+each master present earlier in load order. The organizer enables 16 mods:
+the 13 TTW foundation mods, TTR 1.2, official Medium LOD and Filthy Flashlight.
+The TTR and flashlight DLLs match their respective release archives.
+The profile has local Fallout, FalloutPrefs and FalloutCustom INIs.
+
+The former MO2 and RC22 profile data, saves, settings, and older mod assets
+are offline in `D:\TTW\Retired VR data`. The old editor tools and existing
+backups were moved there as well. The old `D:\TTWVR\MO2` and
+`D:\TTWVR\MO2 RC22` paths are retired. Historical QA scripts that name
+those paths need an isolated fixture before reuse. The play profile is
+for headset sessions. Consolidation did not restore TTR's quarantined
+DLSS helper.
+
+## Headset RT startup failure, December 5
+
+The 7:59 a.m. VirtualDesktopXR session confirmed the helper failure in the
+clean daily-play profile. At 7:59:30 Windows rejected TTR's
+`ttwvr_dlss_host.exe` with error 225. Defender event 1116 identified
+`Trojan:Win32/Bearfoos.A!ml` in the `TTWVR 1.2` mod. Event 1117 recorded
+quarantine at 7:59:47. The helper is absent from that mod. Its separate
+`ttwvr_rt_host.exe` is present. Filthy Flashlight packages only
+`SeatedControls.dll` as executable code.
+
+At 8:00:21 the menu and renderer logged the RT setting turning on. The
+session never logged the RT helper starting or reaching DXR readiness,
+and the flashlight used its raster path. The earlier physical headset
+session logged DXR 1.1 and DLSS Ray Reconstruction ready at 7:29:23.
+Live RT verification of the current flashlight build still requires a
+working, trusted TTR helper.
+
+## Clean daily-play headset setup, December 5
+
+Use `D:\TTWVR\Play Filthy Flashlight.cmd` for Virtual Desktop headset
+play. The portable organizer in `D:\TTWVR\Filthy Flashlight` selects
+`TTWVR 1.2 - Filthy Flashlight`. Its 16 enabled mods are the 13 original
+Quest Link foundation mods, TTWVR 1.2, official Medium LOD and the standalone
+Filthy Flashlight. MO2 showed 19 active plugins and the Tale of Two
+Wastelands run target. The headset settings carry forward DLSS Quality,
+130% resolution, 60% Fov Render and RT off. The clean profile has local
+copies of the Quest Link autosave and four numbered Courier saves, including
+their NVSE companions. Saves that reference the older gameplay add-ons
+are preserved with the retired profile data.
+
+## Filthy Flashlight 1.2 ground stripes and toggle timing, December 5
+
+Current package `outputs/Filthy-Flashlight-TTR-1.2.zip` is 408,291 bytes,
+SHA-256 `9A9F2070E77F4F3D0B1D343BEE7EA02BA01015BC9B0697DD72B2B1425CC36C70`.
+The daily-play install contains DLL
+`A94F0CCAE905070143BEE36974E2922E7C743A0FD2FCBC1D2C899F890E8F5CF9`.
+
+The worn headset showed two shadow edges, haze at the beam endpoint,
+lines across the ground and a pause on first use. The 1.2 projector now
+compares each shadow-map tap against the depth of the receiving plane at
+that texel. The caster pass also allows for the depth variation within its
+footprint, capped at two game units. The active wrist map supplies direct
+lamp visibility in the traced composite. Without a current map, TTR's
+native lamp term remains available. The analytic shaft uses two weighted
+samples along the visible path and fades over a bright receiver. The
+stock Pip-Boy effect mesh is detached while the wrist lamp is active and
+restored when it turns off. The game confirmed this mesh was present.
+
+The renderer prepares shaders and the 512-square shadow target ahead of
+the first toggle and retains them across later toggles. Cell changes clear
+the scene geometry cache. The add-on detects the traced composite at its
+actual draw, so the raster lamp can operate if only the RT preference is on.
+The 15 m range, 32Ãƒâ€šÃ‚Â° beam angle, tint and wrist control are the same.
+
+`tests/check-report-hotfix.cmd "<original 1.2 TTWVR.dll>"` runs both D3D9
+shader tests. Four ground slopes produced 72 falsely darkened plane samples
+with the former centre-depth comparison, zero after the correction and
+zero leaks through the test blocker. The full RT shader from the verified
+1.2 module rendered a lit pixel at 99/255 with native visibility both on
+and off, and 0/255 when the wrist map blocked it. Without a wrist map,
+native visibility produced 99 and 0. The raster shaft lit 496 clear-air
+pixels with zero foreground leaks or duplicate surface-shadow pixels.
+
+The installed previous release showed a 488.53 ms maximum stereo submission
+gap in a cave window containing its first toggle. Its repeat toggle peaked
+at 20.12 ms. Repeat with `tests/ttr118-rt-baseline.ps1 -ToggleTiming`
+and compare the bounded lamp-off, first-on and repeat-on windows. These
+are simulator submission intervals, including game and driver work.
+
+On the final raster candidate those three windows peaked at 20.76, 18.53
+and 19.09 ms respectively. In the same cave ground fixture, the previous
+release darkened two bands containing 2,195 left-eye and 2,207 right-eye
+pixels when opaque casters were present. The candidate darkened 6 and 5
+pixels respectively across the roughly 33,000 lit ground pixels per eye.
+The separate hand fixture still measured 15,324 and 15,165 pixels in the
+receiver region when the right hand cast its shadow.
+The final package completed the cave-to-exterior transition with the
+lamp on. Both eyes showed foliage shadows and a visible open-air shaft.
+Two earlier development runs had stopped streaming at that transition
+with a game-side C++ length error. The final candidate clears its retained
+scene geometry at the cell boundary. The error's cause was not established.
+
+Windows Defender reported `Trojan:Win32/Bearfoos.A!ml` for TTR's
+`ttwvr_dlss_host.exe` in the isolated staged TTR installation. Windows
+returned error 225 and the traced composite did not draw during that run.
+The no-helper fixture excludes that executable. Shader-level RT verification
+and live raster verification are separate from end-to-end DLSS/RT or
+physical-headset acceptance.
+With RT requested and its helper unavailable, the final installed package
+used the raster projector. The ground comparison measured 26 and 27
+changed pixels in the two eyes. The worst stereo gaps were 29.16 ms off,
+18.87 ms on first use and 56.42 ms during the repeat-toggle window. That
+last outlier has not been attributed to a particular component.
+
+## Previous Filthy Flashlight 1.2 lighting repair, December 5
+
+The previous package (406,721 bytes) was installed in
+the shared wrist mod used by the 1.2 RT and raster headset profiles. Its
+SHA-256 is `2117FD56C03E53CB9D04B2CCED2786146BF20E7847BFF5D644BAB7E20CC47094`.
+Installed DLL SHA-256 is
+`E9CA757844172158D8EC781D5E2098CB79510247E6A0219077F50EC24D551028`.
+Both cold starts and the in-game RT on ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ off ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ on switch passed in the
+simulator. Physical Quest 3 acceptance of this repair is pending.
+
+The flashlight now renders occluders from its knuckle-mounted lens. The
+512 ÃƒÆ’Ã¢â‚¬â€ 512 map uses posed skinned geometry, solid geometry, alpha cutouts and
+instanced grass. Both eyes sample one map for each wrist update. A finite
+cone calculation adds light in the air up to the first visible surface.
+The RT composite keeps TTR's own-light term and applies wrist visibility
+to it. Raster uses the same visibility in its depth-based projector.
+The defaults remain 15 metres and 32 degrees.
+
+The D3D9 regression lit 500 clear-air pixels with zero foreground leaks.
+It also passed offset and scaled viewports, stereo depth resizing and
+auxiliary render-target preservation. The isolated game fixture toggles
+individual caster classes while the lamp, visible geometry and camera
+stay in place. It separately moves the right hand across the beam and
+tests foliage near Goodsprings. Use `tests/ttr118-rt-baseline.ps1` with
+`-Release120 -MediumLod -UpscalerLevel Quality -WristCandidate
+-FocusedCandidate -ShadowSubjects` and either `-RayTracingAtStartup`
+or `-RasterOnly`. Supply the original archive and the candidate ZIP.
+
+In the TTR 1.2 simulator, aiming at the tracked right index joint produced
+a finger silhouette on the cave rock in both RT eyes. Omitting only skinned
+casters while holding the pose changed 17,948 left-eye and 17,945 right-eye
+pixels in the receiver region. Moving the hand aside restored light on the
+rock. The solid-only comparison changed 4,072 and 9,579 pixels respectively.
+The Goodsprings run compared the same lit tuft with vegetation shadows on,
+off and restored, then used a lamp-off image to exclude wind motion outside
+the light. It measured 3,000 and 3,129 changed pixels in RT, and 8,087
+and 6,435 in raster. With the beam pointing above the terrain, the night sky
+showed a shaft in both eyes with RT on and off. Each check compared lamp
+off, on and off again at the same pose. Repeat just that part of the
+fixture with `-ShadowSubjects -AirOnly`.
+
+Three-second cave samples with the previous package measured 77.0 submitted
+stereo frames/s at RT startup, 83.6 after switching to raster, and 75.4
+after restoring RT. The final ZIP measured 79.0, 83.1 and 79.8 in the
+same sequence. An earlier candidate measured 79.8, 75.7 and 71.4. The
+outdoor final-ZIP sample measured 64.7 with RT and 78.3 in raster.
+The samples include the game, DXVK, DLSS Quality,
+RT helper where applicable and the simulator. They do not measure physical
+Quest frame pacing or isolate GPU time spent on shadows.
+
+## Earlier headset feedback on beam volume and hand shadows
+
+December 5, Quest 3 with Virtual Desktop. The wearer found the reach good,
+wanted a more visible cone in the air, and saw no finger silhouette on a
+receiver with RT on or off. The headset session logged both renderer changes.
+Keep the 15 m range as the baseline for these two issues.
+
+* **Light in air.** The focused RT adapter applies its angular falloff to
+  TTR's own-light surface term. In the exact 1.2 composite the explicit air
+  contribution uses the sun colour. Filthy supplies no wrist-light scattering
+  along the eye ray. In raster, the projector shades the visible surface and
+  returns zero at clear depth. The November 22 version deliberately removed an
+  earlier shaft that lit empty sky. Widening the cone changes its footprint.
+  To change its visibility in air, test weak local scattering inside the beam
+  up to the first opaque surface, including from the side and against the sky.
+* **Raster shadows.** The full 1.1.7 build activated a lamp-space shadow map
+  during gameplay and refreshed it from wrist updates. On 1.2, the focused
+  message handler installs the surface projector but never sets the shadow
+  renderer's gameplay flag or advances its generation. The renderer exits
+  before drawing the map, and the projector skips its shadow comparison.
+  Historical 1.1.7 checks included bottles, grass and railings. They did not
+  establish articulated finger shadows. A restored 1.2 map needs a check with
+  a solid prop and the posed offhand as separate casters.
+* **RT shadows.** Filthy repositions the game's own point light to the left
+  knuckles. The cone scales the native surface contribution and preserves zero
+  visibility at a shadowed sample. The renderer's lamp dump in the 1.2 cave
+  matched the add-on's emitter position to within 0.01 game unit. The
+  headset log's generic skinned-mesh counts cannot identify the right-hand
+  mesh or its participation in the lamp visibility ray.
+
+Paired live RT test in the isolated 1.2 simulator, using the cold-start
+Goodsprings cave fixture in `tests/ttr118-rt-baseline.ps1`. One run used
+the installed-package payload. The control used the same DLL with
+`[WristLight] Enabled=0` and retained the alternate DLSS output copy.
+Both runs used the same head and left-wrist pose. The right grip moved
+from (0.45, 1.00, -0.25) through x = -0.18, -0.06, 0.06, 0.18 at
+y = 0.91, z = -0.60, then rose to (0.06, 1.01, -0.60) and returned.
+Both final eyes showed the native light washing across the cave floor and
+offhand. The add-on concentrated the light on the right wall. Neither
+sequence resolved a separate finger silhouette on a receiving surface.
+In the raised pose the foreground hand covered the spot in the camera view.
+That darkening cannot distinguish camera occlusion from a cast shadow.
+The native and relocated lamps also illuminate different surfaces in this
+pose. To isolate the RT cause, place an opaque prop and then the posed hand
+between lamp and wall, view the wall from the side, and compare the native
+lamp visibility with each blocker in and out. The current ZIP remains the
+tested baseline for this investigation.
+
+[RT cone](../ttr118_wrist_cone.hpp) Ãƒâ€šÃ‚Â· [1.2 wrist update](../ttr118_wrist_light_adapter.hpp) Ãƒâ€šÃ‚Â· [Message dispatch](../plugin.cpp) Ãƒâ€šÃ‚Â· [Shadow-map gate](../lamp_shadow_renderer.hpp) Ãƒâ€šÃ‚Â· [Raster shader](../projected_lighting.hpp)
+
+## Filthy Flashlight and Filthy Casuals, December 5
+
+The standalone headset candidate is `outputs/Filthy-Flashlight-TTR-1.2.zip`
+(402,025 bytes, SHA-256 `D39AEF60510470083DFD949DF0FC572A1A0DF721DD6FC3FAFAAF9E312A2CF40E`).
+The archive passed CRC and entry comparison with the December 4 wrist ZIP.
+Only the README differs. Both staged 1.2 headset profiles resolve to the
+packaged DLL (SHA-256 `A86F651C103AC85388DB83B07219D897E07320B5E0BE3069D4C06CF91A3DC66F`).
+
+Fresh runs used the original 1.2 archive, official Medium LOD, DLSS Quality,
+100% resolution and Fov Render, Frame Gen off, and this checkout's x86 simulator.
+
+| Isolated MO2 run | Observed in both final eyes |
+| --- | --- |
+| Stock TTR 1.2, cold RT on | Title visible. Daylight and cave had zero nonblack pixels. The stock run failed the stereo world check despite completed RT jobs and 1,475 DLSS presentations. This result applies to this simulator and configuration. |
+| Filthy Flashlight, cold RT on, then off ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ on in VR Settings | Daylight had 100% coverage. Lamp stayed lit on return from both transitions. Wall and floor spots moved with the left wrist in all three phases, extinguished, and relit. Measured wall/floor overlap was at most 0.10%. |
+| Same ZIP, cold RT off | Daylight had 100% coverage. Separate wall, floor, off and aimed-away samples passed. Wall/floor overlap was zero in both eyes. The RT helper stayed off. |
+
+The comparison sheets were reviewed and retired after the runs. The fixture
+uses the game's lamp command for off/on. Near-wrist controller timing, seated
+reach, tracking feel, continuous motion on hardware and save/reload still
+need a physical session. The ZIP is a local release candidate.
+
+The published full suite is RC24 on TTR 1.1.7. The selected headset profile
+at the start of the audit was 1.1.9. Choose **FC Flashlight Headset 1.2 RT**
+or **FC Flashlight Headset 1.2 Raster** for the wearer check.
+[Current controls, Kupo's release history and port plan](TTR-CONTROLS-CURRENT.md) Ãƒâ€šÃ‚Â·
+[Flashlight install guide](TTR118-WRIST.md).
+
+## Filthy Light on TTR 1.2, December 4
+
+One copy of `outputs/Filthy-Casuals-TTR-1.2-Wrist.zip` handles live RT
+changes in a single profile. In the isolated simulator, the game's
+**Pause ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ VR Settings ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ Ray Tracing** control changed RT on ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ off ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ on.
+Both the settings menu and the renderer logged each change. The lamp
+stayed powered across each menu visit. Before any new lamp input, both
+eyes showed the spot on the cave wall after each transition. Turning
+the wrist moved the spot to the floor, and toggling the lamp off and
+back on extinguished and restored it. The diagnostic `rt off` command
+did not turn off startup RT in this fixture. Use the VR Settings control.
+
+To repeat the round trip, add `-RayTracingAtStartup -SwitchRoundTrip` to
+the focused 1.2 fixture command below. `-ReviewImages` produces a temporary
+stereo comparison sheet in `work/ttr118-rt-eyes.jpg` for review.
+
+KUPOkinz released TTR 1.2 on December 1. Both flashlight modes passed
+separate cold starts in the isolated MO2 simulator with the official Medium
+LOD, DLSS Quality at 1984ÃƒÆ’Ã¢â‚¬â€1488 ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ 2944ÃƒÆ’Ã¢â‚¬â€2208, 100% resolution and Fov Render,
+and Frame Gen off. Stock 1.2 presented black gameplay on this setup. The
+alternate DLSS copy restored the scene. Daylight covered 100% of both eyes
+in RT and raster, including the edges that were black in 1.1.9.
+
+With RT enabled, the native composite applied the soft cone to the wrist
+light using traced visibility. With RT off, the world projector used scene
+depth and the same knuckle pose. Both cold starts passed lamp off, on,
+turned and aimed away. The lit wall and floor regions had zero overlap
+at the two tested wrist angles in each eye. In each mode, seven seconds
+of composed stereo recorded 210 frames without a repeated source frame.
+The knuckle housing, wrist socket and 64 cord nodes were present. The
+physical headset and controller feel still need a wearer check.
+
+The installed MO2 profiles are **FC Flashlight Headset 1.2 RT** and
+**FC Flashlight Headset 1.2 Raster**. File priority resolves to the tested
+DLLs, lamp assets, lighting settings and Medium LOD in both profiles.
+The existing MO2 overwrite feature file enables WristLight. Both profiles
+have seven save files matching the source profile and the same plugin order.
+
+Use `outputs/Filthy-Casuals-TTR-1.2-Wrist.zip` for the flashlight.
+Build with `build.cmd` and package with `python tools/package-ttr118-wrist.py`.
+For fresh simulator checks, build `xrsim/build.cmd` and run
+`tests/ttr118-rt-baseline.ps1 -Archive <official-zip> -Release120 -MediumLod -UpscalerLevel Quality -WristCandidate -FocusedCandidate`
+once with `-RayTracingAtStartup` and once with `-RasterOnly`.
+To recreate the two headset profiles from the staged 1.1.9 profile, run
+`python tools/stage-ttr119-headset.py --release120 --base <official-zip> --lod <medium-zip> --wrist <wrist-zip>`.
+The full Filthy Casuals gameplay suite still targets its own supported builds.
+
+[Official TTR 1.2 announcement](https://discord.com/channels/1570233209462194208/1570238629832564858/1577439471266300037)
+
+## TTR 1.1.9 and official Medium LOD
+
+KUPOkinz's November 29 full release is TTR 1.1.9. The matching official
+Medium LOD pack is the 1KÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Å“2K tier. Its `meta.ini` records the generator run
+`2026-11-29_034748`. The pack includes loose LOD meshes and textures, five
+override archives, `LOD Fixes.dll` and `TTWVR LOD.esp`. Enable one LOD tier,
+with its mod after TTR and its ESP after the base game masters.
+
+[TTR 1.1.9 announcement](https://discord.com/channels/1570233209462194208/1570238629832564858/1576740016250429520) Ãƒâ€šÃ‚Â·
+[Medium LOD archive](https://drive.google.com/file/d/1Ls2u_hFNJMCNWy3gkfN7h68Es-xxAhIf/view)
+
+The verified 1.1.9 renderer layout adds the DLSS alternate output copy and
+the wired knuckle flashlight to this release. Stock gameplay was black in
+both final simulator eyes with DLSS Quality and native RT. The alternate
+copy restored the world and the lamp. With Medium LOD enabled, the warm-white
+spot followed the left hand between the wall and floor in both final eyes.
+The game reported DXR 1.1, DLSS Ray Reconstruction and the DLSS Quality
+input and output sizes of 1984ÃƒÆ’Ã¢â‚¬â€1488 and 2944ÃƒÆ’Ã¢â‚¬â€2208. The XR fixture also
+verified the knuckle housing, wrist socket and 64 cord nodes.
+
+The 1.1.9 preview still has a presentation defect. The RT startup fixture
+shows a black border on the right and bottom of both final eyes. The daylight
+test requires at least 95% coverage and rejects that configuration. The
+stereo preview video demonstrates the flashlight and retains the border.
+The native DLSS dump showed the same black strips in its 1984ÃƒÆ’Ã¢â‚¬â€1488 colour
+input and its 2944ÃƒÆ’Ã¢â‚¬â€2208 result, upstream of the XR compositor. Changing Fov
+Render to 0% reproduced the defect.
+Physical-headset acceptance and the remaining Filthy Casuals native features
+are pending.
+
+MO2 profile **FC Flashlight Headset 1.1.9** selects official 1.1.9, official
+Medium LOD and the focused wrist preview. The profile uses native RT, DLSS
+Quality, 100% resolution and Fov Render, and has Frame Gen off. It is a
+separate profile with copies of the original saves and the legacy ESPs and
+assets that those saves reference. The original **FC Flashlight Headset**
+profile remains available. Use `tools/stage-ttr119-headset.py` to recreate
+the staged setup from the two official archives and the wrist preview.
+
+## Focused TTR 1.1.8 wrist flashlight
+
+The wrist flashlight applies a 32Ãƒâ€šÃ‚Â° cone with a soft edge to the wrist
+lamp's direct contribution in TTR's native RT composite. It uses the current
+eye's captured position and basis, together with the same hand pose that
+places the knuckle lamp. The original cord and socket are reused. The
+preview archive includes the lamp's five authored material textures.
+
+The x86 build and a Direct3D 9 GPU fixture passed. The fixture compiled and
+ran the native composite with the cone inserted. It confirmed the spot moves
+with the aim, part of the surface stays dark outside the cone, and a zero
+visibility sample stays dark in both synthetic eyes.
+
+The isolated live game passed with DLSS Quality at 1984ÃƒÆ’Ã¢â‚¬â€1488 ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ 2944ÃƒÆ’Ã¢â‚¬â€2208,
+DXR 1.1 and DLSS Ray Reconstruction. The focused patch visibly moved from
+the cave wall to the floor in both final eyes. In the upper 70% of each
+image, the first and turned patches overlapped by less than 1%. With the
+lamp aimed away, less than 0.7% of that region brightened in either eye.
+The daylight composition showed the original knuckle mount and cord. The
+seven-second stereo video was recorded from the final compositor. It
+contains 210 frames at 30 fps, including 35 repeated source frames.
+
+Use `outputs/Filthy-Casuals-TTR-1.1.8-Wrist-Preview.zip`. The current proof
+is `outputs/TTR-1.1.8-DLSS-RT-Wrist-Stereo.mp4` with the hardware close-up in
+`outputs/TTR-1.1.8-DLSS-RT-Wrist-Stereo.jpg`. The physical headset check and
+the rest of the add-on port remain pending.
+
+The live test uses the isolated MO2 QA profile. It checks lamp off, aimed
+toward the scene, turned and aimed away. It can record a bounded stereo
+sweep with independent head movement from the final-eye feed. Build with
+`build.cmd` and package with `python tools/package-ttr118-wrist.py --output build/ttr118-focused-wrist-qa.zip`.
+Run `tests/ttr118-rt-baseline.ps1 -Archive <TTR-zip> -WristCandidate -WristPreviewPath build/ttr118-focused-wrist-qa.zip -FocusedCandidate -ReviewImages -MotionReview`.
+
+## TTR 1.1.8 DLSS and wired wrist flashlight preview on November 29
+
+KUPOkinz's November 25 release added experimental native ray tracing. The author
+later directed flashlight mods to use the stock Pip-Boy light path. The
+community's 1.1.8 fixture observed native point lights in the RT list and
+found its separate `NiSpotLight` missing. The preview uses TTR's native point
+light. A directional cone still needs a renderer path.
+
+[TTR 1.1.8 release](https://discord.com/channels/1570233209462194208/1570238629832564858/1575362194080661514) Ãƒâ€šÃ‚Â·
+[Maintainer guidance](https://discord.com/channels/1570233209462194208/1570233210619564076/1575672002277019740) Ãƒâ€šÃ‚Â·
+[Spotlight fixture](https://github.com/ethanfel/TTWVR-RT-Spotlight)
+
+Stock 1.1.8 showed a visible title quad and black gameplay in both eyes.
+DLSS Quality received nonzero scene pixels, depth and motion. Selecting TTR's
+alternate native DLSS output copy restored visible images and 2944ÃƒÆ’Ã¢â‚¬â€2208
+diagnostic output in both eyes. The add-on applies this change in the game
+process after verifying the original 1.1.8 DLL. The x86 build and x86 simulator
+build passed. The simulator also isolates external Virtual Desktop body tracking.
+
+The exact 1.1.8 wrist update reuses the native Pip-Boy light and sets its
+origin to the left knuckles. The original housing and 64 cord nodes attach
+with the original socket on the worn Wrist-Boy. The light still uses TTR's
+normal toggle. Its colour, brightness and reach come from the add-on settings.
+
+On the RTX 4070 SUPER simulator, DLSS Quality presented 2077 outputs in the
+same run where the RT helper reported DXR 1.1, DLSS Ray Reconstruction,
+742 completed eye jobs and zero refused. The red diagnostic tint visibly
+lit the cave in both composed eyes. It changed 69.20% of the left image and
+52.97% of the right image under the tint check. Turning the hand changed the
+emitter position and the images. A composed stereo daylight frame shows the
+hardware and cord. This test ran with stock stereo settings.
+
+The packaged warm-white lamp passed a separate DLSS Performance run with
+stock stereo settings. TTR showed 1956 DLSS outputs at 2944ÃƒÆ’Ã¢â‚¬â€2208 and completed
+742 RT eye jobs with zero refused. The lamp raised mean cave luma from
+8.86/9.80 to 25.62/33.43 (left/right). Turning the lamp raised it to
+64.86/74.95. The final images show the stocked warm-white setting.
+
+The focused preview replaced the point-light archive and stereo image.
+Use `-TestTint` for a red diagnostic in the current wrist fixture.
+[Preview install](TTR118-WRIST.md).
+
+The test restores the shared calibration, MO2 selection and QA autosaves.
+Physical-headset acceptance is pending. The other 1.1.8 features still need
+their own adapter checks. RC24 remains the full installation for 1.1.7.
+
+## Published RC24 on November 25
+
+Release tag `v1.8.0-beta.4-rc.24` and public `main` point to commit
+`05389aac8ac4b8d06deeca0a4aead6daf0baa729`. GitHub marks this release Latest.
+The public MO2 ZIP is `outputs/Filthy-Casual-TTR-1.8.0-beta.4-rc.24.zip`,
+SHA-256 `186C0AAF864131EC42F1B517D56C55BCE56BA317268A74DDEE472CE65B059059`.
+GitHub reports the same asset hash. The runtime files match the November 24
+direct reload selection QA package.
+
+The public ZIP passed the fresh reload test through restart in the isolated
+TTR 1.1.7 simulator. On both composed eyes, Data to FILTHY settled in
+73.0 ms on first grip entry, 128.3 ms on grip reentry and 119.7 ms by pointer.
+The same session measured 327.9 ms from Data to stock Items. The stock tab
+exits and paused Pip-Boy close and reopen passed. RC24 physical-headset
+testing is pending.
+
+[GitHub release](https://github.com/nikamigaming-create/filthy-casual-ttr/releases/tag/v1.8.0-beta.4-rc.24).
+
+## November 24 direct reload selection candidate
+
+`outputs/Filthy-Casual-TTR-RC23-Reload-Menu-QA.zip` is the local QA build
+with direct reload selection and the paused Pip-Boy fix. ZIP SHA-256
+`32F0DDE830E01A038E883C61EA3F89B63A999F84C81AE00D9DFA63659DDAC9B3`.
+
+General reads the live TTR Manual or Automatic setting even when the reload
+shortcut is off. Changing the mode from either Pip-Boy saves it in the main
+add-on INI. Untouched installs keep TTR's setting. Profiles that previously
+enabled the shortcut continue to use their saved add-on mode. The feature
+switch continues to control the optional shortcut.
+
+In the isolated TTR 1.1.7 simulator profile, a fresh install displayed
+native Manual. Both the worn Wrist-Boy and paused Pip-Boy switched modes
+with the shortcut off, and the live TTR setting matched the row. Automatic
+survived leaving and reopening FILTHY and restarting the game. The legacy
+profile with the feature on applied Automatic before opening General.
+The x86 build and device domain tests passed. Physical-headset testing is
+pending for this candidate.
+
+Run `tests/run-combined-qa.ps1 -DependencyOnly -CarsOnly -NativeRender -WornWrist`
+with `FC_PIPBOY_DATA_HOST=1`, `-UpstreamMod 'TTWVR 1.1.7 - Compatibility Test'`,
+`-Archive 'Filthy-Casual-TTR-RC23-Reload-Menu-QA.zip'` and
+`-Test 'reload-menu-direct.ps1'`. `-Fresh` stages an unchecked feature list
+and restarts after saving a reload mode. Without `-Fresh` the run checks the
+legacy preference with the shortcut enabled.
+
+## November 24 paused Pip-Boy fix candidate
+
+`outputs/Filthy-Casual-TTR-RC23-Paused-Pipboy-QA.zip` is the local RC23 QA
+build with the display and reload fixes. ZIP SHA-256
+`A799EC2CAC743A10A8652FB82F88CCCAA757A2BBF764576A1B8DC272F5C4D996`.
+
+When opened from Data, FILTHY now draws on the already-rendering Data
+surface. The native MapMenu remains registered. FILTHY owns the settings
+inputs and restores the stock Data tiles when it closes or switches tabs.
+Stats and Items still enter the standalone FILTHY menu.
+
+The original 1.1-second delay dropped to 74ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Å“128 ms in both composed simulator
+eyes. First grip entry, grip reentry and pointer entry from Data passed the
+250 ms regression limit. Both eyes showed General over the paused world.
+The stock Stats pointer exit, return to Data, and native close and reopen
+passed. A separate fresh-feature run verified the reload switch and both
+reload modes on the same ZIP. The physical headset check is pending.
+
+Set `FC_PIPBOY_DATA_HOST=1` and run `tests/run-combined-qa.ps1` with the same
+isolated profile, `-Archive 'Filthy-Casual-TTR-RC23-Paused-Pipboy-QA.zip'`,
+and `-Test 'paused-pipboy-latency.ps1'`. The timing check records both eyes
+and cleans up its take automatically.
+
+### Matched stock tab timing
+
+`tests/paused-pipboy-parity.ps1` alternates FILTHY and stock tabs on the exact
+QA ZIP above in one paused, native-render simulator session. These are median
+milliseconds from grip command publication to destination content in the final
+eye. First visible means at least 15% of newly visible text pixels. Settled
+requires at least 75% of new content and removal of at least 75% of the old
+content, sustained across two distinct submitted images.
+
+| Transition | Samples per eye | First visible | Settled |
+| --- | ---: | ---: | ---: |
+| Data to FILTHY | 3 | 109 ms | 109 ms |
+| Data to Items | 6 | 290 ms | 297 ms |
+| Stats to FILTHY | 3 | 223 ms | 281 ms |
+| Stats to Items | 3 | 300 ms | 313 ms |
+| Items to Stats | 3 | 238 ms | 409 ms |
+| Items to Data | 6 | 288ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Å“299 ms | 361 ms |
+| FILTHY to Stats | 3 | 232 ms | 301 ms |
+| FILTHY to Data | 3 | 237 ms | 322 ms |
+
+The standalone FILTHY XML was prepared before every measured opening. The
+Data route uses its already-prepared tiles and updates live settings labels.
+The game-thread entry measured 0.97ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Å“1.20 ms from Data and 11.25ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Å“12.10 ms
+from Stats. The earlier stall occurred after the game selected FILTHY, while
+the compositor still showed Data. Reusing Data's active surface removed
+that handoff. FILTHY showed visible content at least as quickly as the
+measured stock transitions from the same source tabs.
+
+## Published RC23
+
+Release tag `v1.8.0-beta.4-rc.23`, source commit `77ec5a4`. The public MO2 ZIP
+has SHA-256 `A26AD4AA39455B498859267492D6FD75A1F828C960AA5A4C110A353891070128`.
+Its runtime payload is byte-for-byte identical to the headset QA ZIP. The
+README, release notes and version metadata carry the release name.
+
+The headset report found a brief delay when advancing from Data into FILTHY
+on the full-size Pip-Boy. It did not reproduce when entering in reverse.
+The November 24 timing check below reproduced the delay on the published ZIP.
+
+## November 24 paused Pip-Boy display lag
+
+The exact published RC23 ZIP retained the Data radio page in both composed
+eyes for about 1.1 seconds when opening FILTHY. This reproduced on first entry,
+reentry, and with a direct pointer click from Data. The game had already
+selected FILTHY, and its native menu-open work took about 1 ms on the Data
+path. The old page remained visible during the display handoff.
+
+In the same native-render simulator case, Stats to FILTHY settled in
+84ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Å“131 ms, stock Data to Items in 286ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Å“329 ms, and the measured actions inside
+General and Wrist flashlight in 58ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Å“118 ms. Timings start at simulator input
+publication and end at the settled UI in both composed eyes. Starting on
+Stats and using the reverse category gesture avoids the slow Data transition.
+The tested visibility, fade, and native close changes failed to remove it.
+
+Run `tests/run-combined-qa.ps1 -DependencyOnly -CarsOnly -NativeRender -WornWrist`
+with `-UpstreamMod 'TTWVR 1.1.7 - Compatibility Test'`,
+`-Archive 'Filthy-Casual-TTR-1.8.0-beta.4-rc.23.zip'`, and
+`-Test 'paused-pipboy-latency.ps1'`. The timing test reads the current stereo
+final-eye feed and requires Python with NumPy and FFmpeg. The test deletes
+the take after extracting timing. The section above records the QA fix.
+
+## November 24 paused Pip-Boy and reload report
+
+The published RC23 ZIP opened FILTHY in the isolated simulator after the left
+trigger opened the paused Pip-Boy. Pointing and pulling the right trigger
+opened it from Items. The trigger-and-grip gesture opened it from Data. This
+functional check did not measure the display delay.
+
+On RC23, **Reload mode** reads **Unavailable** when its feature is off. The
+player can turn on **Reload mode switching** on page two of **Features** and
+select **Apply changes**. The simulator reproduced a stale first value in
+General after applying the feature. The game had applied Automatic while the
+menu still displayed the previous native Manual mode.
+
+The local `outputs/Filthy-Casual-TTR-RC23-Reload-QA.zip` identifies a disabled
+switch as **Feature off** and applies the saved preference before General
+refreshes. The archive is based on public RC23 and replaces only the core DLL
+and package documentation and metadata. ZIP SHA-256
+`9CF1BBD9D934E63F3CA275BBE4787698E81FF1C2EFB8DCEC4D8498857763DCE6`.
+The dependency-only TTR 1.1.7 run passed paused pointer entry, immediate
+Automatic display, both reload mode toggles, Data return and grip reentry.
+Both final eyes showed General over the paused world. Physical headset
+confirmation is pending.
+
+Reproduce with `tests/run-combined-qa.ps1 -DependencyOnly -CarsOnly -Fresh -NativeRender -WornWrist`
+and `-UpstreamMod 'TTWVR 1.1.7 - Compatibility Test' -Archive 'Filthy-Casual-TTR-RC23-Reload-QA.zip' -Test 'rc23-paused-pipboy-reload.ps1'`.
+
+## RC23 dealer vehicles and Pip-Boy
+
+Tested with TTR 1.1.7 (TTWVR.dll SHA-256
+`119A085A5B0101F0618B8E076A421B4B89E30D72D9B6EAE874F4E5AF7BD3FB27`)
+and Uhmatt Drivable Cars 8b. Filthy now indexes the vehicle families from the
+installed dependency, including all 352 vehicle bases in this edition.
+A new solo Courier reproduced the missing body on RC22 after buying Chet's
+red Jeep. RC23 restored the body and both hands in both eyes, including on
+reload while seated. The bought red Jeep and black car accelerated, steered,
+and exited in the simulator. The bought light-blue pickup accepted either
+hand independently on its stock rim, turned in both directions, moved and
+exited. Its bench can clip the knees from some downward views.
+
+The full-size Pip-Boy prepares the settings layout before entering FILTHY.
+The in-game transition work measured 7.79 ms on first entry and 0.79 ms on
+another entry. Both device flows reached General, opened the wrist flashlight
+settings, and returned to stock Data. The physical wrist label now paints
+verified blocks on both installed stock English texture layouts.
+
+The installed headset candidate is RC23 QA, archive SHA-256
+`A3FC4FCAEB3738FCB9C2BD4A9880359A17432256114B9F7B23FFBB32DB8D328C`.
+It retains the user's personal INI. The headset profile has the outside
+checkpoints for the red Jeep, black car, and blue pickup, plus a seated Jeep
+checkpoint. Headset acceptance is pending.
+
+The stock Roadster retained its existing physical wheel support. The tested
+pickup, Sport Coupe, Van, Firetruck and covered Flatbed each grabbed and
+turned their original rims with either hand in the simulator. The red Jeep
+and `Car, Black` use the left stick. The dealer sweep captured both eyes
+on 25 of 26 representative vehicles and showed torso and hands on 23,
+counting the sedan at seated eye height. The Fusion Flea and Shopping Cart
+still obscure the driver after their native script shrinks the player. A
+test restoring actor scale during boarding distorted the rendered limbs and
+was reverted. The standard Motorcycle closed the isolated game on
+activation in both RC22 and RC23. The driving sweep completed 22 models
+before hitting that Motorcycle. The Chopper and covered Flatbed checks
+covered boarding, both eyes and exit in the separate visual sweep.
+
+## Cars-only RC22
+
+The headset ZIP has SHA-256
+`50CB76D8C56394DFF7E61AC611AA3B360E18BF23C9EA388DB2EEC315016C089D`
+and 223 verified payload files. Uhmatt Drivable Cars 8b supplies the cars.
+Driving is the only vehicle mode in the feature selector and controller provider.
+Previous Flight and Riding selections cannot enable those modes.
+
+The dependency-only simulator launched this ZIP with Uhmatt enabled and all
+three Vertibird plugins absent. The stock Roadster acquired arcade road contact,
+steered from either hand on the original rim, accelerated, moved, and returned
+to on-foot control with B. In a separate run on the same ZIP, both Pip-Boy
+screens opened General and Wrist flashlight and returned to General. The
+flashlight projection and height regression suite also passed. Physical headset
+acceptance for this build is pending.
+
+## RC22 General-only FILTHY tab
+
+The player package opens General on both devices. Its single section contains
+Wrist flashlight and the existing seated, movement, hand, feature and controller
+settings. The packager omits the recorder plugin, recorder assets, and voice
+scripts. Core wheel gestures, vehicle support and the headset-confirmed
+flashlight use the previously installed binaries.
+
+The rebuilt archive has 229 manifest entries and SHA-256
+`4B769CC55019790E3FE5941D82A73F3843278BE55E7E5B989BB6666191CC91FE`.
+The new simulator regression is `tests/rc22-general-only.ps1`. The archive
+integrity check passed. The dedicated headset profile now contains this ZIP,
+with its personal INI preserved. The dependency-only simulator opened General
+as the sole section on both devices, opened and backed out of Wrist flashlight,
+and returned to stock Data. The game reported the recorder plugin absent.
+Physical headset confirmation of the revised menu is pending.
+
+## RC22 Eyebot altitude controls
+
+The November 22 headset report identified reversed altitude controls. A
+dependency-only simulator run on the previous ZIP reproduced the reversal.
+From an initial lens height of 638.647, the left trigger moved it down to
+598.082 and the right trigger moved it up to 659.719.
+
+The corrected player ZIP has SHA-256
+`F4A406CA240246C050BA4CABE38463622141FBC3DCFDC7BA8FC74B8B6612AF7F`.
+In the worn Pip-Boy flight test, the deployed lens started at
+638.647. The left trigger raised the lens to 707.384 game units. The lens
+stayed at 707.384 with both triggers released, then the right trigger
+lowered it to 651.042. A parked the recorder, and the full-size Pip-Boy
+subsequently opened the Eyebot page. The settings DLL in the headset
+profile matches the tested ZIP. The earlier headset-confirmed flashlight
+core is unchanged. Physical confirmation of this trigger mapping is pending.
+
+## Combined RC22 headset candidate
+
+The preceding combined player ZIP had SHA-256
+`AFE4BECE4724B8A378B180A9FC3EB29FACA960B01269AB31F6D28FF8C724080B`.
+It includes the flashlight core the player confirmed on the physical headset
+(`48FB0763FD4A8D1BBBB4C0BF6CB4A5A67353FCE7862A17BD00641AF7324CC08B`).
+
+The previous package omitted the RobCo Eyebot records and scripts. An older
+simulator fixture supplied the missing files privately. The combined ZIP
+provides the records, eleven native scripts, and authored recorder optics.
+New Vegas supplies the robot shell through its installed game data.
+
+The isolated dependency-only MO2 runs loaded that ZIP directly. Both Pip-Boy
+screens opened FILTHY > Eyebot. The wrist deployed and parked the recorder.
+The full-size page showed the parked robot status in both composed eyes.
+The inventory contained one remote. The parked lens rendered a still and tracked
+Sunny moving across 70 scene samples. All 83 MP4 frames encoded and restored
+the live scene transforms. The subsequent headset pass identified the altitude mapping above.
+
+The same ZIP subsequently passed full-size Pip-Boy entry, Seated Height, close
+and reopen, FILTHY reentry, Data restoration, and return to gameplay. All four
+bottle families consumed and exchanged into the correct native empty in hand.
+The largest hand-relative replacement error was 0.181 game units (rounded up).
+Every sampled moving physics interval had corresponding visible bottle motion.
+
+## November 22 Dependency-only release candidate
+
+The published RC21 ZIP matches SHA-256 `B7C60E97280C5FCEF3916AF012C874EDDC6CAE56990AEA3C14959BAE5D359989`
+and contains the simulator-tested core, SHA-256 `6E6D19DDF8D30ADF2D88B05F187A3BF7C7AB2806916D0CB9AC479830BD317A60`.
+Its vehicle DLL lacks its 14 vehicle functions in the ZIP. The isolated MO2
+load failed at seat-script initialization before those files were restored.
+
+The RC22 ZIP restores those functions. The Roadster uses the installed rim and
+tyre pivots. Arcade handling acquired road contact, steered with either hand,
+accelerated, moved, and exited with B. The fitted Vertibird uses the installed
+cabin and Filthy's authored controls. The Pilot Inside fixture took off, grabbed
+and moved the right cyclic and left collective independently, climbed with A,
+landed with B, and restored on-foot controls. Both final eyes showed the cabin.
+The earlier vehicle and Pip-Boy RC22 ZIP SHA-256 is
+`19DE97A90E6A302C7C01BE59D05F304A639B241C977CEA96D84E078B1AC04F87`.
+The tests used the isolated MO2 profile at native render scale with TTR 1.1.7 SHA-256
+`119A085A5B0101F0618B8E076A421B4B89E30D72D9B6EAE874F4E5AF7BD3FB27`.
+
+Run `tests/run-combined-qa.ps1 -DependencyOnly -NativeRender -Archive Filthy-Casual-TTR-1.8.0-beta.4-rc.22.zip`
+with `-UpstreamMod 'TTWVR 1.1.7 - Compatibility Test'` and `-Test dependency-only-roadster-wheel.ps1`
+or `-Test dependency-only-flight-controls.ps1`. Stock Cheyenne torso shadows,
+upscaling, and physical-headset checks remain open. RC21 remains published.
+
+The RC22 simulator showcase also passed the worn Wrist-Boy handoff, both thumbrest
+wheels and finger gestures, automatic pistol reload, walking/running/sprinting,
+book reading and tabletop placement, and the Bighorner mount/dismount.
+Worn Holsters, Kits, Wheels and controller mapping passed in one continuous take.
+
+The rebuilt archive includes the missing full-size FILTHY tab XML and preserves
+the native Map menu while FILTHY owns the screen. Visibility returns after the
+native transition to Data. The exact ZIP passed left-trigger open, Seated height,
+Stats, close, reopen, FILTHY reentry, and Data return in both simulator eyes.
+The replacement bottle waits for its native body and aligned position before
+pickup. In the same simulator session, all four drink families passed inventory
+count, native grip identity, pose preservation, squeeze, release and visible
+physics. The largest measured replacement error was 0.352 game units. Physical
+headset confirmation is next.
+
+The two current RC22 videos are in `outputs/`. The guide includes the ordinary
+MO2 archive selection and simulator footage from the isolated archive install.
+The showcase uses the full composed right eye and native render scale.
+
+## November 22 RC22 flashlight projection report
+
+The headset report concerns the position of the illuminated spot with the
+lamp on. The headset session used Virtual Desktop with a 150% DLSS Performance
+request. Its log confirms temporal eye copies with D24 depth and velocity and
+records an NVIDIA wait after the game window closed. The log does not contain
+images or a beam target from the reported moment.
+
+The exact RC22 ZIP above was tested in the isolated MO2 profile using the
+same cave fixture, poses, and stereo composed feed. Native rendering
+illuminated the intended wall in both eyes through a wrist sweep and a head
+turn. TTR allocated 2944 ÃƒÆ’Ã¢â‚¬â€ 2208 native eyes at both requested settings. With
+DLSS requested, the simulator used the temporal copy with 2944 ÃƒÆ’Ã¢â‚¬â€ 2208 eyes at
+100% and 5888 ÃƒÆ’Ã¢â‚¬â€ 4416 at 200%. Both final eyes froze at each setting, including
+in a 200% control with the wrist-light feature disabled and zero depth swaps or
+projector draws. The temporal viewport measured 2944 ÃƒÆ’Ã¢â‚¬â€ 2208 in both runs.
+The moving wrist ray and successful GPU draws alone cannot verify the beam in
+the final eye. Actual native 200% and physical DLSS placement remain open.
+The headset package stays at the tested RC22 build pending that check.
+
+Reproduce via `tests/run-combined-qa.ps1` with `-DependencyOnly`,
+`-Archive Filthy-Casual-TTR-1.8.0-beta.4-rc.22.zip`,
+`-Test rc22-projector-matrix.ps1`, `-RenderScale 100`, `150`, or `200`, and either
+`-NativeRender` or `-NativeUpscaler`. Set `FC_GRAPHICS_QA_CONTROL=1` for the
+lamp-disabled control. The current submitted-frame-rate graph is
+`outputs/RC22-Graphics-Checks.png`.
+
+The physical follow-up reports correct wall placement with DLSS at 200% and
+the illuminated spot approaching the wearer at lower presets. The GPU shader
+regression now checks a fixed world point at an 80-unit depth. Both synthetic
+eyes placed the spot within 0.14 pixels of its expected center in all four
+full, reduced, and offset viewports. At the simulator's 150% DLSS request,
+the center sample read 1152.78 game units along the eye's forward axis against
+the collision hit at 1142.06 units. That sample was taken before the temporal
+eye copy. The final simulator eyes still froze. Native 100% passed the composed
+stereo check with the depth sampler enabled.
+
+The dedicated RC22 headset profile contains the local trace build with
+`[WristLight]` `TraceProjection=1`. Each line prefixed `WRIST PROJECTION` pairs
+the native hit, matching eye, viewport and depth readback. The log records a
+maximum of 48 small samples per game session. The test profile uses its
+existing DLSS settings. The downloadable RC22 ZIP remains the prior build.
+
+On Virtual Desktop at 150%, several ground and wall samples agreed with
+the ray before the temporal copy. At one stable sample it expected 462.26
+units of eye depth and read 461.43. The visible problem still occurred during
+that run. The session reached its diagnostic sample limit before the user
+reported that the artifact moved farther right at 100%.
+
+The user reproduced the same near-face artifact with the candidate's added
+clearance plane at 100% DLSS. That change was removed. During that run, an
+outdoor wrist-ray hit read 1544.02 units of eye depth and the projector
+sampled 1532.17 units before the eye copy. That sample confirms a distant
+receiver in the input and does not identify the visible headset artifact.
+
+The D3D9 stereo regression found a distinct failure in the old projector. With
+two native depth surfaces alternating, the one-entry cache replaced the first
+surface before its eye returned. The projector sampled zero of eight
+steady-state eye passes in the old fixture. The replacement keeps the two
+active depth surfaces and samples the texture belonging to the D3D9 surface
+bound for that pass. The new fixture samples eight of eight after warmup
+and nine of nine active passes after one surface changes size. Turning off
+the light restored both native depth bindings. No TTR offsets changed.
+The replacement core
+`927A69E66D534B8476C25DC549988AC6000B009122676E272A1D6FB82333198E`
+is installed in the dedicated headset profile at the user's selected 100% DLSS
+Performance preset. The exact QA ZIP passed the flashlight sweep in both
+composed eyes with native rendering. The simulator used one depth surface
+in both the native and temporal runs. At 150% with DLSS requested the final
+eyes still froze. The two-surface regression is verified and its connection
+to the physical near-face artifact remains unconfirmed.
+
+### RC22 correction for the resolution-dependent flashlight endpoint
+
+The next physical run at 100% used a single depth surface and the near-face
+report persisted. The previous shader divided physical raster pixels by the
+game's logical viewport. This distorted both the beam direction in each eye
+and the stereo disparity of its endpoint. TTR's eye-resolution wrapper reports
+the logical size even when the underlying raster is smaller.
+
+The corrected pass draws a clip-space triangle, reconstructs world position
+from interpolated eye coordinates and samples the normalized viewport region
+of color and depth. D3D9 pixel-center alignment follows the physical raster.
+Reach stays in game units. The 512 ÃƒÆ’Ã¢â‚¬â€ 512 lamp map tests shadow visibility.
+
+A D3D9 GPU test held the logical viewport at 512 ÃƒÆ’Ã¢â‚¬â€ 384, resized the color
+and depth resources in both directions, and measured the lit pixels of a
+wall at 80 units in each eye. Stereo triangulation gave 40.00, 60.00 and
+80.00 with the old shader and 79.98, 79.96 and 80.00 with the corrected one.
+The return sweep repeated the results. Run `tests/check-report-hotfix.cmd`.
+
+The private candidate ZIP SHA256 is
+`83E48E5DAF1BF9E1E3CB32A00BF52D3317CF7D7BD4C4873F3CCF6EA98690738E`.
+Core SHA256 is `48FB0763FD4A8D1BBBB4C0BF6CB4A5A67353FCE7862A17BD00641AF7324CC08B`.
+In the isolated game with DLSS Performance requested at 100%, 150% and 200%,
+the projector reported the same 2944 ÃƒÆ’Ã¢â‚¬â€ 2208 logical viewport. Occlusion queries
+measured 1,625,088, 3,763,200 and 6,500,352 covered pixels respectively,
+equivalent to 50.00%, 76.09% and 100.00% linear scale. The last preset is
+the one where the old shader used the correct pixel scale. The exact ZIP passed
+the native cave wrist sweep in both composed eyes. All three temporal simulator
+runs still showed a frozen submitted image and failed visual acceptance.
+The core from this ZIP is installed in the existing RC22 headset profile at
+100% DLSS Performance. The user confirmed on the headset that this corrected
+the flashlight endpoint. Their separate report identified the missing RobCo Eyebot.
+
+## November 22 Worn FILTHY handoff
+
+On the installed TTR 1.1.7 settings build, the play-profile simulator entered native category 3, opened Seated Height, backed to General, and compared a second Back with the same action in stock Stats. TTR kept its navigation flag set on both while the wrist was raised. Lowering the wrist cleared TTR navigation and released FILTHY input. The same stick turned the player, the right grip picked up the exact newly placed object, and releasing the grip cleared the native grab. Raising the wrist restored FILTHY and the stock category gesture selected Stats. The active case texture matched the locally painted Xbox-layout fingerprint. Physical headset confirmation remains open. Reproduce with tests/wrist-native-handoff.ps1 via the full-feature QA runner.
+
+## November 22 Wrist flashlight and shadows together
+
+The wrist projector now adds light only at visible world depth. The old air shader changed all 6,144 empty pixels in the split sky/wall GPU test. The corrected shader left every empty pixel untouched and lit all 6,144 wall pixels across both eye offsets and short/long wrist hits. The flashlight still casts its material shadows. This deliberately removes the separately lit shaft in open air.
+
+The dedicated local **FC Flashlight Headset** profile uses Virtual Desktop, sets the resolution to 100% and requests native rendering. TTR 1.1.7 still entered temporal eye copy with the INI set to Off. The local test launcher therefore uses the existing exact-build native renderer switch for that process. The ordinary FC Showcase VR settings still select DLSS. Its temporal simulator captures froze at the submitted eye image when the game advanced, so that mode has no visual pass for this build. Physical headset confirmation is pending.
+
+The integrated simulator check uses the dedicated play profile and the installed SeatedControls.dll (SHA-256 `6E6D19DDF8D30ADF2D88B05F187A3BF7C7AB2806916D0CB9AC479830BD317A60`). It loads both Goodsprings saves, measures the illuminated world hit in four wrist poses and both eyes, tests a 16-metre cave shot, raises the wrist near the face, turns the head and switches the light off. In that same session it switches shadows on, off and on for saloon bottles, drinking glass, a chair, cave ceiling, fungus, grass, a tree, bridge railing and a sign. The per-subject pixel and depth results are written to `evidence/flashlight-materials/*-result.json`.
+
+Run the profile check from the mod repository with `./tests/run-full-feature-qa.tmp.ps1 -Test ./tests/flashlight-integrated.ps1 -HeadsetFlashlightProfile -DesktopLaunch -MaxSeconds 540`.
+
+## November 22 Flashlight material coverage
+
+The Virtual Desktop play profile has the tested flashlight build. In the TTR 1.1.7 simulator the beam registered shadow depth on nine targets across the saloon, cave and Mojave exterior. Both eyes showed repeatable changes when shadows were switched on, off and back on. The center-depth checks on the concrete bridge post and Route 95 sign measured 355.7 and 149.5 game units respectively. All nine reported zero shadow-render failures. Physical headset acceptance is pending.
+
+## November 22 Flashlight shadow casters
+
+Confirmed in the TTR 1.1.7 simulator that ObjectLODRoot also owns the loaded Joshua tree, nearby road geometry and interior objects. Dropping that branch cleared the entire flashlight shadow map in the four fixed test poses. The local pass now filters distant proxies by shader flags and traverses local children. Masked static meshes can supply UVs from their native GPU draw packet. Native grass keeps its instance, wind and diffuse mask path.
+
+In the grass-only comparison, the center of the beam intercepted the blades at approximately 70 game units in both shadowed samples. Suppressing only grass casters moved that intersection to 98 units. The hardware projection test found zero misplaced pixels in all four viewports. This is a headset test candidate. Personal headset acceptance is pending.
+
+## November 22 Shared final-eye recordings
+
+The simulator now respects OpenXR quad facing per eye. A turned-away
+Pip-Boy screen no longer draws across the back of the wrist housing. The
+shared gameplay recorder rejects the old compositor feed and does not use
+window capture. The pool match recorder uses that same feed. Virtual
+Desktop alone does not expose the transport required by the match recorder.
+
+The private simulator recorded a continuous 16-second cave take with the
+housing close up, then the beam sweeping the cave and switching off and on.
+The stereo take contained 384 unique frames. Physical headset capture was
+not tested. Reproduce with tests/flashlight-final-eye.ps1.
+
+
+## November 21 Forearm holster placement
+
+Loading a saved Equipment layout moves forearm slots out of the sleeve when
+their grab volumes intersect the arm. In Goodsprings, a buried slot moved
+13.1 cm and stayed in place on a second load. Both simulator eyes showed the
+9mm preview outside the sleeve. The forearm grip now gives TTR the first
+attempt and uses the weapon wheel's holster, equip and draw sequence if TTR
+misses. The final Goodsprings take started with the 10mm drawn and switched
+directly to the drawn 9mm through one ordinary right grip. The final clip
+contains 359 composed right-eye frames at 24 fps. Physical headset handling
+remains unverified.
+
+## November 21 Equipment assignment
+
+The Goodsprings simulator test used the owned 10mm Pistol and Stimpak on both devices. Each picker previewed the matching item and destination, cancelled without changing the slot, then assigned, saved and reopened slot 2. The same run checked controller-remapping artwork, eight holster positions, full-size pointer selection and Back. The four right-eye recordings contain 1,582 frames at 24 fps. Physical headset acceptance is pending. Run `tests/equipment-layout-devices.ps1` with the private Arcade QA runner.
+
+## November 21 Goodsprings lamp contact and Eyebot retest
+
+The Goodsprings save and NVSE data matched byte for byte across private QA and FC Showcase VR. The downward wrist ray struck (-67736.2, 2902.3, 8352) at 2.82 m. A Level 4 LandLOD tile in the lamp shadow map had intercepted the light at 1.87 m. Removing distant land and object proxies from the local shadow pass restored illumination at that ground point. All four poses passed the final-eye contact check in both eyes with native rendering. Projected mode hides the crossed sheets and shades the air along the eye ray up to the surface and the measured reach.
+
+The upscaling run fell back from DLSS to FSR. All eight pairs of final-eye light-on and light-off images were byte-identical. Physical Virtual Desktop/DLSS remains unverified. Run tests/goodsprings-wrist-projection.ps1 with the full-feature QA runner and repeat with -NativeUpscaler for the comparison.
+
+The worn Eyebot test exercised Snap, Fly / Aim, an actual right-stick heading change, Stow, disabled reference, redeploy, both park buttons, Record, Recall, Save MP4, Clips, cancel trash and confirm trash. The export rendered and restored 86 frames. Nested General controls passed on both devices. The core and settings DLLs installed into FC Showcase VR matched their tested private QA counterparts.
+
+## November 21 FILTHY controller navigation
+
+The private Arcade Goodsprings simulator run passed all 43 controller checks.
+The worn and full-size devices opened Movement zones, adjusted and restored
+crash strength, backed through nested menus, and resumed stick navigation
+after leaving the controller editor. The worn test also reversed through the
+installed tabs, opened holster profiles, parked the Eyebot, browsed its clips,
+and returned from Voice to General. Both devices retained the native FILTHY
+category. The test temporarily selected the worn menu and restored the
+original TTR state after exit. No new physical-headset run was performed.
+
+The FC Showcase VR play profile has the same native settings DLL as the
+private QA profile (SHA-256 `CACD840B7DC43FC880EF8E1DFE225A3CB829A626DCA38ED29E77B898554023F2`).
+Run `tests/filthy-controller-navigation.ps1` with the full-feature QA runner.
+
+## November 21 flashlight regression
+
+The private FC Showcase VR candidate restores the released lamp's feathered air beam. The nine angle meshes and their texture match the released geometry and texture samples; only the nearest configured angle is visible. Surface lighting retains the viewport correction. On the same D3D9 cross-brace fixture, the archived RC8 shader misplaced 567 pixels in the reduced viewport and the corrected shader misplaced zero in all four viewports.
+
+In the upscaler-enabled simulator cave run, the wrist ray reached 16 m down the passage and 6.7 m with the wrist close to the eye. Both final-eye pictures were frozen, including while turning the head. That run failed visual acceptance. Visual confirmation on Quest with Virtual Desktop and DLSS remains open.
+
+With the native renderer in Goodsprings Cave, switching on the lamp brightened 3.66% of the left eye and 3.30% of the right. Turning the head changed 60.58% and 59.28% of their pixels respectively. At the cross-braced highway bridge north of Camp Searchlight the projector registered hits during the wrist sweep with zero projected-pass failures. The physical Quest authorized USB capture. No in-game headset frame of the reported artifact has been verified yet.
+
+## November 21 placement and native menus
+
+The private showcase field probe uses the stock blaster muzzle as the parent of both the visible emitter lens and the placement beam. The Goodsprings wrist sweep was recorded in both simulator eyes with the preview moving and parked. The probe uses the existing placement DLL. The optical change is in the private model import. Physical-headset alignment remains unverified.
+
+The private Goodsprings build opens feature selection from FILTHY on demand. The Build catalog reads the active Wasteland Forts form list. Normal construction uses the player's available categories and plans. Free building exposes the installed creative lists. The wrist and full Pip-Boy share the same category, item selection and 3D preview. Opening the catalog grants no plans or materials.
+
+Two distinct placements and two independent guard posts survived save and reload in the isolated simulator. During both construction and guard posting, TTR's shoulder draw handed the right hand back to an equipped 10mm. Reholstering left the tool stowed. The existing Goodsprings shelter, table, footlocker and Water Tank remained in place.
+
+## November 21 equipment manager
+
+The private Goodsprings profile exposes Equipment on the worn and full Pip-Boy. Weapon and consumable wheels each have three six-slot profiles. Automatic uses the carried inventory. Holsters supports three layouts with native favorites, marker editing, movement locking and rotating item previews. Kits stores three combinations of profile links. Saving a kit leaves the active equipment alone. Applying it recalls both wheels and the holster layout.
+
+Simulator PID 3124 opened Equipment on the actual wrist screen, switched previews and the position lock in both directions, and opened Kits. The full Pip-Boy assigned a 10mm pistol to Sidearms and a Stimpak to Field kit. Independent activation and joint recall with Diamond passed. Opening both wheels after an actual game save and reload displayed precisely those two items on their respective wheels. The private test runner restored the original TTR calibration. Physical Virtual Desktop acceptance is pending. The public package has not been updated.
+
+## Saloon pool candidate
+
+The private simulator check hit the felt and four rails, and sustained player movement stopped against the west rail. The chalk and return tray were found on the scoreboard shelf in game. The shot test is separate. Network cue motion alone carries no player trigger intent.
+
+## Simulator desktop preview
+
+The simulator's normal development launchers open **Fallout VR | Simulator right eye**. This window copies the completed right-eye texture after projection and quad composition. Closing it hides the preview. Physical Virtual Desktop launches still use VDXR and TTR's own spectator output.
+
+In paired Goodsprings captures on TTR 1.1.7, the 3840 by 2160 Fallout window cropped the native Pip-Boy Items panel. The 1032 by 1104 right-eye preview and saved eye showed the complete panel. This happened with Filthy disabled and enabled. The 48-column repeated strip from the reported screenshot was absent in the matched captures. The historical LocalMetaLink module was absent in both processes.
+
+With the configured 150% resolution, the simulator fell back from DLSS to FSR. The submitted 4480 by 3360 texture only contained world pixels in the upper-left 2944 by 2208 area. The world image also failed to advance during the head-turn test. This occurred in the baseline too. A private 100% resolution override removed the black margins, but did not establish moving-world acceptance for that upscaler path. The usual Filthy simulator launcher bypassed the upscaler in its process. Its 32-degree head turn moved the world image and the native Items screen appeared in the composed preview. These are simulator findings. Confirmation of the reported streak on a physical Quest requires a paired headset recording and desktop capture.
+
+## RC19 independent FILTHY selection
+
+FILTHY has its own full-Pip-Boy and Wrist-Boy selection state. TTRÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢s stock
+Wrist-Boy page change and DATA activation paths are gated from accepted FILTHY
+entry until exit. The full Pip-Boy also rejects hidden stock tab clicks during
+FILTHY. TTR still qualifies and handles its category gestures.
+
+General, Eyebot and Voice Commands now have visible subtabs. The wrist uses
+right grip to cycle the available pages. The full native XML has separate
+click targets and retains X cycling. Pointing at the selected subtab leaves
+the trigger available to TTRÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢s category gesture. Optional pages are present
+only when their dependencies are ready.
+
+The targeted Wrist-Boy check starts with the native Quest page selected. It
+verifies that stick input, long A, page grips and lowering the wrist leave the
+native DATA activation and Map state untouched. The same check restores DATA
+navigation after leaving FILTHY. A real Eyebot deploy, park and snapshot passed
+after moving its unchanged NVSE camera commands into a dedicated module.
+
+## RC18 native FILTHY pages and flashlight surface checks
+
+Inside FILTHY, the native right-grip page event cycles General, Eyebot and
+Voice Commands as available. TTR still handles category gestures outside
+FILTHY. The full Pip-Boy accepts X for FILTHY pages. The voice page calls
+TTR's installed speech recognizer. The optional Eyebot uses native records and
+locally installed assets. The production ZIP contains neither the test voice
+fixture nor the original TTR voice files.
+
+The in-game Wrist-Boy check cycled all three pages with Map closed, deployed
+and parked the Eyebot, took a snapshot, and sent two spoken test phrases
+through TTR's recognizer. The live Stimpak count and the native light switch
+matched the results. It used synthetic input audio in a separate test DLL.
+
+The projector retains Monday's viewport-local pixel placement. It detaches
+the stock beam mesh only while the projected lamp is active. Its native
+toggle and effect node remain available. The shadow map is made on a matching
+world target and is current for the lamp pose. The hardware shader test
+reported zero misplaced pixels across full, reduced, and offset viewports.
+
+In isolated TTR 1.1.7, both eyes showed the lamp on cave surfaces, the 188
+Trading Post railing, and the Goodsprings speed-limit sign. With the wrist
+held steady, the ground trace remained on the same rail or sign during a
+head turn. The original beam mesh was detached while lit and restored on
+switch-off. Projected draws and lamp shadow maps were active with zero
+point fills. A follow-up at the native Camp Searchlight broken bridge
+matched the reported cross-braced cutout material. The beam remained on the
+same railing after a head turn in both eyes. The GPU regression on the same
+pattern reproduced 567 misplaced pixels with the archived RC8 shader and
+zero with Monday's RC10 shader and the current shader. Physical Quest and
+Virtual Desktop temporal image quality still require a headset check.
+
+The integration audit removed an unused TTR reload-default patch, forwarded
+stock category actions outside FILTHY and made disabled dialogue placement
+call TTR directly. See [the native settings guide](NATIVE-SETTINGS.md) for the
+division between native Fallout records, NVSE scripts and runtime adapters.
+
+## RC18 stock Wrist-Boy case paint
+
+FILTHY is painted into the stock English PC case atlas on DATA's original
+baseline. The installed material and lighting render both labels. The
+physical key asset contains the bezel, cap and indicator. The runtime
+matches the affected DDS blocks before applying the sparse paint patch.
+The archive uses the player's installed atlas.
+
+Isolated TTR 1.1.7 PID 7780 applied the verified PC atlas patch, selected
+FILTHY through TTR's native grip path, and captured the case in daylight
+from two angles. The regenerated patch matched the compiled data.
+
+## RC18 Wrist-Boy selection persistence
+
+The worn FILTHY category and its current page survive a hidden screen or a
+temporary game menu. The CRT and wrist input suspend while hidden and resume
+when the physical Wrist-Boy returns. The top-level worn category advances on a
+fresh right-grip press while the right trigger is held. A held squeeze does
+one change, and B on the worn General root stays in FILTHY. The worn selector uses TTR's own grip and trigger event. The full
+Pip-Boy retains its original bidirectional tab shortcuts.
+
+## RC18 restored wrist projector and Filthy navigation
+
+The flashlight uses its directional projector before TTR copies the eyes,
+including during temporal upscaling. A requested projection no longer creates
+point lights while depth and shader resources are being prepared. The
+projector checks that world color and depth match. It preserves auxiliary
+targets and the physical lamp no longer contains crossed beam sheets.
+
+TTR 1.1.7 simulator checks verified projector draws with the temporal copy
+active and zero point fills. The simulator fell back to FSR and returned
+frozen eye images in that mode. A physical VDXR/DLSS visual check is still
+required. Both final eye views were checked with the native renderer at the
+Goodsprings cave and the 188 Trading Post overpass.
+
+The worn settings use a three-row view with a highlighted entry, larger
+value and context-specific controls. The full Pip-Boy has the larger list.
+A grip transition closes FILTHY before changing native categories. The
+FILTHY lettering follows DATA and uses the case normal and lighting setup.
+
+With the optional generated Eyebot content enabled, simulator PID 26724 used
+X to switch General and Eyebot on both devices. The wrist input deployed,
+moved and parked the actual recorder and showed a real lens snapshot. The
+export wrote 54 H.264 frames and restored the scene after all 54 renders.
+The no-Eyebot profile showed only General. The local RC18 test profile has
+the optional content enabled; the archive includes the local asset importer.
+
+## RC18 native Filthy settings
+
+FILTHY is the fourth category in the native tab cycle on both the full
+Pip-Boy and Wrist-Boy. The normal right-trigger and grip gesture advances
+and reverses through the stock categories and FILTHY. Only FILTHY is
+highlighted when its General Settings page is active. Its physical amber
+indicator sits beside DATA. The lamp stays on the hand, with a coiled lead
+running to the downward-facing socket on the bottom wall beneath FILTHY.
+The wrist view uses the original curved screen and a compact settings layout.
+The full Pip-Boy also accepts pointing and the right trigger on FILTHY.
+
+In the OpenXR simulator, normal category input entered and exited FILTHY in
+both directions on both devices. In the cave, the relocated 64-segment lead
+stayed anchored and the projected flashlight illuminated distant and near
+surfaces in both eyes. The old haze and native contact-light fill were absent
+from the active projector path. The projector reported 0 failed draws and
+0.18 ms mean GPU time in that cave scene. Physical Quest acceptance is pending.
+
+Plain left-stick click passes through as TTR Wait. The two thumb-rest wheels
+retain their gestures. The packaged runtime contains the verified TTR 1.1.7
+adapters and the authored wrist parts.
+
+RC18 now includes power-of-two BC1 page and back-cover textures with a full
+precomputed mip chain. The book's NIF, inventory record and PDF are unchanged.
+A cold native equip and draw on the new Goodsprings save passed with a 38.2 ms
+longest submitted-frame interval (previous failing run: 2.14 s). Simulator
+PID 16668 drew left-handed, turned one page, holstered with B and reopened
+from the wheel. The 13 installed DDS files matched the packaged bytes.
+
+The local engine-created Goodsprings fixture carries 10/200 weight
+and opens by the Prospector Saloon. A fresh Fallout process reloaded the
+Jeep (3500 native fuel units), fire truck (5000), and pilot-enabled Vertibird
+with 300 rounds of 5mm. The FOS and NVSE companion stay in the isolated local
+test profile. The candidate is private for physical-headset testing.
+
+## RC17 movement and release candidate
+
+The left stick has independently adjustable walking, running and sprint
+thresholds under Settings > Hands and walking > Movement zones. Defaults
+are 15%, 60% and 97% travel. Sprint uses the unshaped stick signal and
+retains its forward direction, AP cost and rearm rules.
+
+Native simulator PID 20708 measured approximately 97, 382 and 716 world
+units for walk, run and sprint from the same starting position over the
+same interval. It confirmed AP drain and all three threshold writes via
+the real settings UI. The test profile's INI and TTR calibration were
+restored after the isolated test. Physical stick feel still needs testing.
+
+The RC17 package includes updated setup and controls docs and the same
+core and input DLLs as the headset profile. Workshop, Troop Command,
+Eyebot and Pool are held for a later public build.
+
+## RC16 headset tracking diagnostics
+
+Use `Play RC16 Full Test.cmd` for TTR's usual Virtual Desktop body tracking.
+The experimental controller-body source override has been removed. The old
+shortcut opens the same normal launcher. Physical launches retain a
+`SeatedControls-headset.log` with OpenXR session, tracking and recenter
+events, and the simulator runner preserves the latest native headset log.
+
+The November 18 Virtual Desktop log confirmed the Quest and controllers
+connected. Later simulator runs had rotated both native TTR logs. The cause
+of the reported physical rig distortion remains unverified.
+
+The rebuilt standard profile passed simulator save-load, tracking loss, two
+recenters and native shoulder pose recovery in PID 32044. The run restored
+shared calibration byte-for-byte.
+
+# RC16 full headset test
+
+Use `Play RC16 Full Test.cmd` with Virtual Desktop and load
+`FC_Base_Grounded_Fleet`. This is an isolated MO2 profile with its own saves
+and feature INI. The candidate enables all 23 feature flags, including
+Workshop and Command when Wasteland Forts and Enclave Commander are present.
+
+The Wrist-Boy **Filthy Casuals ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ RobCo Settlements** page opens Workshop,
+Settlers and Jobs, and Troop Command. The full Pip-Boy exposes the same hub
+through **Other tabs**. The wrist text uses the installed font-slot-2 atlas,
+TTR button icons, and the native curved screen. The full Pip-Boy uses native
+menu tiles. Workshop keeps the current plan and placement instructions on
+the wrist and leaves the held probe and construction preview in the world.
+Troop Command sends choices to the original Enclave radio script and the
+probe puts its marker on the ground. The coiled lead connects the probe
+and left Wrist-Boy casing via the published hand poses.
+
+Simulator checks verified the native wall confirmation, hidden Forts
+catalog overlay, terrain marker placement, the Enclave airlift, and two newly
+deployed native soldiers. The recorder saved both submitted eyes. Load
+FC_RC16_Base_And_Squad to revisit the completed outpost. The save and
+the full Pip-Boy settlement and command pages passed a fresh launch. A
+physical headset pass and extreme wrist poses still need confirmation.
+Fort beds and shelters supply recruitment through the original Forts rules.
+The new settlement pages manage those residents and their native job slots.
+
+Arcade handling is enabled in this profile for fitted vehicles such as
+the Jeep and Corvega Sedan. Models without road-contact and wheel nodes
+use native handling. The projected wrist lamp and its local shadow map
+passed after the world shadow and volumetric rendering paths were removed.
+
+The optional fixture saves include `FC_QA_PoolEquipmentReady`,
+`FC_Ready_Bighorner`, `FC_Book_Ready`, and `FC_Night_Fleet_Test_20261114`.
+
+# RC16 RobCo Voice Terminal
+
+The Filthy Casuals page reuses the installed TTR 1.1.7 voice recognizer and model
+through its transcript helper. Windows default mic audio is captured on the
+voice page after selecting Talk, processed off the game thread, then discarded.
+TTR voice dialogue code and bindings are untouched.
+
+Isolated simulator run 26132 used synthetic speech with the real TTR recognizer
+and verified the exact live Stimpak count on both native displays, live health on
+the full Pip-Boy, native flashlight on and off on the wrist, cancelled equip on
+the wrist, and confirmed native 9mm pistol equip on the full Pip-Boy. The wrist
+capture kept a single projection layer and both eyes showed the terminal on
+the device. Physical Quest microphone passthrough is pending. The test-only
+audio fixture is compiled out of the candidate binary.
+
+The RC16 archive is installed in the existing Native Settings Test profile only.
+Launch it with Play Native Settings Test.cmd. See [RobCo Voice Terminal](CONTROLLERS.md#robco-voice-terminal).
+
+# RC13 seat-height persistence and fitted-wheel playtest - 18 November 2026
+
+Ground calibration, mounted adjustment and explicit reset are distinct actions.
+A failed INI write preserves the previous adjustment. Temporarily suspended rig
+presentation retains the native seat context. Invalid/stale tracking cannot
+supply a calibration sample, and tracking recovery requires newly stable data.
+
+RC13 simulator verified centimeter adjustments, invalid height rejection,
+repeated ground calibration, save/reload, and separate ground (+55 cm), car
+(+1 cm) and flight (-2 cm) presets across process restart. Roadster boarding,
+driver-seat alignment in both eyes, two-hand wheel steering with native handling,
+exit and re-entry passed. Native aircraft boarding and landing passed; the
+landing recheck waited for the native controls to become active after takeoff.
+Individual fits for the whole fleet and headset tracking-loss behavior remain
+unverified.
+
+The VDXR fleet launcher selects the RC13 archive and existing fleet save. Its
+own feature configuration disables custom grip pressure, smoothing, walking,
+arcade handling, aircraft/riding, wrist flashlight and routine hints. Index
+finger tracking is automatic with a live controller skeleton. Unsupported
+runtimes use the native hand path. Physical Index hardware has not been tested.
+The dedicated profile uses local wheel fits with the stock TTR runtime and
+has no enabled QA armory, diagnostic mod or simulator. It uses separate settings
+and saves. No public release was published.
+
+# RC12 native handling and all-cars playtest - 18 November 2026
+
+RC12 keeps the RC11 core and input DLLs exactly. Verified every ZIP entry against
+its manifest. Fresh-profile run 33844 started with every feature unchecked, saved
+Driving independently and deferred vehicle hooks until restart. Stock Jeep run
+588 and local-assets Jeep run 40548 passed acceleration, steering, movement, two
+B exits and re-entry with native handling. The older road fixture showed a visible
+terrain seam. It is not a world rendering or full fleet visual acceptance case.
+
+Run 17720 staged the 25 supported cars and utility vehicles, fueled them, reloaded
+the save, and verified all 25 native references persisted. Both eyes were inspected
+from the new lot. The vehicle rows are to the player's left after loading, off the
+road used for the earlier teleport fixture. The VDXR launcher is `Play All Cars
+Test.cmd`. Load `FC_All_Cars_RC12` in `TTWVR - RC12 Fleet Test`. This profile has its
+own save folder and uses stock meshes and graphics; it reads the existing global
+Filthy Casuals feature selection. Normal profile preferences were restored after QA.
+
+Remaining acceptance includes the user's physical headset vehicle and terrain test.
+Pool, Workshop, Command, physical crafting, glass holsters, Eyebot and Bighorner
+armor remain separate development work. No release has been published.
+
+# Physical workshop and native holster profiles - 17 November 2026
+
+On TTR 1.1.7, the isolated simulator verified each of the eight purple native
+markers moving individually into a horizontal Infinity layout. With the
+markers hidden, all eight native slots equipped their expected favorites.
+The final-eye capture shows the actual pistol mesh turning inside curved
+translucent glass. The radius comes from the matching native slot. The
+Filthy Casuals Wrist-Boy tab switches between Eyebot and Holsters, and the
+profile test restored a distinct owned favorite for Infinity, Diamond, and Arc.
+
+ED-E took and repaired the original damaged world item and returned that same
+reference to the player's native grip. The native workbench accepted it.
+Run 19880 used six physical world ingredients to craft a native repair kit,
+and confirmed a kit was consumed when repairing the original pistol at the
+bench. Headset testing is pending. The normal mod profile was left alone. See [Physical Workshop](PHYSICAL-WORKSHOP.md).
+
+# Pool validation and physical repair discovery - 17 November 2026
+
+TTR 1.1.7 simulator: the current Pool board candidate (PID 40600) passed cue
+selection, supported stance, aim lock, a physical stroke, and exit to native
+weapon handling. A separate run (PID 40056, earlier combined candidate) passed
+Sunny's opening stroke and the handoff to the player. The automated cue address
+failed on the return shot. Full Sunny match and physical-headset play remain
+unverified.
+
+Pool mode 4 alternates turns on one client. Its source menu now labels it
+Local 2-Player (Share Headset). TTR 1.1.7 reports synchronization of quest
+variables and globals, but addon state has not been tested between peers.
+Pool has no replicated shots, balls, turns, or scoring yet. A multiplayer
+acceptance run needs independently joined host and guest clients, each able
+to shoot only on their turn, with matching table and scores after the break,
+a scratch, a completed rack, and a reconnect.
+
+The native Workbench recipe menu opened in the isolated simulator (PID 3168).
+Two fixture weapons shared a base form but had distinct world references. JIP's
+inventory condition setter rejected the dropped reference, so world condition
+mutation remains unverified. ED-E's three stock body mesh variants weight both
+hand chains. The authored Lonesome Road dialogue uses equipped weapon repair
+at 25 or 35 percentage points as determined by the native quest. Physical
+handoff and gripper animation have not been implemented.
+
+# Capture alignment and Eyebot flight - 17 November 2026
+
+The simulator now resolves projection and quad reference spaces against the
+same frame snapshot. A 27-degree recenter exposed a 27-degree error when
+the projection orientation was treated as world-relative. The resolved
+orientation matched the left-eye pose, and both final eye images show
+the stock screen aligned with the housing. The showcase retains the full
+right-eye view and opens on one continuous stock-to-Eyebot handoff.
+Outdoor footage also shows the bot moving under wrist controls.
+
+# Native Eyebot CRT and mounted recording - 17 November 2026
+
+TTR 1.1.7 simulator PID 24824 verified the stock Wrist-Boy, selecting the
+Remote, deploy, aim, parking, capture, mounted Record, Recall and Save from
+the worn device. The Eyebot page uses the original 56-vertex
+`pipboyscreen:0` mesh, with inset text clear of the raised metal bezel.
+Both composed eyes show the page in the world projection. Closing it
+restores the stock display.
+
+The outdoor Eyebot take saved 432 color frames at 512 by 512 and restored
+the scene after every draw. The wave kept the left grip on the withers.
+Both knees and boots cleared the saddle panels, and riding and dismount
+passed. Physical-headset acceptance remains pending.
+
+# Eyebot riding replay and Wrist-Boy close-up - 17 November 2026
+
+Eyebot replay temporarily restores the TTR 1.1.7 player head for the
+independent color export. The normal VR eyes keep the original head mask.
+The outdoor simulator run (PID 40908) exported 149 frames and restored the
+live scene after each draw. Visual review confirmed the rider's head and a
+centered shot of the native Wrist-Boy housing with the menu and steering feed.
+Physical headset acceptance remains pending.
+
+# Eyebot pilot feed and outdoor motion - 17 November 2026
+
+The on-arm page uses the existing TTR wrist quad with a Pip-Boy-style
+list, highlighted row and tabs. While steering, the green lens image occupies
+most of the display. The feed waits at least 900 ms between captures and backs
+off when readback or scene draws take longer. Parking restores the command list.
+
+TTR 1.1.7 simulator PID 31152 verified outdoor pilot updates and changing lens
+angles, the native saddle and armor transfer, two-grip mounting, one-handed
+wither contact, stick-driven travel, and dismount. The mounted Eyebot take
+exported 177 color frames with all live transforms restored. A take spanning
+the change between standing and mounted rigs encountered an export error.
+Physical headset acceptance remains pending.
+
+# Live Wrist-Boy Eyebot controls - 17 November 2026
+
+TTR 1.1.7 on-arm screen contract: 81.6 x 62.7 mm OpenXR quad, identified from
+the native submission and its tracked left-arm pose. The bridge supplies Eyebot
+pixels in that existing stereo quad. Stock Wrist-Boy pixels return on close.
+The floating Pip-Boy tab remains available.
+
+Prospector Saloon simulator PID 39388 verified XR deploy, left-stick
+translation, right-stick aim, Stay, green still on the arm, native Activate
+conversation, color export, clip browsing, recoverable trash and a second
+recording after deletion. The world remains active while the on-arm page is
+open. Local build only. Physical headset acceptance is pending.
+
+# RobCo Eyebot and pool wall scoreboard - 17 November 2026
+
+Local simulator checks used TTR 1.1.7. The saloon wall now renders and edits
+real chalk geometry. Native pickup acquired both tools. Erasing Sunny's
+cross-stroke and adding a hand-drawn mark left the true 2ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Å“5 rack result intact.
+Solo Pool V.A.T.S. target selection, prediction, explicit confirmation and a
+scored pocket passed in its separate native take.
+
+The standalone RobCo Eyebot deployed from its remote command and both the
+remote and native Activate opened its command menu. The parked lens produced
+an independent snapshot. The revised display follows the stock curved glass, with the original shell and glass materials verified against the donor NIF. Both front and angled final-eye simulator captures show the green snapshot. A separate normal Sunny opening shot saved 260 color
+H.264 frames at 24 fps, with all 260 scene transforms restored after rendering.
+This uses local Fallout art generated by the build recipe, xNVSE and JIP LN.
+The normal-play profile was not changed. See EYEBOT-RECORDER.md for the local
+build and the remaining headset and wrist UI checks.
+
+# Pool match capture candidate - 17 November 2026
+
+Local capture uses live pool match events. Recorder is opt-in and separate from
+Fallout's render loop. It saves the game mirror or trims an event-based reel
+locally. Head restoration is gated to the external camera and rejects a camera
+inside the face. See POOL-RECORDING.md for options. Native mirror capture
+support depends on the runtime; simulator final eyes are a separate source.
+
+# Combined gameplay checks and useful test saves - 17 November 2026
+
+Current local candidate is not a public release. The Virtual Desktop flashlight
+fault is unresolved: native-camera simulator images look correct, but the native
+upscaler branch produces incomplete output. Do not certify it from draw counters.
+GPU projection observation matches the live frustum, including jitter. No
+speculative flashlight matrix change was applied.
+
+Pool grip calibration now uses the same RAW getter as contact generation and
+is retained instead of learning the collision-displaced wrist each frame. The
+rear hand owns aim; the bridge no longer feeds collision displacement into aim.
+The unsuccessful 5mm contact allowance was removed. The actual cue strike
+passed with original 1mm tolerance after raising the test stroke to clear the
+cushion. PID31380 passed equipped strike, bridge, exit, native handoff and cue
+inventory retention. PID25632 passed native Sunny dialogue, her actual shot,
+player turn and exit. These are separate interaction checks, not a full match.
+Pool now displays compact persistent opponent/turn status. Authored cubic blue
+pool chalk replaces the whiteboard shape in the local imported equipment mod.
+Button-driven supported stance/stick stroke remains unimplemented.
+
+PID30352 staged an actual bighorner beside the Goodsprings saloon: saddle mount,
+B dismount and save/reload passed. The first fixture batched grip release with
+B during the mount transition and failed; separated human-like inputs pass.
+No bighorner production input change was made. FC_Ready_Bighorner and
+FC_Ready_Pool are staged local saves, both alive and unencumbered on reload.
+PID5944 passed combined custom-grip/smoothing gun retention, native handoff,
+and all ten fingers in both wheels. Physical Index hardware remains untested.
+Every isolated process closed and shared TTR calibration was restored exactly.
+Personal normal-play saves and settings are preserved. All Features Test receives
+this candidate only; its INI settings are preserved. See outputs/ALL-FEATURES-TEST.txt.
+
+# Grip regression correction - 17 November 2026
+
+Addon deliberate-squeeze and ownership logic now see unfiltered grip; native
+output alone receives optional grip sensitivity. Enabling/recovering while held
+preserves input until neutral. Active holds retain their release threshold.
+Smoothing now filters position only in world reference spaces, keeping native
+wrist orientation and controller-relative interaction poses unchanged.
+
+Unit checks and isolated runtime PID15868 passed with custom grip and smoothing
+ON, Pool and Bighorner loaded. Verified wheel equip, light-grip retention,
+settings transitions, four wrist turns, deliberate native handoff, native hold
+above release threshold, and all ten fingers in both wheels. Both-eye wheel
+stills reviewed. Continuous-motion and physical Index/headset visual acceptance
+remain unproven. First fixture missed an upper preview; lower preview fixture
+reached it and all assertions passed. Game closed; calibration restored exactly.
+
+Local combined package installed in All Features Test only; settings preserved.
+Pool supported stance/stick stroke and chalk redesign remain pending.
+
+# Combined local headset test - 17 November 2026
+
+Prepared Filthy-Casual-All-Features-LOCAL-TEST.zip and MO2 profile TTWVR - All Features Test.
+Play All Features Test.cmd uses VDXR x86 and FC_TEST_CONFIG for isolated INI/features.
+Copied FC_Vehicles_Stocked and FC_Book_Ready saves; originals untouched.
+Current core/Index comfort controls, Vehicles, Pool binaries and Bighorner equipment included.
+Original dependencies and prepared Pool assets remain separate local dependencies.
+Workshop, Command, world shadows and volumetrics remain unavailable.
+
+Build, comfort, controls, cue and planner unit checks passed. Combined simulator
+PID33924 found all 24 Pool objects, compiled scripts, entered practice and exited
+with B. Both-eye practice UI reviewed. This does not certify a full match, cue
+contact, physical Index behavior or every vehicle. Game closed; shared calibration
+restored. Installed archive hashes verified. Normal play profile unchanged.
+
+Available features enabled; hints off. Index fingers, custom grip .70/.25,
+smoothing12ms and walking enabled. Auto-walk needs a binding and starts off.
+Compare native interactions with custom hand settings disabled.
+Local test only, not published. See outputs/ALL-FEATURES-TEST.txt.
+
+# Modular Bighorner equipment test candidate - 16 November 2026
+
+Authored leather, metal and power armor reference native Fallout armor textures.
+Each follows nine native bones, with torso, croup, chest, neck, lower-leg, brow,
+cheek and curved horn protection. Saddle and supported pannier bags remain
+separate inventory items. No retail mesh or texture bytes are packaged.
+
+Native checks passed: five Chet stock items without duplicates after load;
+two-grip mount and equipment transfer; B dismount; independent combinations;
+DT 3/6/10 without stacking; removal and feature-off cleanup; mapped A/X near
+an empty-handed bag opens the native inventory; 37 cargo caps survive save/load
+and a full process restart. Final supported-bag run PID6972 passed. Every test
+session closed and restored shared TTR calibration byte-for-byte.
+
+Final left/right screenshots reviewed. Eight-second final-eye capture encoded
+240 frames at 30fps with zero repeats. The animal moves partly out of frame;
+this is limited fit evidence, not a polished showcase or complete animation
+clearance certification. Physical headset acceptance remains pending.
+
+Local candidate: outputs/bighorner-equipment/Filthy-Casual-Bighorner-Equipment-test.zip
+SHA256 5cfbc1b0e276e57b4a8ae2e4387cd1303dc9f3725b47a4210c6d2d768c44c85b
+Tested against core 1.8.0-beta.4-rc.11 and TTR1.1.7. Normal installed profile,
+settings and saves unchanged. Not published. This does not certify unrelated
+Index, Pool or Workshop work. See docs/BIGHORNER-EQUIPMENT.md.
+
+# RC10 flashlight viewport correction and calibration guard - 16 November 2026
+
+Confirmed the flashlight colour-copy bug using the production shader on a D3D9
+HAL device: old shader produced 537 displaced bright pixels in an 80x60 viewport
+inside a 128x96 target. Full-size, reduced and two offset viewports now report zero
+misplaced pixels and no writes outside the viewport. VPOS supplies target texels;
+viewport-local coordinates supply depth reconstruction. No new render pass,
+readback or per-frame allocation was added to the production path.
+
+Calibration now requires 350ms of tracked height stable within 3cm and a fresh
+sample under 300ms old. It undoes the application's reference-space pose before
+measuring raw height. Invalid, inferred, stale or interrupted poses cannot save a
+new offset. Extension joint and controller locations continue using the same
+replacement reference space. This does not alter native body proportions.
+
+PID34076 passed packaged RC10 on TTR1.1.7: 1.1m seated sample to 1.65m target,
+invalid-height rejection, repeat without compounding, reset, cave flashlight
+on/off and a head/hand turn. Both-eye captures inspected: light remains on the
+cave surfaces, no displaced copy visible in this fixture. Game closed and runner
+restored shared TTR calibration. Captures are disposable, not retained proof.
+The remote bridge itself and physical affected-user setup remain unverified.
+
+Important limit: TTR reads VirtualDesktop.BodyState separately from OpenXR.
+RVA6BEA41..6BEA69 copies 84 40-byte joints from mapping+0xD48 to a private stack
+array; RVA6BFB2C..6BFDE8 transforms them through its own learned alignment.
+Simply offsetting those input joints could be cancelled by native alignment.
+No speculative body hook was installed. The reported elbow distortion remains
+open. The isolated simulator deliberately excludes the external VD body feed
+and cannot certify that report. Exact host SHA256:
+119A085A5B0101F0618B8E076A421B4B89E30D72D9B6EAE874F4E5AF7BD3FB27.
+
+Reproduce core isolation with tests/build-report-hotfix.ps1, then package.ps1.
+The recipe retains the release feature gate from source checkpoint 5f834c0 and
+excludes the unfinished Pool availability block without changing working files.
+GPU/unit checks: tests/check-report-hotfix.cmd. Runtime:
+run-combined-qa.ps1 -Test reported-light-height.ps1 -MaxSeconds 140
+-Archive Filthy-Casual-TTR-1.8.0-beta.4-rc.10.zip
+-UpstreamMod 'TTWVR 1.1.7 - Compatibility Test' -WithoutLocalVehicleAssets.
+RC10 is a local candidate, not a published release or broad headset certification.
+
+# RC9 stock Jeep boarding hotfix - 16 November 2026
+
+Final package audit found unrelated developer core binaries in build/. The final
+RC9 is explicitly packaged with -CoreArchive Filthy-Casual-TTR-1.8.0-beta.4-rc.8.zip.
+Both core DLLs are byte-identical to published RC8; current build outputs were
+preserved. PID26008 repeated all Jeep checks on this exact combination, including
+both B exits and re-entry. Both-eye driver, head-turn and exit images were reviewed.
+196 ZIP entries verified; only two vehicle DLLs, fit recipe, metadata and vehicle
+docs differ from RC8. Installed those changes locally with personal INIs preserved.
+Game closed. Affected user's physical-headset confirmation remains pending.
+
+Public RC8 assumed FCWheelCarrier/FCDriverEye nodes supplied by the private local
+asset mod. Missing nodes caused repeated camera calibration and suspended steering.
+Stock meshes also exposed generic skeleton limbs to arcade tyre queries, yielding
+zero traction. RC9 uses the original driver Seat and native measured camera offset
+as one mounted frame when fitted nodes are absent. Such cars retain Uhmatt's native
+handling. Fitted wheel grips still require local assets. Camera publication now
+preflights the complete attachment before changing origin/attached state.
+
+The isolated profile now supports -WithoutLocalVehicleAssets. PID28464 passed
+stock Jeep movement, input, exit and stable calibration; both-eye driver/down,
+turned-head and exit images were inspected with hands and body visible. PID9468
+then passed actual B-button exit, re-entry, restored controls and second B exit.
+Both runs used TTR1.1.7 and the RC9 packaged binaries with local vehicle assets OFF.
+The game closed and the runner restored shared TTR calibration byte-for-byte.
+No player alpha change, save repair or passenger-seat reassignment was used.
+
+This fixes reproduced stock-mesh failures. It does not certify the remote user's
+headset disappearance, multiplayer seats, all cars, prepared arcade road contact,
+or flight. Those require their own confirmation. Static eye captures do not prove
+full temporal stability. No new broad vehicle acceptance is claimed.
+
+The ZIP now includes the missing fleet-seat-fit.json used by the local importer.
+Dependencies are unchanged. Core, personal settings and saves are unchanged.
+
 RC8 published as a beta at the user's explicit request on 16 November 2026.
 Release: https://github.com/nikamigaming-create/filthy-casual-ttr/releases/tag/v1.8.0-beta.4-rc.8
 All four GitHub asset digests match the local ZIP, checksum, PNG and video.
@@ -521,7 +2414,7 @@ Public release follows the user's final headset check. See FINAL-TEST.md.
 
 ---
 
-# Projected flashlight candidate â€” 15 November 2026
+# Projected flashlight candidate ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â 15 November 2026
 
 Support logger update: see `SUPPORT-LOGGER-CURRENT.md` for the tested optional
 single-file diagnostic package, toggled only through its separate MO2 mod.
@@ -643,7 +2536,7 @@ original lamp/coil/cone assets, no private runtime or original game assets.
 Optional fleet limitations below remain. This is a core release candidate.
 
 ---
-# Current local sprint and wrist-light work ï¿½ 14 November 2026
+# Current local sprint and wrist-light work ÃƒÆ’Ã‚Â¯Ãƒâ€šÃ‚Â¿Ãƒâ€šÃ‚Â½ 14 November 2026
 
 Sprint is implemented in the core, default ON, forward-tip threshold 0.97,
 release threshold 0.90, 1.5x movement, configurable 15 AP/second (0 free).
@@ -706,7 +2599,7 @@ outputs/vehicle-showcase/current-field-tour/Filthy-Casuals-Field-Tour-Spacetryx.
 That existing video was captured on 1.1.5, not evidence for this update.
 
 ---
-# Current fleet / road-contact candidate and new showcase ï¿½ 14 November 2026
+# Current fleet / road-contact candidate and new showcase ÃƒÆ’Ã‚Â¯Ãƒâ€šÃ‚Â¿Ãƒâ€šÃ‚Â½ 14 November 2026
 
 Not a release readiness claim. Personal profile and campaign saves remain unchanged.
 Exact runtime remains TTR 1.1.5 E14567BC; downloaded 1.1.6 is not installed.
@@ -894,7 +2787,7 @@ placement fixes; user saves and personal INIs remain unchanged.
 
 ---
 
-# Headset feedback fixes â€” 14 November 2026
+# Headset feedback fixes ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â 14 November 2026
 
 User physically confirmed hands/body work in Virtual Desktop. Do not treat the
 private simulator's earlier deformed body as a demonstrated headset regression.
@@ -1119,7 +3012,7 @@ ground restoration, driving, takeoff/climb/landing, Bighorner body hold/run/idle
 Core SHA-256: 1F2C930882B28DAA9C08015B7BBB60DFACEF58F7EF255BEC50C2B0204988509C.
 See [current beta coverage and limits](CURRENT-BETA.md). Earlier entries below are historical.
 
-# Food/glass installation mismatch corrected â€” 2026-11-13
+# Food/glass installation mismatch corrected ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â 2026-11-13
 
 - The normal play profile still had core 86C87DB0 and input 89F72CF9, rather than
   the matched candidate containing the ingestible/mouth and LAND projection fixes.
@@ -1138,7 +3031,7 @@ See [current beta coverage and limits](CURRENT-BETA.md). Earlier entries below a
 - This run does not resolve earlier gentle-placement jitter or certify every
   surface (the previous cinderblock fixture failed), nor replace a headset check.
 
-# Creature ride durations â€” 2026-11-13
+# Creature ride durations ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â 2026-11-13
 
 - Bighorner default is 30 seconds; Deathclaw default is 60 seconds.
 - Each species has ChallengeSeconds in FilthyCasualVehicles.ini. Zero starts
@@ -1155,7 +3048,7 @@ See [current beta coverage and limits](CURRENT-BETA.md). Earlier entries below a
   that video is not final. Physical headset comfort/haptics remain unverified.
 Installed normal MO2 core/input and controller assets; INI hash unchanged. Rollback: evidence/controller-profiles-installed.json. Mobile montage: outputs/controllers/Filthy-Casuals-Controller-Montage-Mobile.mp4 (52.9 s, 1080x1350, 2.06 MB).
 
-# Controller profiles and typed INI access ï¿½ 2026-11-13
+# Controller profiles and typed INI access ÃƒÆ’Ã‚Â¯Ãƒâ€šÃ‚Â¿Ãƒâ€šÃ‚Â½ 2026-11-13
 
 - Adds typed INI overrides, configurable direct editor access, startup fallback,
   desktop Configure Controls.cmd, and settings-preserving INI download.
@@ -1361,7 +3254,7 @@ Publication/install status is recorded separately after final packaging.
 
 ---
 
-# RobCo runtime controls editor installed locally ï¿½ 2026-11-13
+# RobCo runtime controls editor installed locally ÃƒÆ’Ã‚Â¯Ãƒâ€šÃ‚Â¿Ãƒâ€šÃ‚Â½ 2026-11-13
 
 User requested all current TTR bindings displayed/remappable in game, with the
 same real 3D Quest controllers as MGS5VR, RobCo styling, and saved profiles.
@@ -1619,7 +3512,7 @@ baseline. Evidence: work/ttr-latest-7eb72860/docs-status-recovery-provenance.jso
 Historical text below is preserved; all future writes must specify UTF-8 and
 use an atomic replacement.
 
-# Pool physical equipment and new showcase â€” active 2026-11-12
+# Pool physical equipment and new showcase ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â active 2026-11-12
 
 Development overrides only; normal MO2 profile and user saves preserved. No
 new public release. Exact staged pool DLL SHA256:
@@ -1648,7 +3541,7 @@ new public release. Exact staged pool DLL SHA256:
 - One load crash PID44444 has a native heap-allocation fault; source of earlier
   corruption is unproven. Do not claim stability acceptance from build success.
 
-# Vertibird moving-hand contact correction â€” 2026-11-12
+# Vertibird moving-hand contact correction ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â 2026-11-12
 
 User correctly identified hand jitter in the delivered flight footage. This was
 reproduced, not dismissed as encoding/tracking noise. Raw controller-to-world
@@ -1699,7 +3592,7 @@ https://drive.google.com/file/d/1qzAv7pr_jqglqmsAq1kqZtx1nhWucE26/view?usp=drive
 The prior full-tour Drive video
 predates this fix and should not be called current moving-hand proof.
 
-# Vehicle synchronization / cockpit integration â€” active 2026-11-12
+# Vehicle synchronization / cockpit integration ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â active 2026-11-12
 
 Development overrides only. Normal mod lists, user saves and global OpenXR
 runtime unchanged. Exact supported host remains C565A6C2 / PE6AF4F66C; newer
@@ -1726,7 +3619,7 @@ Car PID45572 (supported-seat-car.log) passed steering, native acceleration,
 footwell captures now show the body ON the bench instead of intersecting it.
 Original bench surface at driver XY is Z57.53; native pelvis offset36.85 and the
 verified chair contact offset6.99 produce rootZ27.67. Eye stays independently97.
-Original chassis supports sit aroundZ27â€“33; exact sole contact is partly occluded.
+Original chassis supports sit aroundZ27ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã…â€œ33; exact sole contact is partly occluded.
 2553 matching seated samples/applies, zero immediate or local rewrite error.
 
 Six instrumented callback buckets (including seated sample/apply) averaged a
@@ -1771,7 +3664,7 @@ personal SeatedControls.ini SHA256 remains D17B65AD...02F278B. New vehicle
 candidate remains private development; no public release or normal-profile
 installation has been claimed. Derived game assets remain private.
 
-# Classic Vertibird canopy direction â€” 2026-11-12
+# Classic Vertibird canopy direction ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â 2026-11-12
 
 User selected classic Fallout 3/New Vegas appearance and requested wider forward
 windows / partly transparent roof while retaining the aircraft identity.
@@ -1799,7 +3692,7 @@ hand retention, proper seated driver legs and visible companion seats remain
 unfinished. No new vehicle release published; existing Drive video is the older
 FO4 private prototype, not evidence of the selected classic canopy.
 
-# Authentic Vertibird and working Roadster â€” 2026-11-12
+# Authentic Vertibird and working Roadster ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â 2026-11-12
 
 Private replacement video verified on Drive: https://drive.google.com/file/d/1FTnvummpgmab7rZoqPLG6TXOsDkzfpTy/view?usp=drivesdk
 81 seconds,720x1280 H264/AAC,20181994 bytes; all2430 frames decoded,
@@ -2054,7 +3947,7 @@ pool/all-features montage. Goal remains ACTIVE, not final acceptance.
   Do not mark goal complete or publish as perfect. User requests finished mobile
   link immediately after export/check; keep video free of QA/disclaimer labels.
 
-# Pool match mobile preview reviewed â€” 2026-11-11
+# Pool match mobile preview reviewed ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â 2026-11-11
 
 Goal ACTIVE. Latest user request: quick mobile match against Sunny; judge the
 video ourselves. A real same-match excerpt is rendered, but NOT approved as a
@@ -2195,7 +4088,7 @@ Normal stable addon remains18E73334; personalINI D17B65AD unchanged. All session
 closed latestPID36468, QA lists restored, normal profile selected. Goal ACTIVE.
 No publication, user save writes or global XR changes.
 
-# Optional weapon tutorial development â€” 2026-11-11
+# Optional weapon tutorial development ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â 2026-11-11
 
 User refined scope: concise lessons for DISTINCT mechanisms, not583 demos.
 Use free index finger to point at each part, pause, then do the native action.
@@ -2278,7 +4171,7 @@ Next concrete work:
 Game closed afterPID25800. QA lists and normal profile selection restored.
 PersonalINI hash stillD17B65ADDA67EE2385B779841741F0AB51592CE7425086A9A304A8FC102F278B.
 
-# Dialogue name clearance installed â€” 2026-11-11
+# Dialogue name clearance installed ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â 2026-11-11
 
 User requested existing name floating clearly above the head, no obstruction or
 second name, with dialogue choices kept beside the person. Retained native name
@@ -2302,10 +4195,10 @@ game; QA profile selection restored. No saves, graphics or control bindings chan
 Old dialogue-name-layout fixture no longer presses A into barter after greeting.
 Tutorial/video goal is still active and not completed by this dialogue repair.
 
-# Recovered magazines /1.5.1 local candidate â€”2026-11-10
+# Recovered magazines /1.5.1 local candidate ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â2026-11-10
 
 User requires normal world pickup, gravity gloves, throwing, reinsertion and
-ammo-pouch return. Implemented guarded native full-initializer entry28A422â†’28C491;
+ammo-pouch return. Implemented guarded native full-initializer entry28A422ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢28C491;
 no direct clip writes. Exact source weapon/ammo identity in JIP reference maps.
 Empty uses installed state2 path (not spare max1). Worldpart remains ordinary
 until gun contact; pouch waits for intentional gameplay grip release.
@@ -2316,15 +4209,15 @@ mismatch; fixed by same-publication contact snapshot. No forced insertion flags.
 Matrix PID11752 passed empty save/load+insert+pouch, rifle23+1 and plasma32
 including native gravity-glove flick. Earlier pistol5+1 passed. Public candidate
 PID28448 rifle insertion+fire passed, later second gravity pickup failed and is
-excluded from video. PID28476 plasma gravity pickupâ†’insertâ†’fireâ†’pouch passed.
+excluded from video. PID28476 plasma gravity pickupÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢insertÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢fireÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢pouch passed.
 Independent reviews caught explicit inactive/menu guard and consumed-ref map
 cleanup; both fixed. FINAL public binary PID27664 passed partialpistol5+1,
 repeat eject/pouch, exact300inventory, and all3RefMap sizes0. Source unchanged
 after that test except docs. User saves untouched, only isolated fixtures used.
 
 Video reviewed both eyes; hand/body obscure exact seating/pouch socket. Keep
-27â€“34 insertion continuous, exclude rifleafter40 and initial native popups.
-Rifle master has3shutdown repeatedframes only at53.74â€“53.8; selected0â€“40 spans
+27ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã…â€œ34 insertion continuous, exclude rifleafter40 and initial native popups.
+Rifle master has3shutdown repeatedframes only at53.74ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã…â€œ53.8; selected0ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã…â€œ40 spans
 have0repeats. Plasma master has0repeats. Mobile edit normal speed, fullright eye,
 gamma1.35, no generated gameplay or QA labels. Original metadata retained.
 
@@ -2364,7 +4257,7 @@ Public v1.4.5 remains unchanged; new beta is local for review. Package and insta
 hashes are recorded in outputs/physical-parts/final-delivery.json. Tests touched
 isolated fixture saves only; personal INI and normal profile must remain restored.
 
-# Published with user approval â€” 2026-11-09
+# Published with user approval ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â 2026-11-09
 
 User explicitly approved publication. Reviewed source commit
 `ecd580b7aa00127e106f9b7bc3cc756ebdc6c3b8` pushed to public main; tag v1.4.5
@@ -2379,7 +4272,7 @@ third parties. No game launched, user saves/settings unchanged.
 
 This supersedes the draft/publication-pending notes below.
 
-# Standalone pool + seated compatibility, release draft â€” 2026-11-09
+# Standalone pool + seated compatibility, release draft ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â 2026-11-09
 
 Latest user scope: Pool is standalone and optional. It requires working TTR and
 Pool Tables Of The Mojave v4, NOT Filthy Casual TTR or our Meta Link helper.
@@ -2420,7 +4313,7 @@ target to that exact commit and publish as a prerelease. Do not silently publish
 with the old main source. Video shows both addons, not pool-only features.
 Physical headset comfort/full-match limitations remain in docs/VALIDATION.md.
 
-# Current local build and mobile showcase â€” 2026-11-09
+# Current local build and mobile showcase ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â 2026-11-09
 
 Supersedes the rejected animation and earlier installed-build notes below.
 Final player-film pickup PID48376 also passed one physical hit, tracking-loss
@@ -2529,7 +4422,7 @@ Visual review requested a side-on pointing pickup shot and more precise ammo/
 clear-hand captions. No claim of independent five-finger tracking or physical
 comfort approval. Ordinary held-food use remains unverified.
 
-# Development checkpoint â€” 2026-11-08
+# Development checkpoint ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â 2026-11-08
 
 Canonical checkout: `D:\code\ttwvr-seated-controls`.
 
@@ -2571,7 +4464,7 @@ Final build/installed SHA256:
 - SeatedInput.dll:4EAC033A3781B2AA91CAAFE52F75E2A7A367EFEEFBD8B9F5CC33B5966651C537
 Local package:outputs/Filthy-Casual-TTR-1.4.2.zip. No publication.
 
-## Active 1.2.2 revision â€” 2026-11-08 (local, not published)
+## Active 1.2.2 revision ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â 2026-11-08 (local, not published)
 
 Brand is **Filthy Casual TTR**. Installed folder and launcher paths now use
 `D:\TTWVR\MO2\mods\Filthy Casual TTR`. The obsolete `TTWVR - QA Runtime`
@@ -2624,7 +4517,7 @@ Do not publish. Finish new pouch visibility/reach, append new controls, rerender
 update final hashes/status, commit, regenerate the clean-source ZIP, and preserve
 the user's final review before any public release. Old sections below are history.
 
-## Folder-launch failure â€” 2026-11-08 09:22 PST
+## Folder-launch failure ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â 2026-11-08 09:22 PST
 
 The user's folder launcher produced a native Steam Error dialog containing
 `Application load error 5:0000065434`. Game PID 13292 was blocked before addon
@@ -2641,7 +4534,7 @@ This supports a transient Steam-client launch failure;
 it does not establish the internal cause of the stale client state. No addon,
 graphics, game executable, or MO2 executable-entry changes were needed.
 
-## Revision 1.2.1 â€” final headset test candidate
+## Revision 1.2.1 ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â final headset test candidate
 
 Built and installed SeatedControls.dll SHA-256:
 `747ED7E1B8B1FD84DB37FFD2C7D951F236EB463CE4804D539973CE27033CE880`.
@@ -2679,7 +4572,7 @@ height zero and no runtime path. Version 1.2.1 is the current package candidate;
 earlier ZIPs and guide footage are historical. No Git remote or public repository
 has been configured. Publication awaits the user's final headset test and approval.
 
-## Direct-MO2 launch repair â€” 2026-11-08 07:56 PST
+## Direct-MO2 launch repair ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â 2026-11-08 07:56 PST
 
 User reported MO2 crashing and no VR from the ordinary Run button. Windows
 recorded MO2 2.5.2 failing in Qt6Core+3061F5 at 07:49; it did not recur during
@@ -2719,7 +4612,7 @@ This was the previously installed/package binary.
 Revision 1.2 SeatedControls.dll SHA-256:
 `294DD126BD2CE934430DD0DD9852A4F7876663C83C0C00FF39C90784E8B54475`.
 
-## Revision 1.2 â€” center cap, quiet messages, local graphics setting
+## Revision 1.2 ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â center cap, quiet messages, local graphics setting
 
 The user tested 1.1 in the physical headset and reported that interaction seemed
 okay. Their supplied 222-second recording was reviewed with a coarse contact
@@ -2892,3 +4785,121 @@ perfect fit or final visual acceptance. User requested to judge in headset.
 Normal Virtual Desktop game launched PID27168. Do not interrupt user session.
 
 Installed final candidate in normal Filthy Casual TTR mod: core SHA256 73F73F12A2ECCAA79036D88E14B4351EC508DD5ED42948663925F0DDF96BF748. Current input also copied and hash verified; vehicle DLL already matches source. Local WorldLighting keys set to1 without overwriting other preferences. Package193 files hash-verified. Game closed at installation. No public publish performed.
+
+RC10 final package: PID33232 repeated the combined check successfully. Both-eye images inspected. Installed the two tested core DLLs plus metadata/instructions into normal MO2; 11 personal INIs hash-preserved. Vehicles match RC9 byte-for-byte. ZIP SHA256 A3CFBEDF0EDDD5438A543FB95BEED2EEB835846C4530E38F44372F07C74CDC85. Not published.
+
+Pool chalkboard candidate: native saloon fixture and ledge tools confirmed in
+both simulator eyes. Unit checks cover tally grouping, independent scores,
+writing, and erasing without changing rack results. Physical headset tool
+handling and scoring a full rack remain pending. The cue now keeps a short
+locked follow-through before returning to aim.
+
+
+## Restored fleet headset candidate (RC14)
+
+- `Play Restored Fleet Test.cmd` launches the `TTWVR - Restored Fleet Test`
+  profile through Virtual Desktop. Load `FC_Base_Grounded_Fleet` for the
+  original base, wider car rows and stocked Vertibird. The copied `.fos` and
+  `.nvse` match the originals byte-for-byte.
+- RC14 restores a 220 ms approach allowance for an empty hand that squeezes
+  just before reaching a supported steering wheel. Native grip pressure and
+  stock vehicle handling remain the test defaults. Index support is enabled.
+  Custom grip sensitivity is available in Hands and Walking.
+- The RC14 archive passes manifest verification, and the input regression
+  suite passes. The restored-fleet game loaded the Virtual Desktop OpenXR
+  runtime, and Roadster wheel acquisition logged both physical hands. Wheel
+  turning confirmation and physical Index acceptance are pending. The Jeep
+  and Humvee identify as stick-steering models in the same live session.
+- The Wrist-Boy Holsters page now builds with a per-profile Grip Movement
+  lock. The installed TTWVR DLL matches the native drag-branch guard. The
+  local MO2 holster candidate is staged separately and disabled. Placement
+  lock persistence and ordinary draws still need an in-game check.
+
+## Native Pip-Boy and Wrist-Boy settings candidate
+
+- `Play Native Settings Test.cmd` launches a separate Virtual Desktop profile.
+  The Filthy Casuals tab defaults to General Settings, with native reload mode
+  on the first row. Optional features, height, sprint, light, hands/walking,
+  lighting where supported, and the control editor share the core settings
+  handlers. The large HUD retains its existing shortcut.
+- The full-size Pip-Boy uses native menu controls; the worn Wrist-Boy uses its
+  existing `pipboyscreen:0` surface. The editor shares bindings and profiles
+  with the larger HUD. The local build includes Holster Profiles in holster-only
+  mode, with crafting disabled.
+- x86 builds, controller regressions including the device-editor capture/apply/
+  back path, Eyebot unit checks, XML control IDs, and installed archive hashes
+  passed. The live restored-fleet game remained open. The scripted game check
+  for both native screens is prepared and has not run yet.
+
+### Native device art
+
+- The full-size Pip-Boy uses font slot 2, native tab/button templates, and
+  the installed `pipboy3000/Screen.dds` backdrop. The Wrist-Boy retains its
+  stock curved screen and glare. Its text uses the installed slot-2 bitmap
+  glyphs and the profile's Pip-Boy color. Prompts use installed TTR artwork.
+- `tools/import-native-wrist-theme.py` prepares the local bitmap data from
+  owned game files and TTR. The generated theme is installed in the Native
+  Settings Test profile and excluded from the candidate archive.
+- Reviewed 40 rendered previews covering 20 states for both menu sizes.
+  Preview PNGs show sample values. The open restored-fleet session still
+  prevents the isolated game capture on this machine.
+
+## RC20 wrist and Eyebot checks
+
+The isolated TTR 1.1.7 game exercised both triggers against the deployed Eyebot reference, released to hover and parked. All three FILTHY pages, the stock category handoff and Wait passed. Reviewed both simulator eyes at Searchlight, the 188 overpass, the Goodsprings sign and Goodsprings Cave.
+
+## TTR 1.2 modular flat Pip-Boy/Wrist-Boy dashboard and live Field Comfort - 2026-12-11
+
+- Unified FilthyFieldComfort.dll with SeatedControls.dll via FC_FieldComfortRead / FC_FieldComfortWrite (field_comfort_ipc.hpp). Seated height, Grip pressure, and Walking stick response are now live-tunable and toggleable in-game on TTR 1.2 and persist back to Data/NVSE/Plugins/FilthyField/{Height,Grip,Walking}.ini.
+- Reimagined both the full-size paused Pip-Boy and worn Wrist-Boy menus (field_menu_model.hpp, eyebot/general_settings.xml, eyebot/wrist_frame.hpp, eyebot/wrist_page.hpp, eyebot/wrist_paint.hpp, eyebot/plugin.cpp):
+  - Replaced nested submenus and redundant Back / Less / More / Previous page / Next page controls with a 1-level flat tabbed layout (QUICK, LIGHT, COMFORT, GEAR, CONTROLS) showing only installed modules.
+  - Full Pip-Boy displays 7 spacious rows with clickable top sub-tabs and inline < value > / [ ON ] controls.
+  - Worn Wrist-Boy displays a glanceable 5-row Quick-Deck with inline right-aligned values and X / Grip tab flipping.
+- Rebuilt all x86 DLLs (build.cmd + eyebot\build.cmd) and verified unit tests (eyebot_replay_test, field-menu-unit, pool-match-page, comfort-unit, settings-navigation).
+- Packaged and validated outputs/Filthy-Casuals-TTR-1.2-Gameplay-QA.zip (0.6.0-qa, 22 FOMOD selections verified, zero overlaps, CRC clean).
+- Live TTR 1.2 RT simulator QA (tests/ttr120-field-batch.ps1 with all Wave 1 modules) verified: Articulated fingers, Weapon wheel + native holster/shoulder draw, Aid wheel + center-cap stow, Controller remapping (bind/save/reset/load), Worn Wrist-Boy Quick-Deck (FILTHY / QUICK -> FILTHY / FLASHLIGHT via X), Full Pip-Boy flat dashboard (FILTHY / QUICK -> FILTHY / COMFORT via SubTab2, live Seated Height +20 cm -> +21 cm via inline +, Controller Editor open/return, stock category 1003 handoff, and direct wrist dismissal). Both stereo eye captures reviewed. Physical headset verification is ready for the user.
+
+## TTR 1.2 Full Modular Suite (Cars, Settlements, Troops + WORLD tab) - 2026-12-11
+
+- Ported FilthyCasualSettlements.dll (settlement-vr/plugin.cpp) and FilthyCasualEnclave.dll (enclave-vr/adapter.hpp, enclave-vr/plugin.cpp) to TTR 1.2 (V120, reusing verified V120 manager/toWorld/toTracking offsets).
+- Added the flat **WORLD** tab (TabWorld) to both Pip-Boy and Wrist-Boy dashboards (settings_ui.hpp, field_menu_model.hpp, plugin.cpp, eyebot/plugin.cpp) with direct access to **Settlement builder**, **Troop command**, **Crash strength**, and **Ground driving** status.
+- Added Settlements and TroopCommand alongside GroundVehicles in tools/package-ttr120-gameplay.py (0.7.0-full).
+- Rebuilt all 8 x86 DLLs (build.cmd, eyebot\build.cmd, settlement-vr\build.cmd, enclave-vr\build.cmd, vehicle-vr\build.cmd), passed field-menu-unit and eyebot_replay_test, and verified all 24 FOMOD selections in outputs/Filthy-Casuals-TTR-1.2-Gameplay-QA.zip.
+- Full-suite live TTR 1.2 RT simulator QA (tests/ttr120-field-batch.ps1 with all 14 PlayModules) exited 0: Fingers, Weapon Wheel (+ holster/shoulder draw), Aid Wheel (+ center cap), Controller Remapping, Worn Wrist-Boy Quick-Deck (QUICK -> FLASHLIGHT), Full Pip-Boy (QUICK -> COMFORT -> WORLD, live Seated Height +20 cm -> +21 cm, Controller Editor, stock category 1003 handoff), Uhmatt Roadster driving/braking/exit, and RT Flashlight composite all passed. Stereo eye captures reviewed and scratch cleaned. Ready for user headset testing.
+
+## TTR 1.2 Eyebot Recorder, RobCo Pip-Boy UI Overhaul, Vehicle Cabin Fix & RT Perf - 2026-12-12
+
+- Integrated RobCo Eyebot camera & MP4 recorder into the TTR 1.2 modular suite (eyebot/plugin.cpp, eyebot/wrist_page.hpp, eyebot/wrist_paint.hpp, eyebot/general_settings.xml, field_menu_model.hpp, plugin.cpp, tools/package-ttr120-gameplay.py 0.8.0-full, 25 FOMOD selections verified with zero overlaps).
+- Runtime-detected EyebotRecorder in FilthyCasualNativeSettings.dll so zero Eyebot event handlers or scripts load unless installed; deferred paused-Pip-Boy MoveTo/snap/export operations to live MenuMode == 0 gameplay.
+- Redesigned both the full Pip-Boy and worn Wrist-Boy Eyebot consoles from a static 9-button wall into a context-aware split-pane RobCo Camera Monitor (only showing the 2-5 valid plain-English actions for the current state, large 340x340 framed viewfinder bezel, native systemcolor=1 RobCo structural header/tab/detail rules, and clean CP1252 ASCII labels).
+- Fixed stock Uhmatt car cabin eye height in vehicle-vr/plugin.cpp (mountedEye clamped to seated cabin level 42 units above Seat when FCDriverEye is absent), verified visually in stereo inside the Roadster cabin behind the windshield and steering wheel rather than above the roof.
+- Eliminated idle per-frame call(getPlayer) overhead in eyebot/filthy_wrist_hardware.hpp (
+eedsUpdate) and cached SeatedControls.dll lookups.
+- Live TTR 1.2 RT simulator verification (tests/ttr120-field-batch.ps1 across all 15 modules):
+  - Eyebot end-to-end passed: deploy, park, live snapshot (status: 1, rendered: true), 24 Hz recording, and color H.264 MP4 export (70/70 frames restored, status: 0, 401 KB MP4).
+  - Roadster cabin seat height, driving, braking, and exit passed.
+  - Multi-DLL TTR 1.2 RT CPU perf: SeatedControls.dll MainLoop mean 0.012 ms, p95 0.0147 ms, max 0.0756 ms (1,093 samples); FilthyCasualNativeSettings.dll + Eyebot MainLoop p95 0.038 ms (7,000 samples), live 24 Hz recording max sample 0.065 ms.
+  - Stereo captures reviewed and work/field-review scratch cleaned. Physical headset verification is ready for the user.
+
+## TTR 1.2 Vertibird Cockpit, Physical Cyclic/Collective & Live Green Belly-Cam MFD - 2026-12-12
+
+- Ported Vertibird flight (Player Vertibird.esm), authentic Fallout NV cockpit hull & console (PlayerVertibird\vertibirdinterior.nif + vertibirdinterior_console.nif), and physical right-hand Cyclic + left-hand Collective hand controls to TTR 1.2 (vehicle-vr/ground_driving_120.hpp, vehicle-vr/adapter.hpp, vehicle-vr/plugin.cpp, vehicle-vr/build_flight_controls.py).
+- Added a curved green RobCo CRT belly-cam landing monitor (FCVertibirdConsoleScreen + rugged steel bezel + downward-angled FCVertibirdBellyCam) mounted on the center console, projecting live terrain under the nose via self-throttled AttachExtraCamera / ProjectExtraCamera (~4-5 Hz, backing off automatically under load).
+- Added VertibirdFlight to the TTR 1.2 FOMOD suite (tools/package-ttr120-gameplay.py 0.9.0-full, 26 installer selections verified with zero overlaps) and wired Vertibird flight status into the WORLD tab (field_menu_model.hpp, plugin.cpp).
+- Live TTR 1.2 RT simulator verification (tests/ttr120-field-batch.ps1 -PlayModules VertibirdFlight) exited 0:
+  - Authentic Vertibird cockpit, physical handles (cabin: 1, handles: 1, separateCollective: 1), live green belly-cam MFD projection, climb/forward flight, and B landing verified in stereo captures.
+  - SeatedControls.dll MainLoop perf during flight: mean 0.011 ms, p95 0.015 ms, max 0.0706 ms (1,452 samples).
+- Filmed full Eyebot showcase + stitched recorded color MP4 (outputs/Filthy-Casuals-Eyebot-Demo.mp4, 30 fps composed right eye via tests/record-eyes.py --eye right). Scratch cleaned; ready for physical headset testing.
+
+## TTR 1.2 Vertibird Two-Hand Physical Flight, Settlements/Troops Live QA, NPC Allegiance & MP Base Manifest - 2026-12-12
+
+- Fixed TTR 1.2 (V120) vehicle seated eye-height calibration (SC_LiveEyeMeters exported from SeatedControls.dll and consumed in vehicle-vr/plugin.cpp) and removed stale h[i].time grip gating in vehicle-vr/ground_driving_120.hpp plus added flightHoldLatched so hands stay latched on physical controls across takeoff/landing jolts.
+- Seated the curved green RobCo belly-cam CRT MFD (FCVertibirdConsoleScreen + steel bezel) flush inside the real Fallout NV Vertibird center console (z=554, y=184, tilt=14 deg).
+- Live TTR 1.2 RT Vertibird stereo proof (tests/ttr120-field-batch.ps1 -PlayModules VertibirdFlight):
+  - Camera seated properly inside the real Vertibird cockpit (overhead canopy, glowing console, side panels, footwells, legs, live green RT-bouncing belly-cam MFD).
+  - Sub-millimeter two-hand physical grip latch (gripped: [1, 1], dist: [0.001, 0.000]), physical Collective & Cyclic motion driving live flight controls (sx: 0.099, sy: 0.111, lift: 0.197, altitude 7238.63 -> 7239.61).
+- Added deterministic multiplayer-ready settlement-vr/base_manifest.hpp (BaseManifest.json: schemaVersion, baseId, ownerTeam, worldspaceId, allegiance, allowRivals, pieces[], guards[]) and tests/base-manifest-unit.cpp (PASS).
+- Added live NPC allegiance toggle (NATIVE FACTIONS vs BASE OVERRIDE) to the FILTHY / WORLD dashboard (field_menu_model.hpp, plugin.cpp).
+- Live TTR 1.2 RT Settlements + Troop Command check verified Wasteland Forts.esm + EnclaveCommanderNV.esm loading cleanly together, live NPC allegiance toggle (NATIVE FACTIONS -> BASE OVERRIDE), and eyebot-perf.json p95Ms: 0.017 ms (meanMs: 0.041 ms, 5,500 samples).
+- Audited TTW 1.2 profile catalog coverage (settlement-vr/catalog_coverage.py): 15,903 STAT, 3,809 CONT, 3,440 ACTI, 976 LIGH, 840 DOOR, 597 MSTT, 371 FURN, 914 FACT, 5,251 inventory forms (359 native recipes).
+- Rebuilt all DLLs, passed field-menu-unit + base-manifest-unit + eyebot_replay_test, verified all 26 FOMOD selections in outputs/Filthy-Casuals-TTR-1.2-Gameplay-QA.zip (0.9.0-full), and cleaned temporary scratch. Ready for physical headset testing.

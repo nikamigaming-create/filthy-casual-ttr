@@ -22,7 +22,7 @@ def board_uvs(corners,lo,hi,face_axes):
     return [tuple(WOOD_UV_CENTER+np.array([q[along]-center[along],q[across]-center[across]])*WOOD_TEXELS_PER_UNIT/256.) for q in corners]
 
 
-def create(assets,wood_raw,hull_raw):
+def create(assets,wood_raw,hull_raw,boxes_override=None):
     N=assets.N
     wood=assets.read_nif(wood_raw);hulls=assets.read_nif(hull_raw)
     donor=next(n for n in wood.get_global_iterator() if isinstance(n,N.NiTriBasedGeom))
@@ -38,6 +38,7 @@ def create(assets,wood_raw,hull_raw):
     for j,y in enumerate((-16.,-8.,0.,8.,16.)):
         boxes.append((f"FootDivider{j}",(-6.,y-.8,2.),(6.,y+.8,6.)))
         boxes.append((f"OpenGuide{j}",(-1.,y-.8,76.),(6.,y+.8,80.)))
+    if boxes_override is not None: boxes=boxes_override
     shapes=[]
     for name,lo,hi in boxes:
         lo=np.array(lo);hi=np.array(hi)

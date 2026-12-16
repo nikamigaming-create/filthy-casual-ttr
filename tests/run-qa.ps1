@@ -1,4 +1,4 @@
-param([Parameter(Mandatory)][string]$Test, [int]$MaxSeconds=180, [switch]$DesktopLaunch)
+param([Parameter(Mandatory)][string]$Test, [int]$MaxSeconds=180, [switch]$DesktopLaunch, [switch]$NativeRender, [switch]$NativeUpscaler, [switch]$WornWrist)
 $ErrorActionPreference='Stop'
 . "$PSScriptRoot\runtime-helpers.ps1"
 if(Get-Process FalloutNV -ErrorAction SilentlyContinue | Where-Object {!$_.HasExited}){throw 'A game is already running; refusing to start another'}
@@ -9,21 +9,36 @@ $parseTokens=$null;$parseErrors=$null
 if($parseErrors){throw ($parseErrors|Out-String)}
 $started=[DateTime]::UtcNow
 $qaId=0
+$launcher=if($NativeUpscaler){"launch-simulator-upscaler.cmd"}elseif($NativeRender){"launch-simulator-native-render.cmd"}else{"launch-simulator.cmd"}
 $moIni='D:\TTWVR\MO2\ModOrganizer.ini'
 $originalProfile=[regex]::Match([IO.File]::ReadAllText($moIni),'(?m)^selected_profile=.*$').Value
 . "$PSScriptRoot\shared-ttr-state.ps1"
 $nativeState=Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'My Games\FalloutNV\TTWVR.state'
+$nativeLog=Join-Path (Split-Path $nativeState) 'TTWVR.log'
+if(Test-Path -LiteralPath $nativeLog){
+    $runtime=Select-String -LiteralPath $nativeLog -SimpleMatch 'OpenXR: runtime ' | Select-Object -First 1
+    if($runtime -and $runtime.Line -notmatch 'bvr-xrsim'){
+        $trackingDir=Join-Path $script:Repo 'work\tracking'
+        New-Item -ItemType Directory -Force -Path $trackingDir | Out-Null
+        Copy-Item -LiteralPath $nativeLog -Destination (Join-Path $trackingDir 'TTWVR-headset.log') -Force
+    }
+}
 $nativeSnapshot=Backup-TtrSharedState $nativeState (Join-Path $script:Repo 'work\qa-shared-state')
 try {
+    if ($WornWrist -and $nativeSnapshot.Present) {
+        $stateText = [IO.File]::ReadAllText($nativeState)
+        $wristState = [regex]::Replace($stateText, '(?m)(^\[SavedWristBoy\]\r?\n1=)hud(?=\r?$)', '${1}pipboy')
+        if ($wristState -ne $stateText) { [IO.File]::WriteAllText($nativeState, $wristState) }
+    }
     $pending=Join-Path $script:Session 'game-command.txt'
     if(Test-Path -LiteralPath $pending){Remove-Item -LiteralPath $pending}
     if($DesktopLaunch){
         # Steam registered in the ordinary desktop session is invisible to the
         # packaged automation registry view. Let the existing desktop shell
         # start this fixed local file; do not restart Steam inside automation.
-        Start-Process -FilePath 'explorer.exe' -ArgumentList ('"'+$script:Repo+'\launch-simulator.cmd"') | Out-Null
+        Start-Process -FilePath 'explorer.exe' -ArgumentList ('"'+$script:Repo+'\'+$launcher+'"') | Out-Null
     }else{
-        Start-Process -FilePath 'cmd.exe' -ArgumentList ('/d /c ""'+$script:Repo+'\launch-simulator.cmd""') -WindowStyle Hidden | Out-Null
+        Start-Process -FilePath 'cmd.exe' -ArgumentList ('/d /c ""'+$script:Repo+'\'+$launcher+'""') -WindowStyle Hidden | Out-Null
     }
     $deadline=[DateTime]::UtcNow.AddSeconds(65)
     do {

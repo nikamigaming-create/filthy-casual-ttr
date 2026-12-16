@@ -1,0 +1,19 @@
+ref fcFreeSetting
+ref fcEnabled
+ref fcCatalog
+begin function {}
+if eval (GetModIndex "Filthy City Plans.esp") < 255
+  let fcFreeSetting := GetFormFromMod "Filthy City Plans.esp" "000901"
+  let fcEnabled := GetFormFromMod "Filthy City Plans.esp" "000900"
+  if eval fcEnabled && fcFreeSetting && (GetGlobalValue fcEnabled) == 1 && (GetGlobalValue fcFreeSetting) == 1
+    let fcCatalog := CompileScript "FilthyCasual/City/FreeCatalog.txt"
+    if fcCatalog
+      SetFunctionValue (Call fcCatalog 0)
+    endif
+    return
+  endif
+endif
+SpawningMarker.MoveTo player
+set aaaWFBuildGround to 1
+SetFunctionValue (Call aaaWFBuildCatFN 0)
+end

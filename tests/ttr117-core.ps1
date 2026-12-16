@@ -1,3 +1,4 @@
+param([switch]$Showcase)
 $ErrorActionPreference='Stop'
 Start-Sleep -Seconds 12
 $script:CaptureNativePath='D:\TTWVR\MO2\mods\TTWVR 1.1.7 - Compatibility Test\NVSE\Plugins\TTWVR.dll'
@@ -8,6 +9,24 @@ Send-Game @('load SC_QA_fixture')|Out-Null;Start-Sleep -Seconds 5
 for($i=0;$i -lt 3 -and (Get-Addon).menu;$i++){Send-XR @('btn a press 180');Start-Sleep -Milliseconds 400}
 Park-Hands
 $originalHeight=(Get-Addon).heightOffset
+if ($Showcase) {
+    Send-Game @('player.AddItem Weap10mmPistol 1 1', 'player.AddItem Ammo10mm 60 1', 'sc_weapons') | Out-Null
+    Start-Sleep -Milliseconds 300
+    Send-Game 'sc_pick 0000434F' | Out-Null
+    Start-Sleep -Seconds 1
+    Assert-Equal (Get-Addon).weaponHand 1 'Native pistol is held in the right hand'
+    if ((Get-Addon).manualReload) { Send-Game 'sc_reload' | Out-Null }
+    Send-XR @('head to 0 1.10 0 0 -15 0 600','hand r to grip .14 .93 -.39 0 8 0 750')
+    Start-Sleep -Seconds 1
+    Send-Game 'player.SetCurrentAmmoRounds 1' | Out-Null
+    Send-XR 'trigger r pull 220'
+    Start-Sleep -Seconds 2
+    Assert-Equal (Get-Native 'player.GetCurrentAmmoRounds') 12 'Native automatic reload fills the pistol'
+    Send-XR 'trigger r pull 220'
+    Start-Sleep -Milliseconds 600
+    Assert-Equal (Get-Native 'player.GetCurrentAmmoRounds') 11 'Pistol fires from the reloaded magazine'
+    return
+}
 Send-Game @('sc_weapons')|Out-Null;Start-Sleep -Milliseconds 350
 $a=Get-Addon;$form=$a.previews[0].form
 Touch-Slot 0 1|Out-Null;Start-Sleep -Milliseconds 800

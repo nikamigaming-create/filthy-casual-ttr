@@ -1,0 +1,26 @@
+ref horse
+ref model
+begin function {}
+    if player.IsInInterior
+        return
+    endif
+    let model := GetFormFromMod "Filthy Casual Buttercup.esp" "000800"
+    if eval !model
+        return
+    endif
+    let horse := player.AuxVarGetRef "_FCButtercup"
+    if eval horse && (IsFormValid horse)
+        if eval horse.GetBaseObject != model || horse.GetDead
+            return
+        endif
+        horse.MoveTo player 150 150 0
+    else
+        let horse := player.PlaceAtMe model 1 220 0
+        if eval !horse
+            return
+        endif
+        player.AuxVarSetRef "_FCButtercup" horse
+    endif
+    horse.SetRestrained 1
+    SetFunctionValue horse
+end

@@ -4,10 +4,6 @@ Start with TTR already working in VR through Mod Organizer 2, including its
 xNVSE, JIP LN NVSE and other upstream requirements. This addon does not install
 the original games or TTR. [Overview](../README.md) Â· [Controls](CONTROLS-EDITOR.md).
 
-## Candidate limitations
-
-RC6 is a local TTR 1.1.7 test candidate. World shadows and volumetrics are withdrawn after strobing; the wrist flashlight remains available. Car road-contact verification is unresolved. This is not a fully accepted public release.
-
 ## Supported base
 
 This build targets upstream **TTR 1.1.7** and accepts only TTWVR.dll SHA-256:
@@ -27,22 +23,9 @@ The prior TTR 1.1.2 host needs [Filthy Casuals beta 1](https://github.com/nikami
 
 ## Install or update
 
-1. Quit the game. Back up your personal `SeatedControls.ini` when updating.
-2. In MO2 choose **Install a new mod from an archive**, selecting
-   the current Filthy Casual TTR release ZIP (or the supplied local test ZIP).
-3. Enable **Filthy Casual TTR** below the base TTR mod in the left pane, so the
-   addon wins its own file conflicts. Leave base TTR and its dependencies enabled.
-4. Preserve the personal INI, especially height and reload preferences.
-5. Start your headset/runtime normally and use the same working TTR executable
-   entry in MO2. No new launcher or global OpenXR registration is required.
-
-The current ZIP includes the optional Vehicles DLL and local import recipes.
-Driving, Flight and Riding remain separate opt-ins and require their original
-dependencies. See [vehicle installation](../vehicle-vr/INSTALL.md). Pool is not
-included. The legacy
-`Filthy Casual Reload Parts.esp` and original carrier are retained for existing
-saves: keep the ESP if your saves already depend on it. Current native TTR owns
-world-magazine creation and save records; the old addon drop hooks stay disabled.
+1. In MO2, install the **Filthy Casual TTR ZIP** as one mod and enable it below TTR and any [optional vehicle dependencies](../vehicle-vr/INSTALL.md).
+2. If updating, keep your personal INIs and controller profiles. Leave one Filthy core enabled. Keep `Filthy Casual Reload Parts.esp` enabled if an existing save uses it.
+3. Launch your usual TTR entry. Open **FILTHY → Features** on either Pip-Boy screen and enable the features you want.
 
 ## Files that must remain together
 
@@ -56,7 +39,6 @@ meshes/FilthyCasual/tutorial.nif
 textures/FilthyCasual/Tutorial/
 meshes/FilthyCasual/wrist-beam.nif
 textures/FilthyCasual/lamp-*.dds
-textures/FilthyCasual/wrist-beam.dds
 tools/controls-editor.html
 ```
 
@@ -67,19 +49,31 @@ runtime, personal save or machine-specific launcher is included.
 
 ## First use
 
+**Playing seated? Calibrate with TTR's zombie pose first.** Keep your character
+on foot and sit where you'll play. Reach both arms straight forward at shoulder
+height and hold both triggers until TTR calibrates.
+
+With **Seated Height** enabled, open **Filthy** on your Pip-Boy or Wrist-Boy.
+Select **Seated height**, highlight **Height adjustment**, then move the right
+stick left or right. Press **B** to back out. Changes save automatically.
+
+Adjust again from the driver's seat of a car and from the pilot seat of the
+Vertibird. Each seat context has its own saved height. The on-foot, car and
+Vertibird heights are restored automatically when you switch contexts or restart.
+
+Open **Settings → Hands and walking → Movement zones** to tune the left stick.
+Turn Movement zones on, then adjust **Walk starts at**, **Run starts at**, and
+**Sprint starts at**. Enable Sprint in Feature Selection to use the sprint zone.
+
 Hold the opposite separate thumbrest and double-tap the right thumbrest for
 weapons or left for consumables. Touch a preview; it goes to the right hand.
 The center cap clears the hand. B closes. A deliberate right-grip squeeze returns
 holding behavior to TTR. Stimpaks use native trigger plus body stab. Ordinary food
 in sticky mode can be brought to the mouth; A/X stows it without eating.
 
-Tap left-stick click to switch manual/automatic reload. Double-click it for the
-optional tutorial; hold it for one second for seated height. Hold both grips
-before clicking for native Wait. The headset Menu button stays with the runtime.
-In seated-height settings:
-A calibrates, right stick adjusts, B saves for next run, Y toggles routine hints.
-Click the left stick there to open the RobCo controls editor. Fixed recovery:
-physical left Menu + right stick click for one second.
+Click the left stick for TTR’s native Wait. On the full Pip-Boy, point at **FILTHY** and press the right trigger. Use the **Filthy** tab for reload,
+the weapon tutorial, feature selection and Controller mapping. On the worn
+Wrist-Boy, hold the right trigger and squeeze the right grip to advance categories. Inside FILTHY, squeeze the right grip by itself to change pages. On the full Pip-Boy, hold the right trigger with right or left grip to change category. [Device controls](NATIVE-SETTINGS.md).
 
 Profiles are separate from game saves:
 `%LOCALAPPDATA%\FilthyCasualTTR\Controls\profile-1.fcp` through `profile-8.fcp`.
@@ -102,19 +96,4 @@ particles and a timed glass decal. This release candidate includes the glass plu
 Both are included in the core archive. See [settings and test steps](SPRINT-WRIST-LIGHT.md).
 Keep your existing INI when updating; missing keys use defaults. Do not overwrite
 your saved preferences with the archive defaults just to add these features.
-## Current local candidate: 1.8.0-beta.4-rc.4
-
-Install the complete RC2 archive through MO2. Keep your existing INI, feature
-selection file and controller profiles when updating. Enable the included
-`Filthy Casual Controls Book.esp`, `Filthy Casual Glass.esp`, and
-`Filthy Casual Reload Parts.esp`. They do not enable optional gameplay features
-by themselves; choose those on the RobCo feature screen.
-
-New installations start unchecked. Controller remapping and the controls book
-are separate choices. Pool, Workshop and Command are locked in this candidate.
-Normal drink-to-empty integration requires the included
-`NVSE/user_defined_functions/FilthyCasual/Empty*.txt` scripts. Install the whole
-archive, not just its DLL. The support logger remains a separate optional mod.
-
-See [book controls](CONTROLS-BOOK.md) and [final headset test](FINAL-TEST.md).
 

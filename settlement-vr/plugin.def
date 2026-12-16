@@ -8,3 +8,5 @@ FC_SettlementUI
 FC_SettlementPointer
 
 FC_SettlementAction
+FC_SettlementDesk
+FC_SettlementCrew

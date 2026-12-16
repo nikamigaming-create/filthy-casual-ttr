@@ -1,4 +1,5 @@
 int opponent
+int rules
 array_var aLP
 array_var aRefs
 array_var aSkips
@@ -13,6 +14,11 @@ ref fnDefaults
 ref fnBindings
 int i
 begin function {opponent}
+    if eval opponent < 0 || opponent > 11
+        return
+    endif
+    let rules := Floor (opponent / 4)
+    let opponent := opponent % 4
     if eval PlayerRef.AuxVarGetFlt "*_FC_PoolActive"
         return
     endif
@@ -50,6 +56,26 @@ begin function {opponent}
     let aLP["table"] := rTable
     let aLP["yaw"] := rTable.GetAngle Z
     let aLP["mode"] := 1 + opponent
+    let aLP["rules"] := rules
+    if eval rules == 1
+        let aLP["variantRack"] := CompileScript "FilthyCasualPool/NineRack.txt"
+        let aLP["resolveShot"] := CompileScript "FilthyCasualPool/NineResolve.txt"
+        if eval (aLP["variantRack"]) == 0 || (aLP["resolveShot"]) == 0
+            Print "FC Pool: nine-ball scripts failed to compile"
+            return
+        endif
+    elseif eval rules == 2
+        let aLP["variantRack"] := CompileScript "FilthyCasualPool/SnookerRack.txt"
+        let aLP["resolveShot"] := CompileScript "FilthyCasualPool/SnookerResolve.txt"
+        let aLP["respot"] := CompileScript "FilthyCasualPool/SnookerRespot.txt"
+        let aLP["legalTarget"] := CompileScript "FilthyCasualPool/SnookerLegal.txt"
+        let aLP["paintBall"] := CompileScript "FilthyCasualPool/SnookerPaint.txt"
+        let aLP["snookerPainted"] := ar_List 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+        if eval (aLP["variantRack"]) == 0 || (aLP["resolveShot"]) == 0 || (aLP["respot"]) == 0 || (aLP["legalTarget"]) == 0 || (aLP["paintBall"]) == 0
+            Print "FC Pool: six-red snooker scripts failed to compile"
+            return
+        endif
+    endif
     let aLP["difficulty"] := 5
     let aLP["notice"] := ""
     let aLP["turn"] := 0
@@ -58,6 +84,8 @@ begin function {opponent}
     let aLP["opponentName"] := "Practice"
     if eval opponent == 2
         let aLP["opponentName"] := "Solo Trick Shots"
+    elseif eval opponent == 3
+        let aLP["opponentName"] := "Player 2"
     endif
 
     if eval opponent == 1
@@ -158,9 +186,17 @@ begin function {opponent}
     rBall.Disable
     rBall.MoveTo rTable
     Call (aLP["rack"]) aLP
+    if eval rules > 0
+        Call (aLP["variantRack"]) aLP
+    endif
     Call (aLP["clearTable"]) aLP
+    if eval (player.GetItemCount (StringToRef "00004346")) <= 0
+        player.AddItem (StringToRef "00004346") 1 1
+        player.EquipItem (StringToRef "00004346") 0 1
+        player.SetWeaponOut 0
+    endif
     let aLP["breakShot"] := 0
-    if eval opponent == 1
+    if eval opponent == 1 || opponent == 3
         let aLP["breakShot"] := 1
     endif
     let aLP["vrEnd"] := 0

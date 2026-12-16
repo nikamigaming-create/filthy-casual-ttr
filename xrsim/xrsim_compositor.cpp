@@ -20,6 +20,7 @@
 // This tool must never become the pacing bug it was built to find.
 
 #include "xrsim_internal.h"
+#include "desktop_eye.hpp"
 
 #include <d3dcompiler.h>
 #include <wincodec.h>
@@ -171,7 +172,7 @@ void publish_video(const EncodeJob& job,const SimSubmission& sub) {
     for(uint32_t y=0;y<job.height;y++)for(unsigned eye=0;eye<2;eye++)
         memcpy(pixels+(size_t(y)*job.width*2+eye*job.width)*4,job.pixels[eye].data()+size_t(y)*job.width*4,job.width*4);
     LARGE_INTEGER qpc,freq;QueryPerformanceCounter(&qpc);QueryPerformanceFrequency(&freq);
-    videoView->magic=0x53435631;videoView->version=1;videoView->width=job.width*2;videoView->height=job.height;
+    videoView->magic=0x53435631;videoView->version=2;videoView->width=job.width*2;videoView->height=job.height;
     videoView->stride=job.width*8;videoView->pid=GetCurrentProcessId();videoView->frame=sub.frameIndex;
     uint32_t projectionViews=0;
     for(uint32_t i=0;i<sub.layerCount;i++)
@@ -476,16 +477,18 @@ void compositor_init(ID3D11Device* device, ID3D11DeviceContext* context) {
 
     D3D11_RASTERIZER_DESC rd{};
     rd.FillMode = D3D11_FILL_SOLID;
-    rd.CullMode = D3D11_CULL_NONE; // a quad may face away and must still show
+    rd.CullMode = D3D11_CULL_NONE; // Quad facing is evaluated per eye in world space.
     device->CreateRasterizerState(&rd, &g_raster);
 
     g_encodeRunning.store(true);
     g_encodeThread = std::thread(encode_thread_proc);
+    desktop_eye::start();
     g_ready = true;
     XRSIM_LOG("xrsim: compositor ready");
 }
 
 void compositor_shutdown() {
+    desktop_eye::stop();
     if(videoView){UnmapViewOfFile(videoView);videoView=nullptr;}
     if(videoMap){CloseHandle(videoMap);videoMap=nullptr;}
     if (g_encodeRunning.exchange(false)) {
@@ -567,6 +570,10 @@ void compose_eye(int eye, const SimSubmission& sub, std::vector<LayerStat>& stat
     for (uint32_t li = 0; li < sub.layerCount; ++li) {
         const SimLayer& L = sub.layers[li];
         if (li >= stats.size()) stats.resize(li + 1);
+        Pose base = pose_identity();
+        bool tracked = true;
+        if (auto* space = space_get(L.space); space && !space_pose(*space, sub.snap, base, tracked))
+            continue;
 
         if (L.type == XR_TYPE_COMPOSITION_LAYER_PROJECTION) {
             stats[li].kind = "projection";
@@ -587,7 +594,7 @@ void compose_eye(int eye, const SimSubmission& sub, std::vector<LayerStat>& stat
             // The rotation that carries an eye-space ray into the layer's frame.
             // This is what makes a pose or fov mismatch VISIBLE rather than
             // merely inferable.
-            const Pose layerPose = from_xr(v.pose);
+            const Pose layerPose = pose_mul(base, from_xr(v.pose));
             const Quat qRel = quat_norm(quat_mul(quat_conj(layerPose.q), eyeWorld.q));
             c.qRel[0] = qRel.x; c.qRel[1] = qRel.y; c.qRel[2] = qRel.z; c.qRel[3] = qRel.w;
             c.quadParams[0] = 0.0f;
@@ -603,9 +610,13 @@ void compose_eye(int eye, const SimSubmission& sub, std::vector<LayerStat>& stat
             continue;
         }
 
-        // --- quad layer ---
+        // OpenXR quads face local +Z. Drawing the reverse side exposes
+        // detached UI through the back of world geometry such as the Pip-Boy.
         if (L.eyeVisibility == XR_EYE_VISIBILITY_LEFT && eye != 0) continue;
         if (L.eyeVisibility == XR_EYE_VISIBILITY_RIGHT && eye != 1) continue;
+        const Pose quadWorld = pose_mul(base, from_xr(L.pose));
+        const Vec3 normal = quat_rotate(quadWorld.q, Vec3{0.0f, 0.0f, 1.0f});
+        if (v3_dot(normal, v3_sub(eyeWorld.p, quadWorld.p)) <= 0.0f) continue;
 
         uint32_t tw = 0, th = 0;
         ID3D11Texture2D* tex = swapchain_last_image(L.sub.swapchain, &tw, &th);
@@ -613,22 +624,15 @@ void compose_eye(int eye, const SimSubmission& sub, std::vector<LayerStat>& stat
         ID3D11ShaderResourceView* srv = nullptr;
         if (FAILED(g_device->CreateShaderResourceView(tex, nullptr, &srv))) continue;
 
-        SimSpace* space = space_get(L.space);
-        Pose base = pose_identity();
-        bool tracked = true;
-        if (space) space_pose(*space, sub.snap, base, tracked);
-        const Pose quadWorld = pose_mul(base, from_xr(L.pose));
-
         // Corners are +/-1 in the shader, so scale by the HALF extent.
         Mat4 model = mat4_identity();
         {
             const Quat q = quadWorld.q;
             const Vec3 rx = quat_rotate(q, Vec3{L.size.width * 0.5f, 0.0f, 0.0f});
             const Vec3 ry = quat_rotate(q, Vec3{0.0f, L.size.height * 0.5f, 0.0f});
-            const Vec3 rz = quat_rotate(q, Vec3{0.0f, 0.0f, 1.0f});
             model.m[0][0] = rx.x; model.m[0][1] = rx.y; model.m[0][2] = rx.z;
             model.m[1][0] = ry.x; model.m[1][1] = ry.y; model.m[1][2] = ry.z;
-            model.m[2][0] = rz.x; model.m[2][1] = rz.y; model.m[2][2] = rz.z;
+            model.m[2][0] = normal.x; model.m[2][1] = normal.y; model.m[2][2] = normal.z;
             model.m[3][0] = quadWorld.p.x;
             model.m[3][1] = quadWorld.p.y;
             model.m[3][2] = quadWorld.p.z;
@@ -749,19 +753,37 @@ std::string build_json(const SimSubmission& sub, const std::vector<LayerStat>& s
                                             : sp->refType == XR_REFERENCE_SPACE_TYPE_STAGE ? "stage"
                                                                                            : "local");
         if (isProj) {
+            Pose base = pose_identity();
+            bool tracked = true;
+            if (sp) space_pose(*sp, sub.snap, base, tracked);
+            const auto angle = [](const Quat& submitted, const Quat& eye) {
+                const auto delta = quat_norm(quat_mul(quat_conj(submitted), eye));
+                return rad2deg(2.f * atan2f(sqrtf(delta.x*delta.x + delta.y*delta.y + delta.z*delta.z),
+                                           fabsf(delta.w)));
+            };
+            const auto local = from_xr(L.views[0].pose);
+            const auto world = pose_mul(base, local);
+            const auto rightWorld = pose_mul(base, from_xr(L.views[1].pose));
+            const float leftEyeOriginDelta = v3_len(v3_sub(world.p, eyeW[0].p));
+            const float rightEyeOriginDelta = v3_len(v3_sub(rightWorld.p, eyeW[1].p));
             sprintf_s(buf, "    {\"i\": %u, \"type\": \"projection\", \"space\": \"%s\", "
                            "\"viewCount\": %u, \"fovDeg\": {\"l\": %.3f, \"r\": %.3f, \"u\": %.3f, "
-                           "\"d\": %.3f}, \"pixelsCoveredL\": %u, \"pixelsCoveredR\": %u}%s\n",
+                           "\"d\": %.3f}, \"poseDeltaDeg\": %.3f, \"localPoseDeltaDeg\": %.3f, "
+                           "\"eyeOriginDeltaM\": [%.5f, %.5f], "
+                           "\"pixelsCoveredL\": %u, \"pixelsCoveredR\": %u}%s\n",
                       i, spaceName, L.viewCount, rad2deg(L.views[0].fov.angleLeft),
                       rad2deg(L.views[0].fov.angleRight), rad2deg(L.views[0].fov.angleUp),
-                      rad2deg(L.views[0].fov.angleDown), st.pixelsCovered[0], st.pixelsCovered[1],
+                      rad2deg(L.views[0].fov.angleDown), angle(world.q, eyeW[0].q), angle(local.q, eyeW[0].q),
+                      leftEyeOriginDelta, rightEyeOriginDelta, st.pixelsCovered[0], st.pixelsCovered[1],
                       (i + 1 < sub.layerCount) ? "," : "");
         } else {
             sprintf_s(buf, "    {\"i\": %u, \"type\": \"quad\", \"space\": \"%s\", "
                            "\"sizeM\": [%.4f, %.4f], \"pose\": [%.4f, %.4f, %.4f], "
+                           "\"orientation\": [%.6f, %.6f, %.6f, %.6f], "
                            "\"premultiplied\": %s, \"pixelsCoveredL\": %u, \"pixelsCoveredR\": %u}%s\n",
                       i, spaceName, L.size.width, L.size.height, L.pose.position.x,
                       L.pose.position.y, L.pose.position.z,
+                      L.pose.orientation.x, L.pose.orientation.y, L.pose.orientation.z, L.pose.orientation.w,
                       ((L.flags & XR_COMPOSITION_LAYER_BLEND_TEXTURE_SOURCE_ALPHA_BIT) &&
                        !(L.flags & XR_COMPOSITION_LAYER_UNPREMULTIPLIED_ALPHA_BIT)) ? "true" : "false",
                       st.pixelsCovered[0], st.pixelsCovered[1],
@@ -874,7 +896,8 @@ void compositor_on_end_frame(const SimSubmission& sub, bool capture) {
     // without a requested screenshot (TTWVR shares resources across devices).
     if (g_ctx) g_ctx->Flush();
     const bool video=g.videoCapture.load();
-    if ((!capture&&!video) || !g_ready || g_disabled) return;
+    const bool mirror=desktop_eye::due();
+    if ((!capture&&!video&&!mirror) || !g_ready || g_disabled) return;
     if (!ensure_targets(g.captureWidth.load(), g.captureHeight.load())) {
         XRSIM_LOG_ONCE("xrsim: capture targets could not be created - captures disabled");
         g_disabled = true;
@@ -885,9 +908,14 @@ void compositor_on_end_frame(const SimSubmission& sub, bool capture) {
     save_state(saved);
 
     std::vector<LayerStat> stats(sub.layerCount);
-    for (int eye = 0; eye < 2; ++eye) compose_eye(eye, sub, stats);
+    if(capture||video)compose_eye(0,sub,stats);
+    compose_eye(1,sub,stats);
 
     restore_state(saved);
+
+    if(mirror&&!desktop_eye::present(g_device,g_ctx,g_eyeRt[1],g_rtW,g_rtH))
+        XRSIM_LOG("Composed desktop preview stopped after a DXGI error");
+    if(!capture&&!video)return;
 
     // Readback happens inline, on a capture frame only. It stalls the pipeline
     // for a few milliseconds, which is the right trade: a capture that

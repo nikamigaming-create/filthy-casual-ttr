@@ -33,7 +33,8 @@ inline void release(void* node){if(node&&!InterlockedDecrement(&field<LONG>(node
 inline void update(void* node){static unsigned char data[12]{};reinterpret_cast<void(__thiscall*)(void*,const void*,unsigned)>(field<void**>(node,0)[0xA4/4])(node,data,0);}
 inline void moveParent(void* node,void* target){
  retain(node);auto old=parent(node);if(old)reinterpret_cast<void(__thiscall*)(void*,void*)>(field<void**>(old,0)[0xE8/4])(old,node);
- reinterpret_cast<void(__thiscall*)(void*,void*,bool)>(field<void**>(target,0)[0xDC/4])(target,node,true);release(node);
+ if(target)reinterpret_cast<void(__thiscall*)(void*,void*,bool)>(field<void**>(target,0)[0xDC/4])(target,node,true);
+ release(node);
 }
 // NiGeometry::geometryData B8; NiGeometryData vertices 20 / count 08.
 // Cache the authored rigid mesh bounds once. Hit-test in each mesh's actual
@@ -73,11 +74,14 @@ inline bool setWorld(void* node,const Transform& wanted){
 }
 struct WorldPin {
  void* node=nullptr;void* home=nullptr;void* anchor=nullptr;
- bool attach(void* source){
-  if(!source||!parent(source))return false;auto dest=parent(source);while(parent(dest))dest=parent(dest);
+ bool attach(void* source,bool keepParent=false){
+  if(!source||!parent(source))return false;
+  auto dest=parent(source);
+  if(!keepParent)while(parent(dest))dest=parent(dest);
   auto pose=world(source);node=source;home=parent(source);anchor=dest;retain(node);retain(home);retain(anchor);
-  moveParent(node,anchor);return setWorld(node,pose);
+  if(!keepParent&&anchor!=home)moveParent(node,anchor);
+  return setWorld(node,pose);
  }
- void restore(){if(!node)return;moveParent(node,home);release(anchor);release(home);release(node);node=home=anchor=nullptr;}
+ void restore(){if(!node)return;if(anchor!=home)moveParent(node,home);release(anchor);release(home);release(node);node=home=anchor=nullptr;}
 };
 }

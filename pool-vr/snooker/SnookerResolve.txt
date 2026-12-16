@@ -1,0 +1,109 @@
+array_var gameState
+array_var balls
+array_var ball
+array_var pots
+int target
+int first
+int iBall
+int value
+int scored
+int penalty
+int foul
+int nColour
+int redsLeft
+int clearedBlack
+int shooter
+begin function {gameState}
+    if eval (gameState["shotPending"]) == 0
+        return
+    endif
+    let gameState["shotPending"] := 0
+    let gameState["breakShot"] := 0
+    let balls := gameState["balls"]
+    let pots := gameState["pots"]
+    let target := gameState["ballOn"]
+    let shooter := gameState["turn"]
+    let first := gameState["firstHit"]
+    let foul := (Call (gameState["legalTarget"]) gameState first) == 0 || (pots[0]) >= 0 || (gameState["offTable"])
+    let penalty := GetMaxOf 4 (GetMaxOf (first - 5) (target - 5))
+    let iBall := 1
+    while iBall <= 12
+        let ball := balls[iBall]
+        if eval iBall <= 6 && (ball[4])
+            let redsLeft += 1
+        endif
+        if eval (pots[iBall]) >= 0
+            let value := GetMaxOf 1 (iBall - 5)
+            let penalty := GetMaxOf penalty value
+            if eval (Call (gameState["legalTarget"]) gameState iBall) == 0 || (target == 2 && iBall != first)
+                let foul := 1
+            endif
+            if eval iBall >= 7
+                let nColour += 1
+            endif
+            let scored += value
+        endif
+        let iBall += 1
+    loop
+    if eval nColour > 1
+        let foul := 1
+    endif
+    let iBall := 12
+    while iBall >= 7
+        if eval (pots[iBall]) >= 0 && (target < 7 || foul)
+            Call (gameState["respot"]) gameState iBall
+        endif
+        let iBall -= 1
+    loop
+    if eval foul
+        if eval shooter
+            let gameState["pointsA"] += penalty
+        else
+            let gameState["pointsB"] += penalty
+        endif
+        let gameState["notice"] := "Foul. Penalty points to opponent."
+        if eval (pots[0]) >= 0
+            let gameState["inhand"] := 1
+        endif
+    elseif eval scored > 0
+        if eval shooter
+            let gameState["pointsB"] += scored
+        else
+            let gameState["pointsA"] += scored
+        endif
+        let gameState["notice"] := "Legal pot. Shoot again."
+    else
+        let gameState["notice"] := "No pot."
+    endif
+    if eval target == 12 && (foul || scored > 0)
+        if eval (gameState["pointsA"]) != (gameState["pointsB"])
+            let gameState["finished"] := 1
+            let gameState["winner"] := (gameState["pointsB"]) > (gameState["pointsA"])
+            let gameState["notice"] := "Frame complete."
+            return
+        endif
+        let ball := balls[12]
+        if eval (ball[4]) == 0
+            Call (gameState["respot"]) gameState 12
+        endif
+        let gameState["inhand"] := 1
+        let ball := balls[0]
+        let ball[4] := 0
+        let gameState["notice"] := "Scores tied. Respotted black."
+        let clearedBlack := 1
+    elseif eval target >= 7
+        if eval foul == 0 && scored > 0
+            let gameState["ballOn"] := target + 1
+        endif
+    elseif eval target == 1 && foul == 0 && scored > 0
+        let gameState["ballOn"] := 2
+    elseif eval redsLeft
+        let gameState["ballOn"] := 1
+    else
+        let gameState["ballOn"] := 7
+    endif
+    if eval (foul || scored == 0 || clearedBlack) && ((gameState["mode"]) == 2 || (gameState["mode"]) == 4)
+        let gameState["turn"] := 1 - shooter
+    endif
+    let gameState["aiWait"] := 0
+end

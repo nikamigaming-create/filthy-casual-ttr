@@ -17,7 +17,7 @@ struct Geometry {
  Geometry(Geometry&& o) noexcept:vb(o.vb),ib(o.ib),declaration(o.declaration),stride(o.stride),vertices(o.vertices),triangles(o.triangles),base(o.base),topology(o.topology){o.vb=nullptr;o.ib=nullptr;o.declaration=nullptr;}
  ~Geometry(){if(vb)vb->Release();if(ib)ib->Release();if(declaration)declaration->Release();}
 };
-inline bool read(void* data,Geometry& out){
+inline bool read(void* data,Geometry& out,bool requireUV=false,bool requireColour=false){
  if(field<unsigned char>(data,0x39)&0x10)return false; // unverified compressed positions
  auto buffer=field<void*>(data,0x34);
  if(!buffer||field<unsigned>(buffer,0)!=0x10F017C||field<unsigned>(buffer,0x20)!=1||field<unsigned>(buffer,0x48)!=1)return false;
@@ -31,16 +31,20 @@ inline bool read(void* data,Geometry& out){
  if(topology!=D3DPT_TRIANGLELIST&&topology!=D3DPT_TRIANGLESTRIP)return false;
  D3DVERTEXELEMENT9 elements[MAXD3DDECLLENGTH+1]{};UINT count=MAXD3DDECLLENGTH+1;
  if(FAILED(declaration->GetDeclaration(elements,&count))||count>MAXD3DDECLLENGTH+1)return false;
- bool position=false;
+ bool position=false,uv=false,colour=false;
  for(UINT i=0;i<count&&elements[i].Stream!=0xFF;++i){
   const auto& e=elements[i];
   if(e.Usage==D3DDECLUSAGE_POSITION&&e.UsageIndex==0){
    if(e.Stream!=0||e.Method!=D3DDECLMETHOD_DEFAULT||(e.Type!=D3DDECLTYPE_FLOAT3&&e.Type!=D3DDECLTYPE_FLOAT4)||unsigned(e.Offset)+(e.Type==D3DDECLTYPE_FLOAT3?12u:16u)>stride)return false;
    position=true;
   }
+  if(e.Stream==0&&e.Method==D3DDECLMETHOD_DEFAULT&&e.UsageIndex==0){
+   if(e.Usage==D3DDECLUSAGE_TEXCOORD&&e.Type==D3DDECLTYPE_FLOAT2&&unsigned(e.Offset)+8<=stride)uv=true;
+   if(e.Usage==D3DDECLUSAGE_COLOR&&((e.Type==D3DDECLTYPE_FLOAT4&&unsigned(e.Offset)+16<=stride)||(e.Type==D3DDECLTYPE_D3DCOLOR&&unsigned(e.Offset)+4<=stride)))colour=true;
+  }
  }
  D3DVERTEXBUFFER_DESC vd{};D3DINDEXBUFFER_DESC id{};
- if(!position||FAILED(vb->GetDesc(&vd))||FAILED(ib->GetDesc(&id))||id.Format!=D3DFMT_INDEX16)return false;
+ if(!position||(requireUV&&!uv)||(requireColour&&!colour)||FAILED(vb->GetDesc(&vd))||FAILED(ib->GetDesc(&id))||id.Format!=D3DFMT_INDEX16)return false;
  unsigned indices=topology==D3DPT_TRIANGLELIST?triangles*3:triangles+2;
  if((static_cast<unsigned long long>(base)+vertices)*stride>vd.Size||indices*2>id.Size)return false;
  vb->AddRef();ib->AddRef();declaration->AddRef();out.vb=vb;out.ib=ib;out.declaration=declaration;

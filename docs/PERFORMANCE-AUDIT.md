@@ -1,3 +1,25 @@
+See the [RC20 TTR framework audit](FRAMEWORK-AUDIT.md) for the current runtime boundaries and migration findings.
+
+# RC19 menu and recorder audit
+
+| Domain | Implementation |
+| --- | --- |
+| Book, reload carriers, glass and optional world objects | Fallout plugin records and native assets |
+| Item-use events and recorder camera | NVSE scripts and native game commands |
+| Device pages | XML injected into TTR's existing Pip-Boy menu and textures drawn on its existing Wrist-Boy screen |
+| Category selection | An exact-build adapter for TTR's fixed three-category dispatcher. FILTHY has its own selection state and owns input until the category changes. |
+| Tracking, interaction and flashlight projection | Narrow runtime adapters for operations that need OpenXR, the scene graph or the renderer |
+
+Tab transitions do constant work over the three stock categories. The new
+input checks use atomic state and allocate no memory. Recorder camera scripts
+compile once and are called only for a snapshot, requested preview, or exported
+frame. The camera and its game commands now live together in
+`eyebot/recorder_camera.hpp`.
+
+The core and vehicle entry points still contain multiple gameplay domains.
+They were reviewed for integration boundaries. Their feature code was not
+reorganized in this candidate.
+
 # Performance and toggle audit, 15 November 2026
 
 This audit does not certify every interaction, every controller or 90 Hz.
@@ -80,3 +102,11 @@ in the initial saloon check; 2.11 ms in the later bar/corridor walk. These are h
 a 90 Hz guarantee. Sun cascades reuse their multisample raster allocation,
 saving 192 MiB relative to the first repair. Indoor atlas pairs add 24 MiB.
 Volume resolution is capped at 640 per axis with 24 depth samples.
+
+## TTR 1.2 RT multi-DLL MainLoop measurements, 12 December 2026
+
+Measured in isolated TTR 1.2 RT simulator runs (tests/ttr120-field-batch.ps1) with active gameplay, wrist flashlight RT composite, flat Pip-Boy/Wrist-Boy UI, Eyebot recorder, and Roadster driving:
+
+- SeatedControls.dll TTR 1.2 MainLoop (1,093 samples): **mean 0.012 ms**, **p95 0.0147 ms**, **max 0.0756 ms**.
+- FilthyCasualNativeSettings.dll + Eyebot MainLoop (7,000 samples, after FilthyWristHardware::needsUpdate idle optimization): **p95 0.038 ms**, **mean 0.208 ms** (mean includes offline MP4 export renderTake frames; max 66.8 ms occurs only during offline MP4 export). Live 24 Hz Eyebot pose sampling (61 samples): **max 0.065 ms**.
+- These are CPU MainLoop timings on TTR 1.2 RT, not a whole-game 90 Hz GPU guarantee.

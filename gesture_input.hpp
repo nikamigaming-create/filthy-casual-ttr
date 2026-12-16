@@ -14,8 +14,8 @@ inline PFN_xrGetActionStateBoolean booleanState=nullptr;inline PFN_xrGetActionSt
 inline PFN_xrStringToPath stringPath=nullptr;inline PFN_xrPathToString pathString=nullptr;inline PFN_xrGetCurrentInteractionProfile currentProfile=nullptr;
 inline PFN_xrGetInputSourceLocalizedName localizedName=nullptr;
 inline PFN_xrCreateActionSpace createActionSpace=nullptr;inline PFN_xrLocateSpace locateSpace=nullptr;inline PFN_xrDestroySpace destroySpace=nullptr;
-inline XrInstance instance=XR_NULL_HANDLE;inline XrActionSet set=XR_NULL_HANDLE;inline XrAction actions[70]{},aimActions[2]{};
-inline XrPath hands[2]{};inline XrSpace aim[2]{};inline unsigned attempts=0;inline uint64_t generation=0,lastDevicePoll=0;
+inline XrInstance instance=XR_NULL_HANDLE;inline XrActionSet set=XR_NULL_HANDLE;inline XrAction actions[70]{},aimActions[2]{},gripActions[2]{};
+inline XrPath hands[2]{};inline XrSpace aim[2]{},grip[2]{};inline unsigned attempts=0;inline uint64_t generation=0,lastDevicePoll=0;
 inline bool initializing=false,attached=false,ready=false;
 inline std::set<std::string> enabledExtensions,accepted,nativeProfiles;
 inline std::vector<XrActionSuggestedBinding> nativeTouch;
@@ -23,11 +23,11 @@ inline const controller_profiles::Profile* devices[2]{};
 inline void note(const char* s,XrResult r){if(diagnostic)diagnostic(s,int(r));}
 inline std::string pathText(XrPath p){char text[XR_MAX_PATH_LENGTH]{};uint32_t n=0;if(pathString&&XR_SUCCEEDED(pathString(instance,p,sizeof(text),&n,text)))return text;return {};}
 inline bool permitted(const controller_profiles::Profile&p){return !*p.extension||enabledExtensions.count(p.extension);}
-inline void endSession(){for(auto&s:aim){if(s&&destroySpace)destroySpace(s);s=XR_NULL_HANDLE;}attached=false;controls_runtime::invalidate();}
-inline void reset(){controls_runtime::invalidate();instance=XR_NULL_HANDLE;set=XR_NULL_HANDLE;for(auto&a:actions)a=XR_NULL_HANDLE;for(auto&a:aimActions)a=XR_NULL_HANDLE;attached=ready=false;aim[0]=aim[1]=XR_NULL_HANDLE;devices[0]=devices[1]=nullptr;accepted.clear();nativeProfiles.clear();nativeTouch.clear();lastDevicePoll=0;}
+inline void endSession(){for(auto&s:aim){if(s&&destroySpace)destroySpace(s);s=XR_NULL_HANDLE;}for(auto&s:grip){if(s&&destroySpace)destroySpace(s);s=XR_NULL_HANDLE;}attached=false;controls_runtime::invalidate();}
+inline void reset(){controls_runtime::invalidate();instance=XR_NULL_HANDLE;set=XR_NULL_HANDLE;for(auto&a:actions)a=XR_NULL_HANDLE;for(auto&a:aimActions)a=XR_NULL_HANDLE;for(auto&a:gripActions)a=XR_NULL_HANDLE;grip[0]=grip[1]=XR_NULL_HANDLE;attached=ready=false;aim[0]=aim[1]=XR_NULL_HANDLE;devices[0]=devices[1]=nullptr;accepted.clear();nativeProfiles.clear();nativeTouch.clear();lastDevicePoll=0;}
 inline std::vector<XrActionSuggestedBinding> bindings(const controller_profiles::Profile&p){std::vector<XrActionSuggestedBinding> v;
  for(int i=0;i<70;i++)if(actions[i]&&*p.paths[i]){XrPath path{};if(XR_SUCCEEDED(stringPath(instance,p.paths[i],&path)))v.push_back({actions[i],path});}
- for(int h=0;h<2;h++){auto s=std::string(h?"/user/hand/right":"/user/hand/left")+"/input/aim/pose";XrPath path{};if(XR_SUCCEEDED(stringPath(instance,s.c_str(),&path)))v.push_back({aimActions[h],path});}return v;
+ for(int h=0;h<2;h++){auto s=std::string(h?"/user/hand/right":"/user/hand/left")+"/input/aim/pose";XrPath path{};if(XR_SUCCEEDED(stringPath(instance,s.c_str(),&path)))v.push_back({aimActions[h],path});}for(int h=0;h<2;h++){auto s=std::string(h?"/user/hand/right":"/user/hand/left")+"/input/grip/pose";XrPath path{};if(XR_SUCCEEDED(stringPath(instance,s.c_str(),&path)))v.push_back({gripActions[h],path});}return v;
 }
 inline XrResult submitProfile(const controller_profiles::Profile&p,const std::vector<XrActionSuggestedBinding>&v){XrPath path{};if(XR_FAILED(stringPath(instance,p.path,&path)))return XR_ERROR_PATH_UNSUPPORTED;XrInteractionProfileSuggestedBinding bi{XR_TYPE_INTERACTION_PROFILE_SUGGESTED_BINDING};bi.interactionProfile=path;bi.countSuggestedBindings=uint32_t(v.size());bi.suggestedBindings=v.data();auto result=suggest(instance,&bi);if(XR_SUCCEEDED(result))accepted.insert(p.path);return result;}
 inline XrResult XRAPI_CALL onSuggest(XrInstance i,const XrInteractionProfileSuggestedBinding*info){if(!ready||!info)return suggest(i,info);auto name=pathText(info->interactionProfile);auto p=controller_profiles::find(name);if(!p||!permitted(*p))return suggest(i,info);
@@ -47,7 +47,7 @@ inline void fillNativeProfiles(){auto touch=controller_profiles::find("touch");i
 }
 inline XrResult XRAPI_CALL onAttach(XrSession s,const XrSessionActionSetsAttachInfo*info){if(!ready||!info)return attach(s,info);fillNativeProfiles();std::vector<XrActionSet> all(info->actionSets,info->actionSets+info->countActionSets);all.push_back(set);auto merged=*info;merged.countActionSets=uint32_t(all.size());merged.actionSets=all.data();auto result=attach(s,&merged);attached=XR_SUCCEEDED(result);note("attach",result);
  if(XR_FAILED(result)){controls_runtime::invalidate();ready=false;return attach(s,info);}
- for(int h=0;h<2;h++){XrActionSpaceCreateInfo ci{XR_TYPE_ACTION_SPACE_CREATE_INFO};ci.action=aimActions[h];ci.subactionPath=hands[h];ci.poseInActionSpace.orientation.w=1;if(!aim[h])createActionSpace(s,&ci,&aim[h]);}lastDevicePoll=0;return result;
+ for(int h=0;h<2;h++){XrActionSpaceCreateInfo ci{XR_TYPE_ACTION_SPACE_CREATE_INFO};ci.action=aimActions[h];ci.subactionPath=hands[h];ci.poseInActionSpace.orientation.w=1;if(!aim[h])createActionSpace(s,&ci,&aim[h]);}for(int h=0;h<2;h++){XrActionSpaceCreateInfo ci{XR_TYPE_ACTION_SPACE_CREATE_INFO};ci.action=gripActions[h];ci.subactionPath=hands[h];ci.poseInActionSpace.orientation.w=1;if(!grip[h])createActionSpace(s,&ci,&grip[h]);}lastDevicePoll=0;return result;
 }
 inline void pollDevices(XrSession s,uint64_t now){if(now-lastDevicePoll<1000)return;lastDevicePoll=now;std::array<std::string,2> names,paths,assets;bool changed=false;
  for(int h=0;h<2;h++){XrInteractionProfileState st{XR_TYPE_INTERACTION_PROFILE_STATE};if(!currentProfile||XR_FAILED(currentProfile(s,hands[h],&st)))continue;paths[h]=pathText(st.interactionProfile);auto*p=controller_profiles::find(paths[h]);if(p!=devices[h]||paths[h]!=controls_runtime::devicePaths[h])changed=true;devices[h]=p;names[h]=p?p->title:(paths[h].empty()?"Disconnected":"Unknown controller");assets[h]=p?p->asset:"";}
@@ -81,7 +81,7 @@ inline void init(PFN_xrGetInstanceProcAddr gipa,XrInstance i,Report callback,Con
  gipa(i,"xrGetInputSourceLocalizedName",reinterpret_cast<PFN_xrVoidFunction*>(&localizedName));
  if(XR_FAILED(stringPath(i,"/user/hand/left",&hands[0]))||XR_FAILED(stringPath(i,"/user/hand/right",&hands[1])))return;
  XrActionSetCreateInfo ci{XR_TYPE_ACTION_SET_CREATE_INFO};strcpy_s(ci.actionSetName,"fc_gestures");strcpy_s(ci.localizedActionSetName,"Filthy Casuals physical controls");if(XR_FAILED(createSet(i,&ci,&set)))return;
- for(int a=0;a<72;a++){if(a<70&&controller_profiles::child(a))continue;int h=a<70?controller_profiles::hands[a]:a-70;XrActionCreateInfo ai{XR_TYPE_ACTION_CREATE_INFO};sprintf_s(ai.actionName,"fc_source_%02d",a);strcpy_s(ai.localizedActionName,a<70?fc_controls::sourceNames[a]:(a==70?"Left controls editor aim":"Right controls editor aim"));ai.actionType=a>=70?XR_ACTION_TYPE_POSE_INPUT:controller_profiles::vector(a)?XR_ACTION_TYPE_VECTOR2F_INPUT:controller_profiles::analog(a)?XR_ACTION_TYPE_FLOAT_INPUT:XR_ACTION_TYPE_BOOLEAN_INPUT;ai.countSubactionPaths=1;ai.subactionPaths=&hands[h];auto result=create(set,&ai,a<70?&actions[a]:&aimActions[h]);if(XR_FAILED(result)){note("create-source",result);destroySet(set);set=XR_NULL_HANDLE;return;}}
+ for(int a=0;a<74;a++){if(a<70&&controller_profiles::child(a))continue;int h=a<70?controller_profiles::hands[a]:(a-70)%2;XrActionCreateInfo ai{XR_TYPE_ACTION_CREATE_INFO};sprintf_s(ai.actionName,"fc_source_%02d",a);strcpy_s(ai.localizedActionName,a<70?fc_controls::sourceNames[a]:(a>=72?(h?"Right comfort grip":"Left comfort grip"):(h?"Right controls editor aim":"Left controls editor aim")));ai.actionType=a>=70?XR_ACTION_TYPE_POSE_INPUT:controller_profiles::vector(a)?XR_ACTION_TYPE_VECTOR2F_INPUT:controller_profiles::analog(a)?XR_ACTION_TYPE_FLOAT_INPUT:XR_ACTION_TYPE_BOOLEAN_INPUT;ai.countSubactionPaths=1;ai.subactionPaths=&hands[h];auto result=create(set,&ai,a<70?&actions[a]:a<72?&aimActions[h]:&gripActions[h]);if(XR_FAILED(result)){note("create-source",result);destroySet(set);set=XR_NULL_HANDLE;return;}}
  for(auto&p:controller_profiles::profiles)if(permitted(p))note(p.id,submitProfile(p,bindings(p)));ready=!accepted.empty();if(!ready){destroySet(set);set=XR_NULL_HANDLE;}
 }
 inline void ensure(){if(!ready&&attempts<2&&upstream&&instance)init(upstream,instance,report,controls);}

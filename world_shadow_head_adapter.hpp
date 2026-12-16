@@ -19,8 +19,9 @@ struct View {
   unsigned n=scene::field<unsigned short>(node,0xA6);auto child=scene::field<void**>(node,0xA0);if(n>128||!child)return;
   for(unsigned i=0;i<n;i++)if(child[i])children(child[i],join(pose,scene::local(child[i])),depth+1);
  }
- void prepare(void* player){
+ void prepare(void* player,bool restoreLegacyHead=true){
   count=0;root=scene::root(player);face=nullptr;ready=false;if(!root)return;
+  if(!restoreLegacyHead)return;
   auto b=build_adapter::heldModule();if(!b)return;
   const unsigned char neckHide[]={0xF3,0x0F,0x11,0x47,0x64};
   const unsigned char headHide[]={0xF3,0x0F,0x11,0x4E,0x64};

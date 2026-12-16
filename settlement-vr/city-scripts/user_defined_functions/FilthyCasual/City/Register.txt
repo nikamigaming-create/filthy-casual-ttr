@@ -1,0 +1,33 @@
+ref blueprint
+int quantity
+int pluginIndex
+int localID
+ref piece
+begin function {blueprint, quantity}
+  SetFunctionValue 0
+  if FCCityPlansEnabled == 0 || blueprint == 0
+    return
+  endif
+  let pluginIndex := GetModIndex "Filthy City Plans.esp"
+  if eval (GetSourceModIndex blueprint) != pluginIndex
+    return
+  endif
+  let localID := GetLocalRefIndex blueprint
+  if localID < 4096 || localID >= 4194304
+    return
+  endif
+  if eval (ListGetFormIndex aaaWFAllPlans blueprint) >= 0
+    SetFunctionValue 1
+    return
+  endif
+  let piece := BuildRef pluginIndex (localID + 4194304)
+  if eval !(IsFormValid piece)
+    return
+  endif
+  ; Fort Plans consumes crafted blueprints. Register the same parallel lists as
+  ; native Forts without listing a second, permanently ownable Atomic Shop plan.
+  ListAddForm aaaWFAllPlans blueprint
+  ListAddForm aaaWFAllPreviews piece
+  ListAddForm aaaWFPackableProps piece
+  SetFunctionValue 1
+end

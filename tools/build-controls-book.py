@@ -15,6 +15,7 @@ from PIL import Image,ImageDraw,ImageEnhance
 import fitz
 from pyffi.formats.nif import NifFormat as N
 from book_mesh_normals import rebuild_surface
+from book_textures import write_book_texture
 
 ROOT=Path(__file__).resolve().parents[1]
 OUT=ROOT/'build/controls-book'; TEX=OUT/'textures/FilthyCasual/Book'; MESH=OUT/'meshes/FilthyCasual'
@@ -28,7 +29,7 @@ pdfmetrics.registerFont(TTFont('Title',str(ROOT/'assets/controls-book/fonts/Bang
 pages=[
  ('KUPO\'S CONTROLS','TALE OF TWO REALITIES',[
   ('FIELD MANUAL','Native controls by KUPOkinz. Book and reader by Filthy Casuals.'),
-  ('REFERENCE EDITION','Based on the controls supplied 15 November 2026. Optional changes are identified separately.')]),
+  ('REFERENCE EDITION','Updated for TTR 1.2 controls by KUPOkinz. Optional Filthy Casuals modules are listed on page 12.')]),
  ('READING THIS BOOK','LEFT HAND / RIGHT TRIGGER',[
   ('EQUIP','Find Kupo\'s Controls under Weapons. Use a normal weapon hotkey or favorites slot to select it.'),
   ('NEXT / PREVIOUS','Right index trigger turns forward. Left index trigger turns back. Release between page turns.'),
@@ -41,11 +42,11 @@ pages=[
   ('IN GAME','Stand or sit. Extend both arms straight in front of you, then hold both triggers.'),
   ('RECALIBRATE','Repeat the same pose when you want to play at a different height. This is the native calibration procedure.')]),
  ('MOVEMENT','BASIC CONTROLS',[
-  ('LEFT STICK','Move. Click to wait.'),
+  ('LEFT STICK','Move. Click to sprint. Hold one second to auto-walk.'),
   ('RIGHT STICK','Left/right: turn. Down: crouch or sneak. Up: jump.'),
   ('RIGHT STICK CLICK','Favorites: click, push toward the item, then release.'),
   ('A / X','Activate with the hand that is pointing.'),
-  ('B / Y','B: V.A.T.S. Y: pause.'),
+  ('B / Y','B: V.A.T.S. Y: pause. Hold Y: wait. Hold Y longer: console.'),
   ('GRIP / LOOT','Grip picks up items. Right stick scrolls while looting.')]),
  ('FIREARMS','EITHER HAND',[
   ('DRAW','Grip at either shoulder to take your weapon.'),
@@ -83,20 +84,20 @@ pages=[
  ('AMMO & STORAGE','POUCH / HOLSTERS / PACK',[
   ('AMMO TYPE','Hold Trigger on the ammo pouch for one second.'),
   ('MOVE SPARE POUCH','Hold Grip for three seconds. Move the pouch, then release.'),
-  ('HOLSTERS','Grip at either hip or either shoulder.'),
-  ('BACKPACK','Release an item over either shoulder.'),
+  ('HOLSTERS','Up to 8 virtual holsters. Right Stick click + Trigger toggles slots. Hold Grip 3s to move; other Grip resizes.'),
+  ('USE / BACKPACK','Hold A/X on a drawn aid item to use it. Release an item over either shoulder for the backpack.'),
   ('GRAVITY GLOVES','Point at an item, hold Grip, then flick back toward you.')]),
  ('ADVANCED','STIMS / VOICE / CONSOLE',[
-  ('LIVE-STIM','Grip at your neck to take a stim. Press Trigger to activate it, then stab it into your body.'),
+  ('LIVE-STIM','Grip at neck, hold Trigger and stab. Tap A/X first for a limb; hold A/X first for a Doctor\'s Bag.'),
   ('VOICE','During a conversation, hold A, speak, then release.'),
-  ('CONSOLE','Click and hold the Left Stick.'),
-  ('SOURCE','Kupo\'s Tale of Two Realities controls channel. The PDF source link below opens the original channel.'),
+  ('CONSOLE','Hold Y longer.'),
+  ('CROSSHAIRS','Hold A or X to toggle crosshairs for that hand.'),
   ('BUTTON LABELS','A/B refer to the right controller; X/Y to the left. Native actions marked either hand work with that hand\'s buttons.')]),
- ('OPTIONAL CHANGES','FILTHY CASUALS',[
-  ('FEATURE SELECTION','Enable only the features you want on the RobCo setup screen. Native controls above remain the reference.'),
-  ('CONTROL REMAPPING','Remapping is a separate opt-in. Saved profiles can change these assignments; check your active profile.'),
-  ('RELOAD / TUTORIAL','When enabled: one Left Stick click changes reload mode; double-click toggles the tutorial.'),
-  ('SETTINGS / WAIT','Hold Left Stick click for settings. With both grips held, Left Stick click opens Wait.'),
+ ('OPTIONAL CHANGES','FILTHY CASUALS 1.2',[
+  ('MODULAR INSTALL','Choose only the modules you want in MO2. Native TTR 1.2 controls remain untouched when an option is off.'),
+  ('FILTHY PIP-BOY','Hold Right Trigger near the Wrist-Boy and squeeze Grip to reach FILTHY for Reload, Holsters, Tutorials and Controls.'),
+  ('WHEELS & HOLSTERS','Weapon and Aid wheels add custom layouts and saved profiles. Holster layouts add presets and hover previews.'),
+  ('RELOAD & MOUTH','Switch Automatic / Manual reload on the FILTHY page. Auto mouth use consumes a held aid item at your mouth.'),
   ('BOOK CONTROLS','While drawn: right Trigger advances; left Trigger goes back. Right Stick also pages. B puts it away.')])
 ]
 assert len(pages)==12
@@ -215,7 +216,7 @@ for i,p in enumerate(doc):
  # Printed paper is a diffuse surface, not display-white. Keep the PDF/art
  # intact; lower only the game albedo so the outdoor HDR sun retains ink detail.
  game_paper=ImageEnhance.Brightness(im.convert('RGB')).enhance(.65).convert('RGBA')
- game_paper.save(TEX/(f'page-{i:02}.dds' if i<12 else 'back-cover.dds'),pixel_format='DXT5')
+ write_book_texture(game_paper, TEX / (f'page-{i:02}.dds' if i < 12 else 'back-cover.dds'))
  if i==12:im.save(PDF.parent/'kupos-controls-back-cover.png')
  if i in (0,3):im.save(PDF.parent/f'kupos-controls-page-{i+1:02}.png')
 Image.new('RGBA',(4,4),(128,128,255,32)).save(TEX/'flat_n.dds')

@@ -1,0 +1,16 @@
+string_var id
+float posX
+float posY
+float posZ
+float heading
+ref item
+begin function {id,posX,posY,posZ,heading}
+ let item := StringToRef "$id"
+ if item
+  item.SetPos X posX
+  item.SetPos Y posY
+  item.SetPos Z posZ
+  item.SetAngle Z heading
+  SetFunctionValue 1
+ endif
+end

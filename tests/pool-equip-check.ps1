@@ -19,6 +19,7 @@ Assert-Equal (Get-Native 'player.GetEquippedObject 5') 17222 'Taken cue becomes 
 Send-Game @('PlayerRef.AuxVarSetFlt "*_FC_PoolRequest" 1')|Out-Null
 Start-Sleep -Seconds 3
 Assert-Equal (Get-Native 'PlayerRef.AuxVarGetFlt "*_FC_PoolActive"') 1 'Pool mode begins'|Out-Host
+function Draw-PoolCue {
 Open-PoolWheel 'r'
 $chosen=$null
 for($page=0;$page -lt 8;$page++){
@@ -38,6 +39,8 @@ foreach($offset in @(.25,.25,.08,0,0)){
  if((Get-Addon).openHand -lt 0){break}
 }
 Start-Sleep -Milliseconds 1400
+}
+Draw-PoolCue
 Send-XR @('input clear','head to 0 1.1 0 0 -30 0 500','hand r to grip .20 .78 -.40 0 45 0 500','hand l to grip -.20 .78 -.45 0 45 0 500')
 Start-Sleep -Milliseconds 750
 Assert-Equal (Get-Native 'player.IsWeaponOut') 1 'Pool Cue is actually drawn in the hand'|Out-Host
@@ -56,15 +59,15 @@ for($i=0;$i -lt 2;$i++){Cue-Pose 'rear' 'r'}
 Save-Eyes 'pool-cue-rear-cradle'|Out-Host
 for($i=0;$i -lt 2;$i++){Cue-Pose 'bridge' 'l'}
 for($i=0;$i -lt 3;$i++){Cue-Pose 'bridge_place' 'l'}
-Send-XR @('grip l .65');Start-Sleep -Milliseconds 500
+Send-XR @('trigger l .85');Start-Sleep -Milliseconds 500
 $w=Get-Content "$script:Session\pool-weapon.json" -Raw|ConvertFrom-Json
 $w|ConvertTo-Json -Depth 6|Set-Content "$script:Repo\work\pool-equipment\paired-cue-check.json"
 Save-Eyes 'pool-cue-paired-bridge'|Out-Host
 Assert-Equal ($w.pairedSequence -gt 0) $true 'Cue pose comes from completed native publication'|Out-Host
-Assert-Equal $w.bridgeLatched $true 'Nearby left squeeze engages sliding bridge'|Out-Host
-Send-XR @('grip l 0','hand l to grip -.30 .70 -.10 0 0 0 600');Start-Sleep -Milliseconds 800
+Assert-Equal $w.bridgeLatched $true 'Left trigger enters stance near a supported bridge'|Out-Host
+Send-XR @('hand l to grip -.30 .70 -.10 0 0 0 600');Start-Sleep -Milliseconds 800
 $w=Get-Content "$script:Session\pool-weapon.json" -Raw|ConvertFrom-Json
-Assert-Equal $w.bridgeLatched $false 'Releasing left squeeze returns native free hand'|Out-Host
+Assert-Equal $w.bridgeLatched $false 'Moving away returns native free hand'|Out-Host
 Save-Eyes 'pool-cue-bridge-released'|Out-Host
 Send-XR @('input clear','btn b press 180');Start-Sleep -Milliseconds 700
 Assert-Equal (Get-Native 'PlayerRef.AuxVarGetFlt "*_FC_PoolActive"') 0 'Exit restores normal play with cue still selected'|Out-Host

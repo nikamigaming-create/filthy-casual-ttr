@@ -7,4 +7,5 @@ EXPORTS
 SC_VehicleBridgeVersion
 
  SC_OpenControls
+ FC_WristEditor
  SC_ControlsDebug

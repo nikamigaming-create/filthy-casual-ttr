@@ -1,12 +1,28 @@
 $ErrorActionPreference = 'Stop'
 $script:Repo = Split-Path $PSScriptRoot -Parent
 $script:Session = Join-Path $script:Repo 'sim-session'
+$privateQA = $env:FC_PRIVATE_REGRESSION -eq '1'
+if ($privateQA) {
+    $script:Session = Join-Path $script:Repo 'work/private-playtest'
+    if ($env:SEATED_TEST_DIR -ne $script:Session -or $env:BVR_XRSIM_DIR -ne $script:Session) {throw 'Wrong private QA session'}
+}
 $script:GameLog = 'D:\SteamLibrary\steamapps\common\Fallout New Vegas\SeatedControls.log'
 function Send-XR([string[]]$Lines) {
     & "$script:Repo\xrsim\xrsim-cmd.ps1" -Dir $script:Session -Lines $Lines -Quiet | Out-Null
 }
+function Get-SimulatorState {
+    $path = Join-Path $script:Session 'state.json'
+    $deadline = [DateTime]::UtcNow.AddSeconds(2)
+    while ($true) {
+        try { return Get-Content -LiteralPath $path -Raw | ConvertFrom-Json }
+        catch [System.IO.IOException] {
+            if ([DateTime]::UtcNow -ge $deadline) { throw }
+            Start-Sleep -Milliseconds 20
+        }
+    }
+}
 function Send-Game([string[]]$Lines) {
-    $state = Get-Content "$script:Session\state.json" -Raw | ConvertFrom-Json
+    $state = Get-SimulatorState
     if (!$state.sessionRunning -or !(Get-Process -Id $state.pid -ErrorAction SilentlyContinue)) { throw 'No live isolated simulator' }
     $path = Join-Path $script:Session 'game-command.txt'
     if (Test-Path -LiteralPath $path) { throw 'A native game command is already pending' }
@@ -28,7 +44,7 @@ function Send-Game([string[]]$Lines) {
 function Get-Addon {
     $path=Join-Path $script:Session 'addon-state.json'
     $before=if(Test-Path -LiteralPath $path){(Get-Item -LiteralPath $path).LastWriteTimeUtc.Ticks}else{0}
-    $pidExpected=(Get-Content "$script:Session\state.json" -Raw|ConvertFrom-Json).pid
+    $pidExpected=(Get-SimulatorState).pid
     Send-Game @('sc_state') | Out-Null
     $deadline=[DateTime]::UtcNow.AddSeconds(8)
     do {
@@ -48,12 +64,14 @@ function Get-Native([string]$Expression) {
     return [double]::Parse($Matches[2],[Globalization.CultureInfo]::InvariantCulture)
 }
 function Save-Eyes([string]$Name) {
-    & "$script:Repo\xrsim\xrsim-shot.ps1" -Dir $script:Session -Out "$script:Repo\evidence\$Name" -Quiet |
+    $destination=if($privateQA){Join-Path $script:Session 'check-eyes'}else{"$script:Repo\evidence\$Name"}
+    & "$script:Repo\xrsim\xrsim-shot.ps1" -Dir $script:Session -Out $destination -Quiet |
         Select-Object Frame,SessionState,Layers,NonBlackPctL,NonBlackPctR
 }
 function Assert-Equal($Actual,$Expected,[string]$Claim) {
     $record=[ordered]@{time=[DateTime]::UtcNow.ToString('o');claim=$Claim;actual=$Actual;expected=$Expected;pass=($Actual -eq $Expected)}
-    $record | ConvertTo-Json -Compress -Depth 5 | Add-Content -LiteralPath "$script:Repo\evidence\assertions.jsonl"
+    $claims=if($privateQA){Join-Path $script:Session 'assertions.jsonl'}else{"$script:Repo\evidence\assertions.jsonl"}
+    $record | ConvertTo-Json -Compress -Depth 5 | Add-Content -LiteralPath $claims
     if ($Actual -ne $Expected) { throw "$Claim : expected $Expected, got $Actual" }
     Write-Output "PASS: $Claim ($Actual)"
 }
@@ -64,6 +82,22 @@ function Park-Hands {
 function Touch-Slot([int]$Slot,[int]$Hand=1,[double[]]$Right=@()) {
     $a=Get-Addon
     if ($a.previews.Count -lt 2 -and $Right.Count -ne 2) { throw 'Touch-Slot needs two items or a previously measured right vector' }
+    if($privateQA -and $script:useTrackingSlots){
+        $handName=if($Hand -eq 1){'r'}else{'l'}
+        for($try=0;$try -lt 5;$try++){
+            $a=Get-Addon
+            if($a.openHand -lt 0){return $a}
+            $item=@($a.previews|Where-Object slot -eq $Slot)[0]
+            if(!$item){throw "Missing wheel slot $Slot"}
+            $state=Get-SimulatorState
+            $pose=if($Hand -eq 1){$state.handR.pos}else{$state.handL.pos}
+            $at=$a.selectorPalms[$Hand]
+            $v=@(foreach($axis in 0..2){$pose[$axis]+$item.tracking[$axis]-$at[$axis]})
+            Send-XR ("hand {0} grip pos {1:F5} {2:F5} {3:F5}" -f $handName,$v[0],$v[1],$v[2])
+            Start-Sleep -Milliseconds 240
+        }
+        throw "Could not touch slot $Slot"
+    }
     $target=@($a.previews | Where-Object slot -eq $Slot)[0].center
     if($Right.Count -eq 2){$rx=$Right[0];$ry=$Right[1]}else{
         $dx=$a.previews[1].center[0]-$a.previews[0].center[0]

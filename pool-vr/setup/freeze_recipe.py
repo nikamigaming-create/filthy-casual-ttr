@@ -44,6 +44,7 @@ def main():
             raise ValueError(f'Review the changed upstream extraction before packaging: {name}')
         tick = tick.replace(fragment, '@@' + name + '@@\n')
     source_names = ['Start', 'Tick', 'StateDefaults', 'BindScripts', 'PlanCandidate', 'DrawBalls', 'ClearTable']
+    source_names += ['NineRack','NineResolve','MatchPhysics','PlanBall','FallbackOpponent','SnookerPaint']
     expected = {name + '.txt': hashlib.sha256(text(BUILT / (name + '.txt')).encode()).hexdigest()
                 for name in source_names}
     recipe = {'version': 2, 'upstream': 'Pool Tables Of The Mojave v4',

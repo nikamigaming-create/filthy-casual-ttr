@@ -72,13 +72,28 @@ int main(){
  p=vehicle_drive::pedals(1,true,true,0);if(p.gas!=1||p.brake||p.reverse||!p.changeGear)return 32;
   p=vehicle_drive::pedals(.1f,true,false,10);if(p.gas||p.brake!=0)return 33;
  p=vehicle_drive::pedals(1,false,false,10);if(p.gas||p.brake!=1)return 34;
+ vehicle_drive::LowBandBrake low;
+ if(low.step(72,100)!=72||low.step(48,150)!=48||low.step(48,250)>32.01f||
+    low.step(8,290)!=8||low.step(8,350)!=0||low.step(0,400)!=0||low.step(24,450)!=24)return 83;
+ vehicle_drive::BikeBrake bike;
+ for(bool reverse:{false,true}){
+  float opposite=reverse?1.f:-1.f;
+  for(float speed:{20.f,5.f,0.f,0.f}){
+   auto held=bike.update(opposite,true,reverse,speed);
+   if(held.changeGear||held.brake!=1||held.gas||held.reverse!=reverse)return 81;
+  }
+  bike.update(0,true,reverse,0);
+  auto fresh=bike.update(opposite,true,reverse,0);
+  if(!fresh.changeGear||fresh.gas!=1||fresh.reverse==reverse)return 82;
+ }
  auto kneeRot=knee_steering::align({0,30,0},{0,26,15});auto turned=apply(kneeRot,{0,30,0});if(std::abs(scene::distance(turned,{})-30)>.001f||turned.z<14)return 35;
  if(empty_bottles::baseForModel("Clutter/LiquorBottles/WhiskeyBottle01.NIF")!=0x5B6CE||empty_bottles::baseForModel("clutter/food/Iguana.nif"))return 36;
+ // Two contiguous 36-byte rotations occupy [0x1A2C,0x1A74). Guard the first word after them.
  unsigned char manager[0x1A80]{};
- scene::field<unsigned>(manager,0x19F8)=0x13572468;scene::field<unsigned>(manager,0x1A5C)=0x89ABCDEF;
+ scene::field<unsigned>(manager,0x19F8)=0x13572468;scene::field<unsigned>(manager,0x1A74)=0x89ABCDEF;
  for(int h=0;h<2;h++){scene::field<Vec>(manager,0x1A14+h*12)={1.f+h,2,3};scene::field<Mat>(manager,0x1A2C+h*36)=id;}
  vehicle_contact::carryManager(manager,delta);
- if(scene::field<unsigned>(manager,0x19F8)!=0x13572468||scene::field<unsigned>(manager,0x1A5C)!=0x89ABCDEF)return 37;
+ if(scene::field<unsigned>(manager,0x19F8)!=0x13572468||scene::field<unsigned>(manager,0x1A74)!=0x89ABCDEF)return 37;
  for(int h=0;h<2;h++)if(!close(scene::field<Vec>(manager,0x1A14+h*12),delta.vector({1.f+h,2,3})))return 38;
  printf("PASS: knee rotation preserves lengths; bottle allowlist;  grip attachment transforms/scales; signed driving/brake-before-reverse/neutral/tracking loss;  frame axes/round trips/boarding/reset; moving-contact translation+rotation, wrapped-ring validity, real hand motion, scale discontinuity and negative stale-history fixture\n");return 0;
 }

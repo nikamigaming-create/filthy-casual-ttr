@@ -8,10 +8,10 @@
 #include <map>
 #include "controller_profiles.hpp"
 namespace fc_controls {
-constexpr int sourceCount=70,nativeCount=21,actionCount=26;
+constexpr int sourceCount=70,nativeCount=21,actionCount=27;
 enum Gesture {Level,Press,Tap,Hold,DoubleTap};
 inline const char* sourceNames[]={"LeftTrigger","LeftGrip","X","Y","LeftStickClick","RightTrigger","RightGrip","A","B","RightStickClick","LeftMenu","LeftStickLeft","LeftStickRight","LeftStickDown","LeftStickUp","RightStickLeft","RightStickRight","RightStickDown","RightStickUp","LeftThumbRest","RightThumbRest","LeftStickTouch","RightStickTouch","XTouch","YTouch","ATouch","BTouch","LeftTriggerTouch","RightTriggerTouch","RightMenu","LeftTrackpadClick","RightTrackpadClick","LeftTrackpadTouch","RightTrackpadTouch","LeftTrackpadLeft","LeftTrackpadRight","LeftTrackpadDown","LeftTrackpadUp","RightTrackpadLeft","RightTrackpadRight","RightTrackpadDown","RightTrackpadUp","LeftGripForce","RightGripForce","LeftTrackpadForce","RightTrackpadForce","LeftShoulder","RightShoulder","LeftDpadUp","LeftDpadDown","LeftDpadLeft","LeftDpadRight","RightX","RightY","LeftGripTouch","RightGripTouch","LeftShoulderTouch","RightShoulderTouch","LeftDpadUpTouch","LeftDpadDownTouch","LeftDpadLeftTouch","LeftDpadRightTouch","RightXTouch","RightYTouch","LeftMenuTouch","RightMenuTouch","LeftTriggerClick","RightTriggerClick","LeftGripClick","RightGripClick"};
-inline const char* actionNames[]={"Left trigger","Left grip","X / left primary","Y / left secondary","Left stick click","Right trigger","Right grip","A / right primary","B / right secondary","Right stick click","Left Menu","Move left","Move right","Move backward","Move forward","Turn left / scroll left","Turn right / scroll right","Crouch / scroll down","Jump / scroll up","Left thumb-rest touch","Right thumb-rest touch","Weapon wheel","Consumable wheel","Reload mode","Height / settings","Weapon tutorial"};
+inline const char* actionNames[]={"Left trigger","Left grip","X / left primary","Y / left secondary","Left stick click","Right trigger","Right grip","A / right primary","B / right secondary","Right stick click","Left Menu","Move left","Move right","Move backward","Move forward","Turn left / scroll left","Turn right / scroll right","Crouch / scroll down","Jump / scroll up","Left thumb-rest touch","Right thumb-rest touch","Weapon wheel","Consumable wheel","Reload mode","Height / settings","Weapon tutorial","Auto-walk"};
 inline const char* descriptions[]={
  "Fire, weapon parts, scope, heavy attack/block, stim activation; near wrist: Pip-Boy/flashlight; pouch: ammo type. Both triggers calibrate.",
  "Grab, holsters, gravity glove, support grip, prime throwable, punch, pouch move; release throws/stows. Spatial rules stay native.",
@@ -31,7 +31,7 @@ inline const char* descriptions[]={
  "Default: touch opposite thumb rest and double-tap left thumb rest. A custom binding replaces only this shortcut.",
  "Default: short left-stick click. Changes manual/automatic reload; does not replace native weapon mechanics.",
  "Default: hold left-stick click. Height stays saved between runs. Editor access: click left stick in Height/settings.",
- "Default: double-click left stick. Shows the weapon tutorial."};
+ "Default: double-click left stick. Shows the weapon tutorial.","Optional on-foot auto-walk. Unbound by default; requires Walking and Auto-walk settings. Manual movement or menus cancel."};
 inline const char* gestureNames[]={"Direct","Press","Tap","Hold","Double tap"};
 struct Binding {int source=-1,modifier=-1;Gesture gesture=Level;int delay=600;};
 inline bool operator==(const Binding&a,const Binding&b){return a.source==b.source&&a.modifier==b.modifier&&a.gesture==b.gesture&&a.delay==b.delay;}
@@ -43,17 +43,17 @@ struct Profile {std::array<Binding,actionCount> bindings;Profile(){for(int i=0;i
 inline std::array<std::string,sourceCount> sourceLabels{};
 inline std::string sourceLabel(int i){return sourceLabels[i].empty()?sourceNames[i]:sourceLabels[i];}
 inline std::string bindingText(const Binding& b){if(b.source==-1)return "TTR / Filthy Casuals default";if(b.source==-2)return "Unbound";std::string s=sourceLabel(b.source);if(b.modifier>=0)s=sourceLabel(b.modifier)+" + "+s;s+=" / ";s+=gestureNames[b.gesture];if(b.gesture==Hold)s+=" "+std::to_string(b.delay)+"ms";return s;}
-inline std::string encode(const Profile&p){std::ostringstream out;out<<"FilthyCasualControls 2\n";for(int i=0;i<actionCount;i++){auto b=p.bindings[i];out<<i<<' '<<b.source<<' '<<b.modifier<<' '<<int(b.gesture)<<' '<<b.delay<<'\n';}return out.str();}
-inline bool decode(const std::string&s,Profile&out){std::istringstream in(s);std::string magic;int version=0;in>>magic>>version;if(magic!="FilthyCasualControls"||(version!=1&&version!=2))return false;Profile p;int count=version==1?24:actionCount;for(int i=0;i<count;i++){int row=-1,g=-1;Binding b;if(!(in>>row>>b.source>>b.modifier>>g>>b.delay)||row!=i)return false;b.gesture=Gesture(g);if(!valid(b))return false;int destination=version==1&&i>=19?i+2:i;p.bindings[destination]=b;}std::string extra;if(in>>extra)return false;out=p;return true;}
+inline std::string encode(const Profile&p){std::ostringstream out;out<<"FilthyCasualControls 5\n";for(int i=0;i<actionCount;i++){auto b=p.bindings[i];out<<i<<' '<<b.source<<' '<<b.modifier<<' '<<int(b.gesture)<<' '<<b.delay<<'\n';}return out.str();}
+inline bool decode(const std::string&s,Profile&out){std::istringstream in(s);std::string magic;int version=0;in>>magic>>version;if(magic!="FilthyCasualControls"||(version!=1&&version!=2&&version!=5))return false;Profile p;int count=version==1?24:version==2?26:actionCount;for(int i=0;i<count;i++){int row=-1,g=-1;Binding b;if(!(in>>row>>b.source>>b.modifier>>g>>b.delay)||row!=i)return false;b.gesture=Gesture(g);if(!valid(b))return false;int destination=version==1&&i>=19?i+2:i;p.bindings[destination]=b;}std::string extra;if(in>>extra)return false;out=p;return true;}
 
 inline bool validModeId(const std::string& id){if(id.empty()||id.size()>80)return false;for(auto c:id)if(!((c>='a'&&c<='z')||(c>='0'&&c<='9')||c=='.'||c=='_'||c=='-'))return false;return true;}
 struct Profiles {std::map<std::string,Profile> modes{{"onfoot",Profile{}}};bool legacy=false;
  Profile& get(const std::string& id){auto p=modes.find(id);if(p==modes.end())p=modes.emplace(id,legacy?modes.at("onfoot"):Profile{}).first;return p->second;}};
-inline std::string encode(const Profiles& p){std::ostringstream o;o<<"FilthyCasualControls 3\n"<<p.modes.size()<<'\n';for(auto& m:p.modes){o<<m.first<<'\n';for(int i=0;i<actionCount;i++){auto b=m.second.bindings[i];o<<i<<' '<<b.source<<' '<<b.modifier<<' '<<int(b.gesture)<<' '<<b.delay<<'\n';}}return o.str();}
+inline std::string encode(const Profiles& p){std::ostringstream o;o<<"FilthyCasualControls 4\n"<<p.modes.size()<<'\n';for(auto& m:p.modes){o<<m.first<<'\n';for(int i=0;i<actionCount;i++){auto b=m.second.bindings[i];o<<i<<' '<<b.source<<' '<<b.modifier<<' '<<int(b.gesture)<<' '<<b.delay<<'\n';}}return o.str();}
 inline bool decode(const std::string& s,Profiles& out){if(s.size()>131072)return false;std::istringstream in(s);std::string magic;int version=0;in>>magic>>version;if(magic!="FilthyCasualControls")return false;Profiles p;
- if(version==1||version==2){Profile old;if(!decode(s,old))return false;p.modes["onfoot"]=old;p.legacy=true;out=p;return true;}
- if(version!=3)return false;int count=0;if(!(in>>count)||count<1||count>32)return false;p.modes.clear();
- for(int m=0;m<count;m++){std::string id;if(!(in>>id)||!validModeId(id)||p.modes.count(id))return false;Profile bank;for(int i=0;i<actionCount;i++){int row=-1,g=-1;Binding b;if(!(in>>row>>b.source>>b.modifier>>g>>b.delay)||row!=i)return false;b.gesture=Gesture(g);if(!valid(b))return false;bank.bindings[i]=b;}p.modes.emplace(id,bank);}
+ if(version==1||version==2||version==5){Profile old;if(!decode(s,old))return false;p.modes["onfoot"]=old;p.legacy=true;out=p;return true;}
+ if(version!=3&&version!=4)return false;int count=0;if(!(in>>count)||count<1||count>32)return false;p.modes.clear();
+ for(int m=0;m<count;m++){std::string id;if(!(in>>id)||!validModeId(id)||p.modes.count(id))return false;Profile bank;for(int i=0;i<(version==3?26:actionCount);i++){int row=-1,g=-1;Binding b;if(!(in>>row>>b.source>>b.modifier>>g>>b.delay)||row!=i)return false;b.gesture=Gesture(g);if(!valid(b))return false;bank.bindings[i]=b;}p.modes.emplace(id,bank);}
  std::string extra;if(in>>extra||!p.modes.count("onfoot"))return false;out=p;return true;}
 
 struct State {bool armed=false,down=false,fired=false,first=false;uint64_t since=0,released=0;};

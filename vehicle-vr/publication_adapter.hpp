@@ -33,29 +33,39 @@ inline void __cdecl finalize(void* manager,unsigned mode){
  originalFinalize(manager,mode);if(nesting==1&&finalAnchor)finalAnchor(manager);
 }
 inline bool install(Callback begin,Callback finish,Anchor source,FinalAnchor completed,BodyObserver observer,ContactObserver contactObserver){
- static bool subscribed=false;if(subscribed)return true;auto b=build_adapter::heldModule();if(!b)return false;
+ static bool subscribed=false;if(subscribed)return true;
+ auto b=build_adapter::inventory120?build_adapter::inventory120:build_adapter::heldModule();if(!b)return false;
+ const bool v120=build_adapter::inventory120!=nullptr;
+ const unsigned flagsRva=v120?0x4B1C0Eu:0x4691D7u;
+ const unsigned originSite=v120?0x4B1DF9u:0x4693BFu,originTarget=v120?0x4BAED0u:0x471F20u;
+ const unsigned finalSite=v120?0x4B3125u:0x46A439u,finalTarget=v120?0x4B77A0u:0x46E9D0u;
+ const unsigned bodySite=v120?0x4B3F91u:0x46B28Cu,bodyThunk=v120?0x264A9u:0x21512u,bodyTarget=v120?0x764D0u:0x6B2F0u;
+ const unsigned contactSite=v120?0x4B3B3Bu:0x46AE39u,contactThunk=v120?0x24181u:0x1F6F9u,contactTarget=v120?0x17C760u:0x168FF0u;
  const unsigned char flags[]={0x0F,0xB6,0x87,0x80,0x06,0x00,0x00};
- if(memcmp(b+0x4691D7,flags,7))return false;
- if(b[0x4693BF]!=0xE8||b+0x4693C4+*reinterpret_cast<int*>(b+0x4693C0)!=b+0x471F20)return false;
- if(b[0x46A439]!=0xE8||b+0x46A43E+*reinterpret_cast<int*>(b+0x46A43A)!=b+0x46E9D0)return false;
- if(b[0x46B28C]!=0xE8||b+0x46B291+*reinterpret_cast<int*>(b+0x46B28D)!=b+0x21512)return false;
- if(b[0x21512]!=0xE9||b+0x21517+*reinterpret_cast<int*>(b+0x21513)!=b+0x6B2F0)return false;
- if(b[0x46AE39]!=0xE8||b+0x46AE3E+*reinterpret_cast<int*>(b+0x46AE3A)!=b+0x1F6F9)return false;
- if(b[0x1F6F9]!=0xE9||b+0x1F6FE+*reinterpret_cast<int*>(b+0x1F6FA)!=b+0x168FF0)return false;
+ if(memcmp(b+flagsRva,flags,7))return false;
+ if(b[originSite]!=0xE8||b+originSite+5+*reinterpret_cast<int*>(b+originSite+1)!=b+originTarget)return false;
+ if(b[finalSite]!=0xE8||b+finalSite+5+*reinterpret_cast<int*>(b+finalSite+1)!=b+finalTarget)return false;
+ if(b[bodySite]!=0xE8||b+bodySite+5+*reinterpret_cast<int*>(b+bodySite+1)!=b+bodyThunk)return false;
+ if(b[bodyThunk]!=0xE9||b+bodyThunk+5+*reinterpret_cast<int*>(b+bodyThunk+1)!=b+bodyTarget)return false;
+ if(!v120){
+  if(b[contactSite]!=0xE8||b+contactSite+5+*reinterpret_cast<int*>(b+contactSite+1)!=b+contactThunk)return false;
+  if(b[contactThunk]!=0xE9||b+contactThunk+5+*reinterpret_cast<int*>(b+contactThunk+1)!=b+contactTarget)return false;
+ }
  struct Site{unsigned rva,length;unsigned char opcode;void* target;DWORD old;};
- Site sites[]={{0x4693BF,5,0xE8,reinterpret_cast<void*>(&origin),0},{0x46A439,5,0xE8,reinterpret_cast<void*>(&finalize),0},{0x46B28C,5,0xE8,reinterpret_cast<void*>(&body),0},{0x46AE39,5,0xE8,reinterpret_cast<void*>(&contacts),0}};
- unsigned prepared=0;for(;prepared<4;prepared++)if(!VirtualProtect(b+sites[prepared].rva,sites[prepared].length,PAGE_EXECUTE_READWRITE,&sites[prepared].old))break;
- if(prepared!=4){for(int i=int(prepared)-1;i>=0;i--){DWORD unused;VirtualProtect(b+sites[i].rva,sites[i].length,sites[i].old,&unused);}return false;}
+ Site sites[]={{originSite,5,0xE8,reinterpret_cast<void*>(&origin),0},{finalSite,5,0xE8,reinterpret_cast<void*>(&finalize),0},{bodySite,5,0xE8,reinterpret_cast<void*>(&body),0},{contactSite,5,0xE8,reinterpret_cast<void*>(&contacts),0}};
+ const unsigned siteCount=v120?3u:4u;
+ unsigned prepared=0;for(;prepared<siteCount;prepared++)if(!VirtualProtect(b+sites[prepared].rva,sites[prepared].length,PAGE_EXECUTE_READWRITE,&sites[prepared].old))break;
+ if(prepared!=siteCount){for(int i=int(prepared)-1;i>=0;i--){DWORD unused;VirtualProtect(b+sites[i].rva,sites[i].length,sites[i].old,&unused);}return false;}
  subscribed=native_pose_dispatch::subscribe([](){++nesting;if(before)before();},[](bool completed){if(completed&&after)after();--nesting;});
- if(!subscribed){for(int i=3;i>=0;i--){DWORD unused;VirtualProtect(b+sites[i].rva,sites[i].length,sites[i].old,&unused);}return false;}
- originalContact=reinterpret_cast<Contact>(b+0x168FF0);beforeContact=contactObserver;
- originalBody=reinterpret_cast<Body>(b+0x6B2F0);observeBody=observer;
+ if(!subscribed){for(int i=int(siteCount)-1;i>=0;i--){DWORD unused;VirtualProtect(b+sites[i].rva,sites[i].length,sites[i].old,&unused);}return false;}
+ originalContact=v120?nullptr:reinterpret_cast<Contact>(b+contactTarget);beforeContact=v120?nullptr:contactObserver;
+ originalBody=reinterpret_cast<Body>(b+bodyTarget);observeBody=observer;
  before=begin;after=finish;anchor=source;finalAnchor=completed;
- originalOrigin=reinterpret_cast<Origin>(b+0x471F20);originalFinalize=reinterpret_cast<Finalize>(b+0x46E9D0);
- for(auto& site:sites){b[site.rva]=site.opcode;*reinterpret_cast<int*>(b+site.rva+1)=int(reinterpret_cast<unsigned char*>(site.target)-(b+site.rva+5));if(site.length==6)b[site.rva+5]=0x90;FlushInstructionCache(GetCurrentProcess(),b+site.rva,site.length);}
+ originalOrigin=reinterpret_cast<Origin>(b+originTarget);originalFinalize=reinterpret_cast<Finalize>(b+finalTarget);
+ for(unsigned i=0;i<siteCount;i++){auto& site=sites[i];b[site.rva]=site.opcode;*reinterpret_cast<int*>(b+site.rva+1)=int(reinterpret_cast<unsigned char*>(site.target)-(b+site.rva+5));if(site.length==6)b[site.rva+5]=0x90;FlushInstructionCache(GetCurrentProcess(),b+site.rva,site.length);}
  // Final-anchor and contact calls share a code page. Write all sites first,
  // then unwind protection changes in reverse so the original RX wins.
- for(int i=3;i>=0;i--){DWORD unused;VirtualProtect(b+sites[i].rva,sites[i].length,sites[i].old,&unused);}
+ for(int i=int(siteCount)-1;i>=0;i--){DWORD unused;VirtualProtect(b+sites[i].rva,sites[i].length,sites[i].old,&unused);}
  return true;
 }
 }

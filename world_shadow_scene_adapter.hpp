@@ -2,6 +2,7 @@
 #include "scene_adapter.hpp"
 #include <d3d9.h>
 #include "world_visit_set.hpp"
+#include "shadow_visibility.hpp"
 #include "world_shadow_head_adapter.hpp"
 #include "world_shadow_grass_adapter.hpp"
 #include "world_shadow_gpu_adapter.hpp"
@@ -26,14 +27,22 @@ struct Mesh {
   if(FAILED(ib->Lock(0,0,&p,0)))return false;memcpy(p,indices.data(),indices.size()*2);ib->Unlock();uploaded=true;return true;
  }
 };
+struct CachedUV {
+ std::vector<float> uv;void* retained=nullptr;
+ ~CachedUV(){if(retained)scene::release(retained);}
+};
 inline std::unordered_map<void*,std::shared_ptr<Mesh>> cache;
 inline size_t cacheBytes=0;
+inline std::unordered_map<void*,std::shared_ptr<CachedUV>> uvCache;
+inline size_t uvCacheBytes=0;
 inline unsigned overflowFailures=0,emptyFailures=0,readFailures=0;
 inline unsigned lastOverflowReason=0,lastOverflowTriangles=0,lastOverflowVertices=0,lastOverflowBatches=0,lastOverflowNodes=0;
-struct Batch {std::shared_ptr<Mesh> mesh;scene::Transform pose{};bool skinned=false;IDirect3DBaseTexture9* alpha=nullptr;float threshold=0;Vec centre{};float radius=0;int grass=-1,gpu=-1;unsigned indexCount=0;};
+struct Batch {std::shared_ptr<Mesh> mesh;scene::Transform pose{};bool skinned=false,vertexAlpha=false;IDirect3DBaseTexture9* alpha=nullptr;float threshold=0,opacity=1;bool translucent=false;Vec centre{};float radius=0;int grass=-1,gpu=-1;unsigned indexCount=0;};
 struct RoomLight {Vec position{},colour{};float radius=0;uintptr_t identity=0;};
 inline uintptr_t previousRoomLights[2]{};
 struct Snapshot {
+ const shadow_visibility::Frustum* lampFrustum=nullptr;
+ bool restoreLegacyHead=true;
  std::vector<Batch> batches;WorldVisitSet visited;world_shadow_head::View head;
  std::vector<world_shadow_grass::InstanceData> grasses;
  std::vector<world_shadow_gpu::Geometry> gpuMeshes;unsigned gpuTriangles=0,gpuVertices=0,gpuSkipped=0;
@@ -44,6 +53,69 @@ struct Snapshot {
 };
 inline bool finite(Vec v){return std::isfinite(v.x)&&std::isfinite(v.y)&&std::isfinite(v.z);}
 inline Vec transformed(const scene::Transform& t,Vec p){return t.p+scene::rotate(t,p)*t.scale;}
+inline bool readBufferUVs(void* buffer,unsigned count,const unsigned short* vertexMap,unsigned meshVertices,std::vector<float>& out){
+ if(!buffer||field<unsigned>(buffer,0)!=0x10F017C||field<unsigned>(buffer,0x20)!=1)return false;
+ auto strides=field<unsigned*>(buffer,0x24);auto chips=field<void**>(buffer,0x28);
+ auto decl=field<IDirect3DVertexDeclaration9*>(buffer,0x10);
+ int base=field<int>(buffer,0x38);
+ if(!strides||!chips||!chips[0]||field<unsigned>(chips[0],0xC)!=0||!decl||base<0)return false;
+ unsigned stride=strides[0];auto vb=field<IDirect3DVertexBuffer9*>(chips[0],8);
+ if(!vb||stride<12||stride>256||!count||count>65535)return false;
+ D3DVERTEXELEMENT9 elements[MAXD3DDECLLENGTH+1]{};UINT elCount=MAXD3DDECLLENGTH+1;
+ if(FAILED(decl->GetDeclaration(elements,&elCount))||elCount>MAXD3DDECLLENGTH+1)return false;
+ unsigned uvOffset=~0u;
+ for(UINT i=0;i<elCount&&elements[i].Stream!=0xFF;++i){
+  const auto& e=elements[i];
+  if(e.Stream==0&&e.Method==D3DDECLMETHOD_DEFAULT&&e.Usage==D3DDECLUSAGE_TEXCOORD&&e.UsageIndex==0&&
+     e.Type==D3DDECLTYPE_FLOAT2&&unsigned(e.Offset)+8<=stride){uvOffset=e.Offset;break;}
+ }
+ if(uvOffset==~0u)return false;
+ D3DVERTEXBUFFER_DESC vd{};
+ if(FAILED(vb->GetDesc(&vd))||vd.Pool==D3DPOOL_DEFAULT)return false;
+ if((static_cast<unsigned long long>(base)+count)*stride>vd.Size)return false;
+ void* locked=nullptr;
+ if(FAILED(vb->Lock(UINT(base*stride),UINT(count*stride),&locked,D3DLOCK_READONLY))||!locked)return false;
+ bool ok=true;
+ auto bytes=static_cast<const unsigned char*>(locked);
+ for(unsigned k=0;k<count;++k){
+  unsigned id=vertexMap?vertexMap[k]:k;
+  if(id>=meshVertices){ok=false;break;}
+  float u=0,v=0;memcpy(&u,bytes+k*stride+uvOffset,4);memcpy(&v,bytes+k*stride+uvOffset+4,4);
+  if(!std::isfinite(u)||!std::isfinite(v)){ok=false;break;}
+  out[id*2]=u;out[id*2+1]=v;
+ }
+ vb->Unlock();
+ return ok;
+}
+// Hardware-skinned FNV meshes keep CPU positions for deformation but discard
+// CPU texture coordinates, storing them in NiSkinPartition managed VBs.
+inline std::shared_ptr<CachedUV> skinnedUVs(void* node,void* data,unsigned n){
+ auto found=uvCache.find(data);if(found!=uvCache.end())return found->second;
+ auto skin=field<void*>(node,0xBC);if(!skin)return nullptr;
+ auto result=std::make_shared<CachedUV>();result->uv.assign(size_t(n)*2,0.f);
+ auto part=field<void*>(skin,0xC);
+ if(part){
+  if(field<unsigned>(part,0)!=0x109E47C)return nullptr;
+  unsigned partCount=field<unsigned>(part,8);auto partArr=field<unsigned char*>(part,0xC);
+  if(!partCount||partCount>64||!partArr)return nullptr;
+  for(unsigned p=0;p<partCount;++p){
+   auto pp=partArr+p*0x2C;
+   if(field<unsigned>(pp,0)!=0x109E470)return nullptr;
+   auto vmap=field<unsigned short*>(pp,0x0C);
+   unsigned pverts=field<unsigned short>(pp,0x1C);
+   auto pbuf=field<void*>(pp,0x28);
+   if(!vmap||!pverts||!pbuf||!readBufferUVs(pbuf,pverts,vmap,n,result->uv))return nullptr;
+  }
+ }else{
+  auto buf=field<void*>(data,0x34);
+  if(!buf||!readBufferUVs(buf,n,nullptr,n,result->uv))return nullptr;
+ }
+ size_t bytes=result->uv.size()*sizeof(float);
+ if(uvCache.size()<1024&&uvCacheBytes+bytes<8u*1024*1024){
+  result->retained=data;scene::retain(data);uvCache[data]=result;uvCacheBytes+=bytes;
+ }
+ return result;
+}
 inline bool deform(void* shape,std::vector<Vertex>& out,const world_shadow_head::View& head){
  auto skin=field<void*>(shape,0xBC);if(!skin)return false;
  auto data=field<void*>(skin,8);auto bones=field<void**>(skin,0x14);
@@ -63,31 +135,72 @@ inline bool deform(void* shape,std::vector<Vertex>& out,const world_shadow_head:
  for(size_t i=0;i<out.size();++i){if(weights[i]<.95f||weights[i]>1.05f||!finite(sums[i]))return false;out[i].p=sums[i]*(1/weights[i]);}
  return true;
 }
+// The flashlight admits ordinary source-over materials to the same mask pass
+// as cutouts. Decals, billboards, refraction and additive effects do not
+// describe a solid surface. Preserve their native light transmission.
+inline bool surfaceOpacity(void* prop, unsigned blendFlags) {
+ const unsigned flags1=field<unsigned>(prop,0x20),flags2=field<unsigned>(prop,0x24);
+ constexpr unsigned effectFlags=0x8000|0x10000|0x400000|0x4000000|0x8000000;
+ constexpr unsigned effectFlags2=0x10|0x2000|0x10000|0x200000;
+ if((flags1&effectFlags)||(flags2&effectFlags2))return false;
+ const unsigned source=(blendFlags>>1)&15,destination=(blendFlags>>5)&15;
+ return destination==7&&(source==6||(source==0&&(flags2&0x80000)));
+}
 inline void geometry(void* node,Snapshot& s){
  auto data=field<void*>(node,0xB8);auto prop=field<void*>(node,0xA8);if(!data||!prop)return;
  unsigned type=field<unsigned>(prop,0x1C);
+ // Local meshes and actors also live under ObjectLODRoot. Exclude only geometry
+ // tagged by the engine as distant landscape, buildings, or distant object LOD.
+ if(s.casterReach>0&&(type==2||(type==8&&(field<unsigned>(prop,0x24)&6))))return;
  // Sky, particles, water and unverified SpeedTree formats do
  // not become opaque card casters. Ordinary alpha-tested foliage is supported.
  if(type!=1&&type!=2&&type!=4&&type!=8&&type!=9&&type!=0xA&&type!=0xC){++s.skipped;return;}
  auto bound=field<void*>(node,0x20);if(!bound)return;
  float radius=field<float>(bound,0xC);Vec centre=field<Vec>(bound,0);
  if(!finite(centre)||!std::isfinite(radius)||(s.casterReach>0&&scene::distance(centre,s.origin)>s.casterReach+std::abs(radius)))return;
+ const auto relative=centre-s.origin;
+ if(s.lampFrustum && !field<void*>(node,0xBC) &&
+    !s.lampFrustum->intersects(relative.x,relative.y,relative.z,std::abs(radius)))return;
  auto n=field<unsigned short>(data,8);auto positions=field<Vec*>(data,0x20);
  if(!n)return;
  auto alpha=field<void*>(node,0x9C);unsigned af=alpha?field<unsigned short>(alpha,0x18):0;
- if((af&1)&&!(af&512))return; // transparent glass does not cast opaque shadows
- if(field<float>(prop,0x28)<.2f)return;
- Batch b;b.centre=centre-s.origin;b.radius=std::abs(radius);b.skinned=field<void*>(node,0xBC)!=nullptr;auto uv=field<float*>(data,0x2C);auto colours=field<float*>(data,0x28);
- if(!positions){
+ const bool blendOnly=(af&1)&&!(af&512);
+ float coverageOpacity=1;
+ if(blendOnly){
+  if(s.casterReach<=0||type!=8||!surfaceOpacity(prop,af))return;
+  auto material=field<void*>(node,0xA4);
+  const float opacity=field<float>(prop,0x28)*(material?field<float>(material,0x3C):1.f);
+  if(!std::isfinite(opacity)||opacity<=0.f)return;
+  coverageOpacity=std::min(opacity,1.f);
+ }
+ if(!blendOnly&&field<float>(prop,0x28)<.2f)return;
+ Batch b;b.translucent=blendOnly;b.opacity=coverageOpacity;b.centre=centre-s.origin;b.radius=std::abs(radius);b.skinned=field<void*>(node,0xBC)!=nullptr;auto uv=field<float*>(data,0x2C);auto colours=field<float*>(data,0x28);
+ std::shared_ptr<CachedUV> skinUV;
+ if(b.skinned&&!uv&&((af&512)||blendOnly)){
+  skinUV=skinnedUVs(node,data,n);
+  if(skinUV)uv=skinUV->uv.data();
+ }
+ if((af&512)||type==4)b.threshold=shadow_visibility::cutoutThreshold(af,alpha?field<unsigned char>(alpha,0x1A):0);
+ // Many local cutouts retain CPU positions but keep their UVs only in the
+ // native vertex buffer. Use its declaration and diffuse texture together.
+ const bool gpuCutout=type==8&&!b.skinned&&((af&512)||blendOnly)&&(!positions||!uv);
+ if(!positions||gpuCutout){
   // Native distant opaque meshes have already discarded their CPU copies.
   // Reuse the verified GPU draw packet, including its declaration and stride.
-  if(type!=8||!(field<unsigned>(prop,0x24)&6)||b.skinned||(af&512)){++s.gpuSkipped;return;}
+  if(!gpuCutout&&(type!=8||b.skinned||(af&512)||(!s.casterReach&&!(field<unsigned>(prop,0x24)&6)))){++s.gpuSkipped;return;}
   world_shadow_gpu::Geometry gpu;
-  if(!world_shadow_gpu::read(data,gpu)){++s.gpuSkipped;return;}
+  if(!world_shadow_gpu::read(data,gpu,gpuCutout,gpuCutout&&(field<unsigned>(prop,0x20)&8))){++s.gpuSkipped;return;}
   if(s.gpuTriangles+gpu.triangles>3000000||s.gpuVertices+gpu.vertices>3000000){lastOverflowReason=6;s.overflow=true;return;}
+  if(gpuCutout){
+   auto slots=field<void**>(prop,0xAC);auto resource=slots&&slots[0]?field<void*>(slots[0],0x24):nullptr;
+   b.alpha=resource?field<IDirect3DBaseTexture9*>(resource,0x64):nullptr;
+   if(!b.alpha){++s.skipped;return;}
+   b.alpha->AddRef();
+   b.vertexAlpha=(field<unsigned>(prop,0x20)&8)!=0;++s.alpha;
+  }
   b.pose=s.head.world(node);b.pose.p=b.pose.p-s.origin;b.gpu=int(s.gpuMeshes.size());
   s.gpuTriangles+=gpu.triangles;s.gpuVertices+=gpu.vertices;s.triangles+=gpu.triangles;s.vertices+=gpu.vertices;
-  s.gpuMeshes.push_back(std::move(gpu));s.batches.push_back(std::move(b));++s.lod;return;
+  s.gpuMeshes.push_back(std::move(gpu));s.batches.push_back(std::move(b));if(!gpuCutout&&(field<unsigned>(prop,0x24)&6))++s.lod;return;
  }
  const float* grassIds=nullptr;void* grassTexture=nullptr;world_shadow_grass::InstanceData grass;
  if(type==4&&!world_shadow_grass::read(node,prop,data,s.origin,grass,grassIds,grassTexture)){++s.grassSkipped;return;}
@@ -137,12 +250,12 @@ inline void geometry(void* node,Snapshot& s){
   for(auto& v:b.mesh->vertices){v.p=v.p-s.origin;lo={std::min(lo.x,v.p.x),std::min(lo.y,v.p.y),std::min(lo.z,v.p.z)};hi={std::max(hi.x,v.p.x),std::max(hi.y,v.p.y),std::max(hi.z,v.p.z)};}
   b.centre=(lo+hi)*.5f;b.radius=scene::distance(lo,hi)*.5f;b.pose={{{1,0,0},{0,1,0},{0,0,1}},{},1};
  }else{b.pose=s.head.world(node);b.pose.p=b.pose.p-s.origin;}
- if((af&512)||type==4){
+ if((af&512)||blendOnly||type==4){
   // Only validated PPLighting texture layout. Refuse an unbound alpha mask.
   if(type!=4&&type!=8&&type!=9){++s.skipped;return;}
   auto textures=type==4?nullptr:field<void**>(prop,0xAC);auto tex=type==4?grassTexture:(textures?textures[0]:nullptr);
   auto resource=tex?field<void*>(tex,0x24):nullptr;b.alpha=resource?field<IDirect3DBaseTexture9*>(resource,0x64):nullptr;
-  if(!b.alpha||!uv){++s.skipped;return;}b.alpha->AddRef();b.threshold=alpha?field<unsigned char>(alpha,0x1A)/255.f:.5f;++s.alpha;
+  if(!b.alpha||!uv){++s.skipped;return;}b.alpha->AddRef();++s.alpha;
  }
  if(type==4){b.grass=int(s.grasses.size());s.grasses.push_back(grass);}
  if(type==2||(type==8&&(field<unsigned>(prop,0x24)&6)))++s.lod;
@@ -150,6 +263,12 @@ inline void geometry(void* node,Snapshot& s){
 }
 inline void walk(void* node,Snapshot& s,unsigned depth=0){
  if(!node||depth>48||s.overflow)return;
+ // The finite wrist beam uses loaded cell geometry. Distant LOD tiles can
+ // overlap it even after their visible portions have been masked by the game.
+ if(s.casterReach>0){
+  const char* name=scene::name(node);
+  if(!std::strcmp(name,"LandLOD")||!std::strcmp(name,"FCLampGear"))return;
+ }
  if(!s.visited.insert(node)){if(s.visited.full){lastOverflowReason=5;s.overflow=true;}return;}
  if(++s.nodes>30000){lastOverflowReason=4;lastOverflowNodes=s.nodes;s.overflow=true;return;}
  if((field<unsigned>(node,0x30)&1)&&!s.head.includeHidden(node))return;
@@ -202,7 +321,8 @@ inline bool collectUnsafe(Snapshot& s,Vec eye,bool lampActive,bool worldActive,f
  if(worldActive&&!exterior)roomLights(s);else previousRoomLights[0]=previousRoomLights[1]=0;
  if(!s.sun&&!lampActive&&!s.roomCount)return true;
  auto graph=*reinterpret_cast<void**>(0x11DEB7C);if(!graph)return false;
- s.head.prepare(player);walk(graph,s);
+ s.head.prepare(player,s.restoreLegacyHead);walk(graph,s);
+ if(s.lampFrustum)walk(s.head.root,s);
  return !s.batches.empty()&&!s.overflow;
 }
 inline bool collect(Snapshot& s,Vec eye,bool lampActive,bool worldActive,float lampReach){

@@ -5,7 +5,7 @@
 #include <cctype>
 namespace controls_ini {
 using namespace fc_controls;
-inline const char* keys[]={"LeftTrigger","LeftGrip","LeftPrimary","LeftSecondary","LeftStickClick","RightTrigger","RightGrip","RightPrimary","RightSecondary","RightStickClick","MenuButton","MoveLeft","MoveRight","MoveBackward","MoveForward","TurnLeft","TurnRight","Crouch","Jump","LeftThumbRest","RightThumbRest","WeaponWheel","ConsumableWheel","ReloadMode","HeightSettings","WeaponTutorial"};
+inline const char* keys[]={"LeftTrigger","LeftGrip","LeftPrimary","LeftSecondary","LeftStickClick","RightTrigger","RightGrip","RightPrimary","RightSecondary","RightStickClick","MenuButton","MoveLeft","MoveRight","MoveBackward","MoveForward","TurnLeft","TurnRight","Crouch","Jump","LeftThumbRest","RightThumbRest","WeaponWheel","ConsumableWheel","ReloadMode","HeightSettings","WeaponTutorial","AutoWalk"};
 inline std::string trim(std::string s){auto a=s.find_first_not_of(" \t\r\n"),b=s.find_last_not_of(" \t\r\n");return a==s.npos?"":s.substr(a,b-a+1);}
 inline std::string token(const std::string&s){std::string r;for(unsigned char c:s)if(std::isalnum(c))r+=char(std::tolower(c));return r;}
 inline int source(const std::string&s){auto n=token(s);for(int i=0;i<sourceCount;i++)if(n==token(sourceNames[i]))return i;

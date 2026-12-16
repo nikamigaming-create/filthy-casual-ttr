@@ -1,0 +1,20 @@
+ref model
+float x
+float y
+float yaw
+float z
+ref piece
+begin function {model,x,y,yaw}
+    let z := GetTerrainHeight x y
+    if eval !model || z < 5100 || z > 5550
+        return
+    endif
+    let piece := player.PlaceAtMe model 1 1300 0
+    if eval piece
+        piece.SetPos X x
+        piece.SetPos Y y
+        piece.SetPos Z z
+        piece.SetAngle Z yaw
+        SetFunctionValue piece
+    endif
+end

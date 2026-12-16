@@ -50,8 +50,13 @@ def add_lamp(root,node,texdir):
   for i in range(n):j=(i+1)%n;tri.extend([(i,j,n+i),(j,n+j,n+i)])
   tri.extend((0,i+1,i) for i in range(1,n-1));tri.extend((n,n+i,n+i+1) for i in range(1,n-1))
   mesh(name,v,tri,mat)
- cylinder('Power socket collar',.40,.30,base,'lamp-steel')
- cylinder('Power socket boot',.26,.65,base,'lamp-rubber')
+ cylinder('Power socket collar',.23,.16,base,'lamp-steel')
+ cylinder('Power socket boot',.17,.65,base,'lamp-rubber')
+ # Molded ribs mark the fixed plug end. They sit on the boot, ahead of the coil.
+ for i in range(3):
+  rib=node(f'Power socket rib {i+1}');base.add_child(rib)
+  rib.translation.z=.25+i*.115
+  cylinder(f'Rubber plug grip {i+1}',.188,.048,rib,'lamp-rubber')
  for i in range(64):
   seg=node('FCLampCable%02d'%i);root.add_child(seg)
   cylinder('Cable rubber %02d'%i,.09,1,seg,'lamp-rubber')

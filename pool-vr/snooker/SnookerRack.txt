@@ -1,0 +1,27 @@
+array_var gameState
+array_var balls
+array_var ball
+array_var spotsX
+array_var spotsY
+int iBall
+begin function {gameState}
+    let balls := gameState["balls"]
+    let spotsX := ar_List 190 770 792 792 814 814 814 200 200 200 500 741 925
+    let spotsY := ar_List 278 250 237 263 224 250 276 325 175 250 250 250 250
+    let gameState["spotsX"] := spotsX
+    let gameState["spotsY"] := spotsY
+    let gameState["ballOn"] := 1
+    let gameState["pointsA"] := 0
+    let gameState["pointsB"] := 0
+    let iBall := 0
+    while iBall < 16
+        let ball := balls[iBall]
+        if eval iBall <= 12
+            let ball[0] := spotsX[iBall]
+            let ball[1] := spotsY[iBall]
+        else
+            let ball[4] := 0
+        endif
+        let iBall += 1
+    loop
+end

@@ -1,0 +1,13 @@
+ref item
+short axis
+begin function {item, axis}
+ if axis == 0
+  SetFunctionValue (item.GetPos X)
+ elseif axis == 1
+  SetFunctionValue (item.GetPos Y)
+ elseif axis == 2
+  SetFunctionValue (item.GetPos Z)
+ elseif axis == 3
+  SetFunctionValue (item.GetDisabled)
+ endif
+end

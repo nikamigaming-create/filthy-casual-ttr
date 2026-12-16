@@ -24,6 +24,7 @@
 #include <cstdio>
 #include <cstring>
 #include <cstdlib>
+#include <io.h>
 #include <share.h>
 #include <string>
 #include <thread>
@@ -616,6 +617,10 @@ void apply_line(const char* line) {
         pacing_wake();
         return;
     }
+    if (a.is(0, "framegaps") && (a.is(1,"start") || a.is(1,"stop"))) {
+        measure_submission_gaps(a.is(1,"start"));
+        return;
+    }
     if (a.is(0, "status")) {
         XRSIM_LOG("xrsim: status frame=%llu state=%s pace=%d hz=%.1f credits=%u",
                   static_cast<unsigned long long>(snapshot().index),
@@ -749,10 +754,17 @@ void poll_once() {
     WIN32_FILE_ATTRIBUTE_DATA fad{};
     if (!GetFileAttributesExW(path, GetFileExInfoStandard, &fad)) return;
     if (CompareFileTime(&fad.ftLastWriteTime, &g_lastWrite) == 0) return;
-    g_lastWrite = fad.ftLastWriteTime;
 
     FILE* f = _wfsopen(path, L"rt", _SH_DENYNO);
     if (!f) return;
+    // A writer may still hold the file or have replaced it between the
+    // attribute check and open. Remember only the batch we actually read.
+    FILETIME written{};
+    if (!GetFileTime(reinterpret_cast<HANDLE>(_get_osfhandle(_fileno(f))), nullptr, nullptr, &written) ||
+        CompareFileTime(&written, &g_lastWrite) == 0) {
+        fclose(f);
+        return;
+    }
 
     char line[512];
     uint32_t applied = 0;
@@ -775,6 +787,7 @@ void poll_once() {
     fclose(f);
 
     if (applied) {
+        g_lastWrite = written;
         g.cmdSeq.fetch_add(applied);
         g_ackFrame = static_cast<uint32_t>(snapshot().index);
         write_ack();

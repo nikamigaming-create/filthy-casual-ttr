@@ -13,5 +13,7 @@ int main(){
  n.selected=0;n.step(0,0,460,6);n.step(0,1,470,6);assert(n.selected==5); // Back is stick-accessible
  n.step(0,0,480,6);n.step(0,-1,490,6);assert(n.selected==0);
  n.step(.3f,.3f,500,6);assert(n.selected==0);
+ assert(n.step(0,-1,550,0)==0&&n.selected==0);
+ assert(fc_settings::moveRow(0,-1,12)==11&&fc_settings::moveRow(6,1,7)==0);
  puts("PASS settings navigation: selection, adjustment, repeat delay, neutral rearm, Back, deadzone");
 }

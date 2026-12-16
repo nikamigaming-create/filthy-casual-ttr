@@ -1,7 +1,7 @@
 """Stage a local VR override; upstream files remain a separate dependency."""
 from pathlib import Path
 import hashlib, re, shutil, struct, json
-import equipment_scripts
+import equipment_scripts, nine_ball
 ROOT=Path(__file__).resolve().parent.parent
 UP=ROOT/'work/pool-upstream'
 OUT=ROOT/'build/pool-vr/mod'
@@ -22,6 +22,10 @@ compiles=''
 for n in needed:
     key=keys.get(n,n[0].lower()+n[1:])
     path=f'FilthyCasualPool/{n}.txt' if n in ('PlanCandidate','DrawBalls','ClearTable') else f'Minigames/Pool/{n}.txt'
+    if n in ('PlanBall','FallbackOpponent'):
+        path=f'FilthyCasualPool/{n}.txt'
+    if n == 'Physics':
+        path='FilthyCasualPool/MatchPhysics.txt'
     compiles+=f'    let aLP["{key}"] := CompileScript "{path}"\n'
     compiles+=f'    if eval (aLP["{key}"]) == 0\n        Print "FC Pool: {n} failed to compile"\n        return\n    endif\n'
 # xNVSE's compiled script buffer is 0x4000 bytes. Keep literal-heavy state
@@ -39,7 +43,11 @@ candidate=candidate.replace('    let fPlanCut := fPlanNX * fPlanDX + fPlanNY * f
     let fPlanCut := fPlanNX * fPlanDX + fPlanNY * fPlanDY''')
 write('PlanCandidate.txt',candidate)
 equipment_scripts.generate(UDF, src, ROOT)
+nine_ball.generate(UDF,src)
+for script in (ROOT/'pool-vr/snooker').glob('*.txt'):
+    shutil.copyfile(script,UDF/script.name)
 start='''int opponent
+int rules
 array_var aLP
 array_var aRefs
 array_var aSkips
@@ -54,6 +62,11 @@ ref fnDefaults
 ref fnBindings
 int i
 begin function {opponent}
+    if eval opponent < 0 || opponent > 11
+        return
+    endif
+    let rules := Floor (opponent / 4)
+    let opponent := opponent % 4
     if eval PlayerRef.AuxVarGetFlt "*_FC_PoolActive"
         return
     endif
@@ -91,6 +104,26 @@ begin function {opponent}
     let aLP["table"] := rTable
     let aLP["yaw"] := rTable.GetAngle Z
     let aLP["mode"] := 1 + opponent
+    let aLP["rules"] := rules
+    if eval rules == 1
+        let aLP["variantRack"] := CompileScript "FilthyCasualPool/NineRack.txt"
+        let aLP["resolveShot"] := CompileScript "FilthyCasualPool/NineResolve.txt"
+        if eval (aLP["variantRack"]) == 0 || (aLP["resolveShot"]) == 0
+            Print "FC Pool: nine-ball scripts failed to compile"
+            return
+        endif
+    elseif eval rules == 2
+        let aLP["variantRack"] := CompileScript "FilthyCasualPool/SnookerRack.txt"
+        let aLP["resolveShot"] := CompileScript "FilthyCasualPool/SnookerResolve.txt"
+        let aLP["respot"] := CompileScript "FilthyCasualPool/SnookerRespot.txt"
+        let aLP["legalTarget"] := CompileScript "FilthyCasualPool/SnookerLegal.txt"
+        let aLP["paintBall"] := CompileScript "FilthyCasualPool/SnookerPaint.txt"
+        let aLP["snookerPainted"] := ar_List 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+        if eval (aLP["variantRack"]) == 0 || (aLP["resolveShot"]) == 0 || (aLP["respot"]) == 0 || (aLP["legalTarget"]) == 0 || (aLP["paintBall"]) == 0
+            Print "FC Pool: six-red snooker scripts failed to compile"
+            return
+        endif
+    endif
     let aLP["difficulty"] := 5
     let aLP["notice"] := ""
     let aLP["turn"] := 0
@@ -99,6 +132,8 @@ begin function {opponent}
     let aLP["opponentName"] := "Practice"
     if eval opponent == 2
         let aLP["opponentName"] := "Solo Trick Shots"
+    elseif eval opponent == 3
+        let aLP["opponentName"] := "Player 2"
     endif
 
     if eval opponent == 1
@@ -184,9 +219,17 @@ REFS
     rBall.Disable
     rBall.MoveTo rTable
     Call (aLP["rack"]) aLP
+    if eval rules > 0
+        Call (aLP["variantRack"]) aLP
+    endif
     Call (aLP["clearTable"]) aLP
+    if eval (player.GetItemCount (StringToRef "00004346")) <= 0
+        player.AddItem (StringToRef "00004346") 1 1
+        player.EquipItem (StringToRef "00004346") 0 1
+        player.SetWeaponOut 0
+    endif
     let aLP["breakShot"] := 0
-    if eval opponent == 1
+    if eval opponent == 1 || opponent == 3
         let aLP["breakShot"] := 1
     endif
     let aLP["vrEnd"] := 0
@@ -239,6 +282,9 @@ begin function {aLP}
     let i := 0
     while i < 16
         let rObject := refs[i]
+        if eval rObject && i >= 1 && i <= 12 && (aLP["rules"]) == 2
+            Call (aLP["paintBall"]) rObject i 0
+        endif
         if eval rObject && (skips[i]) == 0
             Call (aLP["equipmentMotion"]) rObject 2
         endif
@@ -396,10 +442,29 @@ begin function {aLP}
                     let aLP["actorHitDone"] := 1
                 endif
             endif
+        elseif eval (aLP["mode"]) == 4 || (aLP["rules"]) > 0
+            if eval (aLP["shotPending"])
+                Call (aLP["resolveShot"]) aLP
+                MessageEx "Pool: %z" (aLP["notice"])
+            endif
+            if eval (aLP["finished"])
+                if eval (aLP["settled"]) == 0
+                    if eval (aLP["winner"]) == 0
+                        MessageEx "Pool: Player 1 wins!"
+                    else
+                        MessageEx "Pool: Player 2 wins!"
+                    endif
+                    let aLP["settled"] := 1
+                endif
+                Call (aLP["drawBalls"]) aLP
+                Call (aLP["audio"]) aLP dt
+                Call (aLP["close"]) aLP
+                return
+            endif
         elseif eval (cue[4]) == 0
             let aLP["inhand"] := 1
         endif
-        if eval (aLP["turn"]) == 0 && (aLP["finished"]) == 0
+        if eval ((aLP["turn"]) == 0 || (aLP["mode"]) == 4) && (aLP["finished"]) == 0
             if eval aLP["inhand"]
                 let valid := Call (aLP["valid"]) balls (aLP["vrBallX"]) (aLP["vrBallY"])
                 if eval valid && (aLP["vrPlace"])
@@ -411,7 +476,7 @@ begin function {aLP}
                     let aLP["inhand"] := 0
                 endif
             elseif eval (aLP["vrShot"]) > 0
-                if eval (aLP["mode"]) == 2
+                if eval (aLP["mode"]) == 2 || (aLP["mode"]) == 4 || (aLP["rules"]) > 0
                     Call (aLP["shotStart"]) aLP
                 endif
                 let cue[2] := (aLP["vrNX"]) * (aLP["vrShot"])
@@ -426,7 +491,27 @@ begin function {aLP}
     let aLP["vrPlace"] := 0
     if eval (aLP["lastTurn"]) != (aLP["turn"])
         let aLP["lastTurn"] := aLP["turn"]
-        if eval aLP["turn"]
+        if eval (aLP["rules"]) == 1
+            MessageEx "Nine-ball: hit ball %.0f first." (aLP["lowest"])
+        elseif eval (aLP["mode"]) == 4
+            if eval aLP["turn"]
+                if eval (aLP["playerGroup"]) == 1
+                    MessageEx "Pool: Player 2's turn (Stripes)."
+                elseif eval (aLP["playerGroup"]) == 2
+                    MessageEx "Pool: Player 2's turn (Solids)."
+                else
+                    MessageEx "Pool: Player 2's turn. Table is open."
+                endif
+            else
+                if eval (aLP["playerGroup"]) == 1
+                    MessageEx "Pool: Player 1's turn (Solids)."
+                elseif eval (aLP["playerGroup"]) == 2
+                    MessageEx "Pool: Player 1's turn (Stripes)."
+                else
+                    MessageEx "Pool: Player 1's turn. Table is open."
+                endif
+            endif
+        elseif eval aLP["turn"]
             MessageEx "Pool: Sunny's turn."
         else
             if eval (aLP["playerGroup"]) == 1
@@ -460,7 +545,7 @@ ref who
 begin function {target,who}
     if eval who == player && target == (StringToRef "00107D7B")
         if eval (PlayerRef.AuxVarGetFlt "*_FC_PoolActive") == 0
-            MessageBoxExAlt (CompileScript "FilthyCasualPool/ChooseMode.txt") "POOL TABLE|Normal practice|Solo Trick Shots (Pool VATS)|Cancel"
+            MessageBoxExAlt (CompileScript "FilthyCasualPool/ChooseMode.txt") "POOL TABLE|Normal practice|Solo Trick Shots (Pool VATS)|Local 2-Player (Share Headset)|Play vs Sunny|Cancel"
         endif
     endif
 end
@@ -472,6 +557,10 @@ begin function {button}
             PlayerRef.AuxVarSetFlt "*_FC_PoolRequest" 1
         elseif eval button == 1
             PlayerRef.AuxVarSetFlt "*_FC_PoolRequest" 3
+        elseif eval button == 2
+            PlayerRef.AuxVarSetFlt "*_FC_PoolRequest" 4
+        elseif eval button == 3
+            PlayerRef.AuxVarSetFlt "*_FC_PoolRequest" 2
         endif
     endif
 end
@@ -564,7 +653,30 @@ write('SunnyTick.txt','''array_var aLP
 ref rActor
 ref rMarker
 ref rIdle
+ref rTravel
+ref rActive
+float gap
 begin function {aLP}
+    if eval aLP["actorRetryRequested"]
+        let aLP["actorRetryRequested"] := 0
+        let rActor := aLP["opponentRef"]
+        let rIdle := aLP["actorIdle"]
+        if eval rActor && rIdle && (rActor.IsIdlePlayingEx rIdle)
+            rActor.ForceStopIdle
+        endif
+        let aLP["actorMisses"] += 1
+        let aLP["actorApproachExtra"] := 10 * (aLP["actorMisses"])
+        let aLP["actorStarted"] := 0
+        let aLP["actorFollow"] := 0
+        let aLP["actorIdleChosen"] := 0
+        let aLP["actorPositioned"] := 0
+        let aLP["actorSettled"] := 0
+        let aLP["actorAligned"] := 0
+        let aLP["actorAimTime"] := 0
+        let aLP["actorOwnIdle"] := 0
+        let aLP["actorSettleTime"] := 0
+        return
+    endif
     if eval aLP["actorStarted"]
         return
     endif
@@ -582,8 +694,44 @@ begin function {aLP}
         rMarker.SetPosEx (aLP["actorX"]) (aLP["actorY"]) (aLP["actorZ"])
         rActor.EvaluatePackage
         let aLP["actorMove"] := 0
+        let aLP["nearMarkerTime"] := 0
+        let aLP["routeGap"] := rActor.GetDistance rMarker
+        let aLP["routeStall"] := 0
     endif
-    if eval (rActor.GetDistance rMarker) < 24
+    ; A blocked rail can leave the travel package standing still. Ask
+    ; the native pathfinder for another point along the same shot line.
+    ; Do not move the actor or replace a quest, combat or dialogue package.
+    let gap := rActor.GetDistance rMarker
+    if eval gap >= 29 && (aLP["actorSettled"]) == 0
+        if eval gap < (aLP["routeGap"]) - 4
+            let aLP["routeGap"] := gap
+            let aLP["routeStall"] := 0
+        else
+            let aLP["routeStall"] += aLP["dt"]
+        endif
+        if eval (aLP["routeStall"]) > 3
+            let aLP["routeStall"] := 0
+            let rTravel := aLP["actorPackage"]
+            let rActive := rActor.GetCurrentStablePackage
+            if eval rTravel && rActive == rTravel && (rActor.IsInCombat == 0) && (rActor.GetDialogueTarget == 0)
+                let aLP["actorApproachExtra"] += 5
+                if eval (aLP["actorApproachExtra"]) > 20
+                    let aLP["actorApproachExtra"] := 0
+                endif
+                let aLP["actorPositioned"] := 0
+                return
+            endif
+        endif
+    endif
+    ; Travel may stop at the edge of the package radius. Allow the native
+    ; pose solver to evaluate those feet after a short dwell. It still
+    ; checks reach, side, height and cue contact before a shot can count.
+    if eval gap < 29
+        let aLP["nearMarkerTime"] += aLP["dt"]
+    else
+        let aLP["nearMarkerTime"] := 0
+    endif
+    if eval gap < 24 || (aLP["nearMarkerTime"]) >= 0.45 || (aLP["actorSettled"])
         if eval (aLP["actorSettled"]) == 0
             rMarker.MoveTo rActor
             rActor.EvaluatePackage
@@ -595,23 +743,41 @@ begin function {aLP}
         if eval (aLP["actorAligned"]) == 0
             ; <=3.54 units of XY correction at the already reached approach,
             ; before planting feet. Preserve the native floor height.
+            ; Keep the package destination on the same mark. MoveTo can
+            ; sample the previous frame while the actor is still settling.
+            rMarker.SetPosEx (aLP["actorAlignX"]) (aLP["actorAlignY"]) (rActor.GetPos Z)
             rActor.SetPosEx (aLP["actorAlignX"]) (aLP["actorAlignY"]) (rActor.GetPos Z)
-            rMarker.MoveTo rActor
             let aLP["actorAligned"] := 1
             let aLP["actorSettleTime"] := 0
             return
         endif
         let aLP["actorSettleTime"] += aLP["dt"]
-        if eval (aLP["actorSettleTime"]) < 0.7
+        if eval (aLP["actorSettleTime"]) < 0.35
             return
         endif
         if eval (aLP["actorAlignmentOK"]) == 0
-            let aLP["vrEnd"] := 1
+            ; If collision pushes the feet off the chosen grid, move back
+            ; one stance increment along the shot before solving again.
+            let aLP["alignFails"] += 1
+            if eval (aLP["alignFails"]) >= 2
+                let aLP["alignFails"] := 0
+                let aLP["actorSettled"] := 0
+                let aLP["actorPositioned"] := 0
+                let aLP["actorApproachExtra"] += 5
+            endif
+            ; Recompute from the actual feet before playing the idle. The
+            ; existing 45-second approach limit still bounds recovery.
+            let aLP["actorAligned"] := 0
+            let aLP["actorIdleChosen"] := 0
+            let aLP["actorSettleTime"] := 0
+            rActor.EvaluatePackage
             return
         endif
         rActor.SetAngle Z (aLP["actorYaw"])
         let rIdle := aLP["actorIdle"]
         PlayerRef.AuxVarSetRef "*_FC_PoolIdle" rIdle
+        let aLP["alignFails"] := 0
+        let aLP["actorApproachExtra"] := 0
         let aLP["actorIdleResult"] := rActor.ForcePlayIdle rIdle
         let aLP["actorStarted"] := 1
         let aLP["actorAimTime"] := 0

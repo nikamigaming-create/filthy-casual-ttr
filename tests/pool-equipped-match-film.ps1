@@ -2,8 +2,8 @@
 . "$PSScriptRoot\casual-guide-helpers.ps1"
 $script:Guide=Join-Path $script:Repo 'outputs\pool-equipped-match'
 New-Item -ItemType Directory -Force $script:Guide|Out-Null
-$script:CaptureNativePath='D:\TTWVR\MO2\mods\TTWVR Latest - Compatibility Test\NVSE\Plugins\TTWVR.dll'
-$script:CaptureAddonPath='D:\TTWVR\MO2\mods\TTWVR Latest - Compatibility Test\NVSE\Plugins\FilthyCasualPool.dll'
+$script:CaptureNativePath='D:\TTWVR\MO2\mods\TTWVR\NVSE\Plugins\TTWVR.dll'
+$script:CaptureAddonPath='D:\TTWVR\MO2\mods\Filthy Casual Pool - Equipment Development\NVSE\Plugins\FilthyCasualPool.dll'
 $check=Get-Content "$PSScriptRoot\pool-equip-check.ps1" -Raw
 $functions=$check.Substring(0,$check.IndexOf('Load-PoolEquipment')).Replace('$PSScriptRoot',$PSScriptRoot)
 Invoke-Expression $functions
@@ -36,7 +36,7 @@ try{
  Mark 'Your turn';Start-Sleep -Seconds 2;Finish-Take
 }finally{Stop-Take}
 # Select through the very same wheel as normal play. No mode/rules reset.
-$begin=$check.IndexOf("Open-PoolWheel 'r'")
+$begin=$check.IndexOf("function Draw-PoolCue {")
 $end=$check.IndexOf("Send-XR @('hand r to grip .08")
 Invoke-Expression ($check.Substring($begin,$end-$begin).Replace('$PSScriptRoot',$PSScriptRoot))
 $e=Get-PoolEquipment;$ball=$e.items[8].world
@@ -70,7 +70,9 @@ function Match-Bridge {
  Send-XR @(("hand l to grip {0:F5} {1:F5} {2:F5} {3:F3} {4:F3} {5:F3} 700" -f $pose.position[0],$pose.position[1],$pose.position[2],$pose.angles[0],$pose.angles[1],$pose.angles[2]));Start-Sleep -Milliseconds 900
 }
 for($i=0;$i -lt 3;$i++){Match-Bridge}
-Send-XR @('grip l .65');Start-Sleep -Milliseconds 700
+Send-XR @('trigger l .85');Start-Sleep -Milliseconds 700
+Send-XR @('trigger r .8');Start-Sleep -Milliseconds 350
+Send-XR @('trigger r 0');Start-Sleep -Milliseconds 200
 $w=Get-Content "$script:Session\pool-weapon.json" -Raw|ConvertFrom-Json
 Assert-Equal $w.bridgeLatched $true 'Player engages the real sliding bridge'
 $before=Get-Content "$script:Session\pool-match-state.json" -Raw|ConvertFrom-Json
@@ -99,7 +101,7 @@ try{
  $after=Get-Content "$script:Session\pool-match-state.json" -Raw|ConvertFrom-Json
  Assert-Equal $after.shots ($before.shots+1) 'Player makes exactly one physical stroke in the same Sunny match'
  $after|ConvertTo-Json -Depth 8|Set-Content "$script:Guide\player-result.json"
- Send-XR @('grip l 0','hand l to grip -.25 .25 -.30 0 20 0 1400','hand r to grip .30 .30 -.15 0 15 0 1400');Start-Sleep -Milliseconds 1600
+ Send-XR @('trigger l 0','hand l to grip -.25 .25 -.30 0 20 0 1400','hand r to grip .30 .30 -.15 0 15 0 1400');Start-Sleep -Milliseconds 1600
  $e=Get-PoolEquipment;Pool-Look $e.items[8].tracking 1000
  Mark 'Watch the balls settle';Start-Sleep -Seconds 7
  Finish-Take

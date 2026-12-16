@@ -7,12 +7,12 @@
 #include <algorithm>
 #include <cstdint>
 #include <cstring>
-// Read-only native equipment observation for 7EB72860 / PE 6AF60DF2.
+// Read-only native equipment observation for 119A085A / PE 6AFA9B4F.
 // initialize()/snapshot()/readReference() belong to the native game thread.
 // Returned pointers are borrowed identities, valid for this callback only.
 // Never store them across load, cell/root rebuild, or a native pickup operation.
 namespace pool_equipment {
-inline unsigned char* module=nullptr;
+inline unsigned char* module=nullptr;inline bool is120=false;
 inline DWORD ownerThread=0;
 struct Reference {
  void* reference=nullptr; void* root=nullptr; unsigned refID=0,baseID=0;
@@ -41,18 +41,24 @@ inline bool readable(const void* p,size_t n){
 }
 inline bool initialize(){
  if(module)return ownerThread==GetCurrentThreadId();
- auto b=build_adapter::heldModule();if(!b)return false;
+ const bool v120=build_adapter::inventory120!=nullptr;
+ auto b=v120?build_adapter::inventory120:build_adapter::heldModule();if(!b)return false;
  auto nt=reinterpret_cast<IMAGE_NT_HEADERS32*>(b+reinterpret_cast<IMAGE_DOS_HEADER*>(b)->e_lfanew);
- if(nt->FileHeader.Machine!=IMAGE_FILE_MACHINE_I386||nt->FileHeader.TimeDateStamp!=0x6AF60DF2)return false;
- // Native shared-object predicate reads both active flags and ref/node equality.
- // Check relocated operands as well as the exact small function's opcodes.
+ if(nt->FileHeader.Machine!=IMAGE_FILE_MACHINE_I386||(!v120&&nt->FileHeader.TimeDateStamp!=0x6AFA9B4F))return false;
  auto absolute=[&](unsigned at,unsigned target){return *reinterpret_cast<void**>(b+at)==b+target;};
  const unsigned char end[]={0xB0,1,0xC3,0x32,0xC0,0xC3};
- if(b[0x1A8690]!=0x80||b[0x1A8691]!=0x3D||!absolute(0x1A8692,0x1416775)||
-    b[0x1A8699]!=0x80||b[0x1A869A]!=0x3D||!absolute(0x1A869B,0x1416844)||
-    !absolute(0x1A86A3,0x141684C)||!absolute(0x1A86A9,0x1417410)||
-    !absolute(0x1A86B0,0x1416850)||!absolute(0x1A86B6,0x1417414)||memcmp(b+0x1A86BC,end,sizeof end))return false;
- module=b;ownerThread=GetCurrentThreadId();return true;
+ if(v120){
+  if(b[0x1FA800]!=0x80||b[0x1FA801]!=0x3D||!absolute(0x1FA802,0x182CA0D)||
+     b[0x1FA809]!=0x80||b[0x1FA80A]!=0x3D||!absolute(0x1FA80B,0x182CADC)||
+     !absolute(0x1FA813,0x182CAE4)||!absolute(0x1FA819,0x182D7E8)||
+     !absolute(0x1FA820,0x182CAE8)||!absolute(0x1FA826,0x182D7EC)||memcmp(b+0x1FA82C,end,sizeof end))return false;
+ }else{
+  if(b[0x1CB210]!=0x80||b[0x1CB211]!=0x3D||!absolute(0x1CB212,0x1538805)||
+     b[0x1CB219]!=0x80||b[0x1CB21A]!=0x3D||!absolute(0x1CB21B,0x15388D4)||
+     !absolute(0x1CB223,0x15388DC)||!absolute(0x1CB229,0x15395E0)||
+     !absolute(0x1CB230,0x15388E0)||!absolute(0x1CB236,0x15395E4)||memcmp(b+0x1CB23C,end,sizeof end))return false;
+ }
+ module=b;is120=v120;ownerThread=GetCurrentThreadId();return true;
 }
 inline bool onOwnerThread(){return module&&ownerThread==GetCurrentThreadId();}
 inline bool validPose(const scene::Transform& pose){
@@ -75,37 +81,31 @@ inline Reference readReference(void* ref){
 struct GripPoint {bool valid=false;scene::Vec world{};};
 inline GripPoint gripPoint(unsigned hand){
  GripPoint out;if(!onOwnerThread()||hand>1)return out;
- auto manager=reinterpret_cast<void*(__cdecl*)()>(module+0x13903)();if(!manager)return out;
+ auto manager=reinterpret_cast<void*(__cdecl*)()>(module+(is120?0x17102u:0x141CDu))();if(!manager)return out;
  float rotation[9]{};
- if(!reinterpret_cast<bool(__thiscall*)(void*,bool,bool,scene::Vec*,float*)>(module+0x6949C0)(manager,hand!=0,false,&out.world,rotation))return {};
+ if(!reinterpret_cast<bool(__thiscall*)(void*,bool,bool,scene::Vec*,float*)>(module+(is120?0x89FF40u:0x70ACB0u))(manager,hand!=0,false,&out.world,rotation))return {};
  out.valid=std::isfinite(out.world.x)&&std::isfinite(out.world.y)&&std::isfinite(out.world.z);return out.valid?out:GripPoint{};
 }
 // Read-only native gravity-glove ray, independent of the optional ammo addon.
-// 7EB72860 1A3E60: cdecl(bool right, Vec* worldOrigin, Vec* worldForward).
 struct GloveRay {bool valid=false;scene::Vec origin{},forward{};};
 inline GloveRay gloveRay(unsigned hand){
  GloveRay out;if(!onOwnerThread()||hand>1)return out;
- if(!reinterpret_cast<bool(__cdecl*)(bool,scene::Vec*,scene::Vec*)>(module+0x1A3E60)(hand!=0,&out.origin,&out.forward))return {};
+ if(!reinterpret_cast<bool(__cdecl*)(bool,scene::Vec*,scene::Vec*)>(module+(is120?0x1F1040u:0x1C2630u))(hand!=0,&out.origin,&out.forward))return {};
  auto finite=[](scene::Vec p){return std::isfinite(p.x)&&std::isfinite(p.y)&&std::isfinite(p.z);};
  float length=scene::distance(out.forward,{});
  out.valid=finite(out.origin)&&finite(out.forward)&&length>.99f&&length<1.01f;
  return out.valid?out:GloveRay{};
 }
-// Native glove's actual collision-ray hit BEFORE its dynamic-mass eligibility
-// filter. 7EB7 51C870 calls 19BDE0,1911E0,2D5340 in this order; 51CC7A then
-// calls198DC0(root), rejecting keyframed bodies as "fixed in place". Reading
-// the same ray permits our table writer to yield before native pickup, without
-// publishing a fake candidate or invoking a grab. Game-thread only.
 inline Candidate prePickupTarget(unsigned hand){
  Candidate out;if(!onOwnerThread()||hand>1)return out;
- if(!reinterpret_cast<bool(__cdecl*)(bool,scene::Vec*,scene::Vec*)>(module+0x1A3E60)(hand!=0,&out.handOrigin,&out.handForward))return out;
+ if(!reinterpret_cast<bool(__cdecl*)(bool,scene::Vec*,scene::Vec*)>(module+(is120?0x1F1040u:0x1C2630u))(hand!=0,&out.handOrigin,&out.handForward))return out;
  auto finite=[](scene::Vec v){return std::isfinite(v.x)&&std::isfinite(v.y)&&std::isfinite(v.z);};
  float length=scene::distance(out.handForward,{});
  if(!finite(out.handOrigin)||!finite(out.handForward)||length<.99f||length>1.01f)return out;
- float reach=reinterpret_cast<float(__cdecl*)()>(module+0x198A40)();
+ float reach=is120?220.f:reinterpret_cast<float(__cdecl*)()>(module+0x1B70D0)();
  if(!std::isfinite(reach)||reach<=0)return out;
  reach=std::min(reach,500.f);
- auto ref=reinterpret_cast<void*(__cdecl*)(scene::Vec*,scene::Vec*,float)>(module+0x1960B0)(&out.handOrigin,&out.handForward,reach);
+ auto ref=reinterpret_cast<void*(__cdecl*)(scene::Vec*,scene::Vec*,float)>(module+(is120?0x21F660u:0x1B46E0u))(&out.handOrigin,&out.handForward,reach);
  auto item=readReference(ref);if(!item.misc||!item.poseValid)return out;
  out.distance=scene::distance(item.pose.p,out.handOrigin);
  auto delta=item.pose.p-out.handOrigin;
@@ -113,10 +113,7 @@ inline Candidate prePickupTarget(unsigned hand){
  if(!std::isfinite(out.distance)||!std::isfinite(out.forwardDistance)||out.distance>500||out.forwardDistance<=0)return out;
  out.active=out.verified=true;out.reference=ref;out.root=item.root;return out;
 }
-// Read-only 7EB7 gravity-flight fields. No catch/grab call or state edit.
-// Verified begin27759C/27763B stores radius/localAnchor; updater24DA9B,
-// 24DABF/24DACC and24DB92 read radius/plannedDuration/elapsed. Clear18FCC0
-// resets this entire0x88 record before normal direct-grab at24DB23.
+// Read-only 119A085A gravity-flight fields. No catch/grab call or state edit.
 struct PullInspection {
  bool active=false,valid=false,rootMatches=false,launchPending=false;
  unsigned refID=0;float elapsed=0,plannedDuration=0,radius=0;
@@ -124,7 +121,7 @@ struct PullInspection {
 };
 inline PullInspection inspectPull(unsigned hand){
  PullInspection out;if(!onOwnerThread()||hand>1)return out;
- auto p=module+0xF6B530+hand*0x88;if(!readable(p,0x88))return out;
+ auto p=module+(is120?0x1328060u:0x1035E70u)+hand*0x88;if(!readable(p,0x88))return out;
  out.active=p[0]!=0;if(!out.active)return out;
  auto ref=*reinterpret_cast<void**>(p+4);auto root=*reinterpret_cast<void**>(p+8);
  auto item=readReference(ref);out.refID=item.refID;
@@ -154,9 +151,12 @@ inline bool belongsTo(void* node,void* root){
 inline Snapshot snapshot(){
  Snapshot out;if(!onOwnerThread())return out;auto b=module;
  // Slots swap when native logic needs to process the secondary hand. They are
- // NOT left/right slots. EB5A88 and136CF08 contain actual 0=left/1=right identity.
- constexpr unsigned flags[]={0x1416775,0x1416844},hands[]={0xF6B520,0x1416848};
- constexpr unsigned refs[]={0x1417410,0x141684C},nodes[]={0x1417414,0x1416850};
+ // NOT left/right slots. 1035E60 and 15388D8 contain actual 0=left/1=right identity.
+ const unsigned flags[]={is120?0x182CA0Du:0x1538805u,is120?0x182CADCu:0x15388D4u};
+ const unsigned hands[]={is120?0x1328050u:0x1035E60u,is120?0x182CAE0u:0x15388D8u};
+ const unsigned refs[]={is120?0x182D7E8u:0x15395E0u,is120?0x182CAE4u:0x15388DCu};
+ const unsigned nodes[]={is120?0x182D7ECu:0x15395E4u,is120?0x182CAE8u:0x15388E0u};
+ const unsigned pullBase=is120?0x1328060u:0x1035E70u,candBase=is120?0x182D5B8u:0x15393B0u,rayRva=is120?0x1F1040u:0x1C2630u;
  for(unsigned i=0;i<2;i++){
   auto& s=out.slots[i];s.active=b[flags[i]]!=0;if(!s.active)continue;
   s.hand=*reinterpret_cast<int*>(b+hands[i]);s.reference=*reinterpret_cast<void**>(b+refs[i]);
@@ -168,18 +168,14 @@ inline Snapshot snapshot(){
   s.heldNodeInRoot=s.heldNode&&r.root&&belongsTo(s.heldNode,r.root);
  }
  for(unsigned h=0;h<2;h++){
-  auto p=b+0xF6B530+h*0x88;out.pulls[h]={p[0]!=0,*reinterpret_cast<void**>(p+4)};
+  auto p=b+pullBase+h*0x88;out.pulls[h]={p[0]!=0,*reinterpret_cast<void**>(p+4)};
   if(out.pulls[h].active&&!out.pulls[h].reference)return Snapshot{};
-  // Native glove candidate publication190B0F and begin-pull277010: active/ref/root.
-  // Candidate is only targeting intent, not held ownership or proof of eligibility.
-  auto c=b+0x14171E0+h*0x78;auto& target=out.candidates[h];
+  auto c=b+candBase+h*0x78;auto& target=out.candidates[h];
   target.active=c[0]!=0;target.reference=*reinterpret_cast<void**>(c+4);target.root=*reinterpret_cast<void**>(c+8);
   if(target.active&&target.reference&&target.root){
    auto current=readReference(target.reference);
-   // 7EB7 native glove ray getter19BDE0: cdecl(bool right, Vec*, Vec*).
-   // It obtains the current native game-space hand pose; no state is changed.
    bool ray=current.misc&&current.poseValid&&current.root==target.root&&
-    reinterpret_cast<bool(__cdecl*)(bool,scene::Vec*,scene::Vec*)>(b+0x1A3E60)(h!=0,&target.handOrigin,&target.handForward);
+    reinterpret_cast<bool(__cdecl*)(bool,scene::Vec*,scene::Vec*)>(b+rayRva)(h!=0,&target.handOrigin,&target.handForward);
    if(ray){
     const auto delta=current.pose.p-target.handOrigin;
     target.distance=scene::distance(current.pose.p,target.handOrigin);
@@ -194,9 +190,9 @@ inline Snapshot snapshot(){
  for(unsigned i=0;i<2;i++){
   const auto& s=out.slots[i];if((b[flags[i]]!=0)!=s.active)return Snapshot{};
   if(s.active&&(s.hand!=*reinterpret_cast<int*>(b+hands[i])||s.reference!=*reinterpret_cast<void**>(b+refs[i])||s.heldNode!=*reinterpret_cast<void**>(b+nodes[i])))return Snapshot{};
-  auto p=b+0xF6B530+i*0x88;
+  auto p=b+pullBase+i*0x88;
   if((p[0]!=0)!=out.pulls[i].active||*reinterpret_cast<void**>(p+4)!=out.pulls[i].reference)return Snapshot{};
-  auto c=b+0x14171E0+i*0x78;const auto& target=out.candidates[i];
+  auto c=b+candBase+i*0x78;const auto& target=out.candidates[i];
   if((c[0]!=0)!=target.active||*reinterpret_cast<void**>(c+4)!=target.reference||*reinterpret_cast<void**>(c+8)!=target.root)return Snapshot{};
  }
  out.available=true;return out;

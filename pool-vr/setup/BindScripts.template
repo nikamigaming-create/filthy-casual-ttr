@@ -6,7 +6,7 @@ begin function {aLP}
         Print "FC Pool: Rack failed to compile"
         return
     endif
-    let aLP["physics"] := CompileScript "Minigames/Pool/Physics.txt"
+    let aLP["physics"] := CompileScript "FilthyCasualPool/MatchPhysics.txt"
     if eval (aLP["physics"]) == 0
         Print "FC Pool: Physics failed to compile"
         return
@@ -36,7 +36,7 @@ begin function {aLP}
         Print "FC Pool: PathClear failed to compile"
         return
     endif
-    let aLP["fallbackOpponent"] := CompileScript "Minigames/Pool/FallbackOpponent.txt"
+    let aLP["fallbackOpponent"] := CompileScript "FilthyCasualPool/FallbackOpponent.txt"
     if eval (aLP["fallbackOpponent"]) == 0
         Print "FC Pool: FallbackOpponent failed to compile"
         return
@@ -46,7 +46,7 @@ begin function {aLP}
         Print "FC Pool: PlanCandidate failed to compile"
         return
     endif
-    let aLP["planBallFn"] := CompileScript "Minigames/Pool/PlanBall.txt"
+    let aLP["planBallFn"] := CompileScript "FilthyCasualPool/PlanBall.txt"
     if eval (aLP["planBallFn"]) == 0
         Print "FC Pool: PlanBall failed to compile"
         return

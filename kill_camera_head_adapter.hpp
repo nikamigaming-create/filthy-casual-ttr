@@ -4,7 +4,7 @@
 // FNV 1.4.0.525 / guarded TTR 1.1.6. Only the native pose transaction writes
 // nodes. The next transaction restores every change before TTR runs again.
 namespace kill_camera_head {
-inline std::atomic<bool> enabled{false},requested{false},dead{false};
+inline std::atomic<bool> enabled{false},requested{false},dead{false},external{false};
 struct Saved {void* node=nullptr;scene::Transform local{},world{};unsigned cull=0;bool transform=false;};
 inline std::array<Saved,32> saved{};inline unsigned count=0,publications=0;
 inline unsigned attempts=0,reason=0;
@@ -31,8 +31,8 @@ inline void publishPose(void* node,const scene::Transform& wanted){
  scene::local(node)=local;scene::field<scene::Transform>(node,0x68)=wanted;
 }
 inline void publish(bool completed){
- if(!completed||!enabled.load())return;
- if(!requested.load()){
+ if(!completed||(!enabled.load()&&!external.load()))return;
+ if(!requested.load()&&!external.load()){
   // Preserve the authored head-to-neck offset before TTR clears its tables
   // on death. Its displayed local translation is compensated for .001 scale.
   auto b=build_adapter::heldModule();if(!b)return;

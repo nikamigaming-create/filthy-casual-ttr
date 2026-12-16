@@ -1,3 +1,184 @@
+2026-12-15 | TTWVR 1.2 private headset build
+FalloutNV.exe x86 SHA-256 518C87F58A6C4D9826E9EF8FBB7F4213882FA70822675610D45AEA2464502A57
+TTWVR.dll x86 SHA-256 31625212D1D9E9A70F427D18435BDC1CF38B7F7C6C5079795F9B21B3FDFC6950
+
+No new host calls, offsets or calling conventions. The optional guide
+is an authored mesh attached with the existing preview operations. It
+owns its shaders and has no selection volumes. The Roadster seat and
+leg solver use existing rig transforms. The release build keeps the
+existing adapter checks. Unknown host and game hashes fail preflight.
+
+SeatedControls.dll B9E3C768D1975F640AD62B8C54A13DBB4E523DFD364363929531E4EED9E61E4B
+FilthyCasualVehicles.dll 97B671927BF7782AD9AD93AFCE893DE7402CF6198551740ACFC623F8D631829C
+The local combined-profile simulator verified the backing files of
+ten add-on DLLs, TTWVR and the simulator. See outputs/Headset-Smoke.json.
+The in-game check completed. The process faulted with 0xC0000005 on exit.
+This is not a physical headset or public installer acceptance result.
+
+2026-12-14 | TTWVR 1.2 reader hand query
+FalloutNV.exe x86 SHA-256 518C87F58A6C4D9826E9EF8FBB7F4213882FA70822675610D45AEA2464502A57
+TTWVR.dll x86 SHA-256 31625212D1D9E9A70F427D18435BDC1CF38B7F7C6C5079795F9B21B3FDFC6950
+Inspected the exact local image with Capstone. The calls at RVAs 4A1C91
+and 4A1C9A go via the 2FE69 jump to 25B3D0. No parameters, no this
+pointer, integer return in EAX and plain RET, compatible with int __cdecl().
+The getter tests the pending index, returns it when nonnegative and
+otherwise returns the active index. The transition at 26322D copies
+the index to the active field before clearing the pending field.
+The adapter verifies the V120 digest, caller, thunk, relocated operands
+and getter instructions. Reader use is read-only and limited to hand 0/1.
+
+2026-12-14 | TTWVR 1.2 native Stimpak selection
+FalloutNV.exe x86 SHA-256 518C87F58A6C4D9826E9EF8FBB7F4213882FA70822675610D45AEA2464502A57
+TTWVR.dll x86 SHA-256 31625212D1D9E9A70F427D18435BDC1CF38B7F7C6C5079795F9B21B3FDFC6950
+Inspected the local image with pefile and Capstone. The inventory adapter first
+requires the V120 hash and validates native call sites and prologues.
+Selection at RVA 495930 is bool __cdecl(int hand). Callers 19D11A, 261E71
+and 88FF85 push one index, call through 13106, add esp,4 and test AL.
+The callee rejects an occupied hand state or zero count, attaches the model
+and writes the hand index to the state read by 494570. It returns via plain
+ret with AL zero or one. Cancellation 4955C0 is called with reason then
+player at 496150, caller adds esp,8. The callee resets ownership to -1
+and returns via plain ret. Ignore its return value. No direct state writes.
+Disproof conditions include an unexpected hash, mismatched call sites, an
+ordinary dropped object, incorrect native hand or changed dose count on stow.
+
+2026-12-13 | Two-game QA, native Vault-Tec
+No adapter changes. Each Gameplay JSON in outputs includes the loaded plugin hashes from both processes, paired host and guest samples, disconnect confirmation and the list of successful exits. Gameplay-truck and Gameplay-pool have no clean exits. The QA profile temporarily uses single-threaded audio. The test loader checks the unmodified dependency hash.
+
+2026-12-13 | TTWVR 1.2 read-only QA telemetry
+SHA256 31625212D1D9E9A70F427D18435BDC1CF38B7F7C6C5079795F9B21B3FDFC6950
+tests/vault_trace_adapter.hpp describes the 2048-slot diagnostic buffer observed in this x86 build. The status writer reserves a sequence, masks to 11 bits, strides by 248 bytes and formats text at byte 16. No native function call, game hook or calling convention change. Verified two independent player numbers and advancing pose counts in outputs/Pool-contact-diagnostic.json. These are pre-exit samples only.
+
+2026-12-13 | TTR 1.2 | local passenger seating candidate
+FalloutNV 1.4.0.525 x86. Host SHA-256
+31625212D1D9E9A70F427D18435BDC1CF38B7F7C6C5079795F9B21B3FDFC6950
+JIP LN SHA-256
+9D2779647ED0CE63043390F47FC978E3234AF8E558DC6CB6BCB231478A2D74D4
+vehicle-vr/adapter.hpp gates the passenger collision flag read on JIP digest.
+ToggleObjectCollision uses ECX for the reference and DL for enabled
+(__fastcall). Checked source and local binary signature. The adapter reads
+the disabled mask 0x02 at +0x5F. NVSE invokes commands through its existing
+interface. No new engine hook. See docs/TEST-CURRENT.md and docs/VEHICLE-QA.md.
+
+2026-12-12 | TTR 1.2 | private gameplay QA
+Verified installed TTWVR 1.2/NVSE/Plugins/TTWVR.dll SHA-256
+31625212D1D9E9A70F427D18435BDC1CF38B7F7C6C5079795F9B21B3FDFC6950
+tests/private-playtest.py refuses other host hashes before launching MO2.
+No host adapter offsets or calling conventions changed in this pass.
+x86 builds and isolated simulator tests only. Physical acceptance outstanding.
+Private gameplay QA zip SHA-256
+F8F017190208882081314FA854854427EA169010089CC0174773629BC2F4C684
+
+TTR 1.2 gameplay candidate, December 5, 2026
+Host TTWVR.dll SHA-256 31625212D1D9E9A70F427D18435BDC1CF38B7F7C6C5079795F9B21B3FDFC6950.
+The wheel adapter checks the native cdecl draw caller at RVA 25A21A, the grab wrapper at 204330
+and the three release/swap calls used by TTR. The runtime keeps the actual selected reference
+and its owning hand. The fingers adapter checks the hand pose call, native joint layout and
+separate left/right tables. The native tab adapter verifies all ten TTR calls, their original
+destinations, the game menu constructor call and the full five-byte category comparison before
+enabling either Pip-Boy hook. See eyebot/native_tab_layout.hpp and finger_adapter.hpp.
+The Roadster uses the xNVSE command table and the Uhmatt vehicle script. The stock car owns
+boarding, dismount, movement and collision. Its ground-only input path uses the same confirmed
+TTR hand-occupancy layout. It requires the user's UmDrivingVIIIb.esp and associated assets.
+
+TTR 1.2 modular field preview, December 5, 2026
+The ground-height, grip-pressure and walking options use OpenXR entry points
+with XRAPI_CALL and public xNVSE callbacks with __cdecl. The companion
+accepts FalloutNV runtime 040020D0 and the V120 SHA-256 in build_adapter.hpp.
+Its explicit XR layer is enabled for this process only. Drink registration
+uses the JIP aid event and loaded model paths. Recipes use new plugin records
+referencing FalloutNV.esm. The released wrist DLL is byte-identical.
+
+TTR 1.2 wrist flashlight and simulator, December 4, 2026
+Publisher release: https://discord.com/channels/1570233209462194208/1570238629832564858/1577439471266300037
+Archive SHA-256 19CBC89F2D70A3C825C1B2ACC9D479C1A1EFC953399DBD27C245EC1B87AE1418.
+TTWVR.dll SHA-256 31625212D1D9E9A70F427D18435BDC1CF38B7F7C6C5079795F9B21B3FDFC6950.
+PE32 i386, timestamp 6B0F3DED. RT helper SHA-256
+E95D92575C41BF7211AADB99D9CE704D55EFA81670C187F8CBA746AB7EC1FC73.
+PE section mapping and x86 disassembly of the December 1 archive:
+Both wrist calls push EDI, target the same JMP thunk and clean the two
+successive arguments with ADD ESP,8. The target reads [EBP+8] and has a
+plain RET. The raster and RT callbacks share that one-player cdecl contract.
+The DLSS capability call reads vtable slot 0x60 and stores AL. Stock DLSS
+Quality reported 1387 presentations but both simulator daylight eyes were black.
+The RT composite shader is byte-identical to the 1.1.9 shader, with one
+initial source pointer. The c10 upload uses IDirect3DDevice9 slot 109,
+stdcall with four arguments including the device. The renderer copies the
+current XYZ eye and nine basis floats together and selects the submitted eye
+before the composite. RVAs for these sites are in ttr_rt_layout.hpp.
+December 5 flashlight candidate, same verified 1.2 PE. At the composite
+draw the game pushes stride 24, its vertex pointer, two primitives, type 5
+and the device, then calls IDirect3DDevice9 slot 83 (DrawPrimitiveUP,
+stdcall, five arguments). The final draw follows the optional preliminary
+draw and rebind of the advanced shader. Its next instruction tests the
+stack byte at ESP+1B. Both sides of this final call are guarded. The add-on
+restores its slot 3 texture, six sampler
+states and c16-c21 immediately after forwarding that draw. The composite
+compiler selects ps_2_b with MOV EAX,imm32 and uses CMOVE EAX,ESI for its
+ps_2_0 fallback. Only the advanced program selects ps_3_0 for the finite
+volume and depth comparison. Source, instructions and original profile
+pointer are checked before installing these changes.
+The simulator's mapping name is passed to OpenFileMappingW with inherit=0
+and FILE_MAP_READ. The exact 1.2 digest only enables the wrist renderer and
+the simulator-specific mapping guard. The 1.1.7 gameplay guard is separate.
+
+TTR 1.1.8 simulator isolation - November 29, 2026
+Official archive SHA-256 9536898464818C4627FBD3CD37365A4F065B49C0E727C5EA342FA1283CC28075.
+TTWVR.dll SHA-256 34A4E692927E331E317BE993E5A73C17695634A5442E7F85BD9B3CE547C7FF0D.
+PE machine 0x14C, time/date stamp 0x6B07A53E. RT helper is a separate x64 executable,
+SHA-256 B92C55B4DC75D0DFDFDEFE33AE7B3BB21794F14F8DB36E9EF6AA15509D3D8CDD.
+PE section mapping and x86 disassembly locate VirtualDesktop.BodyState at
+RVA 0xCF14C8. The unique reference at RVA 0x7FDD55 pushes the name, then
+inherit=0 and FILE_MAP_READ=4 before calling the OpenFileMappingW import
+at RVA 0x1F942DC, following the 32-bit Win32 ABI. The simulator writes only
+the matching UTF-16 name and restores page protection. Both hash and name
+must match. Runtime startup confirmed the isolated mapping on original
+1.1.8. The 1.1.7 hash remains the guard for gameplay offsets.
+Direct comparisons found different instructions at the 1.1.7 pose transaction
+(RVA 0x468C10), holster lookup (0x225590), vehicle body release (0x45EB30)
+and tracking conversion (0x711040) in 1.1.8. No legacy address was promoted.
+
+TTR 1.1.8 DLSS output and native wrist lamp - November 29, 2026
+At RVA 0x5CF6AD the x86 instructions read vtable slot 0x60 and call EAX.
+RVA 0x5CF6C0 stores the AL result; RVA 0x5C7A8E reads it to select the
+shared DLSS output. The installed TTR DLL stays byte-identical. The exact-hash
+add-on replaces only the in-memory 2-byte call with a false return to select
+the alternate TTR copy path. Stock DLSS Quality supplied nonzero scene colour
+to the upscaler with black final eyes. The alternate copy supplied 2944x2208
+DLSS output with nonzero RGB data and visible final projection in both eyes.
+
+RVA 0x48A5EC and 0x48A606 push EDI (the player) and call the native lamp
+update through RVA 0xEB74 to RVA 0x57F2D0. The lamp update reads the player
+from the x86 stack and returns with plain RET. Caller ADD ESP,8 cleans the
+preceding call and the lamp update. Both call sites and the module hash are
+checked. The menu stores a preference at settings +0x123. The renderer's
+transition at RVA 0x6AF9E0 writes the effective enable byte at RVA 0x1F1F58B.
+Native `rt on` switches the renderer without editing the menu preference.
+The add-on updates the stock point light under the existing wrist control and
+reuses the RC24 lamp housing, 64 cord nodes and the original Pip-Boy socket.
+
+TTR 1.1.8 focused beam candidate, same hash. The pixel shader string used
+by the native RT compositor at RVA 0x6A8DC0 is read through the pointer at
+0x12EADB0. The source is at 0xCE5EE8. The candidate supplies an angular
+weight for the existing own-light term before it is added to sun and world
+lighting. It keeps the native visibility and lighting inputs on that term.
+RVA 0x6A6CC8 calls IDirect3DDevice9::SetPixelShaderConstantF (slot 109).
+Its four arguments are on the stack and the COM method cleans the stack.
+The compatible wrapper uploads the two new cone constants after c10/c11.
+RVA 0x6A4C29 through 0x6A4C76 copies each eye's position, basis and frustum
+to the renderer. The native projection at 0x6A9880 uses columns 0, 1 and 2
+for right, forward and up. The cone uses that same basis and the lens data
+already passed to the compositor. A local ps_3_0 GPU fixture gave an 8-bit
+sample of 145 on axis and 3 outside, aimed away, and in a synthetic traced
+shadow for both eye offsets. This checks the shader, not live game integration.
+
+Further 1.1.8 port evidence, static only: the reload INI parser at RVA
+0x0AEFC8 passes the current settings byte +0x4B4 with the bManual key and
+writes AL back to that byte at RVA 0x0AEFE0. The cdecl no-argument settings
+getter jumps from RVA 0xC9AF to 0xAABD0 and returns RVA 0x12F6F50 at
+0xAAC0E. The reload installation guard and live readers still need matching
+before wiring this setting to an add-on menu or shortcut.
+
 Projected flashlight adapter — local candidate, 15 November 2026
 Exact TTR1.1.6 SHA256 guard remains 503266C4F4C2350B357C8C15021D8BDE28973254745D9302B8E3CFDE66489A27.
 FalloutNV native world-end call 0x874418 -> 0x872DD0. Live x86 disassembly
@@ -13,6 +194,34 @@ Select actual matching non-MSAA HDR world target, no hardcoded eye resolution.
 Unknown build/signature or unsupported depth fails to native fallback. Reset
 releases retained DEFAULT resources. No depth readback in production adapter.
 Rendering limitations and current acceptance: docs/STATUS.md.
+
+RC22 depth trace, TTR 1.1.7 SHA256 119A085A5B0101F0618B8E076A421B4B89E30D72D9B6EAE874F4E5AF7BD3FB27.
+Live QA PID11584 confirmed that the projected draw at 0x874418 is inside the
+original 0x873200 world pass. TTR's checked near-pass wrapper at RVA 0x5F0180
+calls the original pass at 0x5F01D6 and runs its near replay after that call.
+The projected-contact test uses the existing guarded render site, the live
+viewport, and an opt-in 3x3 R32F depth readback. It adds no executable offsets
+or hooks. Native 100% and 150% temporal input depths tracked the cave hit.
+
+Stereo D3D9 depth regression: allocating two native D24S8 surfaces and
+alternating them at the existing world-end boundary reproduced zero sampled
+eye passes with the old one-entry cache. Keying two bounded entries by the
+native surface gives 8/8 after initial warmup and 9/9 across a partial
+resize, with native depths again on lamp-off. The color matcher and projector
+receive the texture belonging to the actual bound depth, not an eye index
+or the last surface visited. The D3D9 hooks and exact-build guards are unchanged.
+
+RC22 eye-resolution correction on TTR 1.1.7 (same SHA256 as above).
+At RVA 0x59850E the eye-resolution installer takes D3D9 device vtable slot 48
+(GetViewport). Its wrapper at RVA 0x59A5A0 calls the underlying stdcall
+GetViewport(device, viewport), then translates the successful result for the
+owned device before returning (ret 8). The projector now draws in clip space
+and reconstructs from interpolated eye UVs with a physical half-pixel offset.
+The normalized viewport rectangle still selects the subregion of the textures.
+No new production adapter offset or device hook is needed. With TraceProjection
+enabled, WRIST RASTER reports a bounded asynchronous D3D9 occlusion count for
+the projector draw and its logical viewport. The reported linear scale is the
+square root of covered pixels divided by logical area.
 
 TTR 1.1.6 compatibility (2026-11-14; supersedes installed-version entries below)
 Host SHA256 503266C4F4C2350B357C8C15021D8BDE28973254745D9302B8E3CFDE66489A27.
@@ -320,6 +529,23 @@ No native spawn/drop/save hooks, clip count writes, or native registry writes.
   SetAngleEx/SetPosEx publishes replacement pose through native reference/Havok
   before native pickup. No old body/ref pointers copied, no per-frame held pin.
 
+2026-11-22 RC22 full Pip-Boy and bottle regression (TTR 119A085A)
+- FalloutNV.exe 1.4.0.525 SHA-256 518C87F58A6C4D9826E9EF8FBB7F4213882FA70822675610D45AEA2464502A57.
+- TTR's cdecl menu close at RVA 35C5E0 calls the engine's thiscall stack removal
+  at 714FD0 and clears the tracked owner at RVA 19F5DE0. The existing native
+  switch at RVA 35CAD0 sets the pending category at 19F5DE8 after closing the
+  previous owner. Keep the MapMenu alive and restore visibility after this
+  handoff on the game thread.
+- Windows reported Stewie Tweaks 10.0.0.0 fault RVA 5EC55 after closing the
+  full-size Pip-Boy. The installed PDB identifies its fast-travel jump guard.
+  The guard dereferences the game map singleton at 11DA368. Read-only probes
+  found it survived stock menu switches, became null on Data to FILTHY with
+  the old TileMenu destructor, and survived repeated transitions with the fix.
+- Bottle replacement still uses the verified native right-grip reader at
+  70AFC0, the original cdecl grab entry at 1D1C40 and reference/Havok placement
+  through SetAngleEx/SetPosEx. The change waits for a loaded body and verified
+  placement before pickup, using no new game offsets.
+
 2026-11-13 tutorial publication: uses existing exact-7EB72860 native_pose_dispatch
 completed callback at 3F52D0. No new native offsets. FC_VehicleTutorialFrame
 exports the current FCCockpitCarrier/FCWheelCarrier transform only on the main
@@ -498,3 +724,84 @@ TTR 1.1.7 compatibility adapter, 15 November 2026
   are retained. Independent wrist-lamp shadows are not gated by world options.
 
 2026-11-16 book cache warmup: use installed JIP ModelHasBlock on the book's authored STAT801, through compiled native script. Verified source D:/code/jip-public-review/functions_jip/jip_fn_misc_ref.h Cmd_ModelHasBlock_Execute and nvse/GameTasks.h ModelLoader::LoadModel. No new raw offsets or TTR clone. PID32044 warmup ready1, 2375ms; first-draw multi-second stall absent. PID19020 native world pickup/save/load/opt-out passed.
+
+2026-11-22 RC23 candidate uses the verified TTR 1.1.7 TTWVR.dll
+119A085A5B0101F0618B8E076A421B4B89E30D72D9B6EAE874F4E5AF7BD3FB27.
+The Pip-Boy preparation uses the existing menu adapter before activation. No
+engine offset or calling convention changed. The vehicle index uses JIP's
+loaded creature and model path APIs in Uhmatt 8b. The pickup rim reuse checks
+both original shape names, vertex counts, shared spine and skin bind before
+changing any pointers. Both English wrist atlas layouts are fingerprinted
+before writing the authored FILTHY stencil to the live texture.
+
+2026-11-24 RC23 reload QA verified TTWVR.dll SHA-256
+119A085A5B0101F0618B8E076A421B4B89E30D72D9B6EAE874F4E5AF7BD3FB27.
+Built x86 with build.cmd from RC23 source 77ec5a4 plus the reload UI and apply
+order edits. The existing main-thread reload adapter retains its verified
+offsets and calling convention. The isolated MO2 run applied Automatic before
+drawing General and successfully switched to Manual and back to Automatic.
+Test core SHA-256 EF5A01914860A6B0F11058D9792C60967A7106A18B69648886ACCFEF70AAC9D3.
+
+2026-11-24 paused Pip-Boy timing used the same TTR 1.1.7 hash and FalloutNV.exe
+1.4.0.525 SHA-256 518C87F58A6C4D9826E9EF8FBB7F4213882FA70822675610D45AEA2464502A57.
+The native stack reports FILTHY before the composed Data page is replaced.
+The pointer and grip paths both show the delay. Read-only disassembly confirmed
+the stock Items path uses the thiscall Menu::Close at A1D910 on the MapMenu.
+Using that path for FILTHY and overriding the MapMenu fade to zero in QA still
+left the delay. The trial adapter edits were reverted after comparison.
+
+2026-11-24 paused Pip-Boy fix uses the existing verified TTR 1.1.7 hash.
+The stock Data menu retains native ID 1023 while the add-on owns FILTHY on its
+rendered surface. Stats and Items continue to enter standalone menu ID 1005.
+No new original-game offsets or calling conventions are used. The x86 QA
+package rebuilt the settings DLL and the OpenXR input layer with their
+build.cmd scripts. Their SHA-256 values are, respectively,
+9CD85DBD70EF8918418FE2AAF2D0CAFFC441ADE852F8892ADF09D12E46ED1233 and
+B150037AC9DEEE0FA5E196FEA1A9F1543C00AA2748335F385D0EFC52256B5D6C.
+
+2026-11-24 RC23 direct reload selection uses the verified TTR 1.1.7 hash
+119A085A5B0101F0618B8E076A421B4B89E30D72D9B6EAE874F4E5AF7BD3FB27.
+The existing main-thread adapter reads and sets the native cached reload
+mode. The menu and add-on INI handle display and persistence. The native
+adapter offsets and calling convention are unchanged. The x86 core built
+with build.cmd has SHA-256
+9524A7D025B188A36B48E1EE9C55B85BFB7D9AB56FA4CEBCC6E1F9BDAB42FBC8.
+
+2026-11-29 TTR 1.1.9 native RT wrist adapter
+- Official archive SHA-256 1370B1446621BE455D96B7C57D60A337D1F0880D4CF9C3472A78DF348D87DB11.
+- TTWVR.dll x86 timestamp 6B0B6D02, SHA-256 1CFFC5D2387D9745CFB5FD52512071BB5B58533E39BE7D79CA3A5813D876624D.
+- RT host timestamp 6B0B6D0B, SHA-256 0628E8AB08B33E17489148BF4ECC4F70720143F4FBE800C48E7120F6A5FA06DE.
+- Medium LOD archive SHA-256 C806822D4A10261E9F14A5F35758BA90EB4A2901FD8EDC68A9DE14B5569E0D8D.
+- The two native wrist update callers both push the register-held player
+  and restore eight stack bytes after the call. The native callee uses the
+  player stack argument and its original scene roots. The DLSS guard checks
+  the virtual query bytes and replaces the AL result with zero to take the
+  alternate output copy. The RT composite pointer, eye basis, eye ordinal
+  and shader source were matched to their live reads and writes. The
+  constant upload is the device's stdcall SetPixelShaderConstantF, c10 for
+  two float4 vectors. Absolute RVAs are maintained in ttr_rt_layout.hpp.
+- Simulator isolation checks the exact DLL and the verified body tracking
+  mapping string. The mapping caller still uses the three-argument Win32
+  OpenFileMappingW import. Unknown builds receive no RT layout or isolation.
+- The wrist callee at 585200 reads the first stack argument and returns at
+  585895 with a plain RET. The record and checks cover cdecl on x86.
+- The isolated stock 1.1.9 run produced 0% nonblack pixels in both daylight
+  eyes with native RT and DLSS Quality. Enabling the alternate output restored
+  the game world, the localized lamp and the mount and cord. The 1.1.9 startup
+  run still covered about 62% of each daylight eye. Frame-coverage acceptance
+  is pending.
+
+2026-12-06 skinned alpha-tested clothing UV extraction (FNV 1.4.0.525, TTR 1.2)
+- Verified live on FNV 1.4.0.525 in the isolated simulator: hardware-skinned
+  meshes have NiGeometryData+0x2C (CPU UVs) == nullptr and +0x34 == nullptr,
+  with NiSkinInstance+0x0C -> NiSkinPartition (VT 0x0109E47C, +0x08 count,
+  +0x0C Partition* array, stride 0x2C).
+- Each NiSkinPartition::Partition (VT 0x0109E470) holds m_pusVertexMap at
+  +0x0C, m_usVertices at +0x1C, and m_pkBuffData (VT 0x010F017C) at +0x28.
+  Its D3D9 VB is D3DPOOL_MANAGED (Pool=1) with TEXCOORD0 FLOAT2 in the native
+  vertex declaration.
+- world_shadow_scene::skinnedUVs validates both vtables, buffer layout, pool,
+  and bounds, locks D3DLOCK_READONLY once per unique NiGeometryData*, and
+  caches UVs until lamp_shadow_renderer::clearScene().
+- SeatedControls.dll SHA-256 0BC0901983DF16C760D8A3B3E7271D337F9713C2A2B4B0A82CE01B89092F20D1.
+  outputs/Filthy-Flashlight-TTR-1.2.zip SHA-256 EB4CD4DD10E20146A6769850DBC2B0C7F6CBC6BA35D3B9C892BF6D7C7164821B.

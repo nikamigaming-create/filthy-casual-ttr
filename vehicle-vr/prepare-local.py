@@ -4,9 +4,11 @@ import argparse,os,sys,subprocess,shutil,hashlib,json
 p=argparse.ArgumentParser()
 p.add_argument('--game-data',type=Path,required=True)
 p.add_argument('--cars',type=Path)
+p.add_argument('--motorcycle',action='store_true',help='Fit the regular 8b bike to the Classic chassis')
 p.add_argument('--vertibird',type=Path)
 p.add_argument('--output',type=Path,required=True)
 a=p.parse_args()
+if a.motorcycle and not a.cars:p.error('--motorcycle requires --cars')
 # Fail before creating an output folder if the documented dependencies are missing.
 import numpy, PIL
 if a.vertibird:import bethesda_structs
@@ -21,6 +23,7 @@ def run(script,*args):subprocess.run([sys.executable,str(root/script),*map(str,a
 if a.cars:
  env['FC_CAR_DATA']=str(a.cars.resolve());run('import-roadster-local.py')
  run('import-fleet-local.py','--source',a.cars.resolve(),'--output',out)
+ if a.motorcycle:run('fit-motorcycle-local.py',a.cars.resolve(),out)
 if a.vertibird:
  env['FC_FLIGHT_DATA']=str(a.vertibird.resolve());env['FC_IMPORT_WORK']=str(work)
  run('classic-vertibird/prepare_local.py','--game-data',a.game_data,'--dependency-data',a.vertibird,'--output',work)
@@ -30,7 +33,7 @@ if a.vertibird:
  run('add-flight-control-local.py','--cockpit',work/'runtime/skeleton.nif','--handle',work/'Data/meshes/clutter/junk/motorhandle01.nif','--output',target)
  shutil.copy2(work/'runtime/PlayerVertibird.nif',out/'Meshes/PlayerVertibird/PlayerVertibird.nif')
  shutil.copytree(work/'Data/textures',out/'textures',dirs_exist_ok=True)
-run('add-radio-local.py','--game-data',a.game_data,'--output',out/'Meshes')
+# Physical radio props require a reviewed per-mesh fit. The stock runtime uses the car controls.
 files=[{'path':str(f.relative_to(out)).replace('\\','/'),'sha256':hashlib.sha256(f.read_bytes()).hexdigest()} for folder in ['Meshes','textures'] if (out/folder).exists() for f in (out/folder).rglob('*') if f.is_file()]
 (out/'LOCAL-ONLY.json').write_text(json.dumps({'redistributable':False,'files':files},indent=2))
 print('Ready: enable this private override below Filthy Casual Vehicles in MO2:',out)

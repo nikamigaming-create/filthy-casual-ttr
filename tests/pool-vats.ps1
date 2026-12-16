@@ -1,8 +1,8 @@
 . "$PSScriptRoot\pool-equipment-helpers.ps1"
 . "$PSScriptRoot\casual-guide-helpers.ps1"
 $script:Guide=Join-Path $script:Repo 'outputs\pool-vats';New-Item -ItemType Directory -Force $script:Guide|Out-Null
-$script:CaptureNativePath='D:\TTWVR\MO2\mods\TTWVR Latest - Compatibility Test\NVSE\Plugins\TTWVR.dll'
-$script:CaptureAddonPath='D:\TTWVR\MO2\mods\TTWVR Latest - Compatibility Test\NVSE\Plugins\FilthyCasualPool.dll'
+$script:CaptureNativePath='D:\TTWVR\MO2\mods\TTWVR\NVSE\Plugins\TTWVR.dll'
+$script:CaptureAddonPath='D:\TTWVR\MO2\mods\Filthy Casual Pool - Equipment Development\NVSE\Plugins\FilthyCasualPool.dll'
 function Planner {Get-Content "$script:Session\pool-planner.json" -Raw|ConvertFrom-Json}
 function Match {Get-Content "$script:Session\pool-match-state.json" -Raw|ConvertFrom-Json}
 $check=Get-Content "$PSScriptRoot\pool-equip-check.ps1" -Raw
@@ -65,7 +65,7 @@ try{
   if((Planner).hover -eq 1){break}
  }
  Assert-Equal (Planner).hover 1 'Native left-hand ray highlights the front ball'
- Mark 'Select ball 1';Send-XR @('trigger l .8');Start-Sleep -Milliseconds 200;Send-XR @('trigger l 0')
+ Mark 'Select ball 1';Send-XR @('trigger l .8');Start-Sleep -Milliseconds 200
  $deadline=[DateTime]::UtcNow.AddSeconds(12)
  do{Start-Sleep -Milliseconds 100;$plan=Planner}while(!$plan.routeReady -and [DateTime]::UtcNow -lt $deadline)
  Assert-Equal $plan.routeReady 1 'Selecting a real ball computes a usable route'
@@ -73,6 +73,8 @@ try{
  Mark 'Aim and preview';Start-Sleep -Seconds 2
  $prediction=Planner;$prediction|ConvertTo-Json -Depth 8|Set-Content "$script:Guide\prediction.json"
  Save-Eyes 'pool-vats-confirm-plan'|Out-Host
+ foreach($n in 1..4){Move-Bridge;if((Read-PoolPose).stanceReady){break}}
+ Assert-Equal (Read-PoolPose).stanceReady $true 'Bridge touches the cue before assisted confirmation'
  Mark 'Confirm assisted shot';Send-XR @('btn a press 180');Start-Sleep -Milliseconds 600
  Assert-Equal (Match).shots ($shots+1) 'One explicit assisted shot reaches normal rules'
  Send-XR @('btn a press 180');Start-Sleep -Milliseconds 500

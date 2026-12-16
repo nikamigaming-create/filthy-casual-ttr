@@ -93,14 +93,24 @@ inline bool renderText(const char* text){
  void* data=nullptr;HBITMAP bitmap=CreateDIBSection(dc,&bi,DIB_RGB_COLORS,&data,nullptr,0);
  if(!bitmap){DeleteDC(dc);return false;}auto old=SelectObject(dc,bitmap);
  const bool sprint=strcmp(text,"@FC_SPRINT@") == 0;
+ const bool seat=strncmp(text,"@FC_SEAT@",9)==0;
+ const bool pool=strncmp(text,"@FC_POOL@",9)==0||seat;
  RECT rect{0,0,width,height};HBRUSH bg=CreateSolidBrush(RGB(12,17,17));FillRect(dc,&rect,bg);DeleteObject(bg);
- if(sprint)memset(data,0,width*height*4);else robco_theme::background(data,width,height,false);
+ if(sprint||pool)memset(data,0,width*height*4);else robco_theme::background(data,width,height,false);
  SetBkMode(dc,TRANSPARENT);SetTextColor(dc,robco_theme::phosphor);
- HFONT font=CreateFontA(sprint?-90:-43,0,0,0,FW_SEMIBOLD,FALSE,FALSE,FALSE,DEFAULT_CHARSET,OUT_DEFAULT_PRECIS,CLIP_DEFAULT_PRECIS,ANTIALIASED_QUALITY,DEFAULT_PITCH,robco_theme::font);
- auto oldFont=SelectObject(dc,font);rect=sprint?RECT{470,185,width-65,height-80}:RECT{90,150,width-90,height-100};DrawTextA(dc,sprint?"Sprinting":text,-1,&rect,(sprint?DT_LEFT:DT_CENTER)|DT_VCENTER|DT_NOPREFIX|DT_WORDBREAK);
- GdiFlush();if(sprint){auto p=(unsigned char*)data;for(int i=0;i<width*height;i++)p[i*4+3]=std::max(p[i*4],std::max(p[i*4+1],p[i*4+2]));sprint_icon::draw(data,width,height);}
+ HFONT font=CreateFontA(sprint?-90:seat?-59:-43,0,0,0,FW_SEMIBOLD,FALSE,FALSE,FALSE,DEFAULT_CHARSET,OUT_DEFAULT_PRECIS,CLIP_DEFAULT_PRECIS,ANTIALIASED_QUALITY,DEFAULT_PITCH,robco_theme::font);
+ auto oldFont=SelectObject(dc,font);rect=sprint?RECT{470,185,width-65,height-80}:seat?RECT{25,8,width-25,232}:pool?RECT{25,12,width-25,200}:RECT{90,150,width-90,height-100};DrawTextA(dc,sprint?"Sprinting":pool?text+9:text,-1,&rect,(sprint?DT_LEFT:DT_CENTER)|DT_VCENTER|DT_NOPREFIX|DT_WORDBREAK);
+ GdiFlush();if(sprint||pool){auto p=(unsigned char*)data;for(int i=0;i<width*height;i++)p[i*4+3]=std::max(p[i*4],std::max(p[i*4+1],p[i*4+2]));if(sprint)sprint_icon::draw(data,width,height);}
+ if(seat){
+  auto p=static_cast<unsigned char*>(data);
+  for(int y=0;y<240;y++)for(int x=0;x<width;x++){
+   auto q=p+4*(y*width+x);
+   if(y<4||y>=236){q[0]=92;q[1]=185;q[2]=112;q[3]=235;}
+   else {q[0]=std::max<unsigned char>(q[0],20);q[1]=std::max<unsigned char>(q[1],29);q[2]=std::max<unsigned char>(q[2],10);q[3]=std::max<unsigned char>(q[3],192);}
+  }
+ }
  pixels.assign(static_cast<unsigned char*>(data),static_cast<unsigned char*>(data)+width*height*4);
- if(!sprint)for(size_t i=3;i<pixels.size();i+=4)pixels[i]=255;
+ if(!sprint&&!pool)for(size_t i=3;i<pixels.size();i+=4)pixels[i]=255;
  SelectObject(dc,oldFont);DeleteObject(font);SelectObject(dc,old);DeleteObject(bitmap);DeleteDC(dc);return true;
 }
 inline XrResult XRAPI_CALL onEndFrame(XrSession s,const XrFrameEndInfo* info){
@@ -125,6 +135,8 @@ inline XrResult XRAPI_CALL onEndFrame(XrSession s,const XrFrameEndInfo* info){
  panel.space=view;panel.eyeVisibility=XR_EYE_VISIBILITY_BOTH;panel.subImage.swapchain=chain;panel.subImage.imageRect.extent={width,height};
  panel.pose.orientation.w=1;panel.pose.position={0,.04f,-.85f};panel.size={.95f,.95f*height/width};
  if(strcmp(text,"@FC_SPRINT@")==0){panel.pose.position={-.27f,-.23f,-.85f};panel.size={.55f,.55f*500/width};panel.subImage.imageRect.extent.height=500;}
+ if(strncmp(text,"@FC_SEAT@",9)==0){panel.pose.position={0,-.31f,-1.f};panel.size={1.02f,1.02f*240/width};panel.subImage.imageRect.extent.height=240;}
+ if(strncmp(text,"@FC_POOL@",9)==0){panel.pose.position={0,-.37f,-1.1f};panel.size={.8f,.8f*210/width};panel.subImage.imageRect.extent.height=210;}
  using UIState=unsigned(__cdecl*)();auto status=reinterpret_cast<UIState>(GetProcAddress(module,"SC_UIState"));unsigned flags=status?status():0;
  if((flags&3)&&height_layer::lastBase){
   if(anchorEpoch!=(flags>>2)){anchorEpoch=flags>>2;anchorSpace=height_layer::lastBase;anchorPose=height_layer::lastHead;

@@ -19,6 +19,7 @@
 #include "xrsim_internal.h"
 
 #include <cstring>
+#include <chrono>
 #include <thread>
 
 namespace xrsim {
@@ -145,6 +146,40 @@ void pacing_grant(uint32_t frames) {
 // down, teardown called this again, and the next session died the same way at
 // birth - forever. Waking and aborting are different things.
 void pacing_wake() { g_paceCv.notify_all(); }
+
+// Bounded simulator-only measurement. No file writes on the submit thread.
+static std::atomic<bool> measuringGaps{false};
+static std::mutex gapMutex;
+static std::chrono::steady_clock::time_point lastSubmission;
+static unsigned gapCount;
+static double gapSumMs, gapMaxMs;
+
+void measure_submission_gaps(bool start) {
+    std::lock_guard<std::mutex> lock(gapMutex);
+    measuringGaps.store(start);
+    if (start) {
+        lastSubmission = {};
+        gapCount = 0;
+        gapSumMs = gapMaxMs = 0;
+    } else {
+        XRSIM_LOG("submission gaps count=%u mean_ms=%.2f max_ms=%.2f", gapCount,
+                  gapCount ? gapSumMs/gapCount : 0, gapMaxMs);
+    }
+}
+
+static void note_submission() {
+    if (!measuringGaps.load(std::memory_order_relaxed)) return;
+    std::lock_guard<std::mutex> lock(gapMutex);
+    if (!measuringGaps.load()) return;
+    const auto now = std::chrono::steady_clock::now();
+    if (lastSubmission.time_since_epoch().count()) {
+        const double ms = std::chrono::duration<double,std::milli>(now-lastSubmission).count();
+        ++gapCount;
+        gapSumMs += ms;
+        if (ms > gapMaxMs) gapMaxMs = ms;
+    }
+    lastSubmission = now;
+}
 
 // Abort an in-flight wait because the session is going away. Scoped to one
 // session: cleared at create, so it can never leak into the next one.
@@ -380,6 +415,7 @@ static XrResult impl_EndFrame(XrSession session, const XrFrameEndInfo* info) noe
     // state.json reports whatever the last capture happened to see and an agent
     // polling "is the laser armed yet" reads a stale answer.
     compositor_note_layers(sub);
+    note_submission();
     compositor_on_end_frame(sub, capture);
     swapchains_begin_frame_census();
     return XR_SUCCESS;

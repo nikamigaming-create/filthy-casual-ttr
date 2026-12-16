@@ -10,7 +10,7 @@ struct State {
  struct Tap {bool armed=false,down=false,first=false,second=false,fired=false;uint64_t since=0,released=0;};
  Hold menu;Tap taps[2];uint64_t delayMs=1000,doubleTapMs=450;bool menuOwned=false,nativeWait=false,waitSequence=false,holdFired=false;
  unsigned menuClicks=0;uint64_t menuReleased=0;static constexpr uint64_t menuGapMs=450;
- int update(unsigned mask,uint64_t now,bool active,bool allowed){
+ int update(unsigned mask,uint64_t now,bool active,bool allowed,bool legacyMenu=true){
   mask&=63;menuOwned=menuOwned&&active&&(mask&4);nativeWait=false;
   if(!active||!allowed){menu={};menuClicks=0;waitSequence=holdFired=false;for(auto& t:taps)t={};return None;}
   int result=None;
@@ -37,6 +37,7 @@ struct State {
    // Fire on the debounced second contact, without another hold or release.
    if(t.down&&t.second&&!t.fired&&now-t.since>=40){t.fired=true;result=i==0?Consumables:Weapons;}
   }
+  if(!legacyMenu){menu={};menuOwned=false;menuClicks=0;waitSequence=holdFired=false;return result;}
   if(result!=None)menuClicks=0; // A wheel wins; never queue a delayed mode change.
   bool down=(mask&4)!=0;auto& h=menu;
   if(menuClicks&&!h.running&&now-menuReleased>menuGapMs){

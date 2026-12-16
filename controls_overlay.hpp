@@ -71,7 +71,7 @@ inline void updatePointer(const controls_runtime::View&v,XrTime time){cursorX=cu
  float score=t+(hit<0?10.f:0.f)-(v.physical[h*5].value>.55f?20.f:0.f);if(score>best)continue;best=score;owner=h;cursorX=x;cursorY=y;hover=hit;
  }controls_runtime::pointer(hover,owner<0?1:owner,cursorX,cursorY);
 }
-inline XrResult XRAPI_CALL submit(XrSession s,const XrFrameEndInfo*info){auto v=controls_runtime::snapshot();if(!v.visible||!info||!info->layerCount||s!=overlay::session||!ensure())return overlay::endFrame(s,info);
+inline XrResult XRAPI_CALL submit(XrSession s,const XrFrameEndInfo*info){if(controls_runtime::ownWrist())return overlay::endFrame(s,info);auto v=controls_runtime::snapshot();if(!v.visible||!info||!info->layerCount||s!=overlay::session||!ensure())return overlay::endFrame(s,info);
  if(anchorEpoch!=v.epoch&&height_layer::lastBase){anchorEpoch=v.epoch;space=height_layer::lastBase;pose=height_layer::lastHead;auto q=pose.orientation;float yaw=std::atan2(2*(q.w*q.y+q.x*q.z),1-2*(q.y*q.y+q.x*q.x));pose.orientation={0,std::sin(yaw*.5f),0,std::cos(yaw*.5f)};pose.position.x-=std::sin(yaw)*1.15f;pose.position.z-=std::cos(yaw)*1.15f;pose.position.y-=.04f;}
  updatePointer(v,info->displayTime);
  auto now=GetTickCount64();if(now-painted>=50||!painted){if(!paint(v))return overlay::endFrame(s,info);uint32_t index=0;XrSwapchainImageAcquireInfo ai{XR_TYPE_SWAPCHAIN_IMAGE_ACQUIRE_INFO};if(XR_FAILED(overlay::acquire(chain,&ai,&index)))return overlay::endFrame(s,info);XrSwapchainImageWaitInfo wi{XR_TYPE_SWAPCHAIN_IMAGE_WAIT_INFO};wi.timeout=XR_INFINITE_DURATION;if(XR_FAILED(overlay::wait(chain,&wi))||index>=images.size()){failed=true;return overlay::endFrame(s,info);}auto rendered=controls_models::draw(overlay::device,overlay::context,v,pixels);

@@ -38,11 +38,11 @@ inline void paint(int mode,const settlement_ui::State& city,float radius,bool mo
  }else{menuCount=0;
  if(mode==1){text(dc,city.category,14,48,480,28,20);text(dc,city.item,14,82,480,56,25);text(dc,city.cost,14,143,480,50,18);}
  else {text(dc,"SQUADS  /  DESTINATIONS",14,52,480,30,22);text(dc,"RADIO       MARKERS",14,93,480,36,24);text(dc,"Orders use Enclave's own AI",14,147,480,28,18);}
- char range[96];sprintf_s(range,"REACH %5.1fm  %s",radius/69.99125f,moving?"MOVING":ready?"INSPECT":"GRIP TO MOVE");text(dc,range,14,202,486,32,22);
- text(dc,pending?"CONFIRMING...":city.stage==5?"A: BUILD NOW":valid?"PREVIEW / NOT BUILT":"POINT TO POSITION",14,237,345,27,19,valid?RGB(136,238,120):RGB(245,152,92));
+ char range[96];sprintf_s(range,"REACH %5.1fm  %s",radius/69.99125f,city.stage==5?"REVIEW":moving?"AIMING":ready?"PARKED":"POINT TO AIM");text(dc,range,14,202,486,32,22);
+ text(dc,pending?"CONFIRMING...":city.stage==5?"A: BUILD NOW":valid?"A OR TRIGGER":"FIND LEVEL GROUND",14,237,345,27,19,valid?RGB(136,238,120):RGB(245,152,92));
  if(mode==1)text(dc,"TOOLS >",365,237,140,27,20);
- text(dc,mode==1?"< ITEM >       < CATEGORY >":"RADIO               MARKERS",14,281,480,35,22);
- text(dc,city.stage==5?"A: BUILD    B: CANCEL":"A: REVIEW   B: BACK",14,335,480,32,22);
+ text(dc,mode==1?"X/Y  ITEM     LT + X/Y  CATEGORY":"RADIO               MARKERS",14,281,480,35,22);
+ text(dc,mode==2?"A: CONFIRM   B: CANCEL":city.stage==5?"A: BUILD    B: CANCEL":"STICK: TURN   GRIP: ADJUST   B: BACK",14,335,480,32,22);
  }
  int cx,cy;{std::lock_guard<std::mutex> lock(mutex);cx=cursorX;cy=cursorY;}
  if(cx>=0){auto pen=CreatePen(PS_SOLID,2,RGB(235,255,185));auto op=SelectObject(dc,pen);MoveToEx(dc,cx-7,cy,nullptr);LineTo(dc,cx+8,cy);MoveToEx(dc,cx,cy-7,nullptr);LineTo(dc,cx,cy+8);SelectObject(dc,op);DeleteObject(pen);}

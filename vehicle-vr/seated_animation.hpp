@@ -11,10 +11,12 @@ using Update=bool(__thiscall*)(void*,float,void*,NativeQT*);
 inline const char* names[]={"Bip01 NonAccum","Bip01 Pelvis","Bip01 L Thigh","Bip01 L Calf","Bip01 L Foot","Bip01 L Toe0","Bip01 R Thigh","Bip01 R Calf","Bip01 R Foot","Bip01 R Toe0"};
 struct Pose {void* root=nullptr;void* sequence=nullptr;float time=0;std::array<void*,10> nodes{};std::array<scene::Transform,10> local{};};
 inline Pose pending;
+inline void* hipSeat=nullptr;
+inline scene::Vec neutralHips{};
 inline scene::Vec lastTarget{},lastImmediate{};inline float localPredictionError=0,localRewriteError=0;inline unsigned lastFlags=0;inline float lastRootScale=0,lastPelvisScale=0;
 inline void* ownedSequence=nullptr;inline void* ownedRoot=nullptr;inline void* ownedActor=nullptr;inline double clipClock=0;
 inline void* requestedActor=nullptr;inline void* requestedRoot=nullptr;inline void* requestedIdle=nullptr;inline void* requestedSequence=nullptr;inline bool requestSucceeded=false;
-inline void restore(){pending={};if(ownedSequence)scene::release(ownedSequence);ownedSequence=ownedRoot=ownedActor=nullptr;requestedActor=requestedRoot=requestedIdle=requestedSequence=nullptr;requestSucceeded=false;clipClock=0;}
+inline void restore(){hipSeat=nullptr;pending={};if(ownedSequence)scene::release(ownedSequence);ownedSequence=ownedRoot=ownedActor=nullptr;requestedActor=requestedRoot=requestedIdle=requestedSequence=nullptr;requestSucceeded=false;clipClock=0;}
 inline void advance(float delta){if(ownedSequence&&std::isfinite(delta))clipClock+=std::clamp(delta,0.f,.1f);}
 inline void* thirdPersonData(void* actor){
  if(!actor)return nullptr;auto process=scene::field<void*>(actor,0x68);if(!process)return nullptr;
@@ -110,7 +112,7 @@ inline void sample(void* actor,void* root){
  }
  pending=result;++samples;sourceTime=time;
 }
-inline bool apply(void* root,void* body,void* seat,bool creature=false){
+inline bool apply(void* root,void* body,void* seat,bool creature=false,scene::Vec adjustment={}){
  auto pose=pending;pending={};if(!pose.root||pose.root!=root||!body||!seat)return false;
  auto pelvis=pose.nodes[1];auto parent=scene::parent(pelvis);if(parent!=pose.nodes[0])return false;
  auto carrier=scene::world(body),parentWorld=scene::world(parent),oldPelvis=scene::world(pelvis);
@@ -119,12 +121,22 @@ inline bool apply(void* root,void* body,void* seat,bool creature=false){
  mounted_frame::Mat c,n,p;memcpy(c.a,carrier.r,sizeof c.a);memcpy(n.a,pose.local[0].r,sizeof n.a);memcpy(p.a,pose.local[1].r,sizeof p.a);
  auto targetR=mounted_frame::mul(c,mounted_frame::mul(n,p));
  auto relative=pose.local[0].p+scene::rotate(pose.local[0],pose.local[1].p)*pose.local[0].scale;
- auto position=scene::world(seat).p+scene::rotate(carrier,relative)*actorScale;
- if(creature)if(auto spine=scene::find(root,"Bip01 Spine")){
-  // Owned Fallout male skeleton: Pelvis (0,.657,67.771), Spine (0,2.265,73.964).
-  // Keep their anatomical join; the car chair's seat height otherwise puts hips
-  // above the tracked lower spine and stretches the skin when looking down.
-  position=scene::world(spine).p+scene::rotate(carrier,{0,-1.608f,-6.193f})*actorScale;
+ auto position=scene::world(seat).p+scene::rotate(carrier,adjustment)+scene::rotate(carrier,relative)*actorScale;
+ // PlayerPos and Seat are actor origins, not the seated clip's floor.
+ // Register the measured spine-to-pelvis bind once per seat. Free look
+ // must not drag the legs around, and a saved adjustment must only apply once.
+ if(creature||build_adapter::inventory120)if(auto spine=scene::find(root,"Bip01 Spine")){
+  auto joined=scene::world(spine).p+scene::rotate(carrier,{0,-1.608f,-6.193f})*actorScale;
+  if(creature)position=joined;
+  else {
+   auto pivot=scene::world(seat).p;
+   if(hipSeat!=seat){
+    auto offset=scene::inverseRotate(carrier,joined-pivot)-adjustment;
+    if(!finite(offset.x)||!finite(offset.y)||!finite(offset.z)||scene::distance(offset,{})>100)return false;
+    neutralHips=offset;hipSeat=seat;
+   }
+   position=pivot+scene::rotate(carrier,neutralHips+adjustment);
+  }
  }
  scene::Transform local{};local.p=scene::inverseRotate(parentWorld,position-parentWorld.p)*(1/parentWorld.scale);local.scale=oldPelvis.scale/parentWorld.scale;
  mounted_frame::Mat parentR;memcpy(parentR.a,parentWorld.r,sizeof parentR.a);auto localR=mounted_frame::mul(mounted_frame::transpose(parentR),targetR);memcpy(local.r,localR.a,sizeof local.r);

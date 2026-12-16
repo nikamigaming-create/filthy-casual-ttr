@@ -4,6 +4,12 @@ Scope: the four matching original-game empty bottle bases produced by sticky
 consumption, plus those same empties subsequently held by the player. No scan
 or conversion of all clutter, no consumable duplication, and no save handler.
 
+## TTWVR 1.2 private headset build
+
+Use the matching glass plugin and all three texture sets. Timing uses a monotonic high-resolution clock while tracking an empty. Two samples taken inside one Windows clock tick can still qualify. The impact thresholds below are unchanged.
+
+After a qualifying impact, the game can decline another projection where several marks overlap. Submit the mark once. The particle or sound request can still complete the break. The native audio call now uses the bottle's location before removal. Five spaced and five overlapping impacts were exercised separately in the private simulator. Confirm sound, placement and fading in the headset.
+
 ## Decision
 
 `bottle_impact.hpp` requires a live native Havok contact, two samples from the

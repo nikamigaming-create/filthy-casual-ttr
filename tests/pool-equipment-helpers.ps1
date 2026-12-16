@@ -31,6 +31,13 @@ function Pool-Look([double[]]$Target,[int]$Duration=1000){
 }
 function Load-PoolEquipment {
  Send-XR @('capture off','pace free 60','input clear','head pose 0 1.1 0 0 -15 0')
+ if($privateQA -and $env:FC_QA_INITIAL_SAVE -eq 'FC_Stocked'){
+  Park-Hands
+  Assert-Equal (Get-Native 'player.GetInCell GSProspectorSaloonInterior') 1 'Stocked saloon loaded'
+  Send-Game @('CloseAllMenus','player.SetWeaponOut 0')|Out-Null
+  Start-Sleep -Milliseconds 800
+  return
+ }
  Start-Sleep -Seconds 12
  Send-Game @('load SC_QA_fixture')|Out-Null
  Start-Sleep -Seconds 5
@@ -69,4 +76,22 @@ function Face-PoolItem([int]$Item){
   Send-XR @('stick r center');Start-Sleep -Milliseconds 500
  }
  throw "Native body could not turn toward equipment $Item"
+}
+
+function Read-PoolPose {Get-Content "$script:Session\pool-weapon.json" -Raw | ConvertFrom-Json}
+function Count-Shots {(Get-Content "$script:Session\pool-match-state.json" -Raw | ConvertFrom-Json).shots}
+function Move-Bridge([double]$FromTip=.86) {
+    $w=Read-PoolPose
+    if(!$w.pairedSequence){throw "Missing equipped cue pose ($($w.poseState))"}
+    $s=Get-Content "$script:Session\state.json" -Raw | ConvertFrom-Json
+    $along=$FromTip
+    $angles=$s.handL.ypr
+    $target=@(0.,0.,0.);$distance=0.
+    for($j=0;$j -lt 3;$j++){
+        $target[$j]=$s.handL.pos[$j]+$w.tip[$j]-$along*$w.axis[$j]-$w.bridgeSocket[$j]
+        $distance += [Math]::Pow($target[$j]-$s.head.pos[$j],2)
+    }
+    if($distance -gt .85*.85){throw "Approach exceeds arm reach ($distance squared metres)"}
+    Send-XR @(("hand l to grip {0:F5} {1:F5} {2:F5} {3:F3} {4:F3} {5:F3} 550" -f $target[0],$target[1],$target[2],$angles[0],$angles[1],$angles[2]))
+    Start-Sleep -Milliseconds 800
 }

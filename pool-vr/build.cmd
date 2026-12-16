@@ -15,4 +15,12 @@ if errorlevel 1 exit /b 1
 cl /nologo /std:c++17 /EHsc /W4 /O2 /MD tests\pool-planner.cpp /Fo:build\pool-vr\planner-test.obj /Fe:build\pool-vr\planner-test.exe
 if errorlevel 1 exit /b 1
 build\pool-vr\planner-test.exe
+if errorlevel 1 exit /b 1
+cl /nologo /std:c++17 /EHsc /W4 /O2 /MD /Ipool-vr tests\pool-chalkboard-test.cpp /Fo:build\pool-vr\chalkboard-test.obj /Fe:build\pool-vr\chalkboard-test.exe
+if errorlevel 1 exit /b 1
+build\pool-vr\chalkboard-test.exe
+if errorlevel 1 exit /b 1
+cl /nologo /std:c++17 /EHsc /W4 /O2 /MD tests\pool-match-page.cpp /Fo:build\pool-vr\match-page-test.obj /Fe:build\pool-vr\match-page-test.exe
+if errorlevel 1 exit /b 1
+build\pool-vr\match-page-test.exe
 exit /b %errorlevel%

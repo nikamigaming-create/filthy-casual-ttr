@@ -20,20 +20,25 @@ inline constexpr Definition definitions[]={
  {"EmptyBottles","Throwable empty bottles","Supported drinks leave a matching empty bottle.",false,false},
  {"GlassImpacts","Glass impact effects","Strong contacts break tracked bottles with glass effects.",false,false},
  {"WristLight","Wrist flashlight","Wrist-guided lamp with brightness, colour and range settings.",false,false},
- {"Driving","Driving (experimental)","Bundled vehicle module; original car mod and local assets required. Restart to apply.",true,false},
- {"Flight","Vertibird (experimental)","Bundled vehicle module; original aircraft mods and local assets required. Restart to apply.",true,false},
- {"Riding","Creature riding (experimental)","Bundled vehicle module. Restart to apply.",true,false},
- {"Pool","Pool - unavailable","Not included in this release. Next development task.",true,true},
- {"Workshop","Workshop - unavailable","Not ready for release.",true,true},
- {"Command","Troop command - unavailable","Workshop / command integration is not ready for release.",true,true},
+ {"Driving","Driving (experimental)","Requires Uhmatt Drivable Cars 8b. Restart after first enabling driving.",true,false},
+ {"Flight","Vertibird (experimental)","Bundled vehicle module; original aircraft mods and local assets required. Off applies now. Restart for first activation.",true,false},
+ {"Riding","Creature riding (experimental)","Bundled vehicle module. Off applies now. Restart for first activation.",true,false},
+ {"Pool","Pool","Saloon pool against Sunny, practice, trick shots (Pool V.A.T.S.), and two-player hotseat. Restart to apply.",true,false},
+ {"Workshop","Settlement builder (test)","Place buildings and manage the Forts settler roster. Requires the optional bridge. Restart to apply.",true,false},
+ {"Command","Troop command (test)","Enclave radio and orders through the Field Kit. Requires the optional bridge. Restart to apply.",true,false},
  {"ControllerRemapping","Controller remapping","Optional saved button profiles. Off keeps native assignments.",false,false},
  {"ControlsBook","Kupo's controls book","Inventory book: left hand holds; left/right trigger turns back/forward.",false,false}
 };
 static_assert(sizeof(definitions)/sizeof(definitions[0])==Count);
 constexpr uint32_t bit(int id){return id>=0&&id<Count?1u<<id:0;}
 constexpr uint32_t coreMask=((1u<<Driving)-1)|bit(Remapping)|bit(Book);
-constexpr uint32_t addonMask=bit(Driving)|bit(Flight)|bit(Riding);
-constexpr uint32_t allowedMask=coreMask|addonMask;
+constexpr uint32_t addonMask=bit(Driving)|bit(Flight)|bit(Riding)|bit(Pool)|bit(Workshop)|bit(Command);
+constexpr uint32_t vehicleMask=bit(Driving)|bit(Flight)|bit(Riding);
+inline bool restartNeeded(uint32_t selected,uint32_t session){
+ // A disabled vehicle can resume this run only when its adapter was installed at startup.
+ return ((selected&~session&vehicleMask)|((selected^session)&addonMask&~vehicleMask))!=0;
+}
+constexpr uint32_t allowedMask=(coreMask|addonMask)&~(bit(Flight)|bit(Riding));
 inline int find(const char* key){if(key)for(int i=0;i<Count;++i)if(!strcmp(key,definitions[i].key))return i;return -1;}
 struct View {uint32_t size=sizeof(View),version=1;uint32_t visible=0,epoch=0,selected=0,pending=0,available=coreMask,restart=0,page=0;char status[160]{};};
 struct Selection {

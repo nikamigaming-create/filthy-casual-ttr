@@ -10,7 +10,7 @@ struct Events {
  bool(__cdecl* subscribe)(const char*,void(__cdecl*)(Form*,void*));
  void* unsubscribe;
 };
-struct Hit {unsigned victim=0,attacker=0;scene::Vec point{},direction{},start{},end{};float damage=0;bool projectile=false,traced=false;};
+struct Hit {unsigned victim=0,attacker=0;scene::Vec point{},direction{},start{},end{};float damage=0;bool projectile=false,traced=false;char paneName[32]{};scene::Vec localImpact{};};
 struct Shot {unsigned id=0,source=0;scene::Vec previous{};ULONGLONG created=0;};
 inline std::vector<Shot> shots;inline std::vector<unsigned> nearbyVehicles;
 inline bool projectilesRegistered=false;
@@ -23,12 +23,13 @@ inline Script* meleeType=nullptr;
 inline Script* breakSound=nullptr;inline unsigned soundRequests=0;
 inline void* meleeRoot=nullptr;inline scene::Vec meleeTip{},lastMeleeTip{},lastMeleeGrip{},lastMeleeStage{};inline ULONGLONG meleeAt=0;
 inline bool meleeValid=false;
-inline unsigned received=0,broken=0;
+inline unsigned received=0,broken=0,gripFrames=0,swings=0;inline float peakSpeed=0;
 inline Events* events=nullptr;
 struct Fist {scene::Vec stage{},world{};ULONGLONG at=0,cooldown=0;bool valid=false;};
 inline Fist fists[2];
 inline bool candidate=false;inline Script* probeTarget=nullptr;
-inline bool supported(Form* ref){return ref&&(findCarModel(ref)||(flightBase&&scene::field<Form*>(ref,0x20)==flightBase));}
+inline unsigned particleBursts=0;
+inline bool supported(Form* ref){return ref&&((drivingFeature&&findCarModel(ref))||(flightFeature&&flightBase&&scene::field<Form*>(ref,0x20)==flightBase));}
 inline void segment(Shot& shot,scene::Vec next){
  if(!std::isfinite(next.x)||!std::isfinite(next.y)||!std::isfinite(next.z))return;
  if(scene::distance(shot.previous,next)<.01f)return;
@@ -123,18 +124,24 @@ inline void restorePanes(Form* ref){
  else if(restoredPanes.size()<128)restoredPanes.push_back({ref->id,root});
 }
 inline void sampleFists(ULONGLONG now){
+ // Off the seat the cockpit menu cache is stale. Query the actual menu.
+ auto menu=call(getMenu);
+ bool blocked=menu.type!=1||menu.value.number!=0;
  auto manager=vehicle_adapter::manager();if(!manager)return;
  Hand input[2];{std::lock_guard<std::mutex> g(lock);input[0]=hands[0];input[1]=hands[1];}
  for(int hand=0;hand<2;hand++){
   auto& f=fists[hand];auto& in=input[hand];scene::Vec world{};
-  bool valid=in.valid&&now-in.time<150&&now-in.poseAt<150&&!nativeMenu&&in.grip>.65f&&!controlHeld[hand]&&
+  bool valid=in.valid&&now-in.time<150&&now-in.poseAt<150&&!blocked&&in.grip>.65f&&!controlHeld[hand]&&
     !vehicle_adapter::occupied(hand,weaponVisible)&&vehicle_adapter::gripPoint(manager,hand,world);
-  auto stage=vehicle_adapter::rawStageGrip(manager,hand);
+  if(valid)++gripFrames;
+  // Measure the same grip we intersect, converted back to tracking space.
+  auto stage=build_adapter::inventory120?vehicle_adapter::tracking(world):vehicle_adapter::rawStageGrip(manager,hand);
   auto dt=float(now-f.at)*.001f;float travel=scene::distance(stage,f.stage);
+  if(valid&&f.valid&&dt>.001f&&dt<.1f&&travel<.35f)peakSpeed=std::max(peakSpeed,travel/dt);
   // Real tracking-space speed, not vehicle/locomotion speed. Gaps and large
   // tracking jumps reseed, never punch. Ordinary gentle touches remain intact.
   if(valid&&f.valid&&dt>.001f&&dt<.1f&&travel<.35f&&travel/dt>=1.5f&&now>=f.cooldown){
-   auto delta=world-f.world;float length=scene::distance(delta,{});
+   ++swings;auto delta=world-f.world;float length=scene::distance(delta,{});
    if(length>.01f){Hit h;h.attacker=player?player->id:0;h.traced=true;h.damage=8;h.start=f.world;h.end=world+delta*(4/length);h.point=world;h.direction=delta;
     std::lock_guard<std::mutex> g(pendingLock);if(pending.size()<256)pending.push_back(h);
    }
@@ -172,6 +179,34 @@ inline void sampleMelee(ULONGLONG now){
  }
  meleeRoot=root;meleeTip=tip;lastMeleeTip=tip;lastMeleeGrip=grip;lastMeleeStage=stage;meleeAt=now;meleeValid=furthest>10;
 }
+// A chassis collision has no projectile trajectory. Select the intact pane
+// closest to the impact on the struck side and feed a real triangle hit
+// through the same persistence, sound, shard and decal path as other impacts.
+inline void crash(Form* vehicle,scene::Vec impact,scene::Vec direction,float severity){
+ if(!enabled||!loaded||!fc_feature_client::enabled("GlassImpacts")||severity<8)return;
+ auto root=scene::root(vehicle);if(!root)return;
+ const auto origin=scene::world(root).p;
+ std::vector<scene::Box> panes;scene::boxes(root,panes);
+ float nearest=210;Hit hit;
+ for(const auto& pane:panes){
+  auto node=pane.node;
+  if(strncmp(scene::name(node),"FCGlassPane",11)||(scene::field<unsigned>(node,0x30)&1))continue;
+  const auto transform=scene::world(node);
+  auto center=transform.p+scene::rotate(transform,(pane.lo+pane.hi)*.5f)*transform.scale;
+  if((center.x-origin.x)*direction.x+(center.y-origin.y)*direction.y<0)continue;
+  Hit h;h.victim=vehicle->id;h.traced=true;h.direction=direction;
+  h.start=center-direction*45;h.end=center+direction*45;
+  scene::Vec crossing;if(!contact(node,h,crossing))continue;
+  const float gap=scene::distance(crossing,impact);
+  if(gap>=nearest)continue;
+  if(strlen(scene::name(node))>=sizeof(h.paneName))continue;
+  strcpy_s(h.paneName,scene::name(node));
+  // Preserve the triangle contact in pane space across the queued physics tick.
+  h.localImpact=scene::inverseRotate(transform,crossing-transform.p)*(1/transform.scale);
+  nearest=gap;h.traced=false;h.point=crossing;h.damage=severity*2;hit=h;
+ }
+ if(hit.victim){std::lock_guard<std::mutex> g(pendingLock);if(pending.size()<64)pending.push_back(hit);}
+}
 inline void tick(){
  if(!enabled)return;
  if(!loaded||!fc_feature_client::enabled("GlassImpacts")){
@@ -199,13 +234,19 @@ inline void tick(){
    auto node=shape.node;if(strncmp(scene::name(node),"FCGlassPane",11))continue;
    std::string key=std::string("FCVehicleGlass:")+scene::name(node);
    auto previous=callOn(readPane,ref,key.c_str());if(previous.type==1&&previous.value.number>0){scene::field<unsigned>(node,0x30)|=1;continue;}
-   scene::Vec point;if(!contact(node,h,point))continue;
+   scene::Vec point;
+   if(h.paneName[0]){
+    if(strcmp(scene::name(node),h.paneName))continue;
+    const auto pose=scene::world(node);
+    point=pose.p+scene::rotate(pose,h.localImpact)*pose.scale;
+   }else if(!contact(node,h,point))continue;
    // Imported panes have no rigid body. Never disable the chassis collision.
    if(scene::field<void*>(node,0x1C))continue;
    auto style=glass_variation::choose(h.victim^received,h.damage);
    auto tx=call(texture[style.pattern]);if(tx.type!=2||!tx.value.form)continue;
    auto normal=h.direction*(-1/std::max(.001f,scene::distance(h.direction,{})));
    auto result=glass_effects::emit(point,normal,nullptr,node,tx.value.form,h.victim^received,h.damage);
+   if(result.particles)++particleBursts;
    // Preserve the native guarded point-sound path. If another sound hook
    // owns it, dispatch the game's glass sound through its public script API.
    if(!result.sound&&breakSound){auto audio=callOn(breakSound,ref);result.sound=audio.type==1&&audio.value.number==1;}
@@ -237,7 +278,7 @@ inline void tick(){
    if(normal.x*radial.x+normal.y*radial.y+normal.z*radial.z<0)normal=normal*(-1);
    auto normalTracking=vehicle_adapter::tracking(point+normal*70)-q;
    o<<"{\"name\":\""<<scene::name(p.node)<<"\",\"hidden\":"<<(scene::field<unsigned>(p.node,0x30)&1)<<",\"world\":["<<point.x<<","<<point.y<<","<<point.z<<"],\"tracking\":["<<q.x<<","<<q.y<<","<<q.z<<"],\"normal\":["<<normalTracking.x<<","<<normalTracking.y<<","<<normalTracking.z<<"]}";
-  }auto tip=vehicle_adapter::tracking(meleeTip);o<<"],\"scatterLanded\":"<<glazing_scatter::landed<<",\"soundRequests\":"<<soundRequests<<",\"meleeValid\":"<<meleeValid<<",\"meleeTip\":["<<tip.x<<","<<tip.y<<","<<tip.z<<"]}";
+  }auto tip=vehicle_adapter::tracking(meleeTip);o<<"],\"peakSpeed\":"<<peakSpeed<<",\"gripFrames\":"<<gripFrames<<",\"swings\":"<<swings<<",\"particles\":"<<particleBursts<<",\"scatterLanded\":"<<glazing_scatter::landed<<",\"soundRequests\":"<<soundRequests<<",\"meleeValid\":"<<meleeValid<<",\"meleeTip\":["<<tip.x<<","<<tip.y<<","<<tip.z<<"]}";
  }
 }
 inline void clear(){std::lock_guard<std::mutex> g(pendingLock);pending.clear();shots.clear();nearbyVehicles.clear();restoredPanes.clear();fists[0]={};fists[1]={};meleeValid=false;meleeRoot=nullptr;glazing_scatter::clear();received=broken=soundRequests=0;}

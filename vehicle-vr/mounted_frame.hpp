@@ -48,13 +48,15 @@ inline Mat nativeBasis(void* manager){
  for(int j=0;j<3;j++){Vec p;originalToWorld(manager,&p,&axes[j]);p=p-origin;float n=scene::distance(p,{});if(n<.001f)return identity();p=p*(1/n);b.a[0][j]=p.x;b.a[1][j]=p.y;b.a[2][j]=p.z;}return b;
 }
 inline bool install(){
- if(originalToWorld)return true;auto base=build_adapter::heldModule();if(!base)return false;
+ if(originalToWorld)return true;
+ auto base=build_adapter::inventory120?build_adapter::inventory120:build_adapter::heldModule();if(!base)return false;
+ const bool v120=build_adapter::inventory120!=nullptr;
  struct Hook{unsigned rva,size;unsigned char bytes[6];void* target;void* trampoline;DWORD old;};
  Hook hooks[]={
- {0x70EC40,5,{0x83,0xEC,0x5C,0x56,0x57},reinterpret_cast<void*>(&toWorld)},
- {0x711040,6,{0x83,0xEC,0x60,0x56,0x8B,0xF1},reinterpret_cast<void*>(&toTracking)},
- {0x70EF00,6,{0x55,0x8B,0xEC,0x83,0xE4,0xF0},reinterpret_cast<void*>(&worldRotation)},
- {0x710D30,6,{0x55,0x8B,0xEC,0x83,0xE4,0xF0},reinterpret_cast<void*>(&trackingRotation)}};
+ {v120?0x8A5970u:0x70EC40u,5,{0x83,0xEC,0x5C,0x56,0x57},reinterpret_cast<void*>(&toWorld)},
+ {v120?0x8A7DE0u:0x711040u,6,{0x83,0xEC,0x60,0x56,0x8B,0xF1},reinterpret_cast<void*>(&toTracking)},
+ {v120?0x8A5C30u:0x70EF00u,6,{0x55,0x8B,0xEC,0x83,0xE4,0xF0},reinterpret_cast<void*>(&worldRotation)},
+ {v120?0x8A7AD0u:0x710D30u,6,{0x55,0x8B,0xEC,0x83,0xE4,0xF0},reinterpret_cast<void*>(&trackingRotation)}};
  for(auto& h:hooks)if(memcmp(base+h.rva,h.bytes,h.size))return false;
  unsigned prepared=0;
  for(auto& h:hooks){h.trampoline=VirtualAlloc(nullptr,16,MEM_RESERVE|MEM_COMMIT,PAGE_READWRITE);if(!h.trampoline)break;auto t=static_cast<unsigned char*>(h.trampoline);memcpy(t,h.bytes,h.size);t[h.size]=0xE9;*reinterpret_cast<int*>(t+h.size+1)=int((base+h.rva+h.size)-(t+h.size+5));DWORD old;if(!VirtualProtect(t,16,PAGE_EXECUTE_READ,&old))break;++prepared;}
@@ -71,8 +73,8 @@ inline bool install(){
 
 // Allow consumers to verify this exact owned detour without accepting arbitrary hooks.
 inline bool ownsTrackingHook(const unsigned char* entry){
- auto base=build_adapter::heldModule();
- if(!base||entry!=base+0x711040||!originalToTracking||entry[0]!=0xE9||entry[5]!=0x90||entry[6]!=0x57)return false;
+ auto base=build_adapter::inventory120?build_adapter::inventory120:build_adapter::heldModule();
+ if(!base||entry!=base+(build_adapter::inventory120?0x8A7DE0u:0x711040u)||!originalToTracking||entry[0]!=0xE9||entry[5]!=0x90||entry[6]!=0x57)return false;
  int displacement{};memcpy(&displacement,entry+1,4);
  const unsigned char expected[]={0x83,0xEC,0x60,0x56,0x8B,0xF1};
  auto trampoline=reinterpret_cast<const unsigned char*>(originalToTracking);

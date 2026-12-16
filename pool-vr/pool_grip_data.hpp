@@ -7,7 +7,7 @@
 namespace pool_grip_data {
 struct Rotation { float r[3][3]; };
 struct Vector { float x,y,z; };
-constexpr char NativeHostSha256[]="7EB72860D209D9B9BDD774607220EE63323367AA9FA525F6EB1B23184F30F91E";
+constexpr char NativeHostSha256[]="119A085A5B0101F0618B8E076A421B4B89E30D72D9B6EAE874F4E5AF7BD3FB27";
 constexpr Rotation FingerDelta[2][15]={
  {
   {{{0.782533633f,0.540415200f,-0.309180408f},{-0.544975964f,0.834666564f,0.079579679f},{0.301068617f,0.106222116f,0.947667953f}}},

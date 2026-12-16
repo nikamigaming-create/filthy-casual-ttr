@@ -53,25 +53,38 @@ inline Result predict(Table balls,V direction,double speed){
  return r;
 }
 
-struct Route {bool valid=false;V direction{};double speed=0,score=-1e30;Result prediction{};int target=-1;};
+struct Route {bool valid=false;V direction{};double speed=0,score=-1e30;int chance=0;Result prediction{};int target=-1;};
 inline Route planTarget(const Table& balls,int target,double preferredSpeed){
  Route best;best.target=target;if(target<1||target>=16||!balls[target].live||!balls[0].live)return best;
  auto tryDirection=[&](V direction){
   double len=length(direction);if(len<1e-5)return;direction=direction*(1/len);
-  for(double speed:{650.,950.,1250.}){
+  for(double speed:{520.,750.,980.,1250.}){
    auto r=predict(balls,direction,speed);bool pot=r.pockets[target]>=0&&r.pockets[target]<6;
-   bool contacted=r.firstHit==target||pot;if(!contacted||r.pockets[0]>=0)continue;
-   double score=(pot?10000.:0.)+(r.banksBeforeHit?2000.:0.)+(r.firstHit==target?100.:0.)-std::abs(speed-preferredSpeed)*.1;
-   if(score>best.score){best.valid=true;best.score=score;best.direction=direction;best.speed=speed;best.prediction=std::move(r);}
+   // A combination that drops this ball after touching a different
+   // number first is a foul in rotation games.
+   if(r.firstHit!=target||r.pockets[0]>=0)continue;
+   // Estimate VATS hit-chance % from pot margin, bank count, and distance (5..95%).
+   double dist=length(balls[target].p-balls[0].p);
+   int chance=pot?std::clamp(int(std::lround(95.-r.banks*14.-dist*.025)),25,95)
+                 :std::clamp(int(std::lround(60.-r.banks*12.-dist*.03)),10,65);
+   double score=(pot?10000.:0.)+-r.banksBeforeHit*150.+(r.firstHit==target?100.:0.)+chance*5.-std::abs(speed-preferredSpeed)*.1;
+   if(score>best.score){best.valid=true;best.score=score;best.chance=chance;best.direction=direction;best.speed=speed;best.prediction=std::move(r);}
   }
  };
  auto rotated=[&](V d,double deg){double a=deg*.0174532925199433,c=std::cos(a),s=std::sin(a);return V{d.x*c-d.y*s,d.x*s+d.y*c};};
- // Direct/contact fallback and cushion routes to the ghost-ball contact point.
+ // Direct/contact fallback, direct cut, 1-rail object bank, and 1-rail cue kick routes.
  tryDirection(balls[target].p-balls[0].p);
  for(int pocket=0;pocket<6;pocket++){
   V p{double(pocket%3)*504.,pocket<3?-10.:502.};V normal=p-balls[target].p;double n=length(normal);if(n<1)continue;
   V ghost=balls[target].p-normal*(24./n),q=balls[0].p;
   tryDirection(ghost-q);
+  // 1-rail object-ball bank shots: reflect target pocket across each cushion.
+  for(int side=0;side<4;side++){
+   V mirror=side==0?V{24.-p.x,p.y}:side==1?V{1976.-p.x,p.y}:side==2?V{p.x,24.-p.y}:V{p.x,976.-p.y};
+   V bnorm=mirror-balls[target].p;double bn=length(bnorm);if(bn<1)continue;
+   V bghost=balls[target].p-bnorm*(24./bn);
+   for(double adj:{-1.,0.,1.})tryDirection(rotated(bghost-q,adj));
+  }
   for(int side=0;side<4;side++){
    bool vertical=side<2;double rail=side==0?12.:side==1?988.:side==2?12.:488.;
    double qx=vertical?q.x:q.y,qy=vertical?q.y:q.x,gx=vertical?ghost.x:ghost.y,gy=vertical?ghost.y:ghost.x;
@@ -84,22 +97,4 @@ inline Route planTarget(const Table& balls,int target,double preferredSpeed){
  }
  return best;
 }
-// Confirmation is deliberately separate from the trigger that opens the plan.
-// Call only with current fresh tracking/menu/rules eligibility, on game thread.
-struct Gate {
- enum Phase {Idle,Holding,Preview,ReleaseRequired};Phase phase=Idle;
- uint64_t started=0;bool confirmReleased=false,previousConfirm=false;
- void cancel(){phase=ReleaseRequired;confirmReleased=false;}
- bool update(uint64_t now,bool eligible,bool ownedTrigger,bool trigger,bool confirm,bool cancelButton,bool allowConfirm=true){
-  const bool edge=confirm&&!previousConfirm;previousConfirm=confirm;
-  if(!trigger){phase=Idle;confirmReleased=false;return false;}
-  if(!eligible||!ownedTrigger||cancelButton){cancel();return false;}
-  if(phase==ReleaseRequired)return false;
-  if(phase==Idle){phase=Holding;started=now;confirmReleased=false;return false;}
-  if(phase==Holding){if(now-started>=450){phase=Preview;confirmReleased=!confirm;}return false;}
-  if(!allowConfirm){confirmReleased=false;return false;}
-  if(!confirm)confirmReleased=true;
-  if(confirmReleased&&edge){phase=ReleaseRequired;confirmReleased=false;return true;}return false;
- }
-};
 }

@@ -4,6 +4,13 @@
 // Conservative sphere rejection in D3D clip space (z in [0,w]).
 // Tests all six light planes once per batch, before issuing a GPU draw.
 namespace shadow_visibility {
+// The caster shader uses clip(alpha - cutoff), which accepts equality.
+// NiAlphaProperty TEST_GREATER compares an 8-bit alpha strictly to its reference.
+inline float cutoutThreshold(unsigned flags, unsigned char reference) {
+ if(!(flags & 0x200))return .5f; // Native grass without an authored alpha test.
+ const bool strictGreater=((flags >> 10) & 7)==4;
+ return (float(reference)+(strictGreater?.5f:0.f))/255.f;
+}
 // Light-space bounds of the actual loaded casters. Unlike a player-centred
 // reach, these include distant geometry and do not change when the head turns.
 struct Bounds {

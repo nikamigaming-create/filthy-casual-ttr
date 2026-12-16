@@ -1,9 +1,9 @@
-"""Original additive world-space wrist-light cones; no game assets/collision."""
+"""Physical wrist lamp and coiled lead."""
 from pathlib import Path
 import math,time
+from PIL import Image
 time.clock=time.perf_counter
 from pyffi.formats.nif import NifFormat as N
-from PIL import Image
 rootdir=Path(__file__).resolve().parents[1]/'build/wrist-light-assets'
 m=rootdir/'meshes/FilthyCasual';t=rootdir/'textures/FilthyCasual';m.mkdir(parents=True,exist_ok=True);t.mkdir(parents=True,exist_ok=True)
 # Three crossed, feathered haze ribbons in ONE shape. A continuous Gaussian

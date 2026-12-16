@@ -49,14 +49,26 @@ if (-not $NoAck) {
     $before = [int]$s.cmdSeq
 }
 
-# One write for the whole batch, so the sim applies it as a single atomic rig
-# change at one frame boundary. Retry past the poller's transient share lock,
-# the same way game-cmd.ps1 does.
+# Write outside the live path. A polling thread can otherwise observe
+# truncation before the second hand in a batch has even been written.
 $text = ($Lines -join "`n") + "`n"
 $written = $false
-for ($i = 0; $i -lt 30; $i++) {
-    try { [System.IO.File]::WriteAllText($cmdPath, $text); $written = $true; break }
-    catch { Start-Sleep -Milliseconds 200 }
+$pending = Join-Path $Dir ('xr-batch-' + [guid]::NewGuid().ToString('N') + '.tmp')
+try {
+    [System.IO.File]::WriteAllText($pending, $text)
+    for ($i = 0; $i -lt 30; $i++) {
+        try {
+            if ([System.IO.File]::Exists($cmdPath)) {
+                [System.IO.File]::Replace($pending, $cmdPath, [NullString]::Value)
+            } else {
+                [System.IO.File]::Move($pending, $cmdPath)
+            }
+            $written = $true
+            break
+        } catch [System.IO.IOException] { Start-Sleep -Milliseconds 200 }
+    }
+} finally {
+    if (Test-Path -LiteralPath $pending) { Remove-Item -LiteralPath $pending }
 }
 if (-not $written) { throw "could not write $cmdPath after 6 s (locked by the poller?)." }
 

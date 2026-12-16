@@ -205,6 +205,7 @@ void session_pump_state();
 // Pacing control (xrsim_frame.cpp).
 void pacing_grant(uint32_t frames);
 void pacing_wake();                    // config changed - re-evaluate, no error
+void measure_submission_gaps(bool start);
 void pacing_abort();                   // the session is going away - unblock with an error
 void pacing_reset_for_new_session();
 

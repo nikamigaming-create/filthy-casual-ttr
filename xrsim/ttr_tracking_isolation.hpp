@@ -5,8 +5,16 @@
 inline void isolateTtrExternalBody(){
  char flag[8]{};if(!GetEnvironmentVariableA("SC_TEST_ISOLATE_BODY",flag,8)||strcmp(flag,"1"))return;
  auto m=GetModuleHandleW(L"TTWVR.dll");
- if(!m||!build_adapter::verifiedTTWVR(m)){XRSIM_LOG("Body isolation REFUSED: unknown TTWVR hash");return;}
- auto site=reinterpret_cast<wchar_t*>(reinterpret_cast<unsigned char*>(m)+0xAEE6A8);
+ unsigned mappingNameRva=0;
+ switch(build_adapter::identifyTTWVR(m)){
+ case build_adapter::TtrBuild::V117: mappingNameRva=0xAEE6A8;break;
+ // The 1.1.8 call at RVA 7FDD55 pushes this name into OpenFileMappingW.
+ case build_adapter::TtrBuild::V118: mappingNameRva=0xCF14C8;break;
+ case build_adapter::TtrBuild::V119: mappingNameRva=0xD7C968;break;
+ case build_adapter::TtrBuild::V120: mappingNameRva=0xDD6768;break;
+ default: XRSIM_LOG("Body isolation REFUSED: unknown TTWVR hash");return;
+ }
+ auto site=reinterpret_cast<wchar_t*>(reinterpret_cast<unsigned char*>(m)+mappingNameRva);
  static const wchar_t expected[]=L"VirtualDesktop.BodyState";
  static const wchar_t isolated[]=L"FC.XRSIM.NoExternalBody";
  static_assert(sizeof(isolated)<=sizeof(expected));

@@ -1,0 +1,49 @@
+ref base
+ref vehicle
+ref seen
+int axis
+string_var key
+begin function {base, axis, key}
+    if eval key == "scan"
+        let seen := 0
+        let vehicle := GetFirstRef 0 2 1
+        while vehicle
+            if eval (vehicle.GetBaseObject) == base && !(vehicle.GetDisabled)
+                if eval seen && seen != vehicle
+                    SetFunctionValue -1
+                    return
+                endif
+                let seen := vehicle
+            endif
+            let vehicle := GetNextRef
+        loop
+        SetFunctionValue seen
+        return
+    endif
+    let vehicle := StringToRef "$key"
+    if axis == 7
+        if eval vehicle && (IsFormValid vehicle)
+            SetFunctionValue (vehicle.GetDisabled)
+        endif
+        return
+    endif
+    if eval vehicle && (IsFormValid vehicle) && (vehicle.GetBaseObject) == base && !(vehicle.GetDisabled)
+        if axis == 1
+            SetFunctionValue (vehicle.GetPos X)
+        elseif axis == 2
+            SetFunctionValue (vehicle.GetPos Y)
+        elseif axis == 6
+            SetFunctionValue (vehicle.GetPos Z)
+        elseif axis == 3
+            SetFunctionValue (vehicle.GetParentCell)
+        elseif axis == 4
+            if eval !(SunnyRef.GetDisabled) && ((SunnyRef.GetParentCell) == (vehicle.GetParentCell) || ((vehicle.GetParentWorldspace) && (SunnyRef.GetParentWorldspace) == (vehicle.GetParentWorldspace)))
+                SetFunctionValue (SunnyRef.GetDistance vehicle)
+            endif
+        elseif axis == 5
+            if eval !(RexRef.GetDisabled) && ((RexRef.GetParentCell) == (vehicle.GetParentCell) || ((vehicle.GetParentWorldspace) && (RexRef.GetParentWorldspace) == (vehicle.GetParentWorldspace)))
+                SetFunctionValue (RexRef.GetDistance vehicle)
+            endif
+        endif
+    endif
+end

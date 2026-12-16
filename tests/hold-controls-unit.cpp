@@ -42,5 +42,16 @@ int main(){
   bounce.update(combo,220,true,true);assert(bounce.update(combo,300,true,true)==None);
   State resumed;resumed.update(combo,0,true,true);resumed.update(modifier,100,true,true);resumed.update(combo,200,true,true);assert(resumed.update(combo,250,true,true)==None);
  }
- puts("PASS: wheel double-contact timing and release gating");
+ State device;
+ for(unsigned button:{0u,4u,0u,4u,0u,36u,0u}){
+  static uint64_t time=0;
+  assert(device.update(button,time+=1100,true,true,false)==None);
+  assert(!device.menuOwned&&!device.nativeWait);
+ }
+ device.update(1,8200,true,true,false);
+ device.update(3,8300,true,true,false);
+ device.update(1,8400,true,true,false);
+ device.update(3,8500,true,true,false);
+ assert(device.update(3,8550,true,true,false)==Weapons);
+ puts("PASS: wheel gestures retain their timing with native Wait and without legacy menu shortcuts");
 }

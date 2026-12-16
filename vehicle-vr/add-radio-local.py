@@ -1,5 +1,5 @@
 """Fit an owned Fallout radio to imported vehicle cabins. Private outputs only."""
-import argparse, io, time
+import argparse, io, time, hashlib, json, math
 from pathlib import Path
 time.clock=time.perf_counter
 from pyffi.formats.nif import NifFormat as N
@@ -8,7 +8,9 @@ from owned_assets import read_asset
 p=argparse.ArgumentParser()
 p.add_argument('--game-data',type=Path,required=True)
 p.add_argument('--output',type=Path,required=True)
+p.add_argument('--fits',required=True,type=Path,help='Reviewed mesh-relative paths with sha256, position and scale')
 a=p.parse_args()
+fits=json.loads(a.fits.read_text(encoding='utf-8'))
 source=read_asset(a.game_data,'meshes/clutter/vintageradio/vintageradio01.nif')
 
 def node(name,pos=(0,0,0)):
@@ -18,22 +20,19 @@ def node(name,pos=(0,0,0)):
 
 count=0
 for path in a.output.rglob('*.nif'):
+    fit=fits.get(path.relative_to(a.output).as_posix())
+    if fit is None:continue
+    position=fit['position']
+    scale=fit['scale']
+    if hashlib.sha256(path.read_bytes()).hexdigest()!=fit['sha256'] or len(position)!=3 or not all(math.isfinite(v) for v in position) or not 0<scale<=1:
+        raise ValueError('Invalid or stale reviewed fit: '+str(path))
     d=N.Data()
     with path.open('rb') as f:d.read(f)
     carrier=next((b for b in d.get_global_iterator() if isinstance(b,N.NiNode) and b.name in (b'FCWheelCarrier',b'FCCockpitCarrier')),None)
     if carrier is None:continue
     for old in list(carrier.children):
         if old and old.name==b'FCVehicleRadio':carrier.remove_child(old)
-    if carrier.name==b'FCCockpitCarrier':position=(8,175,535)
-    else:
-        wheel=next((n for n in carrier.get_global_iterator() if isinstance(n,N.NiNode) and n.name==b'FCSteeringWheel'),None)
-        if wheel:
-            v=wheel.get_transform(carrier).get_translation();position=(v.x+23,v.y+12,v.z-8)
-        else:
-            eye=next((n for n in carrier.get_global_iterator() if isinstance(n,N.NiNode) and n.name==b'FCDriverEye'),None)
-            if eye is None:continue
-            v=eye.get_transform(carrier).get_translation();position=(v.x+22,v.y+35,v.z-35)
-    radio=node('FCVehicleRadio',position);radio.scale=.4;carrier.add_child(radio)
+    radio=node('FCVehicleRadio',position);radio.scale=scale;carrier.add_child(radio)
     donor=N.Data();donor.read(io.BytesIO(source));root=donor.roots[0]
     for b in donor.get_global_iterator():
         if isinstance(b,N.NiAVObject):b.controller=None;b.collision_object=None

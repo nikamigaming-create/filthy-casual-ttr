@@ -11,7 +11,9 @@ def grp(label,kind,data):
  return b'GRUP'+struct.pack('<I',24+len(data))+label+struct.pack('<IHHHH',kind,0,0,0,0)+data
 
 def owned_cells():
- root=Path(r'D:\TTWVR\MO2\mods\Tale of Two Wastelands 3.4');found={}
+ root=Path(r'D:\TTWVR\Filthy Flashlight\mods\Tale of Two Wastelands 3.4')
+ if not (root/'FalloutNV.esm').exists(): root=Path(r'D:\TTWVR\MO2\mods\Tale of Two Wastelands 3.4')
+ found={}
  for filename,wanted,source_index,target_index in [('FalloutNV.esm',{0x1057F1,0x103DF9},0,0),('Fallout3.esm',{0x6028138,0x6003A2A},6,1)]:
   blob=(root/filename).read_bytes()
   def walk(a,end):
@@ -35,6 +37,34 @@ def owned_cells():
   walk(0,len(blob))
  assert len(found)==4
  return found
+
+def with_closed_book(raw):
+ # The drawn reader and the loose book need different native interactions.
+ # Keep every existing ID. Derive name, world mesh, bounds and icon from 800.
+ if raw[:4]!=b'TES4' or raw[24:30]!=b'HEDR\x0c\x00' or raw.count(b'MAST')!=2:
+  raise ValueError('Expected the two-master controls book')
+ count,next_id=struct.unpack_from('<II',raw,34)
+ if next_id!=0x806 or b'FCClosedControlsBook\0' in raw:
+  raise ValueError('Unexpected book revision')
+ pos=24+struct.unpack_from('<I',raw,4)[0]
+ first=pos
+ while pos<len(raw) and raw[pos+8:pos+12]!=b'WEAP':
+  size=struct.unpack_from('<I',raw,pos+4)[0]
+  if raw[pos:pos+4]!=b'GRUP' or size<24:raise ValueError('Unexpected group')
+  pos+=size
+ start=pos+24
+ if raw[start:start+4]!=b'WEAP' or struct.unpack_from('<I',raw,start+12)[0]!=0x02000800:
+  raise ValueError('Reader record missing')
+ end=start+24+struct.unpack_from('<I',raw,start+4)[0]
+ fields={}
+ i=start+24
+ while i<end:
+  n=struct.unpack_from('<H',raw,i+4)[0]
+  fields[raw[i:i+4]]=raw[i:i+6+n]
+  i+=6+n
+ data=sub('EDID',b'FCClosedControlsBook\0')+b''.join(fields[k] for k in (b'OBND',b'FULL',b'MODL',b'ICON'))
+ data+=sub('DATA',struct.pack('<If',0,.35))
+ return raw[:34]+struct.pack('<II',count+1,0x807)+raw[42:first]+grp(b'MISC',0,rec('MISC',data,0x02000806))+raw[first:]
 
 def add_discovery(raw):
  records={}
@@ -63,7 +93,7 @@ def add_discovery(raw):
   data=sub('EDID',('FCManual'+name).encode()+b'\0')+sub('NAME',struct.pack('<I',0x02000800))+sub('XOWN',struct.pack('<I',7))+sub('DATA',struct.pack('<6f',*pose))
   children=grp(cell,6,grp(cell,8,rec('REFR',data,0x02000000|fid,0xC00)))
   cells+=grp((cell&0xFFFFFF)%10,2,grp(((cell&0xFFFFFF)//10)%10,3,parents[cell]+children))
- return result+grp(b'CELL',0,cells)
+ return with_closed_book(result+grp(b'CELL',0,cells))
 
 if __name__=='__main__':
  from pathlib import Path

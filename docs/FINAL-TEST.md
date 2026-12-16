@@ -1,4 +1,4 @@
-# Final headset check: 1.8.0-beta.4-rc.8
+# Final headset check: 1.8.0-beta.4-rc.12
 
 Use TTR 1.1.7 and the complete current core archive. Install in MO2 as an update
 to Filthy Casuals. Preserve your existing INI, feature selections and controller

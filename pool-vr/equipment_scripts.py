@@ -128,14 +128,14 @@ def room_decor_script():
               '    DispatchEvent "FC:PoolEquipmentCheck" aLP']
     for i,(fid,x,y,z) in enumerate(defaults):
         lines += [f'    let rObject := refs[{i}]',
-                  '    if eval rObject && (rObject.AuxVarGetFlt "_FC_RoomDecorReviewed") == 0',
+                  '    if eval rObject && (rObject.AuxVarGetFlt "_FC_RoomDecorReplaced") == 0',
                   f'        if eval (skips[{i}]) != 0', '            return', '        endif',
                   '        if eval rObject.GetDisabled == 0 && (rObject.GetParentCell) == (rTable.GetParentCell)',
-                  f'            if eval (abs ((rObject.GetPos X) - {x:.6f})) < 20 && (abs ((rObject.GetPos Y) - {y:.6f})) < 20 && (abs ((rObject.GetPos Z) - {z:.6f})) < 15',
+                  f'            if eval ((abs ((rObject.GetPos X) - {x:.6f})) < 20 && (abs ((rObject.GetPos Y) - {y:.6f})) < 20 && (abs ((rObject.GetPos Z) - {z:.6f})) < 15) || ((rObject.GetDistance rTable) < 300 && (rObject.GetPos Z) < 3495 && (rObject.GetPos Z) > 3410)',
                   '                rObject.Disable',
                   '                rObject.AuxVarSetFlt "_FC_RoomDecorReplaced" 1',
                   '            endif', '        endif',
-                  '        rObject.AuxVarSetFlt "_FC_RoomDecorReviewed" 1', '    endif']
+                  '    endif']
     return '\n'.join(lines + ['    SetFunctionValue 1', 'end', ''])
 
 
@@ -234,9 +234,25 @@ def init_script(manifest, write=None):
     lines += ['    let i := 0', '    while i < 16',
               '        let aRefs[i] := 0', '        let aSkips[i] := 1',
               '        let i += 1', '    loop']
-    for i in range(4):
-        lines.append(f'    let aRefs[{i}] := GetFormFromMod "{ESP}" "{0x900+i:06X}"')
+    migrations = [entry["id"] for entry in manifest["placements"] if entry.get("migrate_from_world")]
+    if len(migrations) > 16:
+        raise ValueError("Native ownership batch holds at most sixteen references")
+    for i, fid in enumerate(migrations):
+        lines.append(f'    let aRefs[{i}] := GetFormFromMod "{ESP}" "{fid:06X}"')
     lines += ['    DispatchEvent "FC:PoolEquipmentCheck" aLP']
+    # Recover only loose equipment from the near-table floor. Use independent
+    # ownership batches so the original migration arrays stay intact.
+    loose = [entry["id"] for entry in manifest["placements"]
+             if entry["kind"] in ("cue", "rack", "chalk", "ball")]
+    for offset in range(0,len(loose),16):
+        batch = loose[offset:offset+16]
+        lines += ['    let aLP["floorRefs"] := ar_Construct Array']
+        for slot, raw in enumerate(batch):
+            fid = int(raw,16) if isinstance(raw,str) else raw
+            lines.append(f'    let aLP["floorRefs"][{slot}] := GetFormFromMod "{ESP}" "{fid:06X}"')
+        lines += ['    Call (CompileScript "FilthyCasualPool/RecoverFloor.txt") rTable (aLP["floorRefs"])']
+    if write:
+        write('RecoverFloor.txt', RECOVER_FLOOR)
     placement_start = len(lines)
     sections = []
     for entry in manifest['placements']:
@@ -244,8 +260,7 @@ def init_script(manifest, write=None):
         fid = int(entry['id'], 16) if isinstance(entry['id'], str) else entry['id']
         if entry.get('migrate_from_world'):
             ox, oy, oz = entry['migrate_from_world']
-            slot = fid - 0x900
-            if not 0 <= slot < 4: raise ValueError('Only exact cue IDs support default placement migration')
+            slot = migrations.index(fid)
             lines += [f'    let rObject := aRefs[{slot}]',
                       f'    if eval rObject && (rObject.AuxVarGetFlt "_FC_PoolPlaced") < {version} && rObject.GetDisabled == 0',
                       f'        if eval (aSkips[{slot}]) != 0', '            return', '        endif',
@@ -293,3 +308,35 @@ def init_script(manifest, write=None):
         lines += [f'    if eval (Call (CompileScript "FilthyCasualPool/{name}") aLP) != 1',
                   '        return', '    endif']
     return '\n'.join(lines + ['    SetFunctionValue 1', 'end', ''])
+
+RECOVER_FLOOR = """ref tbl
+ref item
+array_var refs
+array_var skips
+array_var checkData
+int i
+begin function {tbl, refs}
+    let checkData := ar_Construct StringMap
+    let skips := ar_Construct Array
+    while i < 16
+        let skips[i] := 1
+        let i += 1
+    loop
+    let checkData["table"] := tbl
+    let checkData["equipmentInitializing"] := 1
+    let checkData["ballRefs"] := refs
+    let checkData["equipmentSkip"] := skips
+    DispatchEvent "FC:PoolEquipmentCheck" checkData
+    let i := 0
+    while i < (ar_Size refs)
+        let item := refs[i]
+        if eval item && (skips[i]) == 0 && item.GetDisabled == 0 && (item.GetParentCell) == (tbl.GetParentCell)
+            if eval (item.GetDistance tbl) < 300 && (item.GetPos Z) > 3410 && (item.GetPos Z) < 3495
+                item.Disable
+                item.AuxVarSetFlt "_FC_PoolPlaced" 0
+            endif
+        endif
+        let i += 1
+    loop
+end
+"""

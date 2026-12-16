@@ -20,7 +20,8 @@ param(
     [int]$SettleFrames = 2,
     [double]$TimeoutSec = 15,
     [switch]$AllowEmpty,
-    [switch]$Quiet
+    [switch]$Quiet,
+    [string]$Tag = ""
 )
 
 $ErrorActionPreference = 'Stop'
@@ -46,7 +47,7 @@ if ($stepping) { & $cmdScript -Dir $Dir -Quiet "step $($SettleFrames + 1)" | Out
 & $stateScript -Dir $Dir -For "frame+$SettleFrames" -TimeoutSec 10 -Quiet | Out-Null
 
 # --- name and fire -----------------------------------------------------------
-$tag = if ($Out) { [System.IO.Path]::GetFileNameWithoutExtension($Out) } else { "shot" }
+$tag = if ($Tag) { $Tag } elseif ($Out) { [System.IO.Path]::GetFileNameWithoutExtension($Out) } else { "shot" }
 $tag = ($tag -replace '[^A-Za-z0-9_\-]', '_')
 
 $capSeqBefore = [int]$s.captureSeq

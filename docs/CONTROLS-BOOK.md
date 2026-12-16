@@ -1,5 +1,8 @@
 # Kupo's Controls
 
+The illustrated edition below accompanies the 1.1.7 suite. For TTR 1.2,
+use the [current controls and book correction list](TTR-CONTROLS-CURRENT.md).
+
 The book is an optional weapon-class inventory item with twelve illustrated
 pages, plus matching illustrated front and back covers, a spine and page edges.
 The back cover credits By astr0h. Its native control reference follows the instructions supplied by

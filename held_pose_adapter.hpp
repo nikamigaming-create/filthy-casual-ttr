@@ -6,11 +6,13 @@
 namespace held_pose_adapter {
 inline scene::Transform localPose{};inline bool pending=false;
 inline bool grip(scene::Transform& pose){
- auto b=build_adapter::heldModule();if(!b)return false;
+ auto b=build_adapter::inventory120?build_adapter::inventory120:build_adapter::heldModule();if(!b)return false;
+ const bool v120=build_adapter::inventory120!=nullptr;
  const unsigned char raw[]={0x0F,0xB6,0x44,0x24,0x08,0x83,0xEC,0x30};
- if(memcmp(b+0x70AFC0,raw,sizeof raw))return false;
- auto manager=reinterpret_cast<void*(__cdecl*)()>(b+0x141CD)();pose.scale=1;
- return manager&&reinterpret_cast<bool(__thiscall*)(void*,bool,bool,scene::Vec*,float*)>(b+0x70AFC0)(manager,true,false,&pose.p,&pose.r[0][0]);
+ const unsigned rawRva=v120?0x8A0240u:0x70AFC0u,mgrRva=v120?0x17102u:0x141CDu;
+ if(memcmp(b+rawRva,raw,sizeof raw))return false;
+ auto manager=reinterpret_cast<void*(__cdecl*)()>(b+mgrRva)();pose.scale=1;
+ return manager&&reinterpret_cast<bool(__thiscall*)(void*,bool,bool,scene::Vec*,float*)>(b+rawRva)(manager,true,false,&pose.p,&pose.r[0][0]);
 }
 inline scene::Transform relative(const scene::Transform& g,const scene::Transform& p){
  scene::Transform t{};t.p=scene::inverseRotate(g,p.p-g.p);t.scale=p.scale;

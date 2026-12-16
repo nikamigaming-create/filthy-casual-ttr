@@ -8,7 +8,7 @@ R=Path(__file__).resolve().parents[1];O=R/'build/pool-vr/planner-assets';M=O/'me
 M.mkdir(parents=True,exist_ok=True);T.mkdir(parents=True,exist_ok=True)
 for name,color in [('cue',(90,255,135,255)),('object',(255,202,85,255)),('scratch',(255,70,65,255))]:Image.new('RGBA',(4,4),color).save(T/(name+'.dds'))
 im=Image.new('RGBA',(1024,320),(8,24,16,255));d=ImageDraw.Draw(im);d.rectangle((3,3,1020,316),outline=(90,255,135),width=4)
-for text,y,size in [('POOL V.A.T.S. / SOLO TRICK SHOTS',24,48),('Point + left trigger / X: select a ball',124,42),('A: execute plan   |   Release / B: cancel',218,42)]:d.text((512,y),text,anchor='mt',font=ImageFont.truetype('C:/Windows/Fonts/arialbd.ttf',size),fill=(159,255,176))
+for text,y,size in [('POOL V.A.T.S.  |  TARGETING ASSIST',24,46),('Point + left trigger / X: select a ball',124,42),('A: execute plan   |   Release / B: cancel',218,42)]:d.text((512,y),text,anchor='mt',font=ImageFont.truetype('C:/Windows/Fonts/arialbd.ttf',size),fill=(159,255,176))
 im.save(T/'card.dds')
 for label in [f'ball-{i}' for i in range(1,16)]+['search','ready','no-route','planning']:
  text=(label.replace('ball-','BALL ').upper() if label.startswith('ball-') else {'search':'SELECT A BALL','ready':'SHOT QUEUED / A: EXECUTE','no-route':'NO CLEAR ROUTE','planning':'CALCULATING ROUTE...'}[label])

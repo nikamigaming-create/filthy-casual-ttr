@@ -1,223 +1,80 @@
-<p align="center"><img src="docs/assets/terminal-banner.svg" alt="Filthy Casual TTR â€” reach your inventory, settle into the wasteland" width="100%"></p>
-
 # Filthy Casual TTR
 
-**We love A Tale of Two Realities. We're just filthy casuals.**
+## Filthy Flashlight for TTR 1.2
 
-Pick a weapon. Grab a snack. Set your seated height. Keep TTR's normal interactions.
-Filthy Casuals adds comfort and control tools to an existing **Tale of Two Wastelands VR** installation.
+Filthy Flashlight is a standalone wrist light for a working TTR 1.2 installation. Install the ZIP as one mod in MO2 and enable it below TTR. Hold the left trigger near the Wrist-Boy to toggle the light, then aim with your left hand. Hands, objects, and swaying grass cast shadows with ray tracing on or off.
 
-**1.8.0-beta.4-rc.8 · TTR 1.1.7 · release candidate**
+[Download Filthy Flashlight 1.0.0 for TTR 1.2](https://github.com/nikamigaming-create/filthy-casual-ttr/releases/download/filthy-flashlight-v1.0.0/Filthy-Flashlight-TTR-1.2.zip)
 
-[â¬‡ Downloads](https://github.com/nikamigaming-create/filthy-casual-ttr/releases) Â· [âš™ Install](docs/INSTALL.md) Â· [ðŸŽ® Controls](docs/CONTROLS-EDITOR.md) Â· [âŒ¨ Offline editor](tools/controls-editor.html) Â· [Validation](docs/VALIDATION.md)
+The local TTR 1.2 field preview offers six independent gameplay options: flashlight, seated height, grip pressure, walking-stick response, empty bottle returns and saloon workbench recipes. MO2 groups them into two gameplay pages followed by the manual and support choices. [Installer and module roadmap](docs/FILTHY-CASUALS-ROADMAP.md) · [Controls and settings](installer/TTR-1.2-controls.txt)
 
-[One-page illustrated field manual](docs/assets/filthy-casual-field-manual.png) covers the current beta, including optional vehicles and bottle impacts. The ZIP bundles the optional Vehicles module. Vehicle dependencies and local asset preparation remain separate.
+## TTR 1.2 modular gameplay candidate
 
-This build requires **TTR 1.1.7** with the exact DLL hash in [Install](docs/INSTALL.md). For the previous TTR 1.1.2 host, use [beta 1](https://github.com/nikamigaming-create/filthy-casual-ttr/releases/tag/v1.8.0-beta.1). Update core and Vehicles together when both are installed.
+The local MO2 package adds separate checkboxes for the weapon wheel, aid wheel, articulated fingers, the FILTHY category on both Pip-Boys and saved controls. The optional ground-driving checkbox uses Uhmatt Drivable Cars 8b as a separately installed requirement. Install the options into one Filthy mod entry. The included manual covers Kupo's controls and the add-on gestures. [Gameplay controls](installer/gameplay-controls.txt) | [Build the candidate](tools/package-ttr120-gameplay.py) | [Current test status](docs/STATUS.md)
 
-## New in this candidate
+## Full Filthy Casuals mod for TTR 1.1.7
 
-Book assets warm during save loading to avoid the first-draw freeze. Flashlight programs remain cached across light, wheel and menu transitions instead of recompiling each time.
+A comfort and controls add-on for **Tale of Two Realities 1.1.7**. Set up seated play, pick weapons or consumables from VR wheels, and save controller profiles for on-foot play and vehicles.
 
-World Shadows and Volumetric Lighting are temporarily unavailable after visible strobing. Their settings are hidden and saved enable flags are ignored. The wrist flashlight remains available. The renderer source is preserved for repair.
+**[Download Filthy Casual TTR](https://github.com/nikamigaming-create/filthy-casual-ttr/releases)** · [Install guide](docs/INSTALL.md) · [Release notes](RELEASE-NOTES.md)
 
+## Install
 
-- **Independent opt-in features:** the RobCo first-launch screen starts unchecked.
-  Existing choices remain saved. Controller remapping has its own checkbox.
-  Pool, Workshop and Command remain locked.
-- **Kupo's Controls:** a twelve-page illustrated inventory book, native-hand
-  reading, trigger page turns and native set-down/pickup. Matching PDF included.
-  See [book controls](docs/CONTROLS-BOOK.md) and [final test](docs/FINAL-TEST.md).
-- **Normal drinking leaves empties:** supported drinks also produce matching
-  empty bottles when consumed through the native inventory path, if enabled.
-- Varied glass impact sizes/rotations and the current projected wrist-light
-  candidate are included. The support logger remains a separate optional mod.
+1. Start with a working **TTR 1.1.7** setup in Mod Organizer 2, including xNVSE and JIP LN NVSE. [Check the supported TTR build](docs/INSTALL.md#supported-base).
+2. **Install the Filthy Casual TTR ZIP as one mod in MO2.** Enable it below TTR and any vehicle dependencies. If updating, keep your INI and controller profiles and leave one Filthy core active.
+3. Launch your usual TTR entry. Open **FILTHY → Features** on the Pip-Boy or Wrist-Boy and enable what you want to play.
 
-- **Sprint cue:** optional brief VR message with the installed game's Travel Light icon. Use Settings > Sprint > Show sprint notification.
-- **Knuckle lamp:** the wrist-guided lamp retains its coiled power lead to the Pip-Boy; the hand ring is removed.
-- **Sprint at the forward stick rim:** default 2x speed, adjustable AP drain, reliable release and exhaustion rearm.
-- **Wrist-guided Pip-Boy light:** compact lamp, fixed device socket and flexible coiled lead; adjustable brightness, colour, width, range and position.
-- Restores the active lamp after loading; requires neutral movement before sprint can restart after death/loading.
+### Optional downloads
 
-See [settings and first test](docs/SPRINT-WRIST-LIGHT.md) and [release notes](RELEASE-NOTES.md).
-This is a core release candidate. Optional vehicle seat/cockpit refinements remain unfinished; experimental chassis road-fit is disabled.
+- **Cars** require [Uhmatt Drivable Cars 8b](https://www.nexusmods.com/newvegas/mods/63890) and its requirements.
+- **Vertibird** requires [Vertibird Player Home 4.18 and its TTW patch 4.18c](https://www.nexusmods.com/newvegas/mods/60923), [Pilot Inside](https://www.nexusmods.com/newvegas/mods/100171) and their requirements.
+- **Creature riding** is included with Filthy and uses your TTR setup.
 
-## Controller remapping
+Restart TTR after changing vehicle or riding options. [Vehicle compatibility and controls](vehicle-vr/INSTALL.md).
 
-![Actual in-game RobCo controller editor with populated bindings](docs/assets/robco-controls.png)
+## Start seated
 
-The in-game editor displays real 3D Quest Touch Plus controllers. Point at an
-entry, record a button or two-input combo, review it and apply. Choose Direct,
-Press, Tap, Hold or Double tap; save one of **eight profiles**. Physical finger
-animation remains independent of remapped gameplay inputs.
+1. **Do TTR’s zombie pose first.** Sit where you’ll play, with your character on foot. Reach both arms straight forward at shoulder height and hold both triggers until TTR calibrates.
+2. With **Seated Height** enabled, open **Filthy → Seated height** on either device. Highlight **Height adjustment** and move the right stick left or right in 1 cm steps. Press **B** to back out. Adjustments save automatically.
+3. Adjust again from the driver’s seat and the Vertibird pilot seat. The **DEFAULT**, **CAR**, and **VERTIBIRD** heights are saved separately and restored when you return to each context. Bighorner and Deathclaw riding use their own height settings.
 
-**Shortcuts use the left-stick click:** one click changes reload mode; two clicks
-open the weapon tutorial; holding for one second opens Height/settings. Hold
-both grips before clicking for the original Wait action. Inside Height/settings,
-a fresh left-stick click opens control mapping. These actions are remappable.
-The headset Menu button stays with the runtime.
+## Walk, run, and sprint
 
-**Recovery:** hold physical left Menu + right stick click for one second.
-Recovery stays available even after changing your normal bindings.
+Open **Filthy → Hands and walking → Movement zones** and turn it on. Each threshold is adjustable in-game.
 
-| What you can configure | What it does |
+| Default movement | Left-stick travel |
 | --- | --- |
-| Buttons, triggers, grips, stick directions and touch sensors | Assign any exposed physical input to an available destination |
-| Weapon / consumable wheels, reload mode, height and tutorial | Separate Filthy Casuals shortcuts |
-| On foot / driving / flight | Independent bindings in each saved profile; automatic gameplay switching |
-| Installed providers | Addons advertise their modes and channels; configure them without mounting a vehicle |
-| Offline profiles | Open the local HTML editor, import the installed catalog and profile, edit and download |
+| Neutral | Below 15% |
+| Walk | 15% to 60% |
+| Run | 60% to 97% |
+| Sprint | 97% and above, pointed mostly forward |
 
-TTR shares some input channels between actions: Trigger can mean fire, operate
-a part, use a scope or activate a held item. Those uses move together and are
-listed together. Holster reaches, magazine insertion, throwing and other spatial
-interactions remain native. Quest's system Home button belongs to the headset.
-[Full editor guide](docs/CONTROLS-EDITOR.md) Â· [Addon provider API](docs/CONTROLS-PROVIDERS.md).
+Turn on **Sprint** in Feature Selection to use the final zone. Sprint speed, AP cost, and the notification are in **Settings → Sprint**. Vehicles use their own input settings.
 
-## Reach, touch, equip
+## Default shortcuts
 
-![Populated weapon selector in game](docs/assets/robco-weapons.png)
-
-Hold the opposite thumb on its **separate thumbrest** and double-tap the right
-thumbrest for weapons, or the left for consumables. These are the small resting
-pads, not the sticks. On foot, the selector stays where you opened it. In a vehicle, it travels with the cabin. Touch a compact
-preview with either hand: the native item replaces what is in your **right hand**
-at its normal size. Touch the center cap to select nothing; B closes the wheel.
-
-![Populated consumable selector in game](docs/assets/robco-aid.png)
-
-Selection does not consume an item. Stimpaks retain TTR's trigger-and-body-stab
-interaction. In our sticky holding mode, food, drinks and other ingestibles can
-be brought from away from your face to your mouth and held there for about 0.65 seconds; A/X returns it to inventory. Squeeze the right grip
-once to return the item to native holding, release, throw and backpack behavior.
-Native interactions and your normal save system continue to own the item.
-
-| Default shortcut | Action |
+| Input | Action |
 | --- | --- |
-| Opposite thumbrest held + double-tap right thumbrest | Weapons |
-| Opposite thumbrest held + double-tap left thumbrest | Consumables |
-| Left-stick click | Manual / automatic reload toggle |
-| Hold left-stick click | Seated-height settings |
-| Double-click left stick | Optional weapon tutorial |
-| Right grip squeeze with our selected item | Return to native holding |
-| Y | Native Pause |
+| Click left stick | TTR’s native Wait |
+| Hold right trigger and squeeze right grip on the Wrist-Boy | Move forward through **STATS**, **ITEMS**, **DATA**, and **FILTHY**. |
+| Squeeze right grip inside FILTHY on the Wrist-Boy | Cycle the available FILTHY pages. |
+| Hold right trigger and squeeze either grip on the full Pip-Boy | Right goes forward. Left goes back. |
+| Point at **FILTHY** in the full Pip-Boy and press right trigger | Open Filthy directly |
+| Hold left thumbrest, double-tap right thumbrest | Weapon wheel |
+| Hold right thumbrest, double-tap left thumbrest | Consumable wheel |
+| Squeeze right grip while holding a selection | Return it to native handling |
 
-Face buttons keep their normal native gameplay behavior outside our panels.
-Left-stick click replaces the native Wait shortcut during gameplay; both grips + click
-retains Wait, and native menus retain their controls. Conflicting custom assignments are shown, never silently stolen.
+Reload mode, the weapon tutorial, height and controller mapping are on the device. [Device controls](docs/NATIVE-SETTINGS.md). The wheel gestures use the separate thumbrest pads. Touch the center cap to clear the selection, or press **B** to close the wheel. [Controls and remapping](docs/CONTROLS-EDITOR.md).
 
-Recovered compatible native magazines can be inserted into the gun again or
-returned to the native ammo pouch. In manual mode, inserting into an empty gun does not chamber a round: cycle its native slide or bolt before firing. [Setup and tested coverage](docs/PHYSICAL_PARTS.md).
+## Features you can enable
 
-## Set your height once
+- **Seated play and movement** with height presets, a reachable ammo pouch, and optional movement zones and sprint.
+- **Weapons and consumables** with selection wheels, compatible recovered magazines, the reload toggle, tutorial cards, and mouth interaction for supported items.
+- **Hands and controls** with finger gestures, optional Index input where supported, grip sensitivity, smoothing, and eight remapping profiles. Enable **Controller Remapping** in Feature Selection to apply your bindings.
+- **Wrist flashlight and interface options** with adjustable beam, light color and reach, optional dialogue/HUD placement, and routine hints.
+- **Empty bottles and glass impacts** with matching empties for supported drinks and effects for hard impacts.
+- **Kupo’s Controls** as a twelve-page inventory book with a PDF included in the archive. [Book controls](docs/CONTROLS-BOOK.md).
 
-![Seated height panel with saved offset and actual controls](docs/assets/robco-height.png)
+## Support
 
-Sit comfortably, hold left-stick click, press A to calibrate and B to save. Right stick
-adjusts the offset. **Your seated height is restored next launch.** Ground, car, flight, Bighorner and Deathclaw offsets are saved separately. Y toggles
-routine popup hints; height messages remain available. Height, selector labels,
-reload notifications, controls and tutorial cards share the RobCo motif.
-
-## Empty bottles and impact breakage
-
-Drinking a supported bottled drink in sticky-hand mode leaves its original-game
-empty bottle in the right hand. Squeeze to return to normal TTR handling, then
-pick up, drop, throw or backpack it normally. Native drink effects are unchanged.
-Whiskey, Scotch, Nuka-Cola variants and Sunset Sarsaparilla use their matching
-owned-game empty models; unknown containers keep their native behavior.
-
-Tracked empty bottles break only after a real Havok contact with a sufficiently
-strong relative velocity change. Airborne speed alone, gentle drops and held
-bottles do not qualify. The local candidate uses original glass decal artwork
-with native projection/fading, a small native particle puff and positional glass
-sound. The glass fades out through the native timed-decal path after about
-10 seconds. Gentle drop, hard ground throw, three sign impacts and fade-out are
-recorded with real game audio. A headset report exposed a consumed-bottle
-render/physics handoff failure; the correction is now installed locally and passes four-family simulator checks.
-Your real headset throw remains the final acceptance check.
-Enable the included `Filthy Casual Glass.esp` in MO2's Plugins tab for this build.
-See [bottle impact details](docs/bottle-impacts.md).
-
-## Driving and flight are optional
-
-The bundled optional Vehicles module advertises car and aircraft controls.
-The core features need neither vehicle dependency nor Pool. When enabled, its modes
-appear before entering a vehicle; the active profile follows boarding and exit.
-
-- **Roadster:** right trigger accelerates, left trigger brakes then reverses;
-  left stick steers. Release to coast. Either/both hands can grip the rim.
-  Drawing a gun frees both triggers; release before accelerating again after
-  holstering. B exits.
-- **Vertibird:** right cyclic or right stick moves with pitch/bank; left
-  collective or left-stick Y climbs/descends; left-stick X changes heading.
-  Release grips independently. B lands, Y toggles the aircraft HUD. Drawing a
-  gun frees triggers and A/X for native gun mechanics.
-
-See [current controls and validation limits](docs/VEHICLE-CONTROLS-CURRENT.md).
-
-Vehicle source and local asset-import instructions are in [vehicle-vr](vehicle-vr/README.md).
-Its native dependencies are separate downloads: [Uhmatt Drivable Cars](https://www.nexusmods.com/newvegas/mods/63890),
-[Vertibird Player Home and TTW patch](https://www.nexusmods.com/newvegas/mods/60923),
-and [Pilot Inside](https://www.nexusmods.com/newvegas/mods/100171).
-This is a development integration, not a bundled turnkey vehicle release.
-The selected classic aircraft uses locally owned New Vegas assets; Fallout 4 is
-not required. No original game or dependency meshes/textures are distributed.
-
-[Pool](pool-vr/README.md) remains a separate optional addon and is not enabled by
-is separate too. DLSS, anti-aliasing, Link settings and texture packs are not part
-of Filthy Casuals.
-
-## Install in MO2
-
-1. Start with TTR already launching correctly in VR.
-2. Install `Filthy-Casual-TTR-1.8.0-beta.4-rc.8.zip` using MO2's **Install a new mod from an archive**.
-3. Enable **Filthy Casual TTR** below the base TTR mod in the left pane so it wins
-   file conflicts. Keep the base mod enabled. Preserve your personal INI on update.
-4. Launch the same working TTR executable through MO2. No global OpenXR changes
-   or new launcher are required.
-
-The supported upstream archive labels itself **1.1.7**. Compatibility is checked
-against **TTWVR.dll SHA-256**, not its filename or version label:
-
-```text
-119A085A5B0101F0618B8E076A421B4B89E30D72D9B6EAE874F4E5AF7BD3FB27
-```
-
-Unknown builds are refused. [Installation details](docs/INSTALL.md).
-Profiles live in `%LOCALAPPDATA%\FilthyCasualTTR\Controls`, outside game saves.
-The package contains only our code, our artwork and licensed controller assets.
-
-## Optional support log
-
-The diagnostic logger is a **separate MO2 mod**. Install the Support Logger ZIP,
-tick it in MO2, and launch normally. Reproduce the problem, then quit. Send
-**FilthyCasuals-Support.log** from beside `FalloutNV.exe`, then untick the logger
-in MO2. No INI switch or special launcher is needed. Copy the log before another
-diagnostic launch, which replaces it. It is not bundled into the gameplay mod.
-
-It combines OpenXR startup messages, runtime settings, module fingerprints and
-the relevant game logs. It does not change runtime selection, controls or saves,
-and uploads nothing. The file contains local paths and mod settings. No extra
-script or special launcher is required. [Full instructions](support/README.txt).
-
-## Build and verification
-
-Windows x86 / Visual Studio C++: run `build.cmd`. Focused checks:
-`tests\check-controls.cmd` and `node tests\controls-offline-unit.js`.
-`vehicle-vr\build.cmd` builds the optional provider separately.
-
-The simulator tests real XR remapping, native Pause/Back, save/load, recovery,
-mode discovery and switching, physical steering, throttle, climb and native
-landing. README pictures are populated in-game captures; both eyes were reviewed.
-This development candidate still needs physical headset comfort and arbitrary
-custom-binding testing. See [validation](docs/VALIDATION.md) for precise coverage.
-[Reload tutorial coverage](docs/WEAPON-TUTORIAL.md) Â· [Dropped ammo](docs/PHYSICAL_PARTS.md).
-
-Original mods remain their authors' work. We link to them, never bundle their
-files. [Licenses and attribution](THIRD_PARTY.md).
-
-**No working Menu button?** Double-click `Configure Controls.cmd` to type your replacement input, combo or editor shortcut. [INI bindings and startup fallback](docs/CONTROLS-EDITOR.md#typed-ini-bindings-and-desktop-access).
-
-[Controller support, actual button names and starter INIs](docs/CONTROLLERS.md) · [Controller montage](docs/assets/controllers-montage-mobile.mp4)
-
-The local 1.8.0 controller candidate is prepared for final headset testing. Public 1.7.0-dev.1 is unchanged.
+Use your normal VR runtime and TTR calibration. If tracking alignment goes wrong, note what you were doing and save `SeatedControls-headset.log` from beside `FalloutNV.exe`. The [install guide](docs/INSTALL.md) covers the supported build and [validation](docs/VALIDATION.md) records test coverage.

@@ -1,0 +1,141 @@
+int fcDir
+ref fcPlan
+int fcNumber
+int fcMod
+int fcLocal
+string_var fcName
+int fcCount
+int fcSelection
+int fcIndex
+int fcItem
+int fcLast
+ref fcList
+ref fcOld
+ref fcPiece
+ref fcNew
+begin function {fcDir, fcSelection}
+  SetFunctionValue 0
+  if FCCityPlansEnabled == 0 || FCCityFreeBuilding == 0
+    return
+  endif
+  let fcLast := ListGetCount FCCityFreePalettes
+  if fcLast < 1
+    return
+  endif
+  if fcDir == 0
+    if aaaObjectPlaceingQuest.Stage != 0
+      return
+    endif
+    let fcIndex := -1
+  else
+    if aaaObjectPlaceingQuest.Stage != 2
+      return
+    endif
+    let fcList := aaaObjectPlaceingQuest.FormList
+    let fcIndex := ListGetFormIndex FCCityFreePalettes fcList
+    if fcIndex < 0 && fcList != aaaWFAllPreviews
+      return
+    endif
+    if fcDir == 2 || fcDir == -2
+      let fcIndex := fcIndex + fcDir / 2
+      if fcIndex >= fcLast
+        let fcIndex := -1
+      elseif fcIndex < -1
+        let fcIndex := fcLast - 1
+      endif
+    elseif fcDir == 4
+      if fcSelection < 0 || fcSelection >= fcLast
+        return
+      endif
+      let fcIndex := fcSelection
+    elseif fcDir == 3
+      if eval fcSelection < 0 || fcSelection >= (ListGetCount fcList)
+        return
+      endif
+      let fcItem := fcSelection
+    elseif fcDir == 25 || fcDir == -25
+      let fcCount := ListGetCount fcList
+      if fcCount <= 25
+        let fcItem := aaaObjectPlaceingQuest.FormListIndex + fcDir / 25
+      else
+        let fcItem := aaaObjectPlaceingQuest.FormListIndex + fcDir
+        if fcItem >= fcCount
+          let fcItem -= fcCount
+        elseif fcItem < 0
+          let fcItem += fcCount
+        endif
+      endif
+    elseif fcDir == 1 || fcDir == -1
+      let fcItem := aaaObjectPlaceingQuest.FormListIndex + fcDir
+    else
+      return
+    endif
+  endif
+  if fcIndex == -1
+    let fcList := aaaWFAllPreviews
+  else
+    let fcList := ListGetNthForm FCCityFreePalettes fcIndex
+  endif
+  let fcCount := ListGetCount fcList
+  if fcCount < 1
+    return
+  endif
+  if fcItem >= fcCount
+    let fcItem := 0
+  elseif fcItem < 0
+    let fcItem := fcCount - 1
+  endif
+  let fcPiece := ListGetNthForm fcList fcItem
+  if fcPiece == 0
+    return
+  endif
+  ; Create the visible preview in the already loaded player cell. A MoveTo
+  ; on the shared spawning marker can finish after PlaceAtMe uses its cell.
+  let fcNew := player.PlaceAtMe fcPiece 1 150 0
+  if fcNew == 0
+    return
+  endif
+  let fcOld := aaaObjectPlaceingQuest.ActiveMarker
+  if fcOld
+    fcOld.Disable
+    if eval (ListGetFormIndex aaaWFBuildTools fcOld) < 0
+      fcOld.MarkForDelete
+    endif
+  endif
+  set aaaWFBuildGround to 1
+  set aaaObjectPlaceingQuest.FormList to fcList
+  set aaaObjectPlaceingQuest.FormListCount to fcCount - 1
+  set aaaObjectPlaceingQuest.FormListIndex to fcItem
+  set aaaObjectPlaceingQuest.ActiveMarkerTemp to fcPiece
+  set aaaObjectPlaceingQuest.ActiveMarkerReplaceing to fcNew
+  set aaaObjectPlaceingQuest.ActiveMarker to fcNew
+  set aaaObjectPlaceingQuest.ScaleSize to 1
+  if fcDir == 0
+    set aaaObjectPlaceingQuest.Distance to 300
+    set aaaObjectPlaceingQuest.activemarkerZAPFaceing to 90
+  endif
+  set aaaObjectPlaceingQuest.activemarkerXAP to 0
+  set aaaObjectPlaceingQuest.activemarkerYAP to 0
+  set aaaObjectPlaceingQuest.ZoomingON to 0
+  set aaaObjectPlaceingQuest.NextObject to 0
+  set aaaObjectPlaceingQuest.CheckConditions to 0
+  set aaaObjectPlaceingQuest.sDoonce to 0
+  set aaaObjectPlaceingQuest.Stage to 2
+  SetQuestDelay aaaObjectPlaceingQuest .01
+  set aaaWFBuildDirty to 1
+  if fcIndex == -1
+    let fcName := "Fort equipment"
+    let fcPlan := ListGetNthForm aaaWFAllPlans fcItem
+  else
+    let fcName := GetEditorID fcList
+    let fcName := sv_SubString fcName 10
+    let fcMod := GetModIndex "Filthy City Plans.esp"
+    let fcLocal := (GetLocalRefIndex fcPiece) - 4194304
+    let fcPlan := BuildRef fcMod fcLocal
+  endif
+  let fcNumber := fcItem + 1
+  if fcPlan
+    MessageEx "%z  %g/%g   %n|X/Y Item    LT + X/Y Category    A Review" fcName fcNumber fcCount fcPlan
+  endif
+  SetFunctionValue 1
+end

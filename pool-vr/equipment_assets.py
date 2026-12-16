@@ -211,7 +211,7 @@ def add_body(data, donor_raw, shape, mass, center, tensor, sphere=False):
     body.rotation.x = body.rotation.y = body.rotation.z = 0
     body.rotation.w = 1
     body.friction = .35
-    body.restitution = .25 if sphere else .05
+    body.restitution = .25 if sphere else .02
     body.penetration_depth = .015
     for row in range(3):
         for col in range(4):
@@ -337,7 +337,7 @@ def build(game_data, upstream, output):
     capsule.material.material = cue_body.shape.material.material
     capsule.radius = capsule.radius_1 = capsule.radius_2 = radius/HAVOK_SCALE
     vector(capsule.first_point, first); vector(capsule.second_point, second)
-    length = float(np.linalg.norm(second-first)); r = radius/HAVOK_SCALE; mass = .6
+    length = float(np.linalg.norm(second-first)); r = radius/HAVOK_SCALE; mass = .04
     transverse, longitudinal = mass*(length*length/12+r*r/4), mass*r*r/2
     tensor = transverse*np.eye(3)+(longitudinal-transverse)*np.outer(axis, axis)
     add_body(cue, donor_raw, capsule, mass, (tip+tail)/(2*HAVOK_SCALE), tensor)
@@ -358,7 +358,7 @@ def build(game_data, upstream, output):
         old = next(b for b in donor.get_global_iterator() if isinstance(b, N.bhkRigidBody))
         shape.material.material = old.shape.material.material
         shape.radius = radius/HAVOK_SCALE
-        mass = .17
+        mass = .02
         add_body(ball, donor_raw, shape, mass, np.zeros(3),
                  np.eye(3)*(.4*mass*shape.radius**2), sphere=True)
         save(f"Ball{i:02}.nif", ball, {"physics": "dynamic sphere", "radius": radius, "ball_index": i})
@@ -376,19 +376,14 @@ def build(game_data, upstream, output):
     save("Rack.nif", rack, {"physics": "original dynamic three-piece open rack",
                            "render_origin_bake":rack_bake})
 
-    chalk = read_nif(original("meshes\\animobjects\\aochalk.nif"))
-    v = geometry(chalk); center = (v.min(0)+v.max(0))/2
-    old_root = chalk.roots[0]
-    wrapper = N.BSFadeNode(); wrapper.name = b"FCPoolChalk"
-    wrapper.flags = 14
-    wrapper.add_child(old_root)
-    vector(old_root.translation, -center)
-    chalk.roots = [wrapper]
-    half = (v.max(0)-v.min(0))/(2*HAVOK_SCALE)
+    import pool_chalk
+    chalk, half_game = pool_chalk.create(sys.modules[__name__], donor_raw, mod)
+    center = np.zeros(3)
+    half = half_game/HAVOK_SCALE
     shape = N.bhkBoxShape(); shape.material.material = 0
     shape.radius = .015; shape.minimum_size = float(half.min())
     vector(shape.dimensions, half)
-    mass = .025
+    mass = .01
     tensor = np.diag([mass*(half[1]**2+half[2]**2)/3,
                       mass*(half[0]**2+half[2]**2)/3,
                       mass*(half[0]**2+half[1]**2)/3])
@@ -403,6 +398,12 @@ def build(game_data, upstream, output):
     wall_data, wall_metadata = cue_storage.create(sys.modules[__name__],
         original("meshes\\furniture\\table02.nif"), rack_raw)
     save("WallCueRack.nif", wall_data, wall_metadata)
+    import scoreboard_assets as score
+    board_data,board_meta=score.board(sys.modules[__name__],
+        original("meshes\\furniture\\table02.nif"),rack_raw,mod)
+    save("Chalkboard.nif",board_data,board_meta)
+    save("BoardEraser.nif",score.tool(sys.modules[__name__],donor_raw,mod,True),{"physics":"native dynamic eraser"})
+    save("BoardChalk.nif",score.tool(sys.modules[__name__],donor_raw,mod,False),{"physics":"native dynamic chalk"})
 
 
     # Only upstream custom textures need copying. Vanilla paths resolve in game BSAs.
@@ -469,6 +470,12 @@ def build(game_data, upstream, output):
     local=[delta[0]*math.cos(yaw)-delta[1]*math.sin(yaw),
            delta[0]*math.sin(yaw)+delta[1]*math.cos(yaw),delta[2]]
     place(0x916,0x806,"cue_storage",local,(0.,0.,-math.degrees(yaw)))
+    for ref,base,kind,position,angle in [
+        (0x917,0x807,"wall_chalkboard",score.WORLD,180.),
+        (0x918,0x808,"board_eraser",score.WORLD+[7.,33.,score.TOOL_Z],90.),
+        (0x919,0x809,"board_chalk",score.WORLD+[6.2,45.,score.TOOL_Z],0.)]:
+        sx,sy,sz=position-table_position
+        place(ref,base,kind,[sx*math.cos(yaw)-sy*math.sin(yaw),sx*math.sin(yaw)+sy*math.cos(yaw),sz],(0.,0.,angle-math.degrees(yaw)))
     # Rack stays off the playing cloth. The existing table's right-front area
     # is clear: original pitcher ends worldX360.233, glass00107C98 ends330.927.
     # Do not use proposedX335/Y-465: the rack's left edge intersects that glass.
@@ -493,26 +500,55 @@ def build(game_data, upstream, output):
     rack_local = [delta[0]*math.cos(yaw)-delta[1]*math.sin(yaw),
                   delta[0]*math.sin(yaw)+delta[1]*math.cos(yaw),delta[2]]
     place(0x910, 0x801, "rack", rack_local, (0.,0.,-math.degrees(yaw)))
+    def table_local(world):
+        dx, dy, dz = np.asarray(world) - table_position
+        return [dx*math.cos(yaw)-dy*math.sin(yaw), dx*math.sin(yaw)+dy*math.cos(yaw), dz]
+
+    def old_world(local):
+        x,y,z = local
+        return (table_position + [x*math.cos(yaw)+y*math.sin(yaw),
+                                  -x*math.sin(yaw)+y*math.cos(yaw),z]).tolist()
+
+    shelf = next((lo, hi) for name,lo,hi in score.BOXES if name == "BallShelf")
+    shelf_top = score.WORLD[2] + shelf[1][2]
+    tray_world = score.WORLD + [16.,8.,shelf[1][2]+.08]
+    # At 180 degrees the scoreboard's negative X faces into the room.
     for i in range(3):
-        place(0x911+i, 0x802, "chalk", (-90.+8*i, -63., 32.))
+        chalk_world = [score.WORLD[0]+9.,score.WORLD[1]-32.+5*i,
+                       shelf_top-assets["Chalk.nif"]["bounds"][0][2]+.08]
+        place(0x911+i, 0x802, "chalk", table_local(chalk_world))
+        placements[-1]["migrate_from_world"] = old_world([-90.+8*i,-63.,32.])
     place(0x914, 0x804, "case", (-75., 112., -14.4))
-    place(0x915, 0x805, "return_tray", (-70., 61.5, 29.06))
+    place(0x915, 0x805, "return_tray", table_local(tray_world),
+          (0.,0.,90.-math.degrees(yaw)))
     place(0x920, 0x810, "ball", (-55., 0., 27.566667))
     i = 1
     for row in range(5):
         for col in range(row+1):
             place(0x920+i, 0x810+i, "ball", (55.+row*4.75, (col-row/2)*5.5, 27.566667))
             i += 1
-    # Measured original rail surface beneath tray: z28.974..29.027 at
-    # x[-88,-52], y[57,70]. Tray center rests on rail, avoiding raised -90
-    # marker. Cues and rack use a separate existing table; no case-lid overlap.
-    # Tray extends inward/outward from rail; center and >half width supported.
-    pocket_positions = [[-79.+6*(i % 4), 53.25+5.5*(i//4), 32.66] for i in range(16)]
+    # Four-by-four grid in tray axes, rotated with the tray. Always return
+    # to the same physical shelf, even when the match starts on an old save.
+    pocket_positions = [table_local(tray_world + [-8.25+5.5*(i//4),9.-6*(i%4),3.60])
+                        for i in range(16)]
+    tray_lo,tray_hi = np.asarray(assets["ReturnTray.nif"]["bounds"])
+    for dx in (tray_lo[1],tray_hi[1]):
+        for dy in (-tray_lo[0],-tray_hi[0]):
+            x,y,_ = tray_world + [dx,dy,0.] - score.WORLD
+            if not (shelf[0][0] <= -x <= shelf[1][0] and shelf[0][1] <= -y <= shelf[1][1]):
+                raise ValueError("Return tray overhangs its shelf")
+    for placement in placements:
+        if placement["kind"] in ("chalk","rack","return_tray"):
+            x,y,_ = placement["local"]
+            if abs(x)<145 and abs(y)<95:
+                raise ValueError("Equipment obstructs the cloth or a rail")
 
     items = []
     for form, name, file, weight in [(0x800, "Pool Cue", "Cue.nif", 1.),
                                     (0x801, "Pool Triangle", "Rack.nif", 1.),
-                                    (0x802, "Cue Chalk", "Chalk.nif", .05)]:
+                                    (0x802, "Cue Chalk", "Chalk.nif", .05),
+                                    (0x808, "Felt Chalkboard Eraser", "BoardEraser.nif", .15),
+                                    (0x809, "Scoreboard Chalk", "BoardChalk.nif", .05)]:
         asset = assets[file]
         items.append(misc(form, f"FCPoolEquipment{form:X}", name, asset["model"], asset["bounds"], weight))
     for i in range(16):
@@ -532,9 +568,11 @@ def build(game_data, upstream, output):
                   +static_bounds(assets["ReturnTray.nif"])+sub("MODL", z(assets["ReturnTray.nif"]["model"])))
     wall = record("STAT", PREFIX+0x806, sub("EDID", z("FCPoolWallCueRack"))
                   +static_bounds(assets["WallCueRack.nif"])+sub("MODL", z(assets["WallCueRack.nif"]["model"])))
+    board_record=record("STAT",PREFIX+0x807,sub("EDID",z("FCSaloonScoreboard"))
+                  +static_bounds(assets["Chalkboard.nif"])+sub("MODL",z(assets["Chalkboard.nif"]["model"])))
     refs = b"";static_refs=b""
     for index, item in enumerate(placements):
-        fixed=item["id"] in (0x915,0x916)
+        fixed=item["id"] in (0x915,0x916,0x917,0x918,0x919)
         item["authored_in_target_cell"]=fixed
         item["authored_cell"]=TARGET_CELL if fixed else PREFIX+CELL
         item["reference_flags"]=0x400 if fixed else 0xC00
@@ -561,17 +599,17 @@ def build(game_data, upstream, output):
     static_children=group(TARGET_CELL,6,group(TARGET_CELL,8,static_refs))
     target=group(TARGET_CELL%10,2,group((TARGET_CELL//10)%10,3,saloon+static_children))
     cells=group(b"CELL",0,target+staging)
-    record_count = len(items)+3+2+len(placements)
+    record_count = len(items)+4+2+len(placements)
     header = sub("HEDR", struct.pack("<fII", 1.34, record_count, 0x930))
     header += sub("CNAM", z("Nikami"))+sub("MAST", z("FalloutNV.esm"))+sub("DATA", bytes(8))
-    plugin = record("TES4", 0, header)+group(b"MISC", 0, b"".join(items))+group(b"CONT", 0, cont)+group(b"STAT", 0, tray+wall)+cells
+    plugin = record("TES4", 0, header)+group(b"MISC", 0, b"".join(items))+group(b"CONT", 0, cont)+group(b"STAT", 0, tray+wall+board_record)+cells
     (mod/ESP).write_bytes(plugin)
 
-    manifest = {"schema": 1, "esp": ESP, "placement_version": 6, "asset_revision": 3,
+    manifest = {"schema": 1, "esp": ESP, "placement_version": 8, "asset_revision": 5,
                 "target_cell": TARGET_CELL, "table_ref": TABLE, "staging_cell": CELL,
                 "owner_npc": PLAYER_BASE, "reference_flags": 0xC00,
                 "initially_disabled": True, "requires_once_only_runtime_placement": True, "staging_policy_scope": "Loose items only; fixed fixtures authored enabled in saloon",
-                "fixed_references": [0x915,0x916], "target_cell_metadata_copied_unchanged": True,
+                "fixed_references": [0x915,0x916,0x917,0x918,0x919], "target_cell_metadata_copied_unchanged": True,
                 "table_master_position": table_position.tolist(),
                 "table_master_rotation_degrees": np.degrees(table_angles).tolist(),
                 "local_transform": "X=tx+lx*cos(yaw)+ly*sin(yaw);Y=ty-lx*sin(yaw)+ly*cos(yaw);Z=tz+lz",
@@ -580,9 +618,8 @@ def build(game_data, upstream, output):
                     "source_table_mesh": "meshes/clutter/billiards/pooltableruin.nif",
                     "cue_support": cue_support,
                     "rack_support": rack_support,
-                    "tray_support": "Original long rail; tray center and >half width supported, clear of native opening case",
-                    "rail_surface_z_range": [28.9736, 29.027],
-                    "tray_extent_xy": [[-88.1725, 49.385], [-51.8275, 73.615]],
+                    "tray_support": "Ball shelf beneath the saloon scoreboard; all four tray corners supported",
+                    "tray_world": tray_world.tolist(),
                     "cues_on_separate_existing_table": False, "cues_on_wall_storage": True,
                     "rack_on_playing_cloth": False},
                 "assets": assets, "sources": sources, "copied_upstream_textures": copied_textures,
