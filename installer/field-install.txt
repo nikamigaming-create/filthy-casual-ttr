@@ -1,0 +1,5 @@
+Filthy Casuals field preview for TTR 1.2
+
+Select the gameplay features you want in MO2. Use a single copy of Filthy Flashlight. If installing the modular package with Flashlight selected, disable the older standalone entry. Enable Filthy Saloon Supplies.esp when selecting workbench recipes. Start the game through your normal TTR entry.
+
+For comfort settings, open the installed mod in Explorer and look in NVSE/Plugins/FilthyField. Height.ini raises the playing origin 20 cm by default. Grip.ini sets the squeeze and release points. Walking.ini sets stick travel. Restart the game after editing. Each feature works independently. The physical finger animation and the full FILTHY device menu still belong to the older suite.

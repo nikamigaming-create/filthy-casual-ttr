@@ -1,0 +1,15 @@
+{
+  "asset": "Metal Plate 02",
+  "source": "https://polyhaven.com/a/metal_plate_02",
+  "license": "CC0-1.0",
+  "files": [
+    {
+      "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/1k/metal_plate_02/metal_plate_02_diff_1k.png",
+      "sha256": "6565bd25062e3f724018cc6ddd83ba896bdae7a7026635d670491eced3294463"
+    },
+    {
+      "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/1k/metal_plate_02/metal_plate_02_nor_gl_1k.png",
+      "sha256": "a39eee156a992afef4f1453010f2f2ff3c01cd6b5e0ce408259954ce25dd049f"
+    }
+  ]
+}

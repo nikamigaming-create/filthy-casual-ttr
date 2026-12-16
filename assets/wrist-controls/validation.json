@@ -1,0 +1,114 @@
+{
+  "format": "20.2.0.7 user11 BS34",
+  "original_asset": true,
+  "design": "approved curved cuff",
+  "source_script": "tools/build_wrist_cuff.py",
+  "geometry_sha256": "eabe0c7ab4098d093e31b39fd7028e19d752136456c1a013d6346ffab20548be",
+  "attachment_sha256": "0b998ccd300fc59c2cf98ee0a39ae75be3e1b017bd426b8b7fe59ef2885ae069",
+  "results": [
+    {
+      "file": "meshes\\FilthyCasual\\wrist-controls-auto.nif",
+      "sha256": "7437a446d325aacbde09d4b4ed17941b15d7eb0df4bf3c0fd592a82029352108",
+      "nodes": [
+        "FC_WristControls",
+        "FC_Consumables",
+        "FC_Consumables_Press",
+        "FC_Plate",
+        "FC_Reload_Auto",
+        "FC_Reload_Auto_Press",
+        "FC_Reload_Manual",
+        "FC_Reload_Manual_Press",
+        "FC_Settings",
+        "FC_Settings_Press",
+        "FC_Weapons",
+        "FC_Weapons_Press"
+      ],
+      "shapes": 29,
+      "triangles_including_hidden_mode": 20712,
+      "bytes": 2040748,
+      "bounds_game_units": [
+        [
+          -2.4496936798095703,
+          2.4496936798095703
+        ],
+        [
+          -1.7497812509536743,
+          1.7497812509536743
+        ],
+        [
+          -3.839020252227783,
+          0.4473763704299927
+        ]
+      ],
+      "roundtrip_pass": true,
+      "press_routing_pass": true,
+      "press_travel_cm": 0.16,
+      "contact_planes_pass": true,
+      "unique_shader_per_shape": true,
+      "unique_material_per_shape": true,
+      "textures": [
+        "textures/FilthyCasual/amber.dds",
+        "textures/FilthyCasual/brass.dds",
+        "textures/FilthyCasual/dark.dds",
+        "textures/FilthyCasual/flat_n.dds",
+        "textures/FilthyCasual/ivory.dds",
+        "textures/FilthyCasual/olive.dds",
+        "textures/FilthyCasual/steel.dds"
+      ],
+      "no_proxy": true,
+      "runtime_verified": false
+    },
+    {
+      "file": "meshes\\FilthyCasual\\wrist-controls-manual.nif",
+      "sha256": "887f8edbd1cab851f920c0e3dec9b5c13ed4694131dcbe217f46e5df6834535e",
+      "nodes": [
+        "FC_WristControls",
+        "FC_Consumables",
+        "FC_Consumables_Press",
+        "FC_Plate",
+        "FC_Reload_Auto",
+        "FC_Reload_Auto_Press",
+        "FC_Reload_Manual",
+        "FC_Reload_Manual_Press",
+        "FC_Settings",
+        "FC_Settings_Press",
+        "FC_Weapons",
+        "FC_Weapons_Press"
+      ],
+      "shapes": 29,
+      "triangles_including_hidden_mode": 20712,
+      "bytes": 2040748,
+      "bounds_game_units": [
+        [
+          -2.4496936798095703,
+          2.4496936798095703
+        ],
+        [
+          -1.7497812509536743,
+          1.7497812509536743
+        ],
+        [
+          -3.839020252227783,
+          0.4473763704299927
+        ]
+      ],
+      "roundtrip_pass": true,
+      "press_routing_pass": true,
+      "press_travel_cm": 0.16,
+      "contact_planes_pass": true,
+      "unique_shader_per_shape": true,
+      "unique_material_per_shape": true,
+      "textures": [
+        "textures/FilthyCasual/amber.dds",
+        "textures/FilthyCasual/brass.dds",
+        "textures/FilthyCasual/dark.dds",
+        "textures/FilthyCasual/flat_n.dds",
+        "textures/FilthyCasual/ivory.dds",
+        "textures/FilthyCasual/olive.dds",
+        "textures/FilthyCasual/steel.dds"
+      ],
+      "no_proxy": true,
+      "runtime_verified": false
+    }
+  ]
+}

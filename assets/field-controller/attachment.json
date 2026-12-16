@@ -1,0 +1,59 @@
+{
+  "units": "centimetres",
+  "axes": {
+    "x": "right",
+    "y": "top",
+    "z": "out of screen"
+  },
+  "grip_center": [
+    -4.2,
+    0,
+    -4.8
+  ],
+  "screen": {
+    "center": [
+      0,
+      3.3,
+      1.35
+    ],
+    "width": 12.5,
+    "height": 9.5
+  },
+  "mode_positions": [
+    -4,
+    0,
+    4
+  ],
+  "buttons": [
+    {
+      "node": "FC_Place",
+      "center": [
+        -4.3,
+        -7.2,
+        1.7
+      ],
+      "radius": 1.05,
+      "travel": 0.22
+    },
+    {
+      "node": "FC_Radio",
+      "center": [
+        0,
+        -7.2,
+        1.7
+      ],
+      "radius": 1.05,
+      "travel": 0.22
+    },
+    {
+      "node": "FC_Back",
+      "center": [
+        4.3,
+        -7.2,
+        1.7
+      ],
+      "radius": 1.05,
+      "travel": 0.22
+    }
+  ]
+}

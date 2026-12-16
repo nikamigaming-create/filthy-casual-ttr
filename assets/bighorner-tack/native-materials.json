@@ -1,0 +1,17 @@
+{
+  "fo_leather": {
+    "diffuse": "textures\\armor\\leatherarmor\\OutfitM.dds",
+    "normal": "textures\\armor\\leatherarmor\\OutfitM_n.dds",
+    "referenceMesh": "meshes/armor/leatherarmor/m/outfitm.nif"
+  },
+  "fo_metal": {
+    "diffuse": "textures\\armor\\metalarmor\\Armor_D.dds",
+    "normal": "textures\\armor\\metalarmor\\Armor_N.dds",
+    "referenceMesh": "meshes/armor/metalarmor/m/oufitm.nif"
+  },
+  "fo_power": {
+    "diffuse": "textures\\armor\\powerarmor\\PowerArmorBody.dds",
+    "normal": "textures\\armor\\powerarmor\\PowerArmorBody_n.dds",
+    "referenceMesh": "meshes/armor/powerarmor/powerarmorcomplete.nif"
+  }
+}

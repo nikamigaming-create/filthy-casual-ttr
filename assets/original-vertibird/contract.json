@@ -1,0 +1,91 @@
+{
+  "units": "metres",
+  "airframe_origin": [
+    0,
+    0,
+    405
+  ],
+  "units_per_metre": 69.99,
+  "pilot_eye": [
+    0.58,
+    1.08,
+    1.3
+  ],
+  "pilot_anchor": [
+    40.594199999999994,
+    203.5892,
+    418.998
+  ],
+  "passengers": [
+    [
+      -0.76,
+      -1.62,
+      0.45
+    ],
+    [
+      0.76,
+      -1.62,
+      0.45
+    ],
+    [
+      -0.76,
+      -0.72,
+      0.45
+    ],
+    [
+      0.76,
+      -0.72,
+      0.45
+    ]
+  ],
+  "cyclic_right": [
+    0.58,
+    1.52,
+    0.77
+  ],
+  "original_assets": true,
+  "source": "vehicle-vr/build_original_aircraft.py",
+  "triangles": 92584,
+  "pivots": {
+    "FCAirframe": [
+      0,
+      0,
+      0
+    ],
+    "FCRotorLeft": [
+      -4.0,
+      -0.65,
+      2.58
+    ],
+    "FCRotorRight": [
+      4.0,
+      -0.65,
+      2.58
+    ],
+    "FCGearNose": [
+      0,
+      2.2,
+      -0.28
+    ],
+    "FCGearLeft": [
+      -1.0,
+      -1.35,
+      -0.25
+    ],
+    "FCGearRight": [
+      1.0,
+      -1.35,
+      -0.25
+    ],
+    "FCCyclicLeft": [
+      -0.58,
+      1.6,
+      0.25
+    ],
+    "FCCyclicRight": [
+      0.58,
+      1.6,
+      0.25
+    ]
+  }
+}
