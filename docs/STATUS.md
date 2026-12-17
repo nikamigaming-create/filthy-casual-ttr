@@ -1,3 +1,30 @@
+## December 17 | Direct USVFS launcher & live simulator verification
+
+Added `tests/usvfs_launch.py` and wired automatic fallback into
+`tests/private-playtest.py`: when running inside a Windows Job Object with
+`JOB_OBJECT_LIMIT_BREAKAWAY_OK` unset (where `ModOrganizer.exe` hits
+`Error 5 ERROR_ACCESS_DENIED` on `CREATE_BREAKAWAY_FROM_JOB`), the harness now
+drives the installed `usvfs_x64.dll` directly with `dwCreationFlags = 0` so the
+game stays inside the caller's Job Object without modifying MO2. Outside
+restricted Job Objects, `private-playtest.py` continues to use `ModOrganizer.exe`.
+
+Live simulator runs executed directly via `tests/usvfs_launch.py`:
+- `--headset-smoke --qa-only --review` (PID 24572): loaded all 12 modules and
+  13 ESPs in `FC Headset Test`, verified Quick (9 rows, 20 stereo frames), Aid
+  (3 pages, 20 stereo frames, clean dismiss), and `FC_Stocked` unchanged
+  (`Scenario completed True`; exited with pre-existing `0xC0000005`).
+- `--easy-pete --saloon --porch --pause-quit` (PID 38400, archive `22FB3A68...`):
+  full porch approach, Easy Pete robot bind (`00104C80`), all four new topics
+  and prospector reply, game audio (`coverage 0.9994`, `peak 27000`), Goodbye,
+  return to gameplay, StartMenu Quit, `Scenario completed True`, and
+  `Game exit 0x00000000 forced=False clean=True` with profile and saves
+  restored (`saloon_proof.py porch` rejected recording cadence on this take;
+  generated scratch under `work/easy-pete` was retired).
+- `--easy-pete --saloon --pete --table --play --pause-quit` (PID 37032): loaded
+  saloon, opened table menu, selected Play Easy Pete, bound EZ-PZ (`bind 1`)
+  and moved Pete into the saloon before an intermittent crash
+  (`TTWVR-crash-260140968.dmp`). Saloon Nine full-match rerun remains pending.
+
 ## December 17 | Modular build, package and headset-slot check-in
 
 Consolidated the Dec 16 Easy Peasy Robot and Saloon Nine modular work onto

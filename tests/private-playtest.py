@@ -124,10 +124,19 @@ def launch():
     si.desktop=name
     si.params[7]=1
     pi=Process()
-    exe=str(mo/'ModOrganizer.exe')
-    line=c.create_unicode_buffer(f'"{exe}" -p "{profile.name}" "Tale of Two Wastelands"')
-    if not k.CreateProcessW(exe,line,None,None,False,0,None,str(mo),c.byref(si),c.byref(pi)):raise c.WinError(c.get_last_error())
-    print('MO2 isolated desktop PID',pi.pid,flush=True)
+    sys.path.insert(0,str(root/'tests'))
+    import usvfs_launch
+    if usvfs_launch.job_forbids_breakaway():
+        exe=sys.executable
+        helper=str(root/'tests/usvfs_launch.py')
+        line=c.create_unicode_buffer(f'"{exe}" -B -u "{helper}" "{mo}" "{game}" "{profile.name}" "{name}"')
+        if not k.CreateProcessW(exe,line,None,None,False,0,None,str(mo),c.byref(si),c.byref(pi)):raise c.WinError(c.get_last_error())
+        print('USVFS isolated desktop PID',pi.pid,flush=True)
+    else:
+        exe=str(mo/'ModOrganizer.exe')
+        line=c.create_unicode_buffer(f'"{exe}" -p "{profile.name}" "Tale of Two Wastelands"')
+        if not k.CreateProcessW(exe,line,None,None,False,0,None,str(mo),c.byref(si),c.byref(pi)):raise c.WinError(c.get_last_error())
+        print('MO2 isolated desktop PID',pi.pid,flush=True)
     k.CloseHandle(w.HANDLE(pi.thread))
     pi.desk=desk
     return pi
