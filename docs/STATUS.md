@@ -1,3 +1,65 @@
+## December 17 | Modular build, package and headset-slot check-in
+
+Consolidated the Dec 16 Easy Peasy Robot and Saloon Nine modular work onto
+`main`. All 11 x86 module builds (`build.cmd`, `easy-pete`, `easy-pete-core`,
+`pete-expression`, `saloon`, `xrsim`, `vehicle-vr`, `eyebot`, `pool-vr`,
+`enclave-vr`, `settlement-vr`) and `tests/build-audio.cmd` compiled cleanly.
+All 51 of 51 `tests/check-standalone.py` checks passed. Repackaged and
+verified `outputs/EZ-PZ-Saloon-Nine.zip` (`22FB3A68...`) and
+`outputs/Saloon-Nine-Core.zip` (`471E95C3...`) via `tests/saloon-package.py`
+(47 human / 110 robot-on payload files, 26 voice/LIP pairs, ESP, NIF, DDS,
+x86 PE exports, and FOMOD routes). Verified FOMOD and archive integrity for
+`outputs/Filthy-Casuals-TTR-1.2-Gameplay-QA.zip` (30 selections, 753 entries)
+and `outputs/Filthy-Casuals-TTR-1.2-Easy-Peasy.zip` (31 selections, 808
+entries, SHA-256 `fa6af639...` unchanged). `tools/headset_candidate.py --check`
+validated all 749 files, 23 active mods, local saves, and the Virtual Desktop
+OpenXR runtime for `FC Headset Test`. Build and package verification only; no
+new in-game simulator rerun, shutdown fix, or physical headset acceptance.
+
+## December 16 | Saloon Nine private test build
+
+[Setup, controls and capture recipe](SALOON-NINE.md). Install one overlay on an
+existing TTR 1.2 pool setup. The optional robot shares the regular Pete reference.
+The 92.13 second phone edit uses every shot from the completed 15-shot rack
+(PID 33576, Sunny won). The first 14 dialogue exchanges use spectator close-ups
+from a subsequent take (PID 14384). Its rack ended early and supplies no strikes
+or result. Both source takes used the local XR simulator and game-process audio.
+The full and stereo exports retain the first rack. A first-person avatar without
+its head can appear near the jukebox in these spectator recordings.
+
+Earlier builds recorded player contacts and responses from Chet and Sunny.
+A rerun on PID 14384 reached the nine after successfully routing around the six,
+then stopped when two valid stance offsets were rejected. The current DLL fits
+the nearest existing pose within the 3.54 unit alignment limit. The new edge
+cases, nine preview racks, pool menu tests and both archive selections passed.
+No in-game rerun of this last change. No physical headset or release acceptance.
+Some earlier test sessions crashed on shutdown. See adapter-evidence.txt and
+the run-specific hashes in outputs/EZ-PZ-Saloon-QA.json and EZ-PZ-Challenges-QA.json.
+
+## December 16 | Easy Peasy Robot test build and film
+
+The [optional installer and reproduction guide](EASY-PEASY-ROBOT.md) covers the new
+checkbox in `outputs/Filthy-Casuals-TTR-1.2-Easy-Peasy.zip`, SHA-256
+`fa6af639f8d112a535e553bf09a0331a0382a5cd4b4cb9d92c288d7542cd0d3d`.
+The original gameplay installer and permanent headset slot remain unchanged.
+The x86 expression test and the package, ESP, voice, LIP, NIF and texture checks passed.
+
+The isolated TTR 1.2 OpenXR simulator recorded a continuous 47.37 s right eye
+and a matched stereo review. Pete was seated on package 0010655E. Walking up
+and pressing A selected 00104C80. The original greeting, four new responses
+and original prospector answer drove the grille. All four new lines matched
+the game audio. First jaw motion was within 43 ms, the two tap cues were within
+12 ms and the laugh had five pulses. Both eyes were reviewed. The phone cut
+is 33.5 s at 720 by 1280. See `outputs/Easy-Peasy-Robot-QA.json`.
+
+The off selection showed human Pete and the original topics. In a separate
+reload run the shell bound twice and the same seated actor accepted Talk.
+The film run returned to gameplay through Goodbye and successfully loaded
+FC_Stocked again. Both the film and the pause-menu exit check ended in
+0xC0000005 at shutdown. Earlier rehearsals also saw intermittent load and
+cell-entry crashes. Cause is unresolved. The fixture hashes and private
+profile restoration passed. No release, shutdown or physical headset acceptance.
+
 ## December 15 | Source consolidation
 
 The [development checkpoint](DEVELOPMENT.md) covers clean-export builds and proposed release order. Wastes is merged into main. No installer, headset or shutdown acceptance was added. The private headset slot is unchanged.

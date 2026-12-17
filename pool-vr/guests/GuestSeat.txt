@@ -1,0 +1,101 @@
+ref guest
+ref travel
+int action
+int slot
+ref dest
+ref board
+ref own
+ref idle
+begin function {guest,travel,action,slot}
+    let board := StringToRef "00107D7B"
+    let dest := guest.AuxVarGetRef "_FC_LeagueMark"
+    let own := guest.GetCurrentStablePackage
+    if eval action == 0
+        let idle := guest.AuxVarGetRef "*_FC_LeagueIdle"
+        if eval idle && (guest.IsIdlePlayingEx idle)
+            guest.ForceStopIdle
+        endif
+        guest.AuxVarErase "*_FC_LeagueIdle"
+        if eval own == travel
+            guest.RemoveScriptPackage
+            guest.EvaluatePackage
+        endif
+        SetPackageLocationReference travel board
+        if eval dest
+            dest.Disable
+        endif
+        SetFunctionValue 1
+        return
+    endif
+    if eval guest.GetDead || guest.GetDisabled || guest.IsInCombat || guest.GetDialogueTarget
+        return
+    endif
+    if eval action == 3
+        SetFunctionValue (own == travel)
+        return
+    endif
+    if eval action == 5
+        if eval dest && own == travel && (guest.GetDistance dest) < 35
+            if eval slot
+                guest.SetAngle Z 318
+            else
+                guest.SetAngle Z 233
+            endif
+            SetFunctionValue 1
+        endif
+        return
+    endif
+    if eval action == 1
+        ; Only bring the two off-cell guests in from their normal daytime
+        ; schedules. Stage in the front aisle between the doorway and table.
+        if eval guest == EasyPeteRef
+            if eval own != EasyPeteChairPackage8x4 && own != EasyPeteChairPackage14x4 && own != EasyPeteEat12x2 && own != DefaultStayAtEditorLocation
+                return
+            endif
+        elseif eval guest == GSChetRef
+            if eval own != GSChetStoreSandbox && own != DefaultStayAtEditorLocation
+                return
+            endif
+        elseif eval guest != SunnyRef || (guest.GetParentCell) != (board.GetParentCell) || (own != DefaultStayAtEditorLocation && own != SunnySmilesStayAtCurrentLocation)
+            return
+        endif
+        if eval dest == 0
+            let dest := board.PlaceAtMe XMarker 1
+            if eval dest == 0
+                return
+            endif
+            guest.AuxVarSetRef "_FC_LeagueMark" dest
+        endif
+        dest.Enable
+        SetPackageLocationReference travel dest
+        if eval (guest.GetParentCell) != (board.GetParentCell)
+            guest.MoveTo board 34 -402 -24
+            guest.SetAngle Z 0
+        endif
+    elseif eval action == 4 && dest && (guest.GetParentCell) == (board.GetParentCell)
+        if eval own == travel
+            SetFunctionValue 1
+            return
+        endif
+        guest.AddScriptPackage travel
+        guest.EvaluatePackage
+        SetFunctionValue 1
+        return
+    elseif eval dest == 0 || own != travel
+        return
+    endif
+    if eval slot
+        dest.MoveTo board 157 -127 -24
+    else
+        dest.MoveTo board 153 120 -24
+    endif
+    if eval action == 1
+        if eval (guest.GetParentCell) != (board.GetParentCell)
+            SetFunctionValue dest
+            return
+        endif
+        guest.AddScriptPackage travel
+    endif
+    guest.EvaluatePackage
+    SetFunctionValue dest
+end

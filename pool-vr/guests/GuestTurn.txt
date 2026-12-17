@@ -1,0 +1,7 @@
+ref guest
+ref idle
+begin function {guest,idle}
+    if eval guest && idle
+        guest.AuxVarSetRef "*_FC_LeagueIdle" idle
+    endif
+end

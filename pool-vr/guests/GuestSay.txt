@@ -1,0 +1,8 @@
+ref rActor
+ref rSpeech
+begin function {rActor,rSpeech}
+    if eval rActor && rSpeech && rActor.GetDead == 0 && rActor.IsInCombat == 0 && rActor.GetDialogueTarget == 0
+        rActor.Say rSpeech 1
+        SetFunctionValue 1
+    endif
+end

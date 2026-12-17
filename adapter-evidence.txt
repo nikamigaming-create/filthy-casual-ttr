@@ -1,3 +1,64 @@
+2026-12-17 | Saloon Nine private TTR 1.2 overlay (rebuilt & repackaged)
+FalloutNV.exe x86 SHA-256 518C87F58A6C4D9826E9EF8FBB7F4213882FA70822675610D45AEA2464502A57
+TTWVR.dll x86 SHA-256 31625212D1D9E9A70F427D18435BDC1CF38B7F7C6C5079795F9B21B3FDFC6950
+FilthyCasualPool.dll SHA-256 0ECEF44A73BCA9EAFA701DBF416EF180CD41DF21126AEA0635469C068572780F
+FCEasyPeasy.dll SHA-256 1D9985F52A096274B97C7887BD9CE29D2BB2534D03308B5089BD5D8DFA9C3DEE
+EZ-PZ-Saloon-Nine.zip SHA-256 22FB3A6890B4021C79965D86076F73DD30204330C069EA6AEE7BB236F7B34812
+Saloon-Nine-Core.zip SHA-256 471E95C33BD3318C2F753ECA80CF50BE3A3A225DD10B208C70592950B9AE497C
+
+Clean x86 rebuild of all 11 modules plus tests/build-audio.cmd, 51 of 51
+tests/check-standalone.py checks, tests/saloon-package.py (47/110 files, 26
+voice pairs, ESP/LIP/NIF/DDS/FOMOD), FOMOD validation of Gameplay-QA (30
+selections) and Easy-Peasy (31 selections, unchanged SHA-256
+FA6AF639F8D112A535E553BF09A0331A0382A5CD4B4CB9D92C288D7542CD0D3D), and
+tools/headset_candidate.py --check (749 files, 23 active mods, local saves
+and headset runtime). Build and package verification only; no new in-game
+simulator rerun or physical headset acceptance.
+
+2026-12-16 | Saloon Nine private TTR 1.2 overlay
+FalloutNV.exe x86 SHA-256 518C87F58A6C4D9826E9EF8FBB7F4213882FA70822675610D45AEA2464502A57
+TTWVR.dll x86 SHA-256 31625212D1D9E9A70F427D18435BDC1CF38B7F7C6C5079795F9B21B3FDFC6950
+bvr_xrsim32.dll SHA-256 B6D9DED510AD27C03FC0B0F960DAC3547E4C6D184FF6B2E8A0CF12331943AF1F
+FilthyCasualPool.dll SHA-256 A6C11697EEF0377FE0735D82587A76D9386A81C7B469EC19808917A06F80B378
+FCEasyPeasy.dll SHA-256 B4422F7206FCE24FEB17437D46EA3413A5988B279917DE43591372A82B9284B8
+EZ-PZ-Saloon-Nine.zip SHA-256 339EAB52300A3C2A4379CE85DEF85F33B4DF2BD98C5CBC961DE653BDEAE7CA11
+Saloon-Nine-Core.zip SHA-256 7504238F79F706DD8E0E45E07D9AE8C4013D80D0D3370FB0C98952862B089987
+
+No new executable addresses. The saloon build requires the 1.2 gate.
+Checked the xNVSE 6.4.9 __cdecl FunctionScripts.cpp call path for unsigned
+32-bit float payloads and JIP GetP2PRayCastRange for floor checks.
+Archive validation covered x86 exports, 47/110 payload files and 26 voice
+pairs. Current pose fix has x86 regression coverage only. The complete
+simulated rack ran on 7e9d17c8 and the second camera take on 0ce1528d.
+PIDs 33576, 9152 and 14384 exited cleanly with profile and saves restored.
+PID 14384 stopped after shot 16 on the old pose boundary. Prior shutdown
+faults on PIDs 13568 and 3816 were 0xc0000005 at kNVSE.dll+0x38b6.
+The fault location alone does not establish root cause.
+
+2026-12-16 | Easy Peasy Robot private TTR 1.2 installer
+FalloutNV.exe x86 SHA-256 518C87F58A6C4D9826E9EF8FBB7F4213882FA70822675610D45AEA2464502A57
+TTWVR.dll x86 SHA-256 31625212D1D9E9A70F427D18435BDC1CF38B7F7C6C5079795F9B21B3FDFC6950
+FCEasyPeasy.dll SHA-256 04178BA8A9C701A5C1725219FD187B0653170C1E5692DDD962FC42C06A6E4383
+SeatedControls.dll SHA-256 D4B5997D0CE95E9B6BC7BC743016782B149ADC9CFC627E1C1C3AD1EB74037943
+FCEasyPeasy.esp SHA-256 C476968A47E695F339AADA882AD01680FF06EEE71597DEC74F19EBD6FD10EAEF
+bvr_xrsim32.dll SHA-256 B6D9DED510AD27C03FC0B0F960DAC3547E4C6D184FF6B2E8A0CF12331943AF1F
+
+No new game function addresses. Query checks the x86 runtime 040020D0
+and executable digest. DeferredInit requires TtrBuild::V120 from the
+existing TTWVR digest table. Unrecognized hosts remain inactive.
+The xNVSE exports, callback and script API use __cdecl. Scripts uses
+interface 6 and Messaging uses 2. JIP LN AttachModel runs through a
+compiled function on the main thread. Existing game functions stay in
+workshop-native-adapter.hpp and scene_adapter.hpp. Node and geometry
+queries use __thiscall slots 3 and 6. Only actor reference 00104C80
+with base 00104C7F binds. Resolve the private GLOB by plugin name and
+local ID. Read-only TESGlobal short tag +20h and value +24h agree with
+xNVSE GameForms.h, class TESGlobal, size 28h. Guarded traversal and
+marker access live in easy-pete/adapter.hpp. The optional crown uses
+existing scene lookup and world transform interfaces. See
+docs/EASY-PEASY-ROBOT.md for reproduction and docs/STATUS.md for
+test limits. No physical headset acceptance.
+
 2026-12-15 | TTWVR 1.2 private headset build
 FalloutNV.exe x86 SHA-256 518C87F58A6C4D9826E9EF8FBB7F4213882FA70822675610D45AEA2464502A57
 TTWVR.dll x86 SHA-256 31625212D1D9E9A70F427D18435BDC1CF38B7F7C6C5079795F9B21B3FDFC6950

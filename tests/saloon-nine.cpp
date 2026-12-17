@@ -1,0 +1,96 @@
+// Independent shot preview only. The game's own referee still adjudicates every rack.
+#include "../pool-vr/rotation.hpp"
+#include "../pool-vr/guests/footing.hpp"
+#include "../pool-vr/guests/slate.hpp"
+#include <cstdio>
+#include <cassert>
+using poolplan::V;
+using poolplan::Table;
+static Table rack(){
+    const V spots[]={{250,250},{707.392,250},{728.696,237.7},{728.696,262.3},
+        {750,225.4},{750,274.6},{771.304,237.7},{771.304,262.3},{792.608,250},{750,250}};
+    Table balls{};
+    for(int i=0;i<=9;++i)balls[i]={spots[i],{},true};
+    return balls;
+}
+int main(){
+    {
+    rail::Memory busy;
+    rail::Pt p{},q{161.74f,-179.265f},axis{.5371f,.8435f};
+    // Regression for the open upper end, where an actor stopped short
+    // with only 47.65 units of reach on the six.
+    assert(rail::choose(p,{180,0},{1,0},53.f,0,busy,0,[](rail::Pt){return true;}));
+    assert((180-p.x-29)*.95f>=50);
+    busy.block(p,1.f,15.f);
+    assert(rail::choose(p,{180,0},{1,0},53.f,0,busy,2,[](rail::Pt){return true;}));
+    assert(busy.avoids(p,2));
+    busy={};
+    auto aisle=[](rail::Pt v){return std::hypot(v.x-104.f,v.y+239.f)>19.f&&v.x<146;};
+    assert(rail::choose(p,q,axis,71.3f,0,busy,1,aisle));
+    assert(std::hypot(p.x-104,p.y+239)>32);
+    busy.block(p,1.f);
+    assert(!busy.avoids(p,2.f)&&busy.avoids(p,13.f));
+    assert(!rail::choose(p,q,axis,71.3f,0,busy,2,[](rail::Pt){return false;}));
+    // On the six Sunny tried to walk through the west long rail.
+    rail::Passage path;
+    const rail::Pt west{116.4f,-161.2f},east{310,-102};
+    auto clear=[](rail::Pt){return true;};
+    assert(rail::around(path,west,east,0,clear));
+    assert(path.leg==1&&path.corner.x<146&&path.corner.y>-25&&path.across.x>208);
+    assert(path.goal.x==east.x&&path.goal.y==east.y);
+    assert(rail::around(path,east,west,1,clear));
+    assert(path.corner.x>270&&path.corner.y<-311&&path.across.x<208);
+    assert(rail::around(path,west,east,0,[](rail::Pt p){return p.y<-311;}));
+    assert(path.corner.y<-311);
+    assert(!rail::around(path,west,east,0,[](rail::Pt){return false;}));
+    assert(!rail::around(path,west,{95,-248},0,clear));
+    assert(!rail::around(path,{115,3},east,0,clear));
+    int xi,di;
+    assert(rail::fit(151.19f,33.26f,1,xi,di)&&xi==12&&di==20);
+    assert(rail::fit(151.49f,32.90f,1,xi,di)&&xi==12&&di==20);
+    assert(!rail::fit(152.40f,33.26f,1,xi,di));
+    assert(!rail::fit(151.19f,33.26f,1/.95f,xi,di));
+    assert(rail::fit(180,-30,1,xi,di)&&xi==0&&di==26);
+    }
+    assert(saloon_slate::choice(13,false)==1&&saloon_slate::choice(13,true)==3);
+    assert(saloon_slate::choice(14,false)==4&&saloon_slate::choice(14,true)==4);
+    assert(saloon_slate::choice(15,false)==0&&saloon_slate::choice(15,true)==2);
+    auto invalid=rack();
+    assert(!nine::decide(invalid,0,0).valid()&&!nine::decide(invalid,10,0).valid());
+    invalid[0].live=false;
+    assert(!nine::decide(invalid,1,0).valid());
+    for(int skill:{0,1,2})for(int first:{0,1,2}){
+        Table b=rack();
+        int seat=first,lowest=1,shot=0;
+        std::printf("Preview skill=%d first=%d ",skill,first);
+        for(;shot<44 && b[9].live;shot++){
+            while(lowest<=9 && !b[lowest].live)++lowest;
+            assert(lowest<=9);
+            const auto original=b;
+            auto p=nine::decide(b,lowest,shot,seat,skill);
+            assert(p.valid() && std::abs(poolplan::length(p.direction)-1.)<1e-6);
+            for(int i=0;i<10;i++)assert(b[i].live==original[i].live && poolplan::length(b[i].p-original[i].p)<1e-6);
+            assert(nine::reach(b[0].p,p.direction)<176.);
+            if(!shot)assert(p.first==1);
+            b[0].v=p.direction*p.pace;
+            poolplan::Result result;
+            result.pockets.fill(-1);
+            for(int j=0;j<1500&&poolplan::step(b,1./120.,&result);++j){}
+            bool pot=false;
+            for(int i=1;i<10;++i)if(result.pockets[i]>=0)pot=true;
+            bool foul=!b[0].live||result.firstHit!=lowest;
+            std::printf("%c%c", "PCS"[seat],foul?'!':pot?'+':'-');
+            if(!b[9].live)break;
+            if(!pot || foul)seat=seat==2?(first==1?1:0):2;
+            if(foul){
+                while(!b[lowest].live)++lowest;
+                auto q=nine::spot(b,lowest);
+                assert(q.x>12&&q.x<988&&q.y>12&&q.y<488);
+                b[0]={q,{},true};
+            }
+        }
+        std::printf(" %d attempts\n",shot+1);
+        assert(!b[9].live);
+    }
+    std::puts("PASS legal opening, reachable unit vectors, fallback, ball in hand and preview racks");
+}

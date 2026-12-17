@@ -8,7 +8,7 @@ root=Path(__file__).resolve().parents[1]
 
 class RetryAddress(Exception):pass
 
-def prepare_stroke(match, state, core, xr, ttr, practice, marathon, rally, attempt, print=print, paired=False):
+def prepare_stroke(match, state, core, xr, ttr, practice, marathon, rally, attempt, print=print, paired=False, easy_release=False):
     import numpy as np
     def geometry():
         eq=state('pool-equipment.json')
@@ -157,6 +157,31 @@ def prepare_stroke(match, state, core, xr, ttr, practice, marathon, rally, attem
         print('Address gap',round(err,4),cue['stancePhase'],cue['tip'],cue['rearSocket'],cue['bridgeSocket'])
         clear=min(cue['rearSocket'][1],cue['bridgeSocket'][1],cue['tip'][1])>=white['tracking'][1]-.02
         if step>=8 and clear and err<.014 and cue['stancePhase']==1:
+            if easy_release:
+                # In Easy Shot, the same trigger edge fires instead of locking.
+                # Confirm the addressed white is still stationary before release.
+                def release():
+                    time.sleep(.48)
+                    addressed=state('pool-weapon.json')
+                    guide=state('pool-planner.json')
+                    if addressed['stancePhase']!=1 or not guide.get('visible') or not guide.get('shown'):
+                        raise RuntimeError(('No visible aim before release',guide))
+                    def check_turn():
+                        m=state('pool-match-state.json')
+                        if m['shots']!=match['shots'] or m['moving'] or m['turn']:
+                            raise RuntimeError('Turn advanced before trigger release')
+                    check_turn()
+                    print('Locked',addressed['tip'],guide)
+                    xr('trigger r .77')
+                    time.sleep(.63)
+                    check_turn()
+                    xr('trigger r 0')
+                    for _ in range(36):
+                        m=state('pool-match-state.json')
+                        if m['shots']>match['shots']:break
+                        time.sleep(.05)
+                    print('Stroke',m['shots'],m['moving'])
+                return release
             xr('trigger r .8')
             time.sleep(.3)
             xr('trigger r 0')

@@ -174,7 +174,16 @@ def run(cold=None):
     menu_baseline='--menu-baseline' in sys.argv
     if menu_baseline and not {'--menu-quit','--qa-only','--reduced','--raster'}<=set(sys.argv):
         raise ValueError('The comparison profile is for menu-only private QA')
-    if headset_smoke:
+    pete='--easy-pete' in sys.argv
+    if pete:
+        if (not {'--qa-only','--reduced','--sound'}<=set(sys.argv) or
+                profile.name!='FC Private Playtest' or not all((d/marker).is_file() for d in (profile,mod)) or
+                'LocalSaves=true' not in (profile/'settings.ini').read_text() or
+                not all((profile/'saves'/('FC_Stocked.'+ext)).is_file() for ext in ('fos','nvse'))):
+            raise ValueError('Use only the prepared private Easy Pete fixture')
+        stocked_files=[profile/'saves'/('FC_Stocked.'+ext) for ext in ('fos','nvse')]
+        stocked_digests=[hashlib.sha256(path.read_bytes()).digest() for path in stocked_files]
+    elif headset_smoke:
         if profile.name!='FC Headset Test' or not (profile/'.fc-headset-candidate').is_file():
             raise RuntimeError('Expected checked headset slot')
         stocked_files=[profile/'saves'/('FC_Stocked.'+ext) for ext in ('fos','nvse')]
@@ -341,7 +350,7 @@ end
     if '--crew' in sys.argv or '--passengers' in sys.argv:
         if not c.windll.kernel32.WritePrivateProfileStringW('Driving','BringCompanions','1',str(session/'playtest.ini')):
             raise RuntimeError('Private passenger option failed')
-    if '--match-film' in sys.argv:
+    if '--match-film' in sys.argv or ('--saloon' in sys.argv and '--manual' in sys.argv):
         (session/'playtest.ini.pool.ini').write_text('[Pool]\nEasyShot=0\nShotPlanner=1\n')
     if '--lamp-long' in sys.argv or '--lamp-max' in sys.argv:
         if not ('--qa-only' in sys.argv and '--private-cases' in sys.argv and cases==['flashlight-reach']):
@@ -363,6 +372,10 @@ end
         files.append(support_log)
     prefs=profile/'FalloutPrefs.ini'
     table_probe={}
+    if pete:
+        import easy_pete
+        os.environ.update(FC_AUDIO_FLOAT='1',FC_PETE_QA_DIR=str(session))
+        table_probe.update(easy_pete.stage(root,profile,mod))
     if '--private-cases' in sys.argv and 'bottle-impact-runtime' in cases:
         table_probe.update({mod/rel:data for rel,data in glass_payload().items()})
         for name in ('plugins.txt','loadorder.txt'):
@@ -641,7 +654,7 @@ end
         if state('addon-state.json').get('menu')!=0:raise RuntimeError('Save not in gameplay')
         ttr('CloseAllMenus')
         ttr('player.SetWeaponOut 0')
-        if not headset_smoke and not direct and not tour_only and not (cold and cold.get('reload')):
+        if not pete and not headset_smoke and not direct and not tour_only and not (cold and cold.get('reload')):
             ttr('player.MoveTo 00107D7B 135 0 -24')
             ttr('player.SetAngle Z 270')
         for ids,count in [] if stocked or direct else [('4346 434F E3778 4335 4333 E9C3B CD53A 7EA24 4326 421C 20423',1),('4241 8ED03 20772 6B53C 4240 E86F2',80),('15169 15167 15168 15165 15198 151A3 1519E 103B1E CB05C',6),('F',1500)]:
@@ -698,6 +711,9 @@ end
                 r=re.search('TEST EXPR '+re.escape(expression)+r' => ok=1 type=(\d+) number=([^ ]+) form=([0-9A-Fa-f]+)',text)
                 if r:return r[3] if r[1]=='2' else float(r[2])
             raise RuntimeError('No expression '+expression)
+        if pete:
+            easy_pete.run(root,session,pid,ttr,xr,state,expr,await_play)
+            if '--pause-quit' not in sys.argv:return
         if '--pause-quit' in sys.argv:
             if '--qa-only' not in sys.argv or peers:
                 raise ValueError('Use --pause-quit with one private QA client')
@@ -3846,6 +3862,15 @@ end
             if p.is_dir():shutil.rmtree(p)
             elif p.suffix!='.jpg' or '--review' not in sys.argv:p.unlink()
         if not list(session.iterdir()):session.rmdir()
+        if pete:
+            if not all(path.is_file() and hashlib.sha256(path.read_bytes()).digest()==expected
+                       for path,expected in zip(stocked_files,stocked_digests)):
+                raise RuntimeError('Stocked save pair changed')
+            if any((path.read_bytes() if path.exists() else None)!=saved[path] for path in table_probe):
+                raise RuntimeError('Staged profile files not restored')
+            print('Verified fixture and restored private selection',flush=True)
+            if live and game_handle:
+                easy_pete.receipt(root,pid,sys.exc_info()[0] is None,exit_code.value,forced,launcher_timeout)
         if headset_smoke:
             from datetime import datetime,timezone
             smoke['stockedUnchanged']=all(path.is_file() and candidate['digest'](path)==expected

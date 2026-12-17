@@ -2890,7 +2890,10 @@ namespace {
       auto actor=scene::root(partner.value.form);
       if(auto head=actor?scene::find(actor,"Bip01 Head"):nullptr){
        point=scene::world(head).p;
-       point.z+=.32f*70.f;
+       // Tall authored headwear may supply a clearance point. Keep the
+       // native speaker's lateral anchor as the actor nods and turns.
+       auto crown=scene::find(head,"FC_DialogueCrown");
+       point.z=std::max(point.z+.32f*70.f,crown?scene::world(crown).p.z:point.z);
        speaker=partner.value.form->id;
       }
      }

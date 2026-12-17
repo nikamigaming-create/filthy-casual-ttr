@@ -17,6 +17,7 @@
 #include "../build_adapter.hpp"
 #include "../scene_adapter.hpp"
 #include "../scene_segment.hpp"
+#include "../easy-pete/adapter.hpp"
 #include "cue.hpp"
 #include "shot_input.hpp"
 #include "shot_settings.hpp"
@@ -30,6 +31,8 @@
 #include "recording_events.hpp"
 #include "chalkboard_runtime.hpp"
 #include "planner.hpp"
+#include "rotation.hpp"
+#include "guests/footing.hpp"
 #include "planner_visual.hpp"
 #include "../layer_discovery.hpp"
 namespace {
@@ -136,6 +139,12 @@ unsigned recordPocketed(void* a){
  if(e.type==4&&e.value.array&&at(e.value.array,4)==0)++count;}return count;
 }
 int pendingGame=0;
+namespace league {
+    extern int next,arming;
+    extern ULONGLONG armedAt;
+    bool isGuest(int);
+    void close(void*);
+}
 void resetMatchPage(){
  pool_options::generation=0;
  pool_options::pending=0;
@@ -159,8 +168,9 @@ bool updateMatchPage(void* a){
  if(!command||(command>>pool_options::ActionBits)!=rack)return false;
  const unsigned action=command&((1u<<pool_options::ActionBits)-1u);
  if(action!=pool_options::EndRack){
-  pendingGame=action>>3;
-  pendingRequest=action&7;
+  league::next=league::isGuest(action)?int(action):0;
+  pendingGame=league::next?1:action>>3;
+  pendingRequest=league::next?4:action&7;
   pendingAt=GetTickCount64();pendingClearAt=0;
  }
  set(a,"vrEnd",1);
@@ -187,6 +197,7 @@ void flushBoard(){
 }
 void __cdecl recordClose(Form*,void* params){
  if(auto a=state(params)){
+  league::close(a);
   const bool finished=num(a,"finished")!=0;
   const unsigned winner=unsigned(num(a,"winner"));
   if(haveRack&&finished){
@@ -206,6 +217,7 @@ void __cdecl recordClose(Form*,void* params){
    }
   }
   if(!finished)flushBoard();
+  pool_chalkboard::guestActive=false;
   pool_recording::end(unsigned(num(a,"shots")),unsigned(num(a,"turn")),recordPocketed(a),finished,winner);
   freezeEquipment(a);
  }
@@ -278,6 +290,7 @@ pool_player_pose::Context cueContext(){
 }
 #include "equipment_runtime.hpp"
 #include "planner_runtime.hpp"
+#include "guests/runtime.hpp"
 scene::Transform calibratedCue(scene::Vec tip,scene::Vec axis,float scale){
  auto side=scene::cross({0,0,1},axis);float n=scene::distance(side,{});scene::Transform out{};out.scale=scale;if(n<.001f)return out;
  side=side*(1/n);auto up=scene::cross(axis,side);float basis[3][3]{};
@@ -321,6 +334,8 @@ void __cdecl update(Form*,void* params){
  auto balls=arr(a,"balls");auto e=get(balls,idx(0));auto ball=e.type==4?e.value.array:nullptr;if(!ball){cancelPlanner("missing cue ball");return;}
  auto ballWorld=tableToWorld(t,yaw,float(at(ball,0)),float(at(ball,1)));
  auto equipment=pool_equipment::snapshot();
+ if(league::arming)league::startRack(a);
+ if(league::rack.ended)return;
  // Older pool packages have no physical-equipment ESP or equipment arrays.
  // Their native/NPC loop must not pause on missing optional equipment state.
  if(equipmentCueBase)updateEquipment(a,equipment,t,yaw,h,bridgeOwned);
@@ -335,7 +350,7 @@ void __cdecl update(Form*,void* params){
   const bool newRack=!haveRack||gen!=lastPocketGen;
   if(newRack){
    pendingBoardCounts[0]=pendingBoardCounts[1]=0;pendingBoardDrawAt=0;
-   lastPocketGen=gen;claimedPlayerGroup=0;winStakePaid=false;
+   league::regular={};lastPocketGen=gen;claimedPlayerGroup=0;winStakePaid=false;
    rackSkill=std::clamp(pool_options::sunnySkill.load(),0,2);
    sunnySmartShotNum=~0u;
   }
@@ -401,7 +416,9 @@ void __cdecl update(Form*,void* params){
   poolStatus=nextStatus;poolStatusUntil=now+2500;
   if(matchMode.load()==2&&sunnyChatter&&now-lastSunnyChatterAt>12000){lastSunnyChatterAt=now;call(sunnyChatter,nextStatus==2?1:2);}
  }
- bool ownTurn=!ui&&(num(a,"turn")==0||num(a,"mode")==4)&&!num(a,"finished")&&!num(a,"moving")&&!num(a,"equipmentPause");
+ const bool guestRack=league::rack.mode!=0;
+ const bool npcTurn=guestRack&&league::rack.who(num(a,"turn")!=0)>=0;
+ bool ownTurn=!npcTurn&&!ui&&(num(a,"turn")==0||num(a,"mode")==4)&&!num(a,"finished")&&!num(a,"moving")&&!num(a,"equipmentPause");
  // A scratch can leave the physical white out of reach. Offer a legal
  // head-spot return, without displacing a held ball or starting a stroke.
  const bool spot=ownTurn&&num(a,"inhand")&&!num(a,"shotPending")&&!num(a,"vrPlace")&&balls;
@@ -521,7 +538,11 @@ void __cdecl update(Form*,void* params){
    log("Native held cue stroke speed=%.3f m/s ref=%08X",speed,cueID);
   }else if(speed>0&&easy){swing.reset();pool_player_pose::drawOffset=0;}
  }else if(!usable||visibleStep==pool_visible::Step::Reset){stroke.reset();visibleCursor.reset();}
- if(!num(a,"equipmentPause")&&num(a,"turn")&&num(a,"aiPlanned")&&(!num(a,"moving")||num(a,"actorFollow")>0)){
+ if(guestRack){
+  league::frame(a,*static_cast<unsigned*>(params),balls);
+  if(league::rack.ended||league::rack.waitForHand)return;
+ }
+ if(!num(a,"equipmentPause")&&(num(a,"turn")||guestRack)&&num(a,"aiPlanned")&&(!num(a,"moving")||num(a,"actorFollow")>0)){
   float nx=float(num(a,"nx")),ny=float(num(a,"ny"));float cs=std::cos(yaw),sn=std::sin(yaw);
   const unsigned curGen=unsigned(num(a,"generation")),curShot=unsigned(num(a,"shots"));
   if(num(a,"mode")==2&&num(a,"rules")!=2&&!num(a,"actorPositioned")&&curShot>=1&&(curGen!=sunnySmartShotGen||curShot!=sunnySmartShotNum)){
@@ -572,10 +593,14 @@ void __cdecl update(Form*,void* params){
    nx=bnx;ny=bny;set(a,"nx",nx);set(a,"ny",ny);set(a,"aiSpeed",750);set(a,"aiTargetBall",bestIdx);log("Reachable ball-targeted fallback target=%d",bestIdx);
   }
   scene::Vec axis{nx*cs-ny*sn,-nx*sn-ny*cs,0};
-  if(!num(a,"actorPositioned")&&num(a,"actorStanceRetries")>=2){
+  const bool saloonFloor=guestRack||(league::available&&num(a,"mode")==2&&table->id==0x107D7B);
+  if(saloonFloor&&!guestRack&&league::replan(a,std::clamp(float(num(a,"dt")),0.f,.067f)))return;
+  const unsigned railRetry=saloonFloor?4:2;
+  if(!num(a,"actorPositioned")&&num(a,"actorStanceRetries")>=railRetry){
    // Only fall back to a perpendicular rail approach after the aimed pot shot
-   // itself failed to reach a valid stance twice.
-   const auto retry=unsigned(num(a,"actorStanceRetries"))-1;
+   // itself failed to reach a valid stance. Guests try alternate
+   // supported floor points before changing the shot.
+   const auto retry=unsigned(num(a,"actorStanceRetries"))-railRetry+1;
    const float x=float(at(ball,0)),y=float(at(ball,1));
    struct Side{float x,y,travel;};
    std::array<Side,4> sides{{{1,0,x},{-1,0,1000-x},{0,1,y},{0,-1,500-y}}};
@@ -590,30 +615,48 @@ void __cdecl update(Form*,void* params){
    if(std::abs(dx)>.0001f)exit=std::min(exit,((dx>0?115.f:-115.f)-bx)/dx);
    if(std::abs(dy)>.0001f)exit=std::min(exit,((dy>0?62.f:-62.f)-by)/dy);
    auto position=ballWorld-axis*((std::max(0.f,exit)+42.f+std::min(20.f,float(num(a,"actorApproachExtra"))))*t.scale);
+   if(saloonFloor&&!league::stance(a,position,ballWorld,axis,std::max(0.f,exit)+42.f)){return;}
    set(a,"actorX",position.x);set(a,"actorY",position.y);set(a,"actorZ",t.p.z-24.f*t.scale);
    float angle=std::atan2(axis.x,axis.y)*57.2957795f;if(angle<0)angle+=360;
    set(a,"actorYaw",angle);set(a,"actorMove",1);set(a,"actorPositioned",1);
    set(a,"actorCueX",ballWorld.x);set(a,"actorCueY",ballWorld.y);set(a,"actorCueZ",ballWorld.z);
   }
+  if(saloonFloor&&league::approach().path.leg)return;
   if(num(a,"actorSettled")&&!num(a,"actorIdleChosen")){
    auto actorRoot=scene::root(form(a,"opponentRef"));
-   if(actorRoot){auto actorFrame=scene::world(actorRoot);if(std::abs(actorFrame.scale-.95f)>.005f){set(a,"vrEnd",1);log("Unsupported opponent rig scale %.5f",actorFrame.scale);return;}auto offset=ballWorld-actorFrame.p;
+   if(actorRoot){auto actorFrame=scene::world(actorRoot);
+    if(!std::isfinite(actorFrame.scale)||(std::abs(actorFrame.scale-.95f)>.005f&&
+         (!guestRack||std::abs(actorFrame.scale-1.f)>.005f))){
+      set(a,"vrEnd",1);log("Unsupported opponent rig scale %.5f",actorFrame.scale);return;}
+    const auto ratio=guestRack?actorFrame.scale/.95f:1.f;
+    auto offset=(ballWorld-actorFrame.p)*(1.f/ratio);
     float lateral=offset.x*axis.y-offset.y*axis.x,reach=offset.x*axis.x+offset.y*axis.y;
-    if(reach<50||reach>180||lateral<-30||lateral>30){
+    int xi=0,di=0;
+    bool fits=rail::fit(reach,lateral,ratio,xi,di);
+    if(!fits||(!saloonFloor&&(reach<50||reach>180||lateral<-30||lateral>30))){
      // The travel package can stop within its arrival radius on the wrong
      // side of the marker. Replan a new stand point instead of ending the game.
      const unsigned attempts=unsigned(num(a,"actorStanceRetries"));
      log("Sunny approach rejected: reach=%.2f lateral=%.2f; retry=%u",reach,lateral,attempts);
-     if(attempts>=3){set(a,"vrEnd",1);return;}
+     if(saloonFloor){
+      if(attempts>=6){
+       if(guestRack)league::stop(a,10);
+       else{call(league::note,10);set(a,"vrEnd",1);}
+       return;
+      }
+      auto& r=league::approach();
+      r.blocked.block({float(num(a,"actorX")),float(num(a,"actorY"))},r.age,15.f);
+      r.blocked.block({actorFrame.p.x,actorFrame.p.y},r.age,26.f);
+      if(reach<50)set(a,"actorApproachExtra",20.f);
+     }else if(attempts>=3){set(a,"vrEnd",1);return;}
      set(a,"actorStanceRetries",attempts+1);
      set(a,"actorPositioned",0);set(a,"actorSettled",0);set(a,"actorAligned",0);
      return;
     }
-    int xi=int(std::lround((lateral+30.f)/5.f)),di=int(std::lround((reach-50.f)/5.f));
     auto idle=idleBank[di*13+xi];
     if(idle){
      float rd=reach-(50+5*di),rx=lateral-(-30+5*xi);auto p=scene::world(actorRoot).p;
-     auto aligned=p+axis*rd+scene::Vec{axis.y,-axis.x,0}*rx;
+     auto aligned=p+(axis*rd+scene::Vec{axis.y,-axis.x,0}*rx)*ratio;
      set(a,"actorGridD",50+5*di);set(a,"actorGridX",-30+5*xi);
      set(a,"actorAlignX",aligned.x);set(a,"actorAlignY",aligned.y);set(a,"actorAlignZ",p.z);
      setForm(a,"actorIdle",idle);set(a,"actorIdleChosen",1);set(a,"actorStanceRetries",0);set(a,"actorPoseReach",reach);set(a,"actorPoseLateral",lateral);
@@ -638,6 +681,7 @@ void __cdecl update(Form*,void* params){
    float previous=float(num(a,"actorAimTime"));
    if(clock.valid&&clock.time+.001f>=previous){
     set(a,"actorClockStall",clock.time>previous+.00001f?0:num(a,"actorClockStall")+num(a,"dt"));
+    if(guestRack&&league::lostPose(a,*static_cast<unsigned*>(params),actor,clock.time,previous))return;
     if(clock.time>5.1f&&!num(a,"actorHitDone")&&!num(a,"moving")&&!num(a,"shotPending")&&
        !num(a,"actorRetryRequested")&&num(a,"actorMisses")<2){
      // The contact window is closed. Let SunnyTick stop her own idle
@@ -651,6 +695,16 @@ void __cdecl update(Form*,void* params){
     if(hand&&clock.time<poolmotion::Duration-.03f){
      auto handPose=scene::world(hand);auto tip=handPose.p+scene::rotate(handPose,poolmotion::HandTip)*handPose.scale;
      auto direction=scene::rotate(handPose,{poolmotion::Slope,0,1});direction=direction*(1/scene::distance(direction,{}));
+     if(guestRack){
+      // The same idle places a taller player's grip above the reference.
+      // Incline the stick about that grip. Keep the actor's original scale.
+      float extra=56.f*(scene::world(scene::root(actor)).scale/.95f-1);
+      const float span=88.43f*handPose.scale;
+      auto grip=tip-direction*span;
+      direction.z-=extra/span;
+      direction=direction*(1/scene::distance(direction,{}));
+      tip=grip+direction*span;
+     }
      // Keep Sunny's wooden cue physically above the pool table felt and rails at all times.
      const float feltZ=t.p.z+27.566667f*t.scale;
      const float railTopZ=feltZ+3.2f*t.scale;
@@ -692,6 +746,7 @@ void __cdecl update(Form*,void* params){
    }
   }
  }
+ if(guestRack)league::contact(a);
  set(a,"vrShowCue",cueVisible?1:0);
  if(++frame%15==0&&!testDir.empty()){
   matchDiagnostics(a);
@@ -765,6 +820,7 @@ void __cdecl message(Message* m){
   log("Native pool pose forms: %u/351",idleCount);
   holster=compile("begin function {}\nplayer.SetWeaponOut 0\nend");
   auto load=compile("string_var p\nbegin function {p}\nSetFunctionValue (CompileScript p)\nend");
+  league::initialize(load,build_adapter::inventory120!=nullptr);
   // Optional saloon table state lives in the game's own globals. The normal
   // local request remains available when that content isn't installed.
   auto tableMode=call(compile("GetFormFromMod \"Filthy Sunny Stakes.esp\" \"000803\"",true));
@@ -778,7 +834,8 @@ void __cdecl message(Message* m){
   auto st=call(load,"FilthyCasualPool/Start.txt");start=st.type==2?reinterpret_cast<Script*>(st.value.form):nullptr;
   ready=nativeReady&&cuePoseReady&&visibleReady&&equippedWeapon&&weaponDrawn&&(!equipmentCueBase||(equipmentInit&&storeCue))&&getPlayer&&request&&clearRequest&&init&&start&&menuMode&&holster&&dialogueTarget&&idleCount==351;log("Initialize: %s",ready?"ready":"FAILED");return;
  }
- if(m->type==PostLoadGame||m->type==NewGame){resetMatchPage();clear();haveRack=false;winStakePaid=false;pool_chalkboard::reset();loaded=m->type==NewGame||m->data!=nullptr;auto e=call(getPlayer);player=e.type==2?e.value.form:nullptr;roomInitialized=false;roomInitAt=0;if(loaded&&ready){resetEquipment();call(init);}return;}
+ if(m->type==PostLoadGame||m->type==NewGame){resetMatchPage();clear();haveRack=false;winStakePaid=false;pool_chalkboard::reset();loaded=m->type==NewGame||m->data!=nullptr;auto e=call(getPlayer);player=e.type==2?e.value.form:nullptr;roomInitialized=false;roomInitAt=0;if(loaded&&ready){resetEquipment();call(init);league::reset(true);}return;}
+ if(m->type==PreLoadGame||m->type==ExitMenu||exitToDesktop(m->type))league::reset(false);
  if(m->type==PreLoadGame||m->type==ExitMenu||exitToDesktop(m->type)){resetMatchPage();pool_recording::end(0,0,0,false,0);clear();haveRack=false;pool_chalkboard::resetScene();pendingClearAt=0;loaded=false;player=nullptr;return;}
  if(m->type==MainLoop&&loaded){
   if(ready){auto weapon=call(equippedWeapon),drawn=call(weaponDrawn),menu=call(menuMode);
@@ -813,7 +870,7 @@ void __cdecl message(Message* m){
      std::ofstream trace(testDir+"\\pool-chalkboard.json");
      auto s=pool_equipment::snapshot();const auto h=pool_equipment::forHand(s,1);
      trace<<"{\"ready\":"<<(pool_chalkboard::available?1:0)<<",\"serial\":"<<b.serial
-          <<",\"manual\":"<<b.manual<<",\"scores\":["<<b.total[0]<<','<<b.total[1]<<"],\"sunnySlash\":"<<(b.marks[34].visible?1:0)
+          <<",\"label\":"<<pool_chalkboard::guestLabel<<",\"page\":"<<pool_chalkboard::page<<",\"guest\":"<<pool_chalkboard::guestPage<<",\"manual\":"<<b.manual<<",\"scores\":["<<b.total[0]<<','<<b.total[1]<<"],\"sunnySlash\":"<<(b.marks[34].visible?1:0)
           <<",\"sunnyFirst\":"<<(b.marks[30].visible?1:0)<<",\"held\":"<<(h?h->refID:0)
           <<",\"contact\":"<<(pool_chalkboard::tips[1].valid?1:0);
      if(h&&h->poseValid){
@@ -856,7 +913,14 @@ void __cdecl message(Message* m){
   }
   static ULONGLONG last=0;auto now=GetTickCount64();if(now-last<100)return;last=now;
   auto e=call(request);int r=e.type==1?int(e.value.number):0;
-  if(r){call(clearRequest);if(r<1||r>12)return;pendingGame=(r-1)/4;pendingRequest=1+(r-1)%4;r=pendingRequest;pendingAt=now;pendingClearAt=0;closePoolMenuIfOpen();log("Requested %s",r==2?"Sunny match":r==3?"solo trick shots":r==4?"local two-player match":"practice");}
+  if(r){
+   call(clearRequest);
+   if((r<1||r>12)&&!league::isGuest(r))return;
+   league::next=league::isGuest(r)?r:0;
+   if(league::next)r=8;
+   pendingGame=(r-1)/4;pendingRequest=1+(r-1)%4;r=pendingRequest;pendingAt=now;pendingClearAt=0;
+   closePoolMenuIfOpen();log("Requested mode=%d game=%d guest=%d",r,pendingGame,league::next);
+  }
   if(pendingRequest&&now-pendingAt>=350){
    auto menu=call(menuMode);auto target=pendingRequest==2?call(dialogueTarget):Element{};
    bool targetClear=pendingRequest!=2||(target.type==2&&!target.value.form)||(target.type==1&&target.value.number==0);
@@ -878,6 +942,7 @@ void __cdecl message(Message* m){
      call(holster);pendingClearAt=0;return;
     }
     int wanted=pendingRequest;pendingRequest=0;pendingClearAt=0;
+    league::arming=league::next;league::armedAt=now;league::next=0;
     auto result=call(start,(wanted-1)+4*pendingGame);
     log("Rack request: mode=%d rules=%d equipped=%08X drawn=%g status=%g",wanted,pendingGame,base,drawn.value.number,result.type==1?result.value.number:0.);
     pendingGame=0;
@@ -961,6 +1026,9 @@ extern "C" __declspec(dllexport) bool __cdecl NVSEPlugin_Load(const NVSE* n){
  pool_options::load(n->runtimeDirectory());
  auto ttr=GetModuleHandleW(L"TTWVR.dll");
  const auto build=build_adapter::identifyTTWVR(ttr);
+#ifdef FC_SALOON_BUILD
+ if(build!=build_adapter::TtrBuild::V120||!pete::knownGame())return false;
+#endif
  if(build==build_adapter::TtrBuild::V120&&!build_adapter::enableInventory120(ttr))return false;
  if(!scripts||!arrays||!events||!msgs||(build!=build_adapter::TtrBuild::V117&&build!=build_adapter::TtrBuild::V120))return false;
  if(!enablePoolInput()){log("Standalone pool input discovery failed");return false;}

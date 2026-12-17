@@ -23,6 +23,8 @@ parser.add_argument('--audio', action='store_true', help='Record the default WAS
 parser.add_argument('--lossless', action='store_true', help='Lossless RGB for temporal pixel analysis, not sharing.')
 parser.add_argument('--encoder', choices=('libx264', 'h264_nvenc', 'h264_qsv', 'h264_amf'), default='libx264')
 parser.add_argument('--fps', type=int, default=30)
+parser.add_argument('--max-kbps', type=int, default=0,
+                    help='Constrain the libx264 VBV for bounded long takes.')
 parser.add_argument('--eye', choices=('stereo', 'left', 'right'), default='stereo',
                     help='Keep both eyes for QA or select one complete compositor eye for a showcase.')
 parser.add_argument('--stop-file', type=pathlib.Path, help='Finish cleanly and save metadata when this file appears.')
@@ -97,6 +99,10 @@ elif args.encoder == 'libx264':
     encoding = ['-c:v', args.encoder, '-preset', 'veryfast', '-crf', '18', '-pix_fmt', 'yuv420p']
 else:
     encoding = ['-c:v', args.encoder, '-b:v', '3500k', '-maxrate', '5M', '-bufsize', '8M', '-pix_fmt', 'yuv420p']
+if args.max_kbps:
+    if args.lossless or args.encoder!='libx264' or not 500<=args.max_kbps<=30000:
+        raise ValueError('Use a 500..30000 kbps cap only with libx264')
+    encoding.extend(['-maxrate',f'{args.max_kbps}k','-bufsize',f'{args.max_kbps*2}k'])
 records = []
 previous = first
 audio_stop=threading.Event();audio_thread=None;audio_start=None;audio_error=[]

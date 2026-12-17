@@ -1,5 +1,18 @@
 # TTR controls and the Filthy Casuals port
 
+## Saloon Nine / TTR 1.2 add-on
+
+In Goodsprings, aim at the Prospector Saloon table and press **A**. Use the **left stick** and **A** for **Play Sunny Smiles** (eight-ball), **Play Easy Pete** or **Play Chet** (nine-ball). Pick **Watch Pete vs Sunny** to stand at the rail while the two guests play. The **Easy Peasy Robot** installer checkbox changes Pete in all of these scenes, including the porch. Leave it off for human Pete.
+
+For a player turn, brace with **left trigger**. In Easy Shot, squeeze and release **right trigger**. In manual mode, lock with **right trigger** and move the back hand forward. Look back toward a shooter if the rack pauses. **B** leaves an active stance and **B** outside the stance ends the rack. See the [setup and controls](SALOON-NINE.md).
+
+## Easy Peasy Robot / optional test installer
+
+On the Prospector Saloon porch in Goodsprings, aim at Easy Pete and press **A**.
+Move the **left stick** to highlight **Pete? I thought they scrapped you.** and press **A**.
+The next question sets up the 40% joke. Choose **Never mind.** for the usual topics,
+or **Goodbye.** to end the conversation. See [installation and controls](EASY-PEASY-ROBOT.md).
+
 ## FC Headset Test / 1.2 local development build
 
 Start with the [test card](HEADSET-CANDIDATE.md). **Quick**, **Light**, **Comfort**, **Gear**, **Controls** and **World** use the same list on the wrist and the paused Pip-Boy. Hold right trigger and cycle forward with right grip or back with left grip. The highlighted band marks the selected row. Use the paused panel for larger text.

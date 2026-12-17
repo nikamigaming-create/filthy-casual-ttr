@@ -24,7 +24,7 @@ struct Handler final : RuntimeClass<RuntimeClassFlags<ClassicCom>,IActivateAudio
 int wmain(int argc,wchar_t** argv){
  if(argc!=4&&argc!=5)return 1;
  DWORD pid=_wtoi(argv[1]);int seconds=_wtoi(argv[3]);
- if(!pid||seconds<1||seconds>210)return 1;
+ if(!pid||seconds<1||seconds>424)return 1;
  CHECK(CoInitializeEx(nullptr,COINIT_MULTITHREADED));
  auto h=Make<Handler>();
  AUDIOCLIENT_ACTIVATION_PARAMS params{};

@@ -60,7 +60,10 @@ def check(archive,units,proof):
         key=source.get('source') if source is not None else option.find('conditionFlags/flag').get('name')
         if key in catalog or not any(n.startswith(key+'/') for n in names):raise RuntimeError(key)
         catalog[key]=option.get('name')
-    if set(catalog)!=set(gates):raise RuntimeError('Unmapped choices '+str(set(catalog)^set(gates)))
+    checks_by_option=gates.copy()
+    if 'EasyPeasy' in catalog:
+        checks_by_option['EasyPeasy']=('pete-expression','pete-porch pete-reload pete-stock')
+    if set(catalog)!=set(checks_by_option):raise RuntimeError('Unmapped choices '+str(set(catalog)^set(checks_by_option)))
     digest=hashlib.sha256(archive.read_bytes()).hexdigest()
     if proof and proof.get('archive')!=digest:raise RuntimeError('Wrong gameplay archive')
     checks=dict(proof.get('checks',{}))
@@ -86,7 +89,7 @@ def check(archive,units,proof):
            '| Choice | Unit checks | Outstanding checks |','|---|---|---|']
     passed=0
     for key,label in catalog.items():
-        functions,live=gates[key]
+        functions,live=checks_by_option[key]
         missing=[t for t in functions.split() if units.get(t)!={'stage':'run','code':0}]
         pending=[]
         for name in live.split():

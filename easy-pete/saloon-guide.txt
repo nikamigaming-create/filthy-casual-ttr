@@ -1,0 +1,38 @@
+EZ-PZ | Saloon Nine
+A pool add-on for the tested Filthy Casuals TTR 1.2 setup
+
+Install with Mod Organizer 2 on the supported TTR 1.2 profile. This add-on
+requires your existing working Filthy Casuals pool installation with its
+locally prepared equipment and the standard xNVSE, JIP LN, JohnnyGuitar,
+SUP and kNVSE setup. Keep Pool Table Minigame.esp, Filthy Casual Pool.esp
+and Filthy Casual Pool Equipment.esp enabled. Give this mod priority over
+the pool module's DLL and Activate.txt and enable FCSaloonNine.esp.
+This archive contains no game files or third-party pool assets.
+
+Easy Peasy Robot is an optional layer. Check it and enable FCEasyPeasy.esp
+to use the weathered robot over the real Easy Pete. Leave it off for human
+Pete. Use only one robot layer, with this one taking precedence. Reinstall
+with Replace when changing selections. Keep your own pre-test save.
+
+Activate the table at the Prospector Saloon. Choose Play Easy Pete, Play Chet
+or Watch Pete vs Sunny for nine-ball. Play Sunny Smiles keeps her original
+eight-ball challenge. Guest games are friendly, with no stakes. The guest
+breaks. Hit the lowest ball first. A legal pot of the nine wins the rack.
+In Watch mode, stand clear and watch both players. The spectator cuts in
+the video are separate camera views. You keep control of your own view.
+
+Try midmorning with Sunny inside and Pete and Chet on their usual rounds.
+If a guest is busy with a quest, in dialogue or in combat, try later.
+Give them room to walk. Face the shooter if the animation pauses.
+In Easy Shot, brace the cue, hold left trigger, aim and squeeze and release
+right trigger. In manual mode, right trigger locks your aim. Stroke with
+your rear hand. B backs out of your stance and B again leaves the table.
+The Pool page also lets you pick an opponent for a new rack.
+
+On the porch, approach Pete in his chair and press A. Choose "Pete? I
+thought they scrapped you." to start the new branch. His usual dialogue
+is still available. The optional robot uses adult language.
+
+This is a development build. Physical headset acceptance is pending.
+The TTR setup has had intermittent loading and shutdown crashes in testing.
+Finish any save before quitting. Avoid saving during an active match.

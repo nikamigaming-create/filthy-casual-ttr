@@ -18,10 +18,12 @@ inline unsigned selected = 0;
 // Published by the native match tick. The Pip-Boy pauses that tick.
 inline std::atomic<unsigned> generation{}, pending{};
 inline std::atomic<int> currentMode{}, turn{}, shots{}, currentGame{};
+inline std::atomic<bool> seats{};
+inline std::atomic<int> guest{};
 inline std::atomic<int> pointsA{}, pointsB{}, ballOn{};
 inline int nextMode=1,nextGame=0,confirm=-1;
 inline std::atomic<int> sunnySkill{1}, sunnyWins{0};
-inline constexpr const char* opponents[]{"Practice","Sunny Smiles","Trick shots","Two players (local)"};
+inline constexpr const char* opponents[]{"Practice","Sunny Smiles","Trick shots","Two players (local)","Easy Pete","Chet","Watch Pete vs Sunny"};
 inline constexpr const char* games[]{"Eight-ball","Nine-ball","Six-red snooker"};
 inline constexpr const char* skills[]{"ROOKIE","REGULAR","SHARK"};
 inline constexpr unsigned EndRack=31, ActionBits=5;
@@ -50,7 +52,7 @@ inline bool view(unsigned command, int row, int direction, fc_settings::View* ou
     constexpr int Rows=6+Count;
     if (command == DeviceOpen) {
         selected=0; confirm=-1;
-        nextMode=std::clamp(currentMode.load(),1,4); nextGame=currentGame.load();
+        nextMode=guest.load()?guest.load()-8:std::clamp(currentMode.load(),1,4); nextGame=currentGame.load();
     }
     if (command == DeviceMove) {
         selected=(selected+(direction<0?Rows-1:1))%Rows; confirm=-1;
@@ -59,8 +61,12 @@ inline bool view(unsigned command, int row, int direction, fc_settings::View* ou
     if (adjust && row>=0 && row<Rows) {
         selected = unsigned(row);
         if(row!=confirm || command!=DeviceSelect) confirm=-1;
-        if(row==1) nextGame=(nextGame+(direction<0?2:1))%3;
-        if(row==2) nextMode=1+(nextMode-1+(direction<0?3:1))%4;
+        if(row==1 && nextMode<=4) nextGame=(nextGame+(direction<0?2:1))%3;
+        if(row==2){
+            int count=seats.load()?7:4;
+            nextMode=1+(nextMode-1+(direction<0?count-1:1))%count;
+            if(nextMode>=5)nextGame=1;
+        }
         if((row==3||row==4)&&command==DeviceSelect){
             if(confirm==row){
                 const unsigned action=row==4?EndRack:unsigned(nextMode+nextGame*8);
@@ -93,15 +99,21 @@ inline bool view(unsigned command, int row, int direction, fc_settings::View* ou
         constexpr const char* on[]{"","red","colour","","","","","yellow","green","brown","blue","pink","black"};
         snprintf(status,sizeof(status),"%d - %d / %s on",pointsA.load(),pointsB.load(),on[std::clamp(ballOn.load(),1,12)]);
     }else snprintf(status,sizeof(status),"%s / %d shots",games[game],shots.load());
-    line(0,mode==2&&turn?"Sunny's turn":mode==4&&turn?"Player 2's turn":"Your turn",status,
+    const int matchup=guest.load();
+    const char* who=matchup==15?(turn?"Sunny's turn":"Pete's turn"):
+        matchup?(turn?(matchup==14?"Chet's turn":"Pete's turn"):"Your turn"):
+        mode==2&&turn?"Sunny's turn":mode==4&&turn?"Player 2's turn":"Your turn";
+    line(0,who,status,
+         matchup==15?"Spectating Pete vs Sunny. Stay clear of the players. B leaves the table.":
          "Touch the cue with your left hand and hold its trigger. B unlocks aim, leaves stance, then leaves pool.",Unavailable);
-    line(1,"Next game",games[nextGame],"Choose rules for the next rack.",Number);
-    line(2,"Play with",opponents[nextMode-1],"Choose who plays in the next rack. Sunny must be in the saloon.",Number);
+    line(1,"Next game",games[nextGame],nextMode>4?"Guest matches use nine-ball. Change Play with for other rules.":"Choose rules for the next rack.",nextMode>4?Unavailable:Number);
+    line(2,"Play with",opponents[nextMode-1],nextMode>4?"Choose an opponent or watch from the rail. B ends the match.":"Choose who plays in the next rack. Sunny must be in the saloon.",Number);
     line(3,"Start new rack",confirm==3?"Confirm":"Rack",
          "Ends this rack and starts the selected game. Select twice to confirm.",Action);
     line(4,"End match",confirm==4?"Confirm":"Leave",
          "Return to the saloon and release the cue controls. Select twice to confirm.",Action);
-    line(5,"Sunny skill",skills[std::clamp(sunnySkill.load(),0,2)],
+    line(5,nextMode>4?"Guest skill":"Sunny skill",skills[std::clamp(sunnySkill.load(),0,2)],
+         nextMode>4?"Sets the difficulty for the next guest rack. Guest games are friendly and have no stakes.":
          "Next rack: Rookie 50, Regular 150, Shark 350 caps. Win her matching cue.",Number);
     for (int i = 0; i < Count; ++i) {
         auto& item = output->rows[6+i];

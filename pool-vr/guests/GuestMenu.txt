@@ -1,0 +1,18 @@
+int button
+begin function {button}
+    if eval PlayerRef.AuxVarGetFlt "*_FC_PoolActive"
+        return
+    endif
+    if eval button < 0 || button >= 7
+        return
+    endif
+    if eval button <= 3
+        Call (CompileScript "FilthyCasualPool/ChooseMode.txt") button
+    elseif eval button == 4
+        PlayerRef.AuxVarSetFlt "*_FC_PoolRequest" 13
+    elseif eval button == 5
+        PlayerRef.AuxVarSetFlt "*_FC_PoolRequest" 14
+    elseif eval button == 6
+        PlayerRef.AuxVarSetFlt "*_FC_PoolRequest" 15
+    endif
+end

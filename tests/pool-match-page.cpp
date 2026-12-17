@@ -54,6 +54,25 @@ int main() {
     assert(open(DeviceSelect,4) && !pending);
     assert(open(DeviceSelect,4) && pending.exchange(0)==((21u<<ActionBits)|EndRack));
     assert(open(DeviceClose));
+    seats=true;
+    for(int id:{13,14,15}){
+        guest=id;turn=1;currentGame=1;currentMode=4;
+        assert(open(DeviceOpen));
+        assert(!strcmp(page.rows[2].value,opponents[id-9]));
+        assert(!strcmp(page.rows[0].label,id==15?"Sunny's turn":id==14?"Chet's turn":"Pete's turn"));
+        assert(open(DeviceAdjust,1,1)&&nextGame==1);
+        turn=0;
+        assert(open(DeviceRead)&&!strcmp(page.rows[0].label,id==15?"Pete's turn":"Your turn"));
+        assert(open(DeviceSelect,3)&&!pending);
+        assert(open(DeviceSelect,3)&&pending.exchange(0)==((21u<<ActionBits)|unsigned(id)));
+        assert(open(DeviceClose));
+    }
+    guest=0;currentMode=4;currentGame=2;
+    assert(open(DeviceOpen)&&open(DeviceAdjust,2,1)&&nextMode==5&&nextGame==1);
+    assert(open(DeviceAdjust,2,1)&&nextMode==6);
+    assert(open(DeviceAdjust,2,1)&&nextMode==7);
+    assert(open(DeviceAdjust,2,1)&&nextMode==1);
+    assert(open(DeviceClose));
     generation=0;
     assert(!open(DeviceRead));
     puts("PASS match-gated pool page, mode selection, pagination and rack/leave confirmation");

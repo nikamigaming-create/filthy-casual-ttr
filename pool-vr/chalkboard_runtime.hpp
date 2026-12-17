@@ -1,9 +1,12 @@
 #pragma once
 #include "chalkboard.hpp"
+#include "guests/slate.hpp"
 #include "equipment_adapter.hpp"
 namespace pool_chalkboard {
 constexpr unsigned Count=chalkboard::Players*chalkboard::Limit+chalkboard::ManualLimit;
-inline chalkboard::Board board[2];
+inline chalkboard::Board board[3];
+inline unsigned guestPage=0;
+inline bool guestActive=false,guestRobot=false,guestLabel=false;
 inline unsigned page=0,painted=0;inline void* anchor=nullptr;
 inline void* segments[Count]{},*names[4]{};
 inline bool available=false;inline ULONGLONG retry=0;
@@ -17,8 +20,17 @@ struct Tip {
 };
 inline Tip tips[2]{};
 inline void resetScene(){scene::release(anchor);anchor=nullptr;available=false;painted=0;retry=0;for(auto& t:tips)t={};}
-inline void reset(){resetScene();page=0;for(auto& b:board)b={};}
-inline void select(unsigned mode){if(mode==2||mode==4){unsigned p=mode==4;if(page!=p){page=p;painted=0;for(auto& tip:tips)tip={};}}}
+inline void reset(){resetScene();page=guestPage=0;guestActive=false;for(auto& b:board)b={};}
+inline void select(unsigned mode){
+ if(mode!=2&&mode!=4)return;
+ unsigned p=mode==2?0:guestActive?2:1;
+ if(page!=p){page=p;painted=0;for(auto& tip:tips)tip={};}
+}
+inline void guestRack(unsigned mode,bool robot){
+ guestPage=mode;guestActive=true;
+ board[2]={};guestRobot=robot;guestLabel=false;
+ painted=0;select(4);
+}
 inline void scored(unsigned mode,unsigned winner){if((mode==2||mode==4)&&winner<2){select(mode);board[page].score(winner);}}
 inline bool bind(void* root){
  if(!root)return false;
@@ -35,7 +47,22 @@ inline void hide(void* p,bool h){auto& f=scene::field<unsigned>(p,0x30);if(h)f|=
 inline scene::Vec slate(float x,float y,float depth=0){return {-depth,-x,y};}
 inline void redraw(){
  auto& b=board[page];if(!available||painted==b.serial)return;
- for(unsigned i=0;i<4;i++)hide(names[i],i/2!=page);
+ auto title=scene::find(anchor,"FCEP_SaloonNames");
+ guestLabel=false;
+ if(title){
+  auto idx=saloon_slate::choice(guestPage,guestRobot);
+  for(unsigned i=0;i<saloon_slate::count;++i){
+   if(auto n=scene::find(title,saloon_slate::names[i])){
+    bool draw=page==2&&i==idx;
+    hide(n,!draw);guestLabel|=draw;
+   }
+  }
+ }
+ for(unsigned i=0;i<4;i++){
+  bool visible=page==2?i/2==1:i/2==page;
+  if(guestLabel)visible=i==(guestPage==15?1u:0u);
+  hide(names[i],!visible);
+ }
  const auto boardPose=scene::world(anchor);
  for(unsigned i=0;i<Count;i++){
   const auto& m=b.marks[i];auto n=segments[i];
