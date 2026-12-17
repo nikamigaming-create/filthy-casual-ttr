@@ -196,6 +196,18 @@ void stop(void* a,int reason){
     rack.ended=true;set(a,"vrEnd",1);
 }
 Approach& approach(){return rack.mode?static_cast<Approach&>(rack):regular;}
+float bodyMargin(void* a){
+    if(rack.mode&&rack.shooter==Pete&&banter[0])return 28.f;
+    if(auto opp=form(a,"opponentRef");opp&&opp->id==0x104C80&&banter[0])return 28.f;
+    return 22.f;
+}
+rail::TableBox tableBox(void* a){
+    auto root=scene::root(form(a,"table"));
+    if(!root)return {};
+    auto t=scene::world(root);
+    float yaw=std::atan2(t.r[0][1],t.r[0][0]);
+    return {{t.p.x,t.p.y},std::cos(yaw),std::sin(yaw),t.scale,bodyMargin(a)};
+}
 bool hasFloor(rail::Pt p,float whiteZ){
     // JIP range is measured from impact to segment endpoint. End the
     // downward check 20 game units beneath this table's measured floor.
@@ -236,7 +248,7 @@ bool replan(void* a,float dt){
         if(step.noMotion>.48f||num(a,"routeStall")>2.35){
             auto floor=[&](rail::Pt q){return hasFloor(q,float(num(a,"actorCueZ")));};
             if(step.detours<2&&distance>80&&
-               rail::around(step.path,{p.x,p.y},step.path.leg?step.path.goal:dest,step.detours,floor)){
+               rail::around(step.path,{p.x,p.y},step.path.leg?step.path.goal:dest,step.detours,floor,tableBox(a))){
                 ++step.detours;
                 travel(step.path.corner);
                 return false;
@@ -258,7 +270,7 @@ bool stance(void* a,scene::Vec& mark,scene::Vec white,scene::Vec axis,float reac
     auto floor=[&](rail::Pt p){return hasFloor(p,white.z);};
     rail::Pt p{};
     if(!rail::choose(p,{white.x,white.y},{axis.x,axis.y},reach,
-                   std::clamp(float(num(a,"actorApproachExtra")),0.f,20.f),step.blocked,step.age,floor)){
+                   std::clamp(float(num(a,"actorApproachExtra")),0.f,20.f),step.blocked,step.age,floor,tableBox(a))){
         if(rack.mode){
             event("no-footing",rack.shooter,reach);
             stop(a,10);

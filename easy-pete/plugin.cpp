@@ -14,7 +14,8 @@ namespace pete {
 using namespace scene;
 using std::string_view;
 bool active=false, inGame=false;
-ULONGLONG retry=0;
+ULONGLONG retry=0, settleUntil=0;
+void* lastRoot=nullptr;
 std::filesystem::path trace;
 unsigned frames=0;
 Performance motion;
@@ -105,6 +106,15 @@ Transform bend(Transform pose,float pitch,float roll){
 }
 void perform(void* root){
     auto now=GetTickCount64();
+    // Wait briefly after a fresh 3D root appears (e.g. MoveTo across cells)
+    // so Gamebryo finishes scenegraph/fade-node setup before AttachModel + reparenting.
+    if(root!=lastRoot){
+        lastRoot=root;
+        ready=false;
+        settleUntil=now+600;
+        return;
+    }
+    if(now<settleUntil)return;
     // Loading a cell may yield either a fresh skeleton or one with the JIP
     // model already loaded at its anchor. Bind both, only once per skeleton.
     auto head=find(root,"FCEP_Head");
@@ -198,13 +208,18 @@ end)");
     if(m->type==PreLoadGame || m->type==ExitMenu || exitToDesktop(m->type)){
         inGame=false;
         retry=0;
+        settleUntil=0;
+        lastRoot=nullptr;
+        ready=false;
         motion={};
         previousLine=0;
     }
     if(m->type==PostLoadGame || m->type==NewGame)
         inGame=m->type==NewGame || m->data!=nullptr;
-    if(active && inGame && m->type==MainLoop)
+    if(active && inGame && m->type==MainLoop){
         if(auto root=actorRoot())perform(root);
+        else{lastRoot=nullptr;ready=false;}
+    }
 }
 }
 extern "C" bool __cdecl NVSEPlugin_Query(const NVSE* nvse,PluginInfo* info){

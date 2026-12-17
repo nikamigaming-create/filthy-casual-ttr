@@ -633,11 +633,20 @@ void __cdecl update(Form*,void* params){
     float lateral=offset.x*axis.y-offset.y*axis.x,reach=offset.x*axis.x+offset.y*axis.y;
     int xi=0,di=0;
     bool fits=rail::fit(reach,lateral,ratio,xi,di);
-    if(!fits||(!saloonFloor&&(reach<50||reach>180||lateral<-30||lateral>30))){
+    const rail::TableBox tbox{{t.p.x,t.p.y},cs,sn,t.scale,saloonFloor?league::bodyMargin(a):22.f};
+    const float rawClear=tbox.clearance({actorFrame.p.x,actorFrame.p.y});
+    scene::Vec aligned=actorFrame.p;
+    if(fits){
+     float rd=reach-(50+5*di),rx=lateral-(-30+5*xi);
+     aligned=actorFrame.p+(axis*rd+scene::Vec{axis.y,-axis.x,0}*rx)*ratio;
+    }
+    const float alignedClear=tbox.clearance({aligned.x,aligned.y});
+    const bool clearOfRail=tbox.outside({actorFrame.p.x,actorFrame.p.y})&&tbox.outside({aligned.x,aligned.y});
+    if(!fits||!clearOfRail||(!saloonFloor&&(reach<50||reach>180||lateral<-30||lateral>30))){
      // The travel package can stop within its arrival radius on the wrong
-     // side of the marker. Replan a new stand point instead of ending the game.
+     // side of the marker or inside the table rail envelope. Replan instead.
      const unsigned attempts=unsigned(num(a,"actorStanceRetries"));
-     log("Sunny approach rejected: reach=%.2f lateral=%.2f; retry=%u",reach,lateral,attempts);
+     log("Sunny approach rejected: reach=%.2f lateral=%.2f clear=%.2f/%.2f; retry=%u",reach,lateral,rawClear,alignedClear,attempts);
      if(saloonFloor){
       if(attempts>=6){
        if(guestRack)league::stop(a,10);
@@ -647,7 +656,7 @@ void __cdecl update(Form*,void* params){
       auto& r=league::approach();
       r.blocked.block({float(num(a,"actorX")),float(num(a,"actorY"))},r.age,15.f);
       r.blocked.block({actorFrame.p.x,actorFrame.p.y},r.age,26.f);
-      if(reach<50)set(a,"actorApproachExtra",20.f);
+      if(reach<50||!clearOfRail)set(a,"actorApproachExtra",20.f);
      }else if(attempts>=3){set(a,"vrEnd",1);return;}
      set(a,"actorStanceRetries",attempts+1);
      set(a,"actorPositioned",0);set(a,"actorSettled",0);set(a,"actorAligned",0);
@@ -655,8 +664,7 @@ void __cdecl update(Form*,void* params){
     }
     auto idle=idleBank[di*13+xi];
     if(idle){
-     float rd=reach-(50+5*di),rx=lateral-(-30+5*xi);auto p=scene::world(actorRoot).p;
-     auto aligned=p+(axis*rd+scene::Vec{axis.y,-axis.x,0}*rx)*ratio;
+     auto p=actorFrame.p;
      set(a,"actorGridD",50+5*di);set(a,"actorGridX",-30+5*xi);
      set(a,"actorAlignX",aligned.x);set(a,"actorAlignY",aligned.y);set(a,"actorAlignZ",p.z);
      setForm(a,"actorIdle",idle);set(a,"actorIdleChosen",1);set(a,"actorStanceRetries",0);set(a,"actorPoseReach",reach);set(a,"actorPoseLateral",lateral);

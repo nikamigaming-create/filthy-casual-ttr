@@ -5,6 +5,20 @@
 
 namespace rail {
 struct Pt {float x,y;};
+struct TableBox {
+    Pt center{};
+    float cs=1.f,sn=0.f,scale=0.f,margin=0.f;
+    float clearance(Pt p)const{
+        if(scale<=0.f)return 1e6f;
+        const float dx=p.x-center.x,dy=p.y-center.y;
+        const float lx=(dx*cs-dy*sn)/scale;
+        const float ly=(dx*sn+dy*cs)/scale;
+        return std::max(std::abs(lx)-115.f,std::abs(ly)-62.f);
+    }
+    bool outside(Pt p)const{
+        return scale<=0.f||clearance(p)>=margin;
+    }
+};
 // Use the nearest *existing* animation. At an edge the error can be
 // mostly lateral and still fit within a normal half-cell diagonal.
 inline bool fit(float reach,float lateral,float scale,int& xi,int& di){
@@ -33,12 +47,13 @@ struct Passage {
     unsigned leg=0;
 };
 template<class Floor>
-bool around(Passage& route,Pt feet,Pt goal,unsigned attempt,Floor supported){
+bool around(Passage& route,Pt feet,Pt goal,unsigned attempt,Floor supported,TableBox table={}){
     const bool east=feet.x>270.f;
     if(!(east?goal.x<146.f:feet.x<146.f&&goal.x>270.f))return false;
     if(feet.y> -35.f||feet.y< -301.f)return false;
     const bool north=(feet.y+goal.y>-336.f)!=(attempt%2!=0);
     auto good=[&](Pt p){
+        if(!table.outside(p))return false;
         for(auto d:{Pt{},Pt{12,0},Pt{-12,0},Pt{0,12},Pt{0,-12}})
             if(!supported({p.x+d.x,p.y+d.y}))return false;
         return true;
@@ -60,7 +75,7 @@ bool around(Passage& route,Pt feet,Pt goal,unsigned attempt,Floor supported){
 // still has to reach one. Ground samples never authorize a stroke by themselves.
 template<class Floor>
 bool choose(Pt& p,Pt white,Pt direction,float base,float extra,
-            Memory const& obstacles,float now,Floor supported){
+            Memory const& obstacles,float now,Floor supported,TableBox table={}){
     int inspected=0;
     // Travel may settle up to 29 units short. Start at least 82 units
     // back so the shortest (50 unit) pose also fits a 1.00-scale actor.
@@ -71,6 +86,7 @@ bool choose(Pt& p,Pt white,Pt direction,float base,float extra,
         for(float across:{0.f,16.f,-16.f,24.f,-24.f}){
             Pt target={white.x-along*direction.x+across*direction.y,
                        white.y-along*direction.y-across*direction.x};
+            if(!table.outside(target))continue;
             if(!obstacles.avoids(target,now))continue;
             if(++inspected>28)return false;
             bool clear=true;

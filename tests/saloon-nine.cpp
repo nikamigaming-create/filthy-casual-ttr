@@ -51,6 +51,20 @@ int main(){
     assert(!rail::fit(152.40f,33.26f,1,xi,di));
     assert(!rail::fit(151.19f,33.26f,1/.95f,xi,di));
     assert(rail::fit(180,-30,1,xi,di)&&xi==0&&di==26);
+    // Oracle O1: TableBox exclusion prevents any human or EZ-PZ robot stance inside the 115x62 rail + body radius.
+    const rail::TableBox humanBox{{0.f,0.f},1.f,0.f,1.f,22.f};
+    const rail::TableBox robotBox{{0.f,0.f},1.f,0.f,1.f,28.f};
+    assert(!humanBox.outside({0.f,0.f})&&!humanBox.outside({115.f,0.f})&&!humanBox.outside({136.f,0.f}));
+    assert(humanBox.outside({137.5f,0.f})&&!robotBox.outside({137.5f,0.f})&&robotBox.outside({143.5f,0.f}));
+    // Mid-table cue ball shooting along +X: base=80 would place feet inside the table if not pushed out.
+    busy={};
+    assert(rail::choose(p,{0.f,0.f},{1.f,0.f},80.f,0.f,busy,0.f,clear,humanBox));
+    assert(humanBox.outside(p)&&humanBox.clearance(p)>=22.f);
+    assert(rail::choose(p,{0.f,0.f},{1.f,0.f},80.f,0.f,busy,0.f,clear,robotBox));
+    assert(robotBox.outside(p)&&robotBox.clearance(p)>=28.f);
+    // Mid-table diagonal shot: ensure EZ-PZ never clips a corner or long rail.
+    assert(rail::choose(p,{20.f,10.f},{.7071f,.7071f},70.f,0.f,busy,0.f,clear,robotBox));
+    assert(robotBox.outside(p)&&robotBox.clearance(p)>=28.f);
     }
     assert(saloon_slate::choice(13,false)==1&&saloon_slate::choice(13,true)==3);
     assert(saloon_slate::choice(14,false)==4&&saloon_slate::choice(14,true)==4);
