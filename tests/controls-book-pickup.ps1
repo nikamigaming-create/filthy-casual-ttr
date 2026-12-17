@@ -64,8 +64,8 @@ function PickupBook([string]$Ref){
   # Lean over the near edge. The book can slide to the far side of the
   # tray. A stationary seated left shoulder cannot reach across the table.
   $book=Target $Ref
-  $leanX=[math]::Clamp($book.tracking[0]-.09,-.15,.26)
-  $leanZ=[math]::Clamp($book.tracking[2]+.44,-.30,0)
+  $leanX=[math]::Max(-.15,[math]::Min(.26,$book.tracking[0]-.09))
+  $leanZ=[math]::Max(-.30,[math]::Min(0,$book.tracking[2]+.44))
   Send-XR ('head to {0:F4} .89 {1:F4} 0 -48 0 1000' -f $leanX,$leanZ)
   Start-Sleep -Milliseconds 1350
  }
@@ -171,7 +171,7 @@ if($privateQA){
    if($next.ok -and [Math]::Abs($clearance-$nextGap) -lt .012 -and $next.coverUp -gt .97){break}
    continue
   }
-  $adjust=[math]::Clamp((.096-$clearance)*.72,-.065,.08)
+  $adjust=[math]::Max(-.065,[math]::Min(.08,(.096-$clearance)*.72))
   MoveBook $id @($aimX,($shape.tracking[1]+$adjust),$aimZ) $side
  }
 }else{
