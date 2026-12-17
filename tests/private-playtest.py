@@ -625,7 +625,7 @@ end
             time.sleep(9)
             # tasklist /m omits WOW64 DLLs on this host. Query the already
             # validated game PID and report only its two relevant module names.
-            modules=subprocess.check_output(['pwsh','-NoProfile','-NonInteractive','-Command',
+            modules=subprocess.check_output([shutil.which('pwsh') or 'powershell','-NoProfile','-NonInteractive','-Command',
                 f"(Get-Process -Id {int(pid)}).Modules.ModuleName | Where-Object {{$_ -in 'TTWVR.dll','SeatedControls.dll'}}"],
                 text=True,creationflags=subprocess.CREATE_NO_WINDOW).lower().splitlines()
             if 'ttwvr.dll' not in modules or ('seatedcontrols.dll' in modules)==menu_baseline:
@@ -858,7 +858,7 @@ end
                     window=stereo_window.sample(session,xr,pid,case+'-stereo',32,10)
                 try:
                     with window:
-                        result=subprocess.run(['pwsh','-NoProfile','-NonInteractive','-File',str(root/'tests'/(case+'.ps1'))],
+                        result=subprocess.run([shutil.which('pwsh') or 'powershell','-NoProfile','-NonInteractive','-File',str(root/'tests'/(case+'.ps1'))],
                             env=env,capture_output=True,text=True,errors='replace',timeout=220,creationflags=subprocess.CREATE_NO_WINDOW)
                 except subprocess.TimeoutExpired:
                     print('Case',case,'timeout',flush=True)
@@ -2371,7 +2371,7 @@ end
                     xr('input clear','head pose 0 1.12 0 0 -15 0','hand l grip pose -.2 .84 -.32 0 30 -16','hand r grip pose .2 .84 -.32 0 30 16')
                     (session/'bighorner-state.json').unlink(missing_ok=True)
                     if name=='Buttercup':
-                        result=subprocess.run(['pwsh','-NoProfile','-NonInteractive','-File',str(root/'tests/buttercup-call.ps1')],
+                        result=subprocess.run([shutil.which('pwsh') or 'powershell','-NoProfile','-NonInteractive','-File',str(root/'tests/buttercup-call.ps1')],
                             env=dict(os.environ,FC_PRIVATE_REGRESSION='1',FC_QA_PROFILE_SAVES=str(profile/'saves')),capture_output=True,text=True,errors='replace',timeout=60,creationflags=subprocess.CREATE_NO_WINDOW)
                         print('Buttercup UI',result.returncode,result.stdout[-300:],result.stderr[-380:])
                         if result.returncode:raise RuntimeError('Buttercup menu failed')
