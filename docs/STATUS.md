@@ -1,3 +1,44 @@
+## December 17 | Nine Oracles full-suite live sweep & pool rail-clearance fix
+
+Enforced hard outer-rail + actor-body clearance (`rail::TableBox`: 22 u human,
+28 u EZ-PZ barrel) in `pool-vr/guests/footing.hpp`, `runtime.hpp`, and
+`pool-vr/plugin.cpp`, plus adversarial O1 tests in `tests/saloon-nine.cpp` and
+a 600 ms cell-entry settle guard in `easy-pete/plugin.cpp`. Repackaged
+`outputs/EZ-PZ-Saloon-Nine.zip` (`32DC44DC...`) and
+`outputs/Saloon-Nine-Core.zip` (`BDD3FBEC...`); `tests/saloon-package.py`
+passed (47/110 files, 26 voice/LIP pairs). Hardened `tests/usvfs_launch.py`
+(`CREATE_NO_WINDOW` + parent-exit cleanup), `tests/private-playtest.py`
+(`powershell.exe` fallback when `pwsh` is absent), and
+`tests/controls-book-pickup.ps1` (PowerShell 5.1 `[math]::Max`/`Min`).
+
+Executed full live VR simulator sweep directly via `tests/usvfs_launch.py`:
+- **Clean `0x0` full passes:** `easy-pete porch`, `house` (cold build +
+  restart), `flight` (Vertibird 4,847 cockpit frames, 0 resets / 7,589
+  samples, 2.03/3.65 cm palm error, 2 crew), `book` (`book-contacts` 21,
+  0 overlap / 1,186 frames + `controls-book-pickup` 31), `rim-view` (Roadster
+  402 stereo frames, 0 repeated, 2.77/0.18 cm palm, 12.82/9.92/8.45 cm
+  clearances), `orders`, `guards` (4 followers recalled <=176 u, 3 guards
+  hired/posted/retained), `mounts` (all 6 creatures 2.04–2.26 cm palm error),
+  `challenge` (Deathclaw), `stroke` (tracked player pool stroke + Sunny
+  opener/reply, 28.4–41.8 cm forearm clearance), `arcade-24` (all 3 bikes +
+  Truck + Van, 5,400 samples, 0 resets), `parity` (6 tabs / 49 rows), and
+  `pages-view` (238 stereo frames, 58 assertions).
+- **Gameplay passes (pre-existing `0xC0000005` on exit):** `headset-smoke`,
+  `comfort` (49), `menus` (137), `input` (99), `center-cap` (32),
+  `native-consume` (7), `eyebot` (17, mean 0.33 ms), `glass` (12), `recipes`,
+  `lamp-15m` (36, all 4 shadow samples), `vault` (`11.81 u` round trip),
+  `road-view`, `pool` (9-ball + 8-ball + Shark cue), `support` (178 KB log),
+  `wheel-view` (384 stereo frames), `empty` (14), `arcade-17` (7/7),
+  `native-17` (7/7), `native-24` (5/5, 5,670 samples, 0 resets). Human Pete
+  Saloon Nine ran 3 live shots staying +46.2 to +71.0 u outside the rail.
+- **Open failures caught for follow-up:** (1) EZ-PZ saloon entry hits 32-bit
+  FNV `MemoryHeap` (`0xC0000005` at `FalloutNV.exe+0x6AA60A`/`0x6A9A41`)
+  before `bind()`; (2) `bottle-handoff` 35/36 (`000151A1` replacement pose
+  `0.926` u vs `0.75` u limit); (3) `buttercup` had 1 of 4 hooves lifted at
+  rest (`[1, 1, 1, 0]`, clean `0x0` exit); (4) 2 of 56 vehicle fleet runs
+  failed (`Deathcar` crew/exit in arcade, `Firetruck` handling/contacts in
+  native — both passed in the other mode). No physical headset acceptance yet.
+
 ## December 17 | Direct USVFS launcher & live simulator verification
 
 Added `tests/usvfs_launch.py` and wired automatic fallback into
