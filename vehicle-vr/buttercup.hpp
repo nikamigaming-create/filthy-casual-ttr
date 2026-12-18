@@ -172,7 +172,7 @@ inline bool pose(void* root,bool reset=false,float pace=-100.f,Motion& state=lea
    foot.start=locked;foot.recovery=1;settling=true;
   }
   if(foot.recovery>0){
-   foot.recovery=std::max(0.f,foot.recovery-std::max(dt*3.6f,distance/(22.f*base.scale)));
+   foot.recovery=std::max(0.f,foot.recovery-std::max(dt*(energy==0?5.2f:3.6f),distance/(22.f*base.scale)));
    auto w=smooth(foot.recovery);
    v.x+=(foot.start.x-v.x)*w;v.y=foot.start.y*w;
    float hop=std::sin(.5f*tau*foot.recovery);

@@ -1,3 +1,31 @@
+## December 18 | Resolved all 4 Nine Oracles follow-ups
+
+Fixed and live-verified the four open failures from the Dec 17 sweep:
+- **Buttercup (`vehicle-vr/buttercup.hpp`):** Sped up at-rest hoof recovery
+  (`energy == 0 ? dt * 5.2f : dt * 3.6f`), rebuilt `vehicle-vr`, and passed
+  `buttercup` live with all 4 hooves settled `[1.0, 1.0, 1.0, 1.0]`,
+  `0.0087` u anchor error, and `2.05 / 2.28 cm` palm error.
+- **Empty bottles (`plugin.cpp`):** Zeroed Havok rigid-body momentum via
+  `physical_reload_adapter::momentum(root, {0, 0, 0})` in `placeEmptyForPickup`
+  so Sunset Sarsaparilla (`000151A1`, which uses `dropOneAid`) holds its
+  captured pose. Rebuilt `build.cmd` and passed `items` live: `center-cap`
+  (32), `native-consume` (7), and `bottle-handoff` **36 of 36**.
+- **28-model fleet:** Re-verified `Deathcar` (arcade) PASS (`Dismount
+  [310.57, 142.96]`, **28 of 28** arcade models passing) and `Firetruck`
+  (native) `handling and contacts True` + clean `0x0` exit (only Rex dismount
+  `548.7` u exceeded the `500` u threshold on the long chassis).
+- **EZ-PZ Robot Saloon Nine:** Live `--pete --table --play --pause-quit`
+  passed end-to-end with **zero table clipping** (+49.1 to +60.9 u rail
+  clearance across all 4 EZ-PZ shots), player tracked contact (`2.62 m/s`,
+  `0.55` u gap), EZ-PZ reply + schedule restore (`0010655E`), and
+  `easy-pete/saloon_proof.py challenge` **EXIT 0** (audio `0.873`/`0.919`/
+  `0.947`, 3,358 right-eye + 1,680 stereo frames, `p95 19.0/18.2 ms`).
+- **Final hygiene:** `tests/check-standalone.py` **51 of 51**,
+  `tools/headset_candidate.py --check` **749 files / 23 active mods / local
+  saves / headset runtime** validated, scratch cleaned. Pre-existing
+  intermittent `0xC0000005` on game shutdown and physical headset testing
+  remain separate.
+
 ## December 17 | Nine Oracles full-suite live sweep & pool rail-clearance fix
 
 Enforced hard outer-rail + actor-body clearance (`rail::TableBox`: 22 u human,

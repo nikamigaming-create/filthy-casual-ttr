@@ -809,6 +809,7 @@ namespace {
   if(!place||number(place,ref,bits(replacement.p.x),bits(replacement.p.y),bits(replacement.p.z),bits(ax),bits(ay),bits(az))!=1)return false;
   root=scene::root(ref);
   if(!root)return false;
+  physical_reload_adapter::momentum(root,{0,0,0});
   const auto actual=scene::world(root);
   const auto error=scene::distance(actual.p,replacement.p);
   float angular=0;
