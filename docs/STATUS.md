@@ -1,3 +1,30 @@
+## December 18 | Refreshed `FC Headset Test` slot + final clean `0x0` passes
+
+Refreshed `FC Headset Test` via `tools/headset_candidate.py --refresh` with
+all freshly compiled and fixed DLLs (`SeatedControls.dll`,
+`FilthyCasualVehicles.dll`, `FilthyCasualPool.dll`, `FilthyFieldComfort.dll`,
+`FilthyCasualNativeSettings.dll`, `FilthyCasualEnclave.dll`,
+`SeatedInput.dll`, `FilthyCasualVehiclesInput.dll`) and validated all 749
+files, 23 active mods, local saves (`FC_Stocked`), and Virtual Desktop OpenXR
+runtime. Additional live clean `0x0` passes on today's builds:
+- **`--headset-smoke --qa-only --review` on refreshed `FC Headset Test` (PID
+  42936):** loaded all 12 modules and 13 ESPs, verified Quick (9 rows, 20
+  stereo frames), Aid (3 pages, 20 stereo frames, clean dismiss), `FC_Stocked`
+  unchanged, `Scenario completed True`, and **`Game exit 0x00000000
+  clean=True`**.
+- **`field` (`field-roundtrip`):** 57 of 57 assertions, game-thread callback
+  `0.025 ms` idle / `0.009 ms` Gear (`p95 0.031 / 0.012 ms`), **`Game exit
+  0x00000000 clean=True`**.
+- **Saloon Nine vs Chet (`--chet --table --play --manual --board
+  --pause-quit`):** 5 Chet shots (+55.1 to +60.9 u rail clear), tracked manual
+  player cue contact, `saloon_proof.py challenge` **EXIT 0** (audio `0.949`/
+  `0.922`/`0.791`, 3,361 right-eye + 1,681 stereo frames, `p95 17.8/18.6 ms`),
+  and **`Game exit 0x00000000 clean=True`**.
+
+Remaining items outside this single-client simulator pass: physical headset
+comfort/readability, two-game multiplayer, Jean Plane live rerun, Heavy Throws
+live rerun, and the pre-existing intermittent `0xC0000005` on some exits.
+
 ## December 18 | Resolved all 4 Nine Oracles follow-ups
 
 Fixed and live-verified the four open failures from the Dec 17 sweep:
