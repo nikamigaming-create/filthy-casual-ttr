@@ -100,8 +100,11 @@ static void checkLeafCutout(IDirect3DDevice9* d,IDirect3DSurface9* target,IDirec
 int wmain(int argc,wchar_t** argv) {
     if(argc!=2)return 2;
     auto module=LoadLibraryExW(argv[1],nullptr,DONT_RESOLVE_DLL_REFERENCES);
-    assert(module && build_adapter::identifyTTWVR(module)==build_adapter::TtrBuild::V120);
-    auto layout=ttr_rt::layout(build_adapter::TtrBuild::V120);
+    assert(module);
+    auto host=build_adapter::identifyTTWVR(module);
+    assert(build_adapter::fieldBuild(host)&&build_adapter::enableInventory120(module));
+    auto layout=ttr_rt::layout(host);
+    printf("Verified field adapter for TTWVR %s, lamp sampler %u\n",layout->version,layout->depthSampler);
     assert(ttr118_wrist_cone::install(module,*layout,nullptr));
     auto& source=ttr118_wrist_cone::composite;
     ID3DBlob *code=nullptr,*errors=nullptr;
@@ -109,6 +112,14 @@ int wmain(int argc,wchar_t** argv) {
                           D3DCOMPILE_OPTIMIZATION_LEVEL3,0,&code,&errors);
     if(errors){puts(static_cast<char*>(errors->GetBufferPointer()));errors->Release();}
     assert(SUCCEEDED(hr));
+    if(layout->meshDraw){
+        ID3DBlob* indoor=nullptr;
+        D3D_SHADER_MACRO flags[]={{"RT_INDOOR","1"},{nullptr,nullptr}};
+        errors=nullptr;
+        hr=D3DCompile(source.data(),source.size(),nullptr,flags,nullptr,"main","ps_3_0",D3DCOMPILE_OPTIMIZATION_LEVEL3,0,&indoor,&errors);
+        if(errors){puts(static_cast<char*>(errors->GetBufferPointer()));errors->Release();}
+        assert(SUCCEEDED(hr));indoor->Release();
+    }
     auto win=CreateWindowW(L"STATIC",L"RT composite test",WS_POPUP,0,0,8,8,nullptr,nullptr,GetModuleHandle(nullptr),nullptr);
     auto api=Direct3DCreate9(D3D_SDK_VERSION);
     D3DPRESENT_PARAMETERS pp{};pp.Windowed=TRUE;pp.SwapEffect=D3DSWAPEFFECT_DISCARD;pp.hDeviceWindow=win;
@@ -121,8 +132,8 @@ int wmain(int argc,wchar_t** argv) {
     IDirect3DSurface9 *target=nullptr,*cpu=nullptr;
     assert(SUCCEEDED(d->GetRenderTarget(0,&target)));
     assert(SUCCEEDED(d->CreateOffscreenPlainSurface(8,8,pp.BackBufferFormat,D3DPOOL_SYSTEMMEM,&cpu,nullptr)));
-    IDirect3DTexture9* textures[4]{};
-    for(unsigned i=0;i<4;++i){
+    IDirect3DTexture9* textures[5]{};
+    for(unsigned i=0;i<=layout->depthSampler;++i){
         assert(SUCCEEDED(d->CreateTexture(1,1,1,0,D3DFMT_A32B32G32R32F,D3DPOOL_MANAGED,&textures[i],nullptr)));
         d->SetTexture(i,textures[i]);
     }
@@ -142,8 +153,9 @@ int wmain(int argc,wchar_t** argv) {
     d->SetFVF(D3DFVF_XYZRHW|D3DFVF_TEX1);d->SetRenderState(D3DRS_CULLMODE,D3DCULL_NONE);
     const float triangle[][6]={{-.5f,-.5f,.5f,1,0,0},{15.5f,-.5f,.5f,1,2,0},{-.5f,15.5f,.5f,1,0,2}};
     texel(0,.4f,.4f,.4f,1);texel(1,.25f,1,0,0);
+    if(layout->meshDraw)texel(3,.25f,1,0,0);
     auto sample=[&](float nativeVisibility,float wristVisibility){
-        texel(2,0,0,nativeVisibility,0);texel(3,wristVisibility,0,0,1);
+        texel(2,0,0,nativeVisibility,0);texel(layout->depthSampler,wristVisibility,0,0,1);
         assert(SUCCEEDED(d->BeginScene()));
         assert(SUCCEEDED(d->DrawPrimitiveUP(D3DPT_TRIANGLELIST,1,triangle,sizeof triangle[0])));
         d->EndScene();assert(SUCCEEDED(d->GetRenderTargetData(target,cpu)));
@@ -161,7 +173,7 @@ int wmain(int argc,wchar_t** argv) {
     assert(nativeLit>nativeShadow+20);
     checkGround(d,target,cpu,&triangle[0][0]);
     checkLeafCutout(d,target,cpu);
-    for(unsigned i=0;i<4;++i){d->SetTexture(i,nullptr);textures[i]->Release();}
+    for(unsigned i=0;i<=layout->depthSampler;++i){d->SetTexture(i,nullptr);textures[i]->Release();}
     d->SetPixelShader(nullptr);shader->Release();cpu->Release();target->Release();
     d->Release();api->Release();DestroyWindow(win);FreeLibrary(module);
 }

@@ -20,12 +20,12 @@ ui=c.WinDLL('user32',use_last_error=True)
 ui.CreateDesktopW.restype=w.HANDLE
 layout=runpy.run_path(str(root/'tests/private-playtest.py'))
 
-def await_value(fn,seconds,reason):
+def await_value(fn,seconds,reason,interval=.1):
     end=time.monotonic()+seconds
     while time.monotonic()<end:
         result=fn()
         if result:return result
-        time.sleep(.1)
+        time.sleep(interval)
     raise RuntimeError(reason)
 
 class Client:
@@ -43,7 +43,7 @@ class Client:
             raise RuntimeError(f'Client {self.seat} exited')
         try:return json.loads((self.dir/file).read_bytes())
         except (ValueError,OSError):return {}
-    def send(self,text,file='game-command.txt'):
+    def send(self,text,file='game-command.txt',*,ack_timeout=10,ack_interval=.1):
         dst=self.dir/file
         tmp=dst.with_suffix('.tmp')
         if file=='command.txt':
@@ -56,7 +56,7 @@ class Client:
         await_value(lambda:not dst.exists(),6,'busy '+file)
         tmp.write_text(text+'\n')
         tmp.rename(dst)
-        await_value(lambda:not dst.exists(),10,'no acknowledgement '+file)
+        await_value(lambda:not dst.exists(),ack_timeout,'no acknowledgement '+file,ack_interval)
     def startup_report(self):
         # Read only windows belonging to our own child on its private desktop.
         # No focus changes, input, or dialog dismissal.

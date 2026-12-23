@@ -1,0 +1,21 @@
+ref fcItem
+ref fcStack
+short fcAllowed
+int fcHotkey
+begin function {fcItem,fcStack,fcAllowed,fcHotkey}
+ if eval !fcAllowed || !fcItem
+  return
+ endif
+ if eval !(player.HasPerk (GetFormFromMod "FCPlayableRaces.esp" "000852"))
+  return
+ endif
+ if eval (GetType fcItem) == (GetType PipBoyGlove)
+  if eval fcItem != PipBoy && !(player.GetEquipped fcItem)
+   SetFunctionValue 0
+   MessageExAlt 2 "FACTORY ARMOR  -  Chassis sealed. No apparel."
+  endif
+ elseif eval fcItem == Stimpak || fcItem == NVSuperStimpak || fcItem == (GetFormFromMod "LonesomeRoad.esm" "00917C") || fcItem == (GetFormFromMod "LonesomeRoad.esm" "00917D")
+  SetFunctionValue 0
+  MessageExAlt 2 "ROBOT REPAIR  -  Grip at your Live-Stim spot or use Aid."
+ endif
+end

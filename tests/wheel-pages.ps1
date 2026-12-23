@@ -23,16 +23,7 @@ function Press-Page([string]$button){
 }
 foreach($hand in 0,1){
     $tap=if($hand){'r'}else{'l'}
-    $hold=if($hand){'l'}else{'r'}
-    Send-XR "thumbrest $hold on"
-    Start-Sleep -Milliseconds 180
-    foreach($i in 1..2){
-        Send-XR "thumbrest $tap on"
-        Start-Sleep -Milliseconds 85
-        Send-XR "thumbrest $tap off"
-        Start-Sleep -Milliseconds 95
-    }
-    Send-XR "thumbrest $hold off"
+    Send-WheelGesture $tap
     Start-Sleep -Milliseconds 450
     Read-WheelPage 0
     $start=$forms

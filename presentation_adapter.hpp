@@ -35,12 +35,12 @@ inline void setSpeaker(unsigned id,Vec world){
  speakerWorld=world;
 }
 inline Vec* __fastcall publishSpeaker(void* manager,void*,Vec* out,const Vec* world){
- auto convert=reinterpret_cast<Vec*(__thiscall*)(void*,Vec*,const Vec*)>(base+(is120?0x8A7DE0u:0x711040u));
+ auto convert=reinterpret_cast<Vec*(__thiscall*)(void*,Vec*,const Vec*)>(base+(is120?ttr_field::get().trackingPoint:0x711040u));
  auto result=convert(manager,out,world);
  if(!enabled)return result;
  ++speakerFrameUpdates;
  std::lock_guard<std::mutex> lock(speakerMutex);
- if(speakerId&&reinterpret_cast<int(__cdecl*)()>(base+(is120?0x1004Bu:0xDFE4u))()==0x3F1){
+ if(speakerId&&reinterpret_cast<int(__cdecl*)()>(base+(is120?ttr_field::get().currentMenu:0xDFE4u))()==0x3F1){
   Vec point{};convert(manager,&point,&speakerWorld);
   const auto eye=*reinterpret_cast<Vec*>(static_cast<unsigned char*>(manager)+(is120?0x60u:0x20u));
   speakerAnchor={speakerEpoch,{point.x,point.y,point.z},{eye.x,eye.y,eye.z}};
@@ -98,7 +98,7 @@ inline void testScopeSchedule(bool inFrame){
  auto settings=reinterpret_cast<unsigned char*(__cdecl*)()>(b+0xB235)();settings[0x541]=inFrame?1:0;
 }
 inline Vec* __fastcall targetToTracking(void* manager,void*,Vec* out,const Vec* world){
- auto result=reinterpret_cast<Vec*(__thiscall*)(void*,Vec*,const Vec*)>(base+(is120?0x8A7DE0u:0x711040u))(manager,out,world);
+ auto result=reinterpret_cast<Vec*(__thiscall*)(void*,Vec*,const Vec*)>(base+(is120?ttr_field::get().trackingPoint:0x711040u))(manager,out,world);
  if(!enabled)return result;
  const auto head=*reinterpret_cast<Vec*>(static_cast<unsigned char*>(manager)+(is120?0x60u:0x20u));
  targetDistance=scene::distance(*result,head);
@@ -106,15 +106,15 @@ inline Vec* __fastcall targetToTracking(void* manager,void*,Vec* out,const Vec* 
  return result;
 }
 inline bool __cdecl besideSpeaker(const Pose* head,const Vec* toward,Pose* out,Vec* direction,float nativeDegrees){
- const auto place=reinterpret_cast<bool(__cdecl*)(const Pose*,const Vec*,Pose*,Vec*,float)>(base+(is120?0x89C3C0u:0x707220u));
+ const auto place=reinterpret_cast<bool(__cdecl*)(const Pose*,const Vec*,Pose*,Vec*,float)>(base+(is120?ttr_field::get().place:0x707220u));
  if(!enabled)return place(head,toward,out,direction,nativeDegrees);
  Vec offset=*toward;
  // Only Dialogue (3F1). Other target panels keep their native placement.
- int menu=reinterpret_cast<int(__cdecl*)()>(base+(is120?0x1004Bu:0xDFE4u))();
+ int menu=reinterpret_cast<int(__cdecl*)()>(base+(is120?ttr_field::get().currentMenu:0xDFE4u))();
  if(menu==0x3F1&&std::isfinite(targetDistance)&&targetDistance>0.01f){
-  const auto settings=reinterpret_cast<unsigned char*(__cdecl*)()>(base+(is120?0xAC870u:0xB235u))();
-  float distance=*reinterpret_cast<float*>(settings+(is120?0x614u:0x5E8u));
-  float width=*reinterpret_cast<float*>(settings+(is120?0x610u:0x5E4u));
+  const auto settings=reinterpret_cast<unsigned char*(__cdecl*)()>(base+(is120?ttr_field::get().settings:0xB235u))();
+  float distance=*reinterpret_cast<float*>(settings+(ttr_field::is130()?0x61cu:is120?0x614u:0x5E8u));
+  float width=*reinterpret_cast<float*>(settings+(ttr_field::is130()?0x618u:is120?0x610u:0x5E4u));
   if(std::isfinite(distance)&&distance>=0.75f&&std::isfinite(width)&&width>0){
    // Clear the speaker's silhouette by the panel's half-width plus a small
    // body margin. Choose whichever side has more forward-view space.
@@ -150,15 +150,15 @@ inline const char* install(bool configured=false){
  if(base)return "already installed";
  auto b=build_adapter::inventory120?build_adapter::inventory120:build_adapter::heldModule();if(!b)return "refused unsupported build";
  const bool v120=build_adapter::inventory120!=nullptr;
- const unsigned char conversion[]={0x83,0xEC,0x60,0x56,0x8B,0xF1,0x57};
+ unsigned char conversion[]={0x83,0xEC,0x60,0x56,0x8B,0xF1,0x57};if(ttr_field::is130())conversion[2]=0x34;
  const unsigned char helper[]={0x55,0x8B,0xEC,0x83,0xE4,0xF8,0x83,0xEC,0x5C};
- const unsigned rvaTargetCall=v120?0x89F7C4u:0x70A534u;
- const unsigned rvaTargetThunk=v120?0x3092Cu:0x2A400u;
- const unsigned rvaPlaceCall=v120?0x89F892u:0x70A602u;
- const unsigned rvaPlaceThunk=v120?0x1442u:0x13C5u;
- const unsigned rvaToTracking=v120?0x8A7DE0u:0x711040u;
- const unsigned rvaPlaceFn=v120?0x89C3C0u:0x707220u;
- const unsigned rvaSpeakerCall=v120?0x8A6B66u:0x70FE06u;
+ const unsigned rvaTargetCall=v120?ttr_field::get().dialoguePosition:0x70A534u;
+ const unsigned rvaTargetThunk=ttr_field::is130()?ttr_field::get().trackingPoint:v120?0x3092Cu:0x2A400u;
+ const unsigned rvaPlaceCall=v120?ttr_field::get().dialoguePlace:0x70A602u;
+ const unsigned rvaPlaceThunk=ttr_field::is130()?ttr_field::get().place:v120?0x1442u:0x13C5u;
+ const unsigned rvaToTracking=v120?ttr_field::get().trackingPoint:0x711040u;
+ const unsigned rvaPlaceFn=v120?ttr_field::get().place:0x707220u;
+ const unsigned rvaSpeakerCall=v120?ttr_field::get().dialogueSpeaker:0x70FE06u;
  if(!callMatches(b+rvaTargetCall,b+rvaTargetThunk)||!callMatches(b+rvaPlaceCall,b+rvaPlaceThunk)||!trackingConversionVerified(b+rvaToTracking,conversion,sizeof(conversion))||memcmp(b+rvaPlaceFn,helper,sizeof(helper)))return "refused dialogue call guards";
  if(!callMatches(b+rvaSpeakerCall,b+rvaTargetThunk))return "refused speaker publication guard";
  // Reserve both sites before changing either; install only at DeferredInit.
@@ -188,6 +188,6 @@ inline const char* install(bool configured=false){
  if(!v120&&privateTest&&!scope_surface_adapter::install(b))return "world panels: scope test guard refused";
 #endif
  if(!floating_hud_adapter::install(b,v120))return "dialogue installed; floating HUD guards refused";
- return v120?"TTR 1.2 installed dialogue placement and stable world HUDs":"installed dialogue placement and stable world HUDs with loot paging";
+ return v120?"TTR field build installed dialogue placement and stable world HUDs":"installed dialogue placement and stable world HUDs with loot paging";
 }
 }

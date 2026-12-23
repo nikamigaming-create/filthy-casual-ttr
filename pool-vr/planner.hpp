@@ -21,7 +21,22 @@ inline bool step(Table& balls,double dt,Result* result=nullptr){
   auto& b=balls[i];if(!b.live)continue;
   b.p=b.p+b.v*dt;double speed=length(b.v);if(speed>0)b.v=b.v*(std::max(0.,speed-150.*dt)/speed);
   int pocket=-1;for(int k=0;k<6;k++){V d=b.p-V{double(k%3)*504.,k<3?-10.:502.};if(dot(d,d)<29.*29.)pocket=k;}
-  if(pocket>=0||b.p.x< -20||b.p.x>1020||b.p.y< -30||b.p.y>530){b.live=false;b.v={};if(result)result->pockets[i]=pocket>=0?pocket:6;continue;}
+  // Rounded pocket-jaw knuckles prevent balls grazing a corner/side mouth from tunneling OOB.
+  if(pocket<0){
+   static constexpr V jaws[12]={{0,27},{27,0},{474,0},{534,0},{973,0},{1000,27},{0,473},{27,500},{474,500},{534,500},{973,500},{1000,473}};
+   for(const auto& jaw:jaws){
+    V dj=b.p-jaw;double d2=dot(dj,dj);
+    if(d2<12.*12.&&d2>1e-6){
+     double d=std::sqrt(d2);V n=dj*(1./d);
+     b.p=jaw+n*12.01;
+     double vn=dot(b.v,n);if(vn<0)b.v=b.v-n*(1.84*vn);
+    }
+   }
+  }
+  if(pocket<0&&(b.p.x<0||b.p.x>1000||b.p.y<0||b.p.y>500)){
+   double bestD=1e18;for(int k=0;k<6;k++){V d=b.p-V{double(k%3)*504.,k<3?-10.:502.};double dd=dot(d,d);if(dd<bestD){bestD=dd;pocket=k;}}
+  }
+  if(pocket>=0){b.live=false;b.v={};if(result)result->pockets[i]=pocket;continue;}
   bool bank=false;
   if(b.p.y>27&&b.p.y<473){if(b.p.x<12){b.p.x=12;b.v.x=std::abs(b.v.x)*.84;bank=true;}else if(b.p.x>988){b.p.x=988;b.v.x=-std::abs(b.v.x)*.84;bank=true;}}
   if(b.p.x>27&&b.p.x<973&&std::abs(b.p.x-504)>30){if(b.p.y<12){b.p.y=12;b.v.y=std::abs(b.v.y)*.84;bank=true;}else if(b.p.y>488){b.p.y=488;b.v.y=-std::abs(b.v.y)*.84;bank=true;}}

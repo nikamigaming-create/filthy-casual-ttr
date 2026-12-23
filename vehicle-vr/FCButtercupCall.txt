@@ -1,7 +1,15 @@
+int overrideOn
 ref horse
 ref model
-begin function {}
+ref pHead
+ref pBody
+ref pLegs
+ref pDrive
+ref sfx
+int have
+begin function {overrideOn}
     if player.IsInInterior
+        player.AuxVarSetFlt "_FCButtercupStatus" 1
         return
     endif
     let model := GetFormFromMod "Filthy Casual Buttercup.esp" "000800"
@@ -9,6 +17,39 @@ begin function {}
         return
     endif
     let horse := player.AuxVarGetRef "_FCButtercup"
+    if eval !(horse && (IsFormValid horse)) && !(player.AuxVarGetFlt "_FCButtercupBuilt" > 0) && overrideOn <= 0
+        let pHead := GetFormFromMod "Filthy Casual Buttercup.esp" "000803"
+        let pBody := GetFormFromMod "Filthy Casual Buttercup.esp" "000804"
+        let pLegs := GetFormFromMod "Filthy Casual Buttercup.esp" "000805"
+        let pDrive := GetFormFromMod "Filthy Casual Buttercup.esp" "000806"
+        let have := 0
+        if eval pHead && player.GetItemCount pHead > 0
+            let have := have + 1
+        endif
+        if eval pBody && player.GetItemCount pBody > 0
+            let have := have + 1
+        endif
+        if eval pLegs && player.GetItemCount pLegs > 0
+            let have := have + 1
+        endif
+        if eval pDrive && player.GetItemCount pDrive > 0
+            let have := have + 1
+        endif
+        player.AuxVarSetFlt "_FCButtercupParts" have
+        if have < 4
+            player.AuxVarSetFlt "_FCButtercupStatus" 2
+            return
+        endif
+        player.RemoveItem pHead 1 1
+        player.RemoveItem pBody 1 1
+        player.RemoveItem pLegs 1 1
+        player.RemoveItem pDrive 1 1
+        player.AuxVarSetFlt "_FCButtercupBuilt" 1
+        let sfx := GetFormFromMod "Filthy Casual Buttercup.esp" "000801"
+        if eval sfx
+            PlaySound sfx
+        endif
+    endif
     if eval horse && (IsFormValid horse)
         if eval horse.GetBaseObject != model || horse.GetDead
             return
@@ -20,7 +61,9 @@ begin function {}
             return
         endif
         player.AuxVarSetRef "_FCButtercup" horse
+        player.AuxVarSetFlt "_FCButtercupBuilt" 1
     endif
     horse.SetRestrained 1
+    player.AuxVarSetFlt "_FCButtercupStatus" 0
     SetFunctionValue horse
 end

@@ -20,6 +20,15 @@ inline constexpr Layout layout117{0x1FB9B0,0x217130,0x2135D0,0x1BBB40,0x1041574,
 inline constexpr Layout layout120{0x22DC00,0x24AAC0,0x246F60,0x1EA1A0,0x1333784,0x182CA0D,
  0xC55808,0xC55358,0x24BCB3,0x24BB47,0x24BC87,0x237C50,
  {{0xC56014,0xC56028,0xC5603C,0xAA2850,0xC56050,0xC56064},{0xC55EFC,0xC55F10,0xC55F24,0xAA283C,0xC55F38,0xC55F4C}}};
+inline constexpr Layout layout130{0x157c10,0x1702e0,0x16b1c0,0x122e30,0xfe84c8,0x16679ee,
+ 0x823df8,0x823948,0x1718c4,0x171134,0x17188e,0x160a30,
+ {{0x824414,0x824424,0x824434,0x6ba974,0x824444,0x824458},{0x824314,0x824324,0x824334,0x6ba964,0x824344,0x824358}}};
+inline constexpr Layout layout130h4{0x158660,0x171dd0,0x16ccc0,0x122e30,0xfee4d0,0x166d4ae,
+ 0x829df8,0x829948,0x1733c4,0x172c34,0x17338e,0x161480,
+ {{0x82a414,0x82a424,0x82a434,0x6c0974,0x82a444,0x82a458},{0x82a314,0x82a324,0x82a334,0x6c0964,0x82a344,0x82a358}}};
+inline constexpr Layout layout131{0x159bd0,0x173350,0x16e240,0x1243a0,0x12b84d8,0x1937b2e,
+ 0x854098,0x853be8,0x174934,0x1741a4,0x1748fe,0x162a00,
+ {{0x8546b4,0x8546c4,0x8546d4,0x6eaa54,0x8546e4,0x8546f8},{0x8545b4,0x8545c4,0x8545d4,0x6eaa44,0x8545e4,0x8545f8}}};
 inline const Layout* layout=&layout117;
 inline unsigned char* module=nullptr;
 inline Query query=nullptr;
@@ -75,7 +84,16 @@ inline void __cdecl pose(void* root,int hand,float amount,unsigned posedObject,v
  if(vehicleContact)freeWeight=1.f;
  // The object argument is shared by BOTH hands. Ask TTR which hand actually
  // owns a weapon/support pose, and retain its per-hand item/transition checks.
- if(object&&reinterpret_cast<bool(__cdecl*)(int,bool)>(module+layout->weaponPolicy)(hand,true))return;
+ if(object){
+  if(layout==&layout130||layout==&layout130h4||layout==&layout131){
+   const int rev=layout==&layout131?2:layout==&layout130h4?1:0;
+   constexpr unsigned support[]={0x173cd1c,0x17427dc,0x1a0ce5c},supportHand[]={0x173d286,0x1742d46,0x1a0d3c6};
+   // The field host now inlines the combined two-hand policy. Preserve
+   // both native predicates and the designated support hand.
+   if(reinterpret_cast<bool(__cdecl*)(int)>(module+layout->weaponPolicy)(hand)||
+      (module[support[rev]]&&module[supportHand[rev]]==hand))return;
+  }else if(reinterpret_cast<bool(__cdecl*)(int,bool)>(module+layout->weaponPolicy)(hand,true))return;
+ }
  if(reinterpret_cast<bool(__cdecl*)(int)>(module+layout->grabPolicy)(hand)||*reinterpret_cast<int*>(module+layout->stimHand)==hand)return;
  freePoseWeight[hand]=freeWeight;
  if(freeWeight<=.0001f)return;
@@ -138,13 +156,31 @@ __declspec(naked) inline void bridge(){
   ret
  }
 }
+// The 1.3 cdecl call still carries root, hand and amount. The original
+// EBX frame retains posedObject and the weapon. The blend consumed by
+// minss at 1715F8 is now [ebp-140h].
+__declspec(naked) inline void bridge130(){
+ __asm {
+  push dword ptr [ebp-140h]
+  push dword ptr [ebx+14h]
+  push dword ptr [ebx+10h]
+  push dword ptr [esp+24]
+  push dword ptr [esp+24]
+  push dword ptr [esp+24]
+  call pose
+  add esp,24
+  ret
+ }
+}
 inline const char* install(Query fn){
  if(installed)return "already installed";
  auto host=GetModuleHandleW(L"TTWVR.dll");auto build=build_adapter::identifyTTWVR(host);
- if(build!=build_adapter::TtrBuild::V117&&build!=build_adapter::TtrBuild::V120)return "refused: absent or unknown TTWVR build";
- layout=build==build_adapter::TtrBuild::V120?&layout120:&layout117;
+ if(build!=build_adapter::TtrBuild::V117&&!build_adapter::fieldBuild(build))return "refused: absent or unknown TTWVR build";
+ const bool v130=build_adapter::is13(build), h4=build==build_adapter::TtrBuild::V130h4, v131=build==build_adapter::TtrBuild::V131;
+ auto at=[h4,v131](unsigned h2Addr,unsigned h4Addr,unsigned v131Addr){return v131?v131Addr:h4?h4Addr:h2Addr;};
+ layout=v131?&layout131:h4?&layout130h4:v130?&layout130:build==build_adapter::TtrBuild::V120?&layout120:&layout117;
  auto b=reinterpret_cast<unsigned char*>(host);
- const unsigned char before[]={0xF3,0x0F,0x11,0x04,0x24,0xFF,0x73,0x0C,0x56,0xE8};
+ unsigned char before[]={0xF3,0x0F,0x11,0x04,0x24,0xFF,0x73,0x0C,0x56,0xE8};if(v130)before[3]=0x0c;
  const unsigned char after[]={0x6A,0x00,0xFF,0x73,0x0C,0x56,0xE8};
  auto ctx=b+layout->siteContext;
  auto callTarget=[](unsigned char* call){int delta;memcpy(&delta,call+1,4);return call+5+delta;};
@@ -152,15 +188,31 @@ inline const char* install(Query fn){
     memcmp(ctx+14,after,sizeof(after))||callTarget(ctx+20)!=b+layout->nextPose)return "refused: native pose call sites";
  const unsigned char apply[]={0x83,0xEC,0x58,0x8B,0x4C,0x24,0x5C,0x55,0x8B,0x6C,0x24,0x68,0x89,0x4C,0x24,0x10,0x57,0x8B};
  const unsigned char original[]={0x55,0x8B,0xEC,0x83,0xE4,0xF8,0x81,0xEC,0x1C,0x01,0x00,0x00,0x53,0x8B,0x5D,0x08};
- if(memcmp(b+layout->apply,apply,sizeof(apply))||memcmp(b+layout->pose,original,sizeof(original)))return "refused: pose entry";
+ if(v130){
+  const unsigned char apply13[]={0x83,0xec,0x60,0x53,0x8b,0x5c,0x24,0x6c,0x55,0x56,0x8b,0x74,0x24,0x78};
+  const unsigned char pose13[]={0x55,0x8b,0xec,0x83,0xe4,0xf0,0x81,0xec,0x88,1,0,0,0x56};
+  const unsigned char outer13[]={0x53,0x8b,0xdc,0x83,0xec,8,0x83,0xe4,0xf8};
+  const unsigned char object13[]={0x8b,0x43,0x14,0x8b,0x73,8};
+  if(memcmp(b+layout->apply,apply13,sizeof apply13)||memcmp(b+layout->pose,pose13,sizeof pose13)||
+     memcmp(b+at(0x170450,0x171f50,0x1734c0),outer13,sizeof outer13)||memcmp(b+at(0x170491,0x171f91,0x173501),object13,sizeof object13))return "refused: 1.3 pose entry";
+ }else if(memcmp(b+layout->apply,apply,sizeof(apply))||memcmp(b+layout->pose,original,sizeof(original)))return "refused: pose entry";
  const unsigned char distanceInit[]={0xF3,0x0F,0x11,0x85,0xB8,0xFE,0xFF,0xFF};
  const unsigned char distanceEnd[]={0xF3,0x0F,0x11,0x95,0xB8,0xFE,0xFF,0xFF};
- if(memcmp(b+layout->distanceInit,distanceInit,sizeof(distanceInit))||memcmp(b+layout->distanceEnd,distanceEnd,sizeof(distanceEnd)))return "refused: native approach blend guard";
+ if(v130){
+  const unsigned char init13[]={0xf3,0x0f,0x11,0x85,0xc0,0xfe,0xff,0xff},end13[]={0xf3,0x0f,0x11,0x8d,0xc0,0xfe,0xff,0xff};
+  const unsigned char consume13[]={0xf3,0x0f,0x5d,0x85,0xc0,0xfe,0xff,0xff};
+  if(memcmp(b+layout->distanceInit,init13,8)||memcmp(b+layout->distanceEnd,end13,8)||
+     memcmp(b+at(0x1718b8,0x1733b8,0x174928),consume13,8))return "refused: 1.3 approach blend";
+ }else if(memcmp(b+layout->distanceInit,distanceInit,sizeof(distanceInit))||memcmp(b+layout->distanceEnd,distanceEnd,sizeof(distanceEnd)))return "refused: native approach blend guard";
  const unsigned char policy[]={0x80,0x7C,0x24,0x08,0x00,0x74,0x24,0x8B,0x4C,0x24,0x04,0x51,0xE8};
  const unsigned char predicate[]={0x83,0xC4,0x04,0x84,0xC0,0x75,0x10};
  const unsigned char held[]={0x8B,0x44,0x24,0x04,0x74,0x08,0x39,0x05};
  auto grab=b+layout->grabPolicy;
- if(memcmp(b+layout->weaponPolicy,policy,sizeof(policy))||memcmp(b+layout->weaponPolicy+17,predicate,sizeof(predicate))||
+ const bool weaponOK=v130?
+    b[at(0x17174e,0x17324e,0x1747be)]==0xe8&&callTarget(b+at(0x17174e,0x17324e,0x1747be))==b+layout->weaponPolicy&&
+    *reinterpret_cast<unsigned char**>(b+at(0x16b1d8,0x16ccd8,0x16e258))==b+at(0x173d286,0x1742d46,0x1a0d3c6)&&*reinterpret_cast<unsigned char**>(b+at(0x176081,0x177b81,0x1790f1))==b+at(0x173cd1c,0x17427dc,0x1a0ce5c):
+    !memcmp(b+layout->weaponPolicy,policy,sizeof(policy))&&!memcmp(b+layout->weaponPolicy+17,predicate,sizeof(predicate));
+ if(!weaponOK||
     grab[0]!=0x80||grab[1]!=0x3D||*reinterpret_cast<unsigned char**>(grab+2)!=b+layout->grabActive||
     memcmp(grab+7,held,sizeof(held)))return "refused: per-hand native policy guard";
  const char* names[2][6]={{"Bip01 L Thumb1","Bip01 L Thumb11","Bip01 L Thumb12","Bip01 L Finger1","Bip01 L Finger11","Bip01 L Finger12"},{"Bip01 R Thumb1","Bip01 R Thumb11","Bip01 R Thumb12","Bip01 R Finger1","Bip01 R Finger11","Bip01 R Finger12"}};
@@ -217,7 +269,7 @@ inline const char* install(Query fn){
   for(int joint=0;joint<2;joint++)if(!std::isfinite(thumbLiftAngle[h][joint])||scene::distance(thumbLiftAxis[h][joint],{})<.9f)return "refused: thumb anatomical frame";
  }
  auto site=ctx+9;DWORD old=0;if(!VirtualProtect(site,5,PAGE_EXECUTE_READWRITE,&old))return "failed: pose site protection";
- module=b;query=fn;int relative=int(reinterpret_cast<unsigned char*>(&bridge)-(site+5));memcpy(site+1,&relative,4);
+ module=b;query=fn;int relative=int(reinterpret_cast<unsigned char*>(v130?&bridge130:&bridge)-(site+5));memcpy(site+1,&relative,4);
  FlushInstructionCache(GetCurrentProcess(),site,5);DWORD unused=0;VirtualProtect(site,5,old,&unused);installed=true;
  return "installed: native empty-hand thumb/index pose extension";
 }

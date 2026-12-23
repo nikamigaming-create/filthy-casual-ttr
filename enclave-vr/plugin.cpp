@@ -412,7 +412,7 @@ void tick(){auto now=GetTickCount64();if(now-polled<16)return;polled=now;
  char dir[MAX_PATH]{};if(GetEnvironmentVariableA("SEATED_TEST_DIR",dir,MAX_PATH)){
   static ULONGLONG diagnosticAt=0;if(now-diagnosticAt<100)return;diagnosticAt=now;
   std::ofstream f(std::string(dir)+"\\enclave-state.tmp");f<<"{\"stage\":"<<buildStage<<",\"builderQueries\":"<<builderQueries<<",\"markerQueries\":"<<markerQueries<<",\"screen\":"<<field_screen::live<<",\"screenReason\":"<<field_screen::reason<<",\"screenFormat\":"<<field_screen::format<<",\"deviceMenu\":"<<field_menus::current.open<<",\"message\":"<<field_menus::current.id<<",\"options\":"<<field_menus::current.count<<",\"held\":"<<placement.held<<",\"released\":"<<placement.released<<",\"available\":true,\"selected\":"<<int(selected.load())<<",\"marker\":"<<int(markerMode.load())<<",\"valid\":"<<targetValid<<",\"distance\":"<<distance<<",\"targetRef\":"<<(targetRef?targetRef->id:0)<<",\"point\":["<<target.x<<","<<target.y<<","<<target.z<<"]";
-  auto tracking=[](scene::Vec pt){auto b=build_adapter::inventory120?build_adapter::inventory120:build_adapter::heldModule();scene::Vec out{};if(!b)return out;const bool v120=build_adapter::inventory120!=nullptr;auto manager=reinterpret_cast<void*(__cdecl*)()>(b+(v120?0x17102u:0x141CDu))();if(manager)reinterpret_cast<scene::Vec*(__thiscall*)(void*,scene::Vec*,const scene::Vec*)>(b+(v120?0x8A7DE0u:0x711040u))(manager,&out,&pt);return out;};
+  auto tracking=[](scene::Vec pt){auto b=build_adapter::inventory120?build_adapter::inventory120:build_adapter::heldModule();scene::Vec out{};if(!b)return out;const bool v120=build_adapter::inventory120!=nullptr;auto manager=reinterpret_cast<void*(__cdecl*)()>(b+(v120?ttr_field::get().manager:0x141CDu))();if(manager)reinterpret_cast<scene::Vec*(__thiscall*)(void*,scene::Vec*,const scene::Vec*)>(b+(v120?ttr_field::get().trackingPoint:0x711040u))(manager,&out,&pt);return out;};
   auto vec=[&](scene::Vec v){f<<"["<<v.x<<","<<v.y<<","<<v.z<<"]";};
   if(building&&preview){
    f<<",\"supportReason\":\""<<enclave_adapter::supportReason<<"\",\"footMin\":";
@@ -595,8 +595,8 @@ extern "C" __declspec(dllexport) bool __cdecl NVSEPlugin_Load(const NVSE* n){
  scripts=static_cast<Scripts*>(n->queryInterface(6));table=static_cast<Table*>(n->queryInterface(3));auto msgs=static_cast<Messaging*>(n->queryInterface(2));
  auto ttr=GetModuleHandleW(L"TTWVR.dll");
  const auto build=build_adapter::identifyTTWVR(ttr);
- if(build==build_adapter::TtrBuild::V120&&!build_adapter::enableInventory120(ttr))return false;
- if(!scripts||!table||!msgs||(build!=build_adapter::TtrBuild::V117&&build!=build_adapter::TtrBuild::V120))return false;
+ if(build_adapter::fieldBuild(build)&&!build_adapter::enableInventory120(ttr))return false;
+ if(!scripts||!table||!msgs||(build!=build_adapter::TtrBuild::V117&&!build_adapter::fieldBuild(build)))return false;
  fort_messages::save::serialization=static_cast<fort_messages::save::Serialization*>(n->queryInterface(0));
  fort_messages::save::arrays=static_cast<Arrays*>(n->queryInterface(5));
  return msgs->listen(n->getPluginHandle(),"NVSE",message);

@@ -28,6 +28,18 @@ inline void* find(void* node,const char* wanted,int depth=0){
  auto count=field<unsigned short>(node,0xA6);auto children=field<void**>(node,0xA0);if(count>4096||!children)return nullptr;
  for(unsigned i=0;i<count;i++)if(auto found=find(children[i],wanted,depth+1))return found;return nullptr;
 }
+// The Pip-Boy's own frame on the tracked arm. TTWVR 1.3 keeps a second, hidden
+// skeleton with its own Pip-Boy, and a search from the scene root finds that
+// one first. Climb from the tracked hand instead.
+inline void* pipBoy(void* rig,bool* female=nullptr){
+ auto from=find(rig,"Bip01 L Hand");
+ for(auto search=from?from:rig;search;search=parent(search)){
+  if(auto body=find(search,"PipBoyArm:0")){if(female)*female=false;return parent(body);}
+  if(auto body=find(search,"PipBoyArmFemale:0")){if(female)*female=true;return parent(body);}
+  if(auto bare=find(search,"PipBoyArm")){if(female)*female=false;return bare;}
+ }
+ return nullptr;
+}
 inline void retain(void* node){if(node)InterlockedIncrement(&field<LONG>(node,4));}
 inline void release(void* node){if(node&&!InterlockedDecrement(&field<LONG>(node,4)))reinterpret_cast<void(__thiscall*)(void*)>(field<void**>(node,0)[1])(node);}
 inline void update(void* node){static unsigned char data[12]{};reinterpret_cast<void(__thiscall*)(void*,const void*,unsigned)>(field<void**>(node,0)[0xA4/4])(node,data,0);}

@@ -34,8 +34,11 @@ foreach($nativeGrip in @($false,$true)){
  Assert-Equal $after.manualReload $before.manualReload 'Holding native A with food does not change reload mode'
  Send-XR @('grip r 0');Start-Sleep -Milliseconds 300
 }
-Send-XR @('btn y press 180');Start-Sleep -Milliseconds 500
+Send-XR @('btn y down')
+try {Start-Sleep -Milliseconds 200} finally {Send-XR @('btn y up')}
+for($i=0;$i -lt 8 -and !(Get-Native 'MenuMode');$i++){Start-Sleep -Milliseconds 125}
 Assert-Equal (Get-Native 'MenuMode') 1 'Y remains native Pause'
+if($privateQA){Assert-Equal (Get-Native 'GetActiveMenuMode') 1013 'Y opens the actual pause menu'}
 Send-Game @('CloseAllMenus') | Out-Null
 if ($privateQA) {return}
 $records|ConvertTo-Json -Depth 6|Set-Content "$script:Repo\evidence\native-consume.json"

@@ -14,6 +14,7 @@ import struct
 import subprocess
 import time
 import sys, threading, wave
+import numpy as np
 
 parser = argparse.ArgumentParser()
 parser.add_argument('--pid', type=int, required=True)
@@ -24,7 +25,7 @@ parser.add_argument('--lossless', action='store_true', help='Lossless RGB for te
 parser.add_argument('--encoder', choices=('libx264', 'h264_nvenc', 'h264_qsv', 'h264_amf'), default='libx264')
 parser.add_argument('--fps', type=int, default=30)
 parser.add_argument('--max-kbps', type=int, default=0,
-                    help='Constrain the libx264 VBV for bounded long takes.')
+                    help='Constrain the libx264 or h264_nvenc VBV for bounded long takes.')
 parser.add_argument('--eye', choices=('stereo', 'left', 'right'), default='stereo',
                     help='Keep both eyes for QA or select one complete compositor eye for a showcase.')
 parser.add_argument('--stop-file', type=pathlib.Path, help='Finish cleanly and save metadata when this file appears.')
@@ -82,14 +83,25 @@ while first is None and not stopped() and time.perf_counter() < deadline:
 if first is None:
     raise SystemExit('No live final-eye video transport. Enable video on in the current simulator.')
 width, height = first[0][3:5]
-video_filter = []
+eye_offset = 0
 output_width = width
-if args.eye != 'stereo':
+if first[0][7] == 1:
+    # Film transport: the compositor already sent only the complete right eye.
+    if args.eye != 'right':
+        raise SystemExit('This transport carries the right eye only')
+elif args.eye != 'stereo':
     if width % 2:
         raise SystemExit('Expected equal-width eyes in the stereo transport')
     output_width = width // 2
     eye_offset = output_width if args.eye == 'right' else 0
-    video_filter = ['-vf', f'crop={output_width}:{height}:{eye_offset}:0']
+def selected(pixels):
+    # Send only the chosen eye down the pipe. Same pixels, half the traffic.
+    if output_width == width:
+        return pixels
+    rows = np.frombuffer(pixels, np.uint8).reshape(height, width, 4)
+    return rows[:, eye_offset:eye_offset+output_width].tobytes()
+
+
 ffmpeg = shutil.which('ffmpeg')
 if not ffmpeg:
     raise SystemExit('ffmpeg required')
@@ -100,8 +112,10 @@ elif args.encoder == 'libx264':
 else:
     encoding = ['-c:v', args.encoder, '-b:v', '3500k', '-maxrate', '5M', '-bufsize', '8M', '-pix_fmt', 'yuv420p']
 if args.max_kbps:
-    if args.lossless or args.encoder!='libx264' or not 500<=args.max_kbps<=30000:
-        raise ValueError('Use a 500..30000 kbps cap only with libx264')
+    if args.lossless or args.encoder not in ('libx264','h264_nvenc') or not 500<=args.max_kbps<=30000:
+        raise ValueError('Use a 500..30000 kbps cap only with libx264 or h264_nvenc')
+    if args.encoder=='h264_nvenc':
+        encoding=['-c:v',args.encoder,'-preset','p4','-b:v',f'{round(.78*args.max_kbps)}k','-pix_fmt','yuv420p']
     encoding.extend(['-maxrate',f'{args.max_kbps}k','-bufsize',f'{args.max_kbps*2}k'])
 records = []
 previous = first
@@ -126,8 +140,8 @@ try:
         pending = pathlib.Path(temp) / 'take.mp4'
         process = subprocess.Popen([
             ffmpeg, '-hide_banner', '-loglevel', 'warning', '-y', '-f', 'rawvideo',
-            '-pixel_format', 'bgra', '-video_size', f'{width}x{height}', '-framerate',
-            str(args.fps), '-i', 'pipe:0', *video_filter, '-an', *encoding,
+            '-pixel_format', 'bgra', '-video_size', f'{output_width}x{height}', '-framerate',
+            str(args.fps), '-i', 'pipe:0', '-an', *encoding,
             '-movflags', '+faststart', str(pending)
         ], stdin=subprocess.PIPE, creationflags=subprocess.CREATE_NO_WINDOW)
         start = time.perf_counter()
@@ -154,7 +168,7 @@ try:
                     raise RuntimeError('Final-eye compositor stopped sending frames')
                 if h[3:5] != (width, height):
                     raise RuntimeError('Final-eye frame dimensions changed during the take')
-                process.stdin.write(pixels)
+                process.stdin.write(selected(pixels))
                 records.append(dict(frame=index, wallSeconds=time.perf_counter()-start,
                                     sourceFrame=h[8], sourceQpc=h[9], qpcFrequency=h[10],
                                     layers=h[11], projectionViews=h[12],

@@ -65,16 +65,33 @@ def check_samples(report):
         if len(rows)!=2 or not all(' 2 in it,' in row and 'phase 3,' in row for row in rows):
             raise ValueError('Expected two players')
     if report['mode']!='pool':return
-    pool=report['pool']
-    if pool.get('observed') is not True:raise ValueError('No movement observed by guest')
-    if not any(int(c['latched'])==1 and float(c['speed'])>0 for c in pool['contact']):
-        raise ValueError('No measured strike')
-    if pool['initial']['shots']!=0 or pool['initial']['balls'][0][:2]==pool['host']['balls'][0][:2]:
-        raise ValueError('Expected a first shot moving the white')
-    for state in (pool['host'],pool['guest']):
-        if len(state['balls'])!=16 or state['shots']!=1 or state['moving'] or state['shotPending']:raise ValueError('Incomplete stroke')
-    for key in ('mode','shots','rules','turn','winner','finished','inhand','balls'):
-        if pool['guest'][key]!=pool['host'][key]:raise ValueError('Observer diverged in '+key)
+    check_pool(report['pool'],pids,'candidate' in report)
+
+def check_pool(pool,pids,exchange):
+    turns=[pool]
+    if exchange or 'reply' in pool:
+        if 'reply' not in pool:raise ValueError('Missing guest stroke')
+        turns.append(pool['reply'])
+    keys=('mode','shots','rules','turn','winner','finished','inhand','balls')
+    for index,shot in enumerate(turns):
+        if len(turns)==2:
+            if (shot['shooter'],shot['observer'])!=(pids[index],pids[1-index]):
+                raise ValueError('Wrong player for shot')
+            if index:
+                for first,last in (('initial','guest'),('observerInitial','host')):
+                    for key in (*keys,'generation'):
+                        if shot[first][key]!=pool[last][key]:raise ValueError('Rack changed before guest turn')
+        if shot.get('observed') is not True:raise ValueError('Observer did not see motion')
+        if not any(int(c['latched'])==1 and float(c['speed'])>0 for c in shot['contact']):
+            raise ValueError('No measured strike')
+        start=shot['initial']
+        if start['shots']!=index or start['turn']!=index or start['balls'][0][:2]==shot['host']['balls'][0][:2]:
+            raise ValueError('Wrong turn or cue ball did not move')
+        for state in (shot['host'],shot['guest']):
+            if (state['mode']!=4 or len(state['balls'])!=16 or state['shots']!=index+1 or
+                    state['moving'] or state['shotPending']):raise ValueError('Incomplete stroke')
+        for key in keys:
+            if shot['guest'][key]!=shot['host'][key]:raise ValueError('Observer diverged in '+key)
 
 def check_gameplay(report):
     check_samples(report)

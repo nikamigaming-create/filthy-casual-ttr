@@ -22,7 +22,7 @@ def check(session,first=0,expected=None):
         if error>.25 or jump>.25 or span>.25:raise RuntimeError('Passenger movement outside seat tolerance')
     return len(data)+first
 
-def driver(session,first,vehicle):
+def driver(session,first,vehicle,meta=None):
     lines=(session/'driver-contact.csv').read_bytes().splitlines(True)
     d=np.loadtxt([s for s in lines[first:] if s.endswith(b'\n')],delimiter=',',ndmin=2)
     if not len(d):raise RuntimeError('Missing driver trace')
@@ -33,7 +33,19 @@ def driver(session,first,vehicle):
     if max(peak[:2])>.25:raise RuntimeError('Body escaped the seat')
     if len(peak)!=5 or peak[4]>.05:raise RuntimeError('Changed spine segment length')
     if max(peak[2:4])>3:raise RuntimeError('Seat correction moved a tracked palm')
-    if np.max(np.diff(d[:,0]))>250:raise RuntimeError('Missing driver contact updates')
+    steps=np.diff(d[:,0])
+    if meta:
+        import ctypes,time
+        tick=ctypes.windll.kernel32.GetTickCount64
+        tick.restype=ctypes.c_ulonglong
+        offset=tick()-time.perf_counter()*1000
+        qpc=lambda f:offset+1000*f['sourceQpc']/f['qpcFrequency']
+        start,stop=map(qpc,(meta['frames'][0],meta['frames'][-1]))
+        peak=int(steps.argmax())
+        print('Driver peak gap ms',steps[peak],'at',round((d[peak,0]-start)/1000,3),
+              's from start, take length',round((stop-start)/1000,3),
+              'active peak',steps[(d[:-1,0]<stop)&(d[1:,0]>start)].max(initial=0),flush=True)
+    if steps.max()>250:raise RuntimeError('Missing driver contact updates')
 
 if __name__=='__main__':
     from pathlib import Path

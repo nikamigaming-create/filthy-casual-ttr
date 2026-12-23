@@ -12,6 +12,10 @@ inline void isolateTtrExternalBody(){
  case build_adapter::TtrBuild::V118: mappingNameRva=0xCF14C8;break;
  case build_adapter::TtrBuild::V119: mappingNameRva=0xD7C968;break;
  case build_adapter::TtrBuild::V120: mappingNameRva=0xDD6768;break;
+ // 1.3 pushes this wide name, FALSE and FILE_MAP_READ before OpenFileMappingW.
+ case build_adapter::TtrBuild::V130: mappingNameRva=0xAB7114;break;
+ case build_adapter::TtrBuild::V130h4: mappingNameRva=0xABD114;break;
+ case build_adapter::TtrBuild::V131: mappingNameRva=0xd85644;break;
  default: XRSIM_LOG("Body isolation REFUSED: unknown TTWVR hash");return;
  }
  auto site=reinterpret_cast<wchar_t*>(reinterpret_cast<unsigned char*>(m)+mappingNameRva);

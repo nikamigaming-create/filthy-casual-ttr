@@ -24,7 +24,7 @@ inline bool local(Callback before,Completed after){
  if(!original){
   auto b=build_adapter::inventory120?build_adapter::inventory120:build_adapter::heldModule();if(!b)return false;
   const bool v120=build_adapter::inventory120!=nullptr;
-  const unsigned entryRva=v120?0x4B1640u:0x468C10u,flagsRva=v120?0x4B1C0Eu:0x4691D7u;
+  const unsigned entryRva=v120?ttr_field::get().frame:0x468C10u,flagsRva=v120?ttr_field::get().frameFlags:0x4691D7u;
   const unsigned char entry[]={0x53,0x8B,0xDC,0x83,0xEC,0x08};
   const unsigned char flags[]={0x0F,0xB6,0x87,0x80,0x06,0x00,0x00};
   if(memcmp(b+entryRva,entry,6)||memcmp(b+flagsRva,flags,7))return false;

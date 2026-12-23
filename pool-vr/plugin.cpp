@@ -113,7 +113,7 @@ void* arr(void* a,const char* k){auto e=get(a,key(k));return e.type==4?e.value.a
 Form* form(void* a,const char* k){auto e=get(a,key(k));return e.type==2?e.value.form:nullptr;}
 void set(void* a,const char* k,double n){Element v;v.type=1;v.value.number=n;reinterpret_cast<void(__cdecl*)(void*,const Element&,const Element&)>(arrays->set)(a,key(k),v);}
 void setForm(void* a,const char* k,Form* f){Element v;v.type=2;v.value.form=f;reinterpret_cast<void(__cdecl*)(void*,const Element&,const Element&)>(arrays->set)(a,key(k),v);}
-void* state(void* p){if(!p)return nullptr;auto a=arrays->lookup(reinterpret_cast<u32>(*static_cast<void**>(p)));return a&&form(a,"table")&&form(a,"table")->id==0x107D7B?a:nullptr;}
+void* state(void* p){if(!p)return nullptr;auto a=arrays->lookup(reinterpret_cast<u32>(*static_cast<void**>(p)));return a&&form(a,"table")?a:nullptr;}
 poolcue::V v(scene::Vec a){return {a.x,a.y,a.z};}
 scene::Vec s(poolcue::V a){return {a.x,a.y,a.z};}
 // Only our cue node is reparented. Retain/restore its original scene parent;
@@ -1035,10 +1035,10 @@ extern "C" __declspec(dllexport) bool __cdecl NVSEPlugin_Load(const NVSE* n){
  auto ttr=GetModuleHandleW(L"TTWVR.dll");
  const auto build=build_adapter::identifyTTWVR(ttr);
 #ifdef FC_SALOON_BUILD
- if(build!=build_adapter::TtrBuild::V120||!pete::knownGame())return false;
+ if(!build_adapter::fieldBuild(build)||!pete::knownGame())return false;
 #endif
- if(build==build_adapter::TtrBuild::V120&&!build_adapter::enableInventory120(ttr))return false;
- if(!scripts||!arrays||!events||!msgs||(build!=build_adapter::TtrBuild::V117&&build!=build_adapter::TtrBuild::V120))return false;
+ if(build_adapter::fieldBuild(build)&&!build_adapter::enableInventory120(ttr))return false;
+ if(!scripts||!arrays||!events||!msgs||(build!=build_adapter::TtrBuild::V117&&!build_adapter::fieldBuild(build)))return false;
  if(!enablePoolInput()){log("Standalone pool input discovery failed");return false;}
  char dir[MAX_PATH]{};GetEnvironmentVariableA("SEATED_TEST_DIR",dir,MAX_PATH);testDir=dir;
  for(auto name:{"FC:PoolFrame","FC:PoolDraw","FC:PoolClose","FC:PoolSuspend","FC:PoolCheck","FC:PoolRelease","FC:PoolCandidate","FC:PoolEquipmentCheck"}){

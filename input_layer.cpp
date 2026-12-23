@@ -20,6 +20,9 @@
 #include "settlement_overlay.hpp"
 #include "interaction_registry.hpp"
 #include "comfort_xr.hpp"
+#ifdef FC_ARCHERY
+#include "archery/bridge.hpp"
+#endif
 extern "C" __declspec(dllexport) void __cdecl SC_LabelDebug(char* out,unsigned capacity){
  std::lock_guard<std::mutex> lock(dialogue_label::mutex);
  snprintf(out,capacity,"{\"ready\":%s,\"attempts\":%u,\"epoch\":%u,\"bodyTop\":%d,\"rect\":[%d,%d,%d,%d]}",dialogue_label::ready?"true":"false",dialogue_label::attempts,dialogue_label::epoch,dialogue_label::bodyTop,dialogue_label::nameRect.offset.x,dialogue_label::nameRect.offset.y,dialogue_label::nameRect.extent.width,dialogue_label::nameRect.extent.height);
@@ -83,8 +86,13 @@ namespace {
   if(pathString&&XR_SUCCEEDED(pathString(currentInstance,p,sizeof(path),&count,path))){if(!strcmp(path,"/user/hand/left"))h=0;if(!strcmp(path,"/user/hand/right"))h=1;}
   std::lock_guard<std::mutex> lock(mapMutex);hands[p]=h;return h;
  }
- XrResult XRAPI_CALL onCreateAction(XrActionSet s,const XrActionCreateInfo* info,XrAction* out){gesture_input::ensure();auto r=createAction(s,info,out);if(XR_SUCCEEDED(r)){std::lock_guard<std::mutex> lock(mapMutex);names[*out]=info->actionName;}return r;}
- XrResult XRAPI_CALL onDestroyAction(XrAction a){auto r=destroyAction(a);if(XR_SUCCEEDED(r)){std::lock_guard<std::mutex> lock(mapMutex);names.erase(a);}return r;}
+#include "archery/input.inl"
+ XrResult XRAPI_CALL onCreateAction(XrActionSet s,const XrActionCreateInfo* info,XrAction* out){gesture_input::ensure();auto r=createAction(s,info,out);if(XR_SUCCEEDED(r)){std::lock_guard<std::mutex> lock(mapMutex);names[*out]=info->actionName;
+  rangeBridge.onAction(*info,*out);
+ }return r;}
+ XrResult XRAPI_CALL onDestroyAction(XrAction a){auto r=destroyAction(a);if(XR_SUCCEEDED(r)){std::lock_guard<std::mutex> lock(mapMutex);names.erase(a);
+  if(rangeBridge.haptic.load()==a)rangeBridge.haptic=XR_NULL_HANDLE;
+ }return r;}
  XrResult XRAPI_CALL onCreateActionSpace(XrSession session,const XrActionSpaceCreateInfo* info,XrSpace* out){
   auto r=createActionSpace(session,info,out);if(XR_SUCCEEDED(r)){int h=hand(info->subactionPath);if(h>=0){std::lock_guard<std::mutex> lock(mapMutex);poolSpaces[*out]=h;}}return r;
  }
@@ -172,9 +180,12 @@ namespace {
     ray.valid=1;ray.origin[0]=loc.pose.position.x;ray.origin[1]=loc.pose.position.y;ray.origin[2]=loc.pose.position.z;
     auto q=loc.pose.orientation;ray.direction[0]=-2*(q.x*q.z+q.w*q.y);ray.direction[1]=2*(q.w*q.x-q.y*q.z);ray.direction[2]=-(1-2*(q.x*q.x+q.y*q.y));
    }interaction_registry::providers.aim(hand,ray);
+   rangeBridge.post(session,hand,ray.valid!=0,loc.pose);
   }return result;
  }
- XrResult XRAPI_CALL onDestroyInstance(XrInstance i){auto r=destroyInstance(i);if(XR_SUCCEEDED(r)){std::lock_guard<std::mutex> lock(mapMutex);names.clear();hands.clear();poolSpaces.clear();virtualSamples[0].clear();virtualSamples[1].clear();booleanPrevious[0].clear();booleanPrevious[1].clear();currentInstance=XR_NULL_HANDLE;gesture_input::reset();}return r;}
+ XrResult XRAPI_CALL onDestroyInstance(XrInstance i){auto r=destroyInstance(i);if(XR_SUCCEEDED(r)){std::lock_guard<std::mutex> lock(mapMutex);names.clear();hands.clear();poolSpaces.clear();
+  rangeBridge.haptic=XR_NULL_HANDLE;rangeBridge.apply=nullptr;
+  virtualSamples[0].clear();virtualSamples[1].clear();booleanPrevious[0].clear();booleanPrevious[1].clear();currentInstance=XR_NULL_HANDLE;gesture_input::reset();}return r;}
  XrResult XRAPI_CALL gipa(XrInstance i,const char* name,PFN_xrVoidFunction* out){
   if(!name||!out)return XR_ERROR_VALIDATION_FAILURE;
   if(!strcmp(name,"xrGetInstanceProcAddr")){*out=(PFN_xrVoidFunction)gipa;return XR_SUCCESS;}

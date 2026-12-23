@@ -3,17 +3,41 @@ import math,os,re,time
 from pathlib import Path
 
 path=Path('D:/SteamLibrary/steamapps/common/Fallout New Vegas/SeatedControls.log')
-def expr(client,formula):
+def query_frame(client,formulas,observe=None):
+    """One inbox read runs every expression on the same game update."""
     old=path.read_bytes()
-    client.send('expr '+formula)
-    pattern='TEST EXPR '+re.escape(formula)+r' => ok=1 type=(\d+) number=([^ ]+) form=([0-9A-Fa-f]+)'
+    patterns=[re.compile('TEST EXPR '+re.escape(formula)+r' => ok=1 type=(\d+) number=([^ ]+) form=([0-9A-Fa-f]+)')
+              for formula in formulas]
+    # The ordinary 100 ms polling step lets a fast aircraft travel up to
+    # another 100 units before the observer reads the host publication.
+    client.send('\n'.join('expr '+formula for formula in formulas),ack_interval=.003 if observe else .1)
+    # Deleting the inbox acknowledges the guest tick. Observe the host now,
+    # before waiting for the log to flush. Never select the closest sample.
+    host=observe() if observe else None
     for _ in range(40):
-        time.sleep(.08)
         data=path.read_bytes()
-        for m in re.finditer(pattern,data.decode('latin1')):
-            if data[m.start():m.end()]!=old[m.start():m.end()]:
-                return m[3] if m[1]=='2' else float(m[2])
-    raise RuntimeError('No fresh game answer: '+formula)
+        text=data.decode('latin1')
+        values=[]
+        start=0
+        for pattern in patterns:
+            hit=next((m for m in pattern.finditer(text,start)
+                      if data[m.start():m.end()]!=old[m.start():m.end()]),None)
+            if not hit:break
+            values.append(hit[3] if hit[1]=='2' else float(hit[2]))
+            start=hit.end()
+        else:return host,values
+        time.sleep(.08)
+    raise RuntimeError(('No fresh game answer',formulas[len(values)]))
+
+def expr(client,formula):
+    return query_frame(client,[formula])[1][0]
+
+def position(guest,lookup,ref,serial,observe,axes=(1,2)):
+    formulas=[f'({lookup} {axis} "{ref}") + (0 * {serial})' for axis in axes]
+    host,values=query_frame(guest,formulas,observe)
+    if not host or any(not isinstance(v,float) or not math.isfinite(v) for v in values):
+        raise RuntimeError('Missing paired vehicle position')
+    return host,values
 
 def drive(pair,session,log,capture):
     host,guest=pair
@@ -29,6 +53,15 @@ def drive(pair,session,log,capture):
     if not isinstance(truck,str) or not int(truck,16):raise RuntimeError('Missing truck')
     log('Host truck',truck)
     time.sleep(2)
+    lookup='Call (CompileScript "FCQATruck.txt") '+base
+    # Do not activate a newly placed vehicle while its cell is loading.
+    # Both the quest and this test need the same enabled host reference.
+    for attempt in range(12):
+        local=expr(host,lookup+f' {attempt} "scan"')
+        if local==truck:break
+        if local!='00000000':raise RuntimeError(('Unexpected host truck',truck,local))
+        time.sleep(.5)
+    else:raise RuntimeError('Host truck did not load')
     if crew:
         for who,x in [('SunnyRef',-310),('RexRef',310)]:
             host.send(f'{who}.MoveTo {truck} {x} 0 0\n{who}.SetPlayerTeammate 1')
@@ -39,7 +72,10 @@ def drive(pair,session,log,capture):
         road=host.read('road-motion.json')
         if road.get('ref')==int(truck,16):break
         time.sleep(.35)
-    else:raise RuntimeError('No driving state on host')
+    else:
+        log('Host driving query',expr(host,'GetRefVariable "CurrentCarRef" (GetFormFromMod "UmDrivingVIIIb.esp" "000ADE")'),
+            'menu',expr(host,'GetActiveMenuMode'),'motion',road)
+        raise RuntimeError('No driving state on host')
     log('Host driving',road)
     for _ in range(6):
         count=observe(0)
@@ -47,7 +83,6 @@ def drive(pair,session,log,capture):
         if count:break
         time.sleep(.7)
     if count!=1:raise RuntimeError('Expected exactly one shared truck')
-    lookup='Call (CompileScript "FCQATruck.txt") '+base
     ref=expr(guest,lookup+' 0 "scan"')
     if not isinstance(ref,str) or not int(ref,16):raise RuntimeError(('No guest vehicle reference',ref))
     log('Guest vehicle',ref)
@@ -75,10 +110,8 @@ def drive(pair,session,log,capture):
     guest.send(f'head to 0 1.55 0 {-delta} -6 0 750','command.txt')
     samples=[]
     def sample(check=False):
-        x=coord(1)
-        r=host.read('road-motion.json')
-        y=coord(2)
-        samples.append(dict(host=r,guest=[x,y],guestRef=ref,grips=grips))
+        r,xy=position(guest,lookup,ref,len(samples),lambda:host.read('road-motion.json'))
+        samples.append(dict(host=r,guest=xy,guestRef=ref,grips=grips))
         if crew:
             samples[-1]['crew']=host.read('companion-seating.json')
             if check:samples[-1]['distances']=[coord(a) for a in (4,5)]

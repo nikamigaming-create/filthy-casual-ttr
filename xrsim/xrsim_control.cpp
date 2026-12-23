@@ -74,6 +74,32 @@ struct Motion {
 };
 Motion g_headMotion;
 Motion g_spectatorMotion;
+
+// Film camera: circle, crane and dolly around a point, already moving at both
+// ends so a cut never lands on a stop. `sway` is a slow hand-held drift in degrees.
+struct CameraOrbit {
+    bool active = false;
+    Vec3 target = v3(0,0,0);
+    float yaw[2]{}, back[2]{}, up[2]{};
+    float tilt = 0, sway = 0;
+    uint64_t startMs = 0;
+    uint32_t durMs = 1;
+};
+CameraOrbit g_cameraOrbit;
+
+Pose camera_orbit_pose(const CameraOrbit& o, uint64_t nowMs) {
+    const float sec = static_cast<float>(nowMs - o.startMs) / 1000.0f;
+    const float t = std::min(1.0f, static_cast<float>(nowMs - o.startMs) / o.durMs);
+    auto at = [t](const float (&v)[2]) { return v[0] + (v[1] - v[0]) * t; };
+    const float yaw = deg2rad(at(o.yaw)), back = at(o.back), up = at(o.up);
+    const float drift = deg2rad(o.sway);
+    Pose p = pose_identity();
+    p.p = v3(o.target.x + sinf(yaw) * back, o.target.y + up, o.target.z + cosf(yaw) * back);
+    p.q = quat_from_ypr(yaw + drift * (.7f * sinf(sec * 1.13f) + .3f * sinf(sec * 2.71f + 1)),
+                        -atan2f(up, back) + deg2rad(o.tilt) + drift * (.6f * sinf(sec * .93f + 2) + .4f * sinf(sec * 2.3f)),
+                        drift * .5f * sinf(sec * .71f + .5f));
+    return p;
+}
 Motion g_handMotion[2];
 
 // `head orbit`
@@ -129,7 +155,7 @@ void set_error(const char* fmt, ...) {
 // --- tiny tokenizer --------------------------------------------------------
 struct Args {
     char buf[256];
-    char* tok[12];
+    char* tok[16];
     int n = 0;
 
     void parse(const char* line) {
@@ -137,7 +163,7 @@ struct Args {
         n = 0;
         char* ctx = nullptr;
         char* t = strtok_s(buf, " \t\r\n", &ctx);
-        while (t && n < 12) {
+        while (t && n < 16) {
             tok[n++] = t;
             t = strtok_s(nullptr, " \t\r\n", &ctx);
         }
@@ -196,6 +222,9 @@ void arm_hold(VirtualControl c, const Args& a, int msArgIndex, uint32_t defaultM
         }
     }
     h.byFrames = false;
+    // A millisecond press also spans a few drawn frames. A person holds a
+    // button until the game reacts; a slow frame must not swallow the press.
+    h.untilFrame = snapshot().index + 4;
     h.untilMs = now_ms() + (spec[0] ? strtoul(spec, nullptr, 10) : defaultMs);
 }
 
@@ -216,8 +245,20 @@ void apply_line(const char* line) {
     // All tracked spaces and input continue to describe the player unchanged.
     if (a.is(0, "spectator")) {
         if (a.is(1, "off")) {
-            rig.spectator = false; g_spectatorMotion.active = false;
+            rig.spectator = false; g_spectatorMotion.active = false; g_cameraOrbit.active = false;
+        } else if (a.is(1, "orbit")) {
+            // spectator orbit x y z yaw0 yaw1 back0 back1 up0 up1 tilt sway ms
+            CameraOrbit o;
+            o.target = v3(a.f(2), a.f(3), a.f(4));
+            for (int i = 0; i < 2; ++i) { o.yaw[i] = a.f(5 + i); o.back[i] = a.f(7 + i); o.up[i] = a.f(9 + i); }
+            o.tilt = a.f(11); o.sway = a.f(12); o.durMs = std::max(1u, a.u(13, 4000));
+            if (!(o.back[0] > .05f && o.back[1] > .05f)) { set_error("spectator orbit needs a distance"); return; }
+            o.startMs = now_ms(); o.active = true;
+            g_cameraOrbit = o; g_spectatorMotion.active = false;
+            rig.spectatorPose = camera_orbit_pose(o, o.startMs);
+            rig.spectator = true;
         } else if (a.is(1, "pose") || a.is(1, "to")) {
+            g_cameraOrbit.active = false;
             Pose target = pose_identity();
             target.p = v3(a.f(2), a.f(3), a.f(4));
             target.q = quat_from_ypr(deg2rad(a.f(5)), deg2rad(a.f(6)), deg2rad(a.f(7)));
@@ -566,13 +607,19 @@ void apply_line(const char* line) {
     }
 
     // --- capture ------------------------------------------------------------
-    if (a.is(0, "video")) { g.videoCapture.store(a.is(1,"on")); return; }
+    if (a.is(0, "video")) { g.videoMono.store(a.is(1,"mono")); g.videoCapture.store(a.is(1,"on")||a.is(1,"mono")); return; }
     if (a.is(0, "capture")) {
         if (a.is(1, "next")) g.captureCountdown.store(a.u(2, 1));
         else if (a.is(1, "every")) g.captureEvery.store(a.u(2, 0));
         else if (a.is(1, "off")) { g.captureCountdown.store(0); g.captureEvery.store(0); }
         else if (a.is(1, "layers")) g.captureLayers.store(!a.is(2, "off"));
         else if (a.is(1, "size")) { g.captureWidth.store(a.u(2, 1032)); g.captureHeight.store(a.u(3, 1104)); }
+        else if (a.is(1, "lens")) {
+            // Half angles in degrees. 0 records the whole eye again.
+            const float h = a.f(2, 0.0f), v = a.f(3, 0.0f);
+            if (h < 0 || h > 80 || v < 0 || v > 80 || (h == 0) != (v == 0)) { set_error("capture lens needs two half angles"); return; }
+            g.filmTanV.store(tanf(deg2rad(v))); g.filmTanH.store(tanf(deg2rad(h)));
+        }
         else if (a.is(1, "tag")) strncpy_s(g.captureTag, a.s(2), _TRUNCATE);
         else set_error("unknown capture subcommand '%s'", a.s(1));
         return;
@@ -669,6 +716,9 @@ void write_state_json() {
     fprintf(f, "  \"endFrames\": %llu,\n", static_cast<unsigned long long>(g_gate.ended.load()));
     fprintf(f, "  \"frameOpen\": %s,\n", g_gate.open.load() ? "true" : "false");
     fprintf(f, "  \"framesDiscarded\": %u,\n", g_gate.discarded.load());
+    fprintf(f, "  \"hapticPulses\": %u, \"handPulses\": [%u, %u], \"lastVibration\": [%u, %u],\n",
+            g.hapticPulses.load(), g.handPulses[0].load(), g.handPulses[1].load(),
+            g.lastVibration[0].load(), g.lastVibration[1].load());
     fprintf(f, "  \"endsOutOfOrder\": %u,\n", g_gate.outOfOrder.load());
     fprintf(f, "  \"sessionState\": \"%s\",\n", session_state_name(snap.state));
     fprintf(f, "  \"sessionRunning\": %s,\n", session_is_running() ? "true" : "false");
@@ -858,7 +908,7 @@ void control_apply_pending() {
     for (uint32_t c = 0; c < VC_COUNT; ++c) {
         Hold& h = g_holds[c];
         if (!h.active) continue;
-        const bool done = h.byFrames ? (frame >= h.untilFrame) : (nowMs >= h.untilMs);
+        const bool done = h.byFrames ? (frame >= h.untilFrame) : (nowMs >= h.untilMs && frame >= h.untilFrame);
         if (!done) continue;
         h.active = false;
         const auto vc = static_cast<VirtualControl>(c);
@@ -870,6 +920,10 @@ void control_apply_pending() {
         g_dirty = true;
     }
 
+    if (g_cameraOrbit.active) {
+        g_staging.spectatorPose = camera_orbit_pose(g_cameraOrbit, nowMs);
+        g_dirty = true;
+    }
     if (g_spectatorMotion.active) {
         const uint64_t el = nowMs - g_spectatorMotion.startMs;
         float t = g_spectatorMotion.durMs ? static_cast<float>(el) / g_spectatorMotion.durMs : 1.0f;

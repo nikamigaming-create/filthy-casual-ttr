@@ -50,7 +50,9 @@ enum class RowId : uint8_t {
     OpenEyebot, OpenEquipment, OpenPool,
     CrashStrength,
     DrivingStatus,
-    FlightStatus, HeavyThrows, ThrowImpact, BringCompanions, CallButtercup
+    FlightStatus, HeavyThrows, ThrowImpact, BringCompanions, CallButtercup,
+    ArcheryAimArc, SandboxOverride, SandboxSupply, PlayerRace, MutantKit, RobotRepair,
+    LightMount, MutantSize
 };
 
 struct Capabilities {
@@ -71,11 +73,12 @@ struct Capabilities {
     bool hasHeavyThrows = false;
     bool hasDriving = false;
     bool hasButtercup = false;
+    unsigned buttercupMode = 0; // 0 pocket, 1 out, 2 unfolding, 3 folding
     bool hasPassengerSeats = false;
     bool hasFlight = false;
     bool hasSettlements = false;
     bool hasTroops = false;
-    bool hasEyebot = false, hasPool = false;
+    bool hasEyebot = false, hasPool = false, hasArchery = false, hasPlayableRaces = false;
     fc_field_comfort::State comfort{};
 };
 
@@ -99,6 +102,14 @@ struct LiveValues {
     int crashStrength = 0;
     bool bringCompanions = false;
     bool baseOverrideAllegiance = false;
+    bool archeryAimArc = true;
+    bool sandboxOverride = false;
+    int playerRace = 0; // 0=HUMAN, 1=GHOUL, 2=SUPER MUTANT, 3=ROBOT
+    bool mutantKitClaimed = false;
+    bool mutantSize = true;
+    int chargeCount = 0;
+    int chargeHP = 0;
+    const char* chargeCode = "";
     wrist_light::Config light{};
 };
 
@@ -136,9 +147,10 @@ inline void populateTabs(fc_settings::View& v, const Capabilities& cap, unsigned
     if (cap.hasLight || cap.hasRtHead) pushTab("LIGHT", fc_settings::TabLight);
     if (cap.comfort.hasHeight || cap.comfort.hasGrip || cap.comfort.hasWalking || cap.hasFingers)
         pushTab("COMFORT", fc_settings::TabComfort);
-    if (cap.hasHolsters || cap.hasWeapons || cap.hasConsumables || cap.hasMouth || cap.hasBook)
+    if (cap.hasHolsters || cap.hasWeapons || cap.hasConsumables || cap.hasMouth || cap.hasBook ||
+        cap.hasArchery || cap.hasPlayableRaces)
         pushTab("GEAR", fc_settings::TabGear);
-    if (cap.hasRemapping) pushTab("CONTROLS", fc_settings::TabControls);
+    if (cap.hasRemapping || (cap.hasBook && cap.hasPlayableRaces)) pushTab("CONTROLS", fc_settings::TabControls);
     if (cap.hasButtercup || cap.hasHeavyThrows || cap.hasDriving || cap.hasFlight || cap.hasSettlements || cap.hasTroops || cap.hasEyebot || cap.hasPool) pushTab("WORLD", fc_settings::TabWorld);
 }
 
@@ -187,7 +199,11 @@ inline BuiltPage build(const Capabilities& cap, const LiveValues& val, unsigned 
         }
         if (cap.hasLight)
             add(RowId::LightEnabled, "Wrist flashlight", onOff(val.light.enabled), fc_settings::Toggle,
+                val.light.headMount ? "Look to aim. Set the beam and color under LIGHT." :
                 "Point your wrist to aim. Set the beam and color under LIGHT.");
+        if (cap.hasPlayableRaces && val.playerRace==2)
+            add(RowId::MutantSize, "Mutant size", val.mutantSize ? "FULL" : "HUMAN", fc_settings::Toggle,
+                "Stand as tall as a real super mutant. Human size returns on mounts and in cars.");
         if (cap.hasHolsters)
             add(RowId::HolsterLayout, "Holster layout", val.holsterLayoutName, fc_settings::Number,
                 "Left/right picks a layout. Empty both hands, then press A to load.");
@@ -215,7 +231,10 @@ inline BuiltPage build(const Capabilities& cap, const LiveValues& val, unsigned 
         strcpy_s(v.title, "FILTHY / FLASHLIGHT");
         if (cap.hasLight) {
             add(RowId::LightEnabled, "Wrist flashlight", onOff(val.light.enabled), fc_settings::Toggle,
+                val.light.headMount ? "Turn on the Pip-Boy light, then look where you want it." :
                 "Turn on the Pip-Boy light, then point your wrist.");
+            add(RowId::LightMount, "Lamp worn on", val.light.headMount ? "HEAD" : "WRIST", fc_settings::Toggle,
+                "Wear the lamp on your wrist or your head. The cord stretches to reach.");
             add(RowId::LightBrightness, "Brightness", fmtFixed(val.light.brightness, 1), fc_settings::Number,
                 "Dim the beam for close work or turn it up to search a room.");
             add(RowId::LightAngle, "Beam width", fmtFixed(val.light.angle, 0) + " deg", fc_settings::Number,
@@ -224,8 +243,10 @@ inline BuiltPage build(const Capabilities& cap, const LiveValues& val, unsigned 
                 "Set how far the beam carries.");
             add(RowId::LightColor, "Light color", lightColourName(val.light), fc_settings::Number,
                 "Choose warm white, white, green or amber.");
+            if (!val.light.headMount)
             add(RowId::LightForward, "Lamp forward", fmtFixed(val.light.forward / .6999125f, 1) + " cm", fc_settings::Number,
                 "Slide the lamp toward your knuckles or back toward your wrist.");
+            if (!val.light.headMount)
             add(RowId::LightAbove, "Lamp upward", fmtFixed(val.light.above / .6999125f, 1) + " cm", fc_settings::Number,
                 "Move the lamp closer to your hand or raise it above your glove.");
         }
@@ -298,15 +319,41 @@ inline BuiltPage build(const Capabilities& cap, const LiveValues& val, unsigned 
         if (cap.hasConsumables)
             add(RowId::AidWheel, "Aid wheel", onOff(val.consumablesEnabled), fc_settings::Toggle,
                 "Hold the right thumbrest. Tap the left thumbrest twice.");
-        if (cap.hasBook)
+        if (cap.hasArchery)
+            add(RowId::ArcheryAimArc, "Archery aim arc", onOff(val.archeryAimArc), fc_settings::Toggle,
+                "Show the flight arc while aiming bows and crossbows. Press Y in hand to toggle too.");
+        if (cap.hasPlayableRaces) {
+            static constexpr const char* races[] = {"HUMAN", "GHOUL", "SUPER MUTANT", "ROBOT"};
+            add(RowId::PlayerRace, "Player race", races[std::clamp(val.playerRace, 0, 3)], fc_settings::Action,
+                "Close the Pip-Boy. On Race, flick the right stick left or right for more looks.");
+            if (val.playerRace==2)
+                add(RowId::MutantKit, "Mutant kit", val.mutantKitClaimed ? "CLAIMED" : "TAKE", fc_settings::Action,
+                    val.mutantKitClaimed ? "Equip in Items > Apparel. Loot mutants for more armor." :
+                    "Once per save. Take a scout harness, arm wrap and boots. Equip in Apparel.");
+            if (val.playerRace==3) {
+                std::string detail=val.chargeCount>0?
+                    "Repair up to "+std::to_string(val.chargeHP)+" HP with one "+val.chargeCode+
+                    ". Count includes all usable cells and batteries." :
+                    "No power. Find Energy Cells, Microfusion Cells, Electron Charge Packs or a Fission Battery.";
+                add(RowId::RobotRepair, "Robot repair", val.chargeCount>0 ?
+                    std::to_string(val.chargeCount)+" READY" : "0 EMPTY", fc_settings::Action,detail.c_str());
+            }
+        }
+        if (cap.hasBook && v.count<fc_settings::MaxRows)
             add(RowId::ControlsBook, "Controls book", onOff(val.bookEnabled), fc_settings::Toggle,
                 "Equip Kupo's Controls. Turn pages with triggers. B puts it away.");
         break;
 
     case fc_settings::TabControls:
         strcpy_s(v.title, "FILTHY / CONTROLS");
-        add(RowId::OpenControls, "Controller bindings", "OPEN", fc_settings::Action,
-            "Change a binding, save a profile or load an old favorite.");
+        if (cap.hasRemapping)
+            add(RowId::OpenControls, "Controller bindings", "OPEN", fc_settings::Action,
+                "Remap buttons or switch controller profiles.");
+        // The full Gear page uses all twelve shared ABI rows on a mutant.
+        // Keep the book reachable, including on a profile without remapping.
+        if (cap.hasBook && cap.hasPlayableRaces)
+            add(RowId::ControlsBook, "Controls book", onOff(val.bookEnabled), fc_settings::Toggle,
+                "Equip Kupo's Controls. Turn pages with triggers. B puts it away.");
         break;
 
     case fc_settings::TabWorld:
@@ -336,9 +383,14 @@ inline BuiltPage build(const Capabilities& cap, const LiveValues& val, unsigned 
                 add(RowId::ThrowImpact, "Impact required", val.hardImpact ? "HARD" : "FIRM",
                     fc_settings::Toggle, "Hard needs a stronger hit. Gentle drops stay inert on either setting.");
         }
-        if (cap.hasButtercup)
-            add(RowId::CallButtercup, "Giddyup Buttercup", "CALL", fc_settings::Action,
-                "Call your mechanical horse outdoors. Grip its sides with both hands to ride.");
+        if (cap.hasButtercup) {
+            const auto mode=cap.buttercupMode;
+            add(RowId::CallButtercup, "Giddyup Buttercup",
+                mode==1?"COLLAPSE":mode==2?"GROWING":mode==3?"FOLDING":"CALL", fc_settings::Action,
+                mode==1?"Fold Buttercup into your pocket. Calling her again costs no parts.":
+                mode?"Close the Pip-Boy to let Buttercup finish.":
+                "Call outdoors on clear ground. First assembly needs four parts or Sandbox override.");
+        }
         if (cap.hasPassengerSeats && (cap.hasDriving || cap.hasFlight))
             add(RowId::BringCompanions, "Bring companions", val.bringCompanions ? "ON" : "OFF",
                 fc_settings::Toggle, "Nearby teammates and dogs board where seats fit. Changes apply next ride.");
@@ -346,12 +398,11 @@ inline BuiltPage build(const Capabilities& cap, const LiveValues& val, unsigned 
             static constexpr const char* levels[] = {"NORMAL", "HEAVY", "INSANE"};
             add(RowId::CrashStrength, "Crash strength", levels[std::clamp(val.crashStrength, 0, 2)],
                 fc_settings::Number, "Set how far cars slide when hit.");
-            add(RowId::DrivingStatus, "Ground driving", "READY", fc_settings::Unavailable,
-                "Steer by hand or left stick. Right trigger drives. Left brakes, then reverses.");
         }
-        if (cap.hasFlight)
-            add(RowId::FlightStatus, "Vertibird flight", "READY", fc_settings::Unavailable,
-                "Left lever lifts. Right stick steers. B lands. Watch the dash camera.");
+        add(RowId::SandboxOverride, "Sandbox override", onOff(val.sandboxOverride), fc_settings::Toggle,
+            "OFF plays organically. ON enables free building and instant Buttercup.");
+        add(RowId::SandboxSupply, "Sandbox supply", "GRANT", fc_settings::Action,
+            "Stock bows, crossbows, ammo, Buttercup parts, and 100 scrap metal.");
         break;
     }
     return out;

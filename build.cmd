@@ -4,15 +4,20 @@ call "%~dp0msvc32.cmd"
 if errorlevel 1 exit /b 1
 cd /d "%~dp0"
 if not exist build mkdir build
+if /i "%~1"=="races" goto races
+if /i "%~1"=="archery" goto archery
 if /i "%~1"=="easy-pete" goto easy_pete
 if /i "%~1"=="saloon" goto saloon
 if /i "%~1"=="pete-expression" goto pete_expression
 if /i "%~1"=="easy-pete-core" goto easy_pete_core
 if /i "%~1"=="scope-test" goto scope_test
+if /i "%~1"=="core" goto core
 cl /nologo /std:c++17 /EHsc /W4 /O2 /MD /LD /I"third_party\openxr\include\openxr" comfort-vr\plugin.cpp /Fo:build\field-comfort.obj /Fe:build\FilthyFieldComfort.dll /link /DEF:comfort-vr\plugin.def /IMPLIB:build\field-comfort.lib
 if errorlevel 1 exit /b 1
+:core
 cl /nologo /std:c++17 /EHsc /W4 /O2 /MD /LD plugin.cpp /Fo:build\plugin.obj /Fe:build\SeatedControls.dll /link /DEF:plugin.def /IMPLIB:build\SeatedControls.lib
 if errorlevel 1 exit /b 1
+if /i "%~1"=="core" exit /b 0
 cl /nologo /std:c++17 /EHsc /W4 /O2 /MD /LD /I"third_party\openxr\include\openxr" input_layer.cpp third_party\miniz\miniz_tinfl.c /Fo:build\ /Fe:build\SeatedInput.dll /link /DEF:layer.def /IMPLIB:build\SeatedInput.lib
 if errorlevel 1 exit /b 1
 if not exist build\support mkdir build\support
@@ -54,4 +59,34 @@ exit /b %errorlevel%
 :scope_test
 if not exist build\scope-test mkdir build\scope-test
 cl /nologo /std:c++17 /EHsc /W4 /O2 /MD /LD /DFC_SCOPE_DIAGNOSTICS plugin.cpp /Fo:build\scope-test\plugin.obj /Fe:build\scope-test\SeatedControls.dll /link /DEF:plugin.def /IMPLIB:build\scope-test\SeatedControls.lib
+exit /b %errorlevel%
+
+:races
+cl /nologo /std:c++17 /EHsc /W4 /O2 /MD tests\field-menu-unit.cpp /Fo:build\race-menu-checks.obj /Fe:build\race-menu-checks.exe
+if errorlevel 1 exit /b 1
+build\race-menu-checks.exe
+if errorlevel 1 exit /b 1
+python -B tools\build_playable_races.py
+if errorlevel 1 exit /b 1
+python -B tests\check-playable-races.py
+exit /b %errorlevel%
+
+:archery
+set "ar=build\archery"
+set "plug=build\archery\Data\NVSE\Plugins"
+if not exist %plug%\SeatedControls mkdir %plug%\SeatedControls
+python -B -m archery.spec
+if errorlevel 1 exit /b 1
+cl /nologo /std:c++17 /EHsc /W4 /O2 /MD tests\archery.cpp /Fo:%ar%\checks.obj /Fe:%ar%\checks.exe
+if errorlevel 1 exit /b 1
+%ar%\checks.exe
+if errorlevel 1 exit /b 1
+if /i "%~2"=="checks" exit /b 0
+cl /nologo /std:c++17 /EHsc /W4 /O2 /MD /LD /DFC_ARCHERY plugin.cpp /Fo:%ar%\plugin.obj /Fe:%plug%\SeatedControls.dll /link /DEF:plugin.def /IMPLIB:%ar%\SeatedControls.lib
+if errorlevel 1 exit /b 1
+if /i "%~2"=="core" exit /b 0
+cl /nologo /std:c++17 /EHsc /W4 /O2 /MD /LD /DFC_ARCHERY /I"third_party\openxr\include\openxr" input_layer.cpp third_party\miniz\miniz_tinfl.c /Fo:%ar%\ /Fe:%plug%\SeatedControls\SeatedInput.dll /link /DEF:layer.def /IMPLIB:%ar%\SeatedInput.lib
+if errorlevel 1 exit /b 1
+if /i "%~2"=="dlls" exit /b 0
+python -B -m archery.pack --models
 exit /b %errorlevel%

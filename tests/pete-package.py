@@ -59,11 +59,19 @@ def read_lip(blob):
     return weights
 
 
-def check():
-    with ZipFile(installer.OUTPUT) as archive,ZipFile(installer.BASE) as base:
+def check(use_package=False):
+    from pete_archive import packaged
+    with (packaged(installer) if use_package else ZipFile(installer.OUTPUT)) as archive,ZipFile(installer.BASE) as base:
         assert archive.testzip() is None
         files=installer.selection(archive,True)
-        assert files==installer.assets() and installer.selection(archive,False)=={}
+        expected=installer.assets()
+        assert set(files)==set(expected) and installer.selection(archive,False)=={}
+        # The archived DLL has its own recorded digest. Compare every other
+        # authored file to the current content, including the full voice set.
+        compare=set(files)-{installer.DLL} if use_package else set(files)
+        assert all(files[key]==expected[key] for key in compare)
+        if not use_package:
+            assert archive.read('GameCore/'+installer.CORE)==(root/'build/easy-pete-core/SeatedControls.dll').read_bytes()
         ignored={installer.CONFIG,installer.INFO,'GameCore/'+installer.CORE}
         for name in set(base.namelist())-ignored:
             assert archive.read(name)==base.read(name),name
@@ -118,4 +126,7 @@ def check():
 
 
 if __name__=='__main__':
-    check()
+    import argparse
+    cli=argparse.ArgumentParser(description=__doc__)
+    cli.add_argument('--packaged',action='store_true',help='Test the recorded standalone ZIP independently of rebuilt DLLs')
+    check(cli.parse_args().packaged)

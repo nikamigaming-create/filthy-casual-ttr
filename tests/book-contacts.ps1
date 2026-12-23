@@ -43,6 +43,9 @@ foreach($n in 1..4){
 $after=(Get-Addon).bookFit
 Assert-Equal (($after.frames-$before.frames) -gt 100) $true 'More than 100 publications'
 Assert-Equal (($after.turns-$before.turns) -gt 20) $true 'Turning leaf sampled'
+if($env:FC_QA_CORE_CANDIDATE -eq '1'){
+    Assert-Equal ($after.nativeFrames-$before.nativeFrames) ($after.frames-$before.frames) 'Every page pose follows the completed native hand update'
+}
 Assert-Equal $after.missing $before.missing 'Both hands have all finger bones'
 foreach($side in 0,1){
     Assert-Equal $after.overlap[$side] $before.overlap[$side] "Hand $side clear of pages"

@@ -24,15 +24,130 @@ static std::string testDir;
 static Arrays* rideArrays = nullptr;
 
 #include "../vehicle-vr/creature_catalog.hpp"
+#include "../vehicle-vr/shoulder_seat.hpp"
+#include "../vehicle-vr/pony_motion.hpp"
+#include "../vehicle-vr/seat_follow.hpp"
 #include "../vehicle-vr/companion_seating.hpp"
 #include "../vehicle-vr/cabin_geometry.hpp"
 
 int main() {
+ seat_follow::CameraAttachment camera;
+ unsigned char walking=0,alreadySeated=1;
+ for(int i=0;i<100;++i){
+  camera.publish(walking);
+  assert(walking==1);
+  camera.release(&walking);
+  assert(walking==0);
+ }
+ camera.publish(alreadySeated);
+ camera.release(&alreadySeated);
+ assert(alreadySeated==1);
+ camera.publish(walking);
+ camera.release(&alreadySeated);
+ assert(walking==1&&alreadySeated==1&&!camera.owned);
+ walking=0;
+ camera.publish(walking);
+ walking=2;
+ camera.release(&walking);
+ assert(walking==2&&!camera.owned);
+ using companion_seating::Order;
+ using companion_seating::passengerOrder;
+ assert(passengerOrder("FollowersRexFollowPlayerDEFAULT")==Order::Travel);
+ assert(passengerOrder("FollowersRexFollowPlayerLONG")==Order::Travel);
+ assert(passengerOrder("FollowersRexFollowPlayerWAIT")==Order::Wait);
+ assert(passengerOrder("VFSRexWaitingPackage")==Order::Wait);
+ assert(passengerOrder("NVDLC01FollowersDeanFollowPlayerWAIT")==Order::Wait);
+ assert(passengerOrder("FollowersDogmeatFiredWaitV101")==Order::Wait);
+ assert(passengerOrder("FollowersJerichoFollowPlayerLONGsmoke")==Order::Travel);
+ assert(passengerOrder("FollowersRexFollowPlayerLONGExtra")==Order::Other);
+ assert(passengerOrder("MyQuestFollowPlayerDEFAULT")==Order::Other);
+ assert(passengerOrder(nullptr)==Order::Other);
+ // Sloped Jean landing. Never accept a pilot still in the cabin, a
+ // vertical jump at the door, or a position outside the exit envelope.
+ assert(companion_seating::plausibleExit(true,360.16f,171.70f));
+ assert(companion_seating::plausibleExit(true,360.16f,-171.70f));
+ assert(!companion_seating::plausibleExit(true,48.f,4.f));
+ assert(!companion_seating::plausibleExit(true,98.f,165.f));
+ assert(!companion_seating::plausibleExit(true,700.f,330.f));
+ assert(!companion_seating::plausibleExit(true,852.f,70.f));
+ assert(!companion_seating::plausibleExit(false,426.f,260.f));
  const char* night="creatures\\NightStalker\\Skeleton.nif";
  auto liveNight=creature_catalog::matchSkeleton(night,1.25f,true,true);
  assert(liveNight&&std::string(liveNight->id)=="nightstalker");
  assert(!creature_catalog::matchSkeleton(night,.50f,true,true));
  assert(!creature_catalog::matchSkeleton(night,1.25f,false,true));
+ const char* fawkes="Creatures\\SMSpineBreakerDC\\Skeleton.nif";
+ auto shoulder=creature_catalog::matchSkeleton(fawkes,1.f,true,true);
+ assert(shoulder&&std::string(shoulder->id)=="supermutant");
+ auto mojave=creature_catalog::matchSkeleton("creatures\\smspinebreaker\\skeleton.nif",1.f,true,true);
+ assert(mojave&&!mojave->shoulderSeat&&shoulder->shoulderSeat);
+ assert(shoulder->carrierZ>mojave->carrierZ&&shoulder->carrierY>mojave->carrierY);
+ assert(mojave==creature_catalog::matchSkeleton("creatures\\SMBoneCrusher\\skeleton.nif",1.f,true,true));
+ assert(shoulder==creature_catalog::matchSkeleton("meshes\\creatures\\smspinebreakerdc\\skeleton.nif",1.f,false,true));
+ assert(!creature_catalog::matchSkeleton(fawkes,.5f,true,true));
+ assert(!creature_catalog::matchSkeleton(fawkes,1.f,true,false));
+ auto behemoth=creature_catalog::matchSkeleton("creatures\\SMBehemoth\\skeleton.nif",1.f,true,true);
+ assert(behemoth&&!creature_catalog::mutant(behemoth));
+ assert(!creature_catalog::mutant(nullptr));
+ assert(creature_catalog::shoulderProfile(nullptr,true)==nullptr);
+ assert(creature_catalog::shoulderProfile(mojave,false)==mojave);
+ assert(creature_catalog::shoulderProfile(shoulder,true)==shoulder);
+ assert(creature_catalog::shoulderProfile(behemoth,true)==behemoth);
+ auto shared=creature_catalog::shoulderProfile(mojave,true);
+ assert(shared->shoulderSeat&&shared->sneakRearOnly&&shared->hostileOnDismount);
+ assert(shared->carrierZ==shoulder->carrierZ&&shared->eyeZ==shoulder->eyeZ);
+ assert(shared->handSocket.z==shoulder->handSocket.z);
+ assert(shared->skeleton==mojave->skeleton&&shared->minScale==mojave->minScale);
+ for(const auto& s:creature_catalog::species)
+  if(!creature_catalog::mutant(&s))assert(creature_catalog::shoulderProfile(&s,true)==&s);
+ // Compare the upright and running upper spine in level carrier space.
+ scene::Vec sitting{},running{};
+ assert(shoulder_seat::contact({0,-2,-35},{0,8,-12},sitting));
+ assert(shoulder_seat::contact({0,6,-43},{0,27,-28},running));
+ assert(running.y>sitting.y+20&&running.z<sitting.z-6);
+ assert(std::abs(scene::distance(running,{0,27,-28})-17.5f)<.001f);
+ auto last=running;
+ assert(!shoulder_seat::contact({},{},running)&&scene::distance(last,running)==0.f);
+ assert(!shoulder_seat::contact({0,100,0},{0,100,20},running));
+ shoulder_seat::Stance stance;
+ assert(stance.forward(sitting.y)==10.f&&stance.forward(running.y)>=running.y+14.f);
+ // No attack, weapon choice, draw, or item usage is disabled by steering.
+ assert((shoulder_seat::travelActions & (0x1ffu|0xc000u|0xc00000u))==0);
+ assert(shoulder_seat::travelActions==0x72f3e00u);
+ assert(shoulder_seat::combatMovement(-4)==0x102);
+ assert(shoulder_seat::combatMovement(-.05f)==0x100);
+ assert(shoulder_seat::combatMovement(4)==0x101);
+ assert(shoulder_seat::combatMovement(9)==0x201);
+ assert(shoulder_seat::combatMovement(9,25)==0x205);
+ assert(shoulder_seat::combatMovement(-3,25)==0x10a);
+ assert(shoulder_seat::combatMovement(3,-40)==0x109);
+ assert(shoulder_seat::aimOffset(0,-359,.04f)==1);
+ assert(shoulder_seat::aimOffset(0,359,.04f)==-1);
+ assert(shoulder_seat::aimOffset(54,150,.1f)==55);
+ assert(shoulder_seat::aimOffset(-54,-150,.1f)==-55);
+ assert(shoulder_seat::aimOffset(0,20,.1f)==13.5f);
+ for(int fps:{20,45,72,90,120}){
+  pony_motion::Motion grow,fold{0,true};
+  assert(grow.size()==pony_motion::small&&fold.size()==1);
+  assert(!grow.advance(0)&&!grow.advance(-.3f)&&!grow.advance(NAN));
+  assert(grow.size()==pony_motion::small&&grow.elapsed==0);
+  float lastSmall=grow.size(),lastBig=fold.size();
+  for(int i=0;i<3*fps;++i){
+   auto done=grow.advance(1.f/fps);
+   assert(fold.advance(1.f/fps)==done);
+   assert(grow.size()>=lastSmall&&grow.size()<=1);
+   assert(fold.size()<=lastBig&&fold.size()>=pony_motion::small);
+   if(grow.elapsed<=pony_motion::hold)assert(grow.size()==pony_motion::small);
+   assert(std::abs(grow.size()-pony_motion::scale(pony_motion::duration-grow.elapsed,true))<.0001f);
+   lastSmall=grow.size();lastBig=fold.size();
+  }
+  assert(lastSmall==1&&lastBig==pony_motion::small);
+ }
+ for(int step=0;step<18;step++)stance.advance(true,1.f/72);
+ assert(stance.forward(running.y)>=31.f&&stance.forward(100)<=32.f);
+ for(int step=0;step<30;step++)stance.advance(false,1.f/72);
+ assert(stance.forward(sitting.y)==10.f);
+ assert(passengerOrder("FollowersFawkesFollowPlayerDEFAULT")==Order::Travel);
  // 1. Verify FO3 + FNV creature riding catalog
  assert(creature_catalog::matchSkeleton("creatures\\NVBigHorner\\skeleton.nif", 1.0f, true, true)->id == std::string("bighorner"));
  assert(creature_catalog::matchSkeleton("creatures\\Brahmin\\skeleton.nif", 1.0f, true, true)->id == std::string("brahmin"));

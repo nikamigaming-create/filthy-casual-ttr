@@ -1,6 +1,6 @@
 """Exercise real host mount controls and read the guest's loaded creature."""
 import math,time
-from native_truck import expr
+from native_truck import expr,position
 
 def ride(pair,session,log,capture):
     host,guest=pair
@@ -53,21 +53,30 @@ def ride(pair,session,log,capture):
     if not isinstance(ref,str) or not int(ref,16):raise RuntimeError('No unique guest mount')
     samples=[]
     def sample():
-        xy=[expr(guest,f'({lookup} {axis} "{ref}") + (0 * {len(samples)})') for axis in (1,2)]
-        r=state()
-        data={k:r[k] for k in ('ref','active','controlled','species','animalPosition','speed','hoof')}
+        r,xy=position(guest,lookup,ref,len(samples),state)
+        data={k:r[k] for k in ('ref','active','controlled','species','animalPosition','speed','hoof','input','menu')}
         samples.append(dict(data,guest=xy,guestRef=ref))
         log('Ride',samples[-1])
     def action():
         sample()
         xr('stick l 0 .55\nhead to 0 1.12 -.01 4 -15 0 3200')
         try:
+            for _ in range(24):
+                time.sleep(.15)
+                r=state()
+                if r.get('speed',0)>.2 and r.get('input',[0])[0]>.15:break
+            else:
+                raise RuntimeError(('Mount did not start moving',r.get('menu'),r.get('input'),r.get('speed')))
             for i in range(6):
                 guest.send(f'head to 0 1.55 0 {12+i*10} -7 0 650','command.txt')
                 time.sleep(.4)
                 sample()
         finally:xr('stick l 0 0')
-        time.sleep(1.5)
+        for _ in range(30):
+            time.sleep(.15)
+            if state().get('speed')==0:break
+        else:raise RuntimeError('Mount did not stop after stick release')
+        time.sleep(.9)
         sample()
     capture(pair,session,action)
     if expr(guest,lookup+' 1 "scan"')!=ref:raise RuntimeError('Lost shared mount')

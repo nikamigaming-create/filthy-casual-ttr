@@ -12,7 +12,12 @@ bool ownsVehicleQuery(Form* object,Script* script){
  if(!(requestedModes.load()&mountedMode()) || !active || riding || !car || object!=car || !script)return false;
  return reinterpret_cast<Form*>(script)==(flying?flightScript:drivingScript);
 }
-bool __cdecl steer(ARGS){bool ok=originals[0](PASS);if(ok&&ownsVehicleQuery(object,script))*result=flying?flightX:steering;return ok;}
+bool __cdecl steer(ARGS){
+ bool ok=originals[0](PASS);
+ if(ok&&ownsVehicleQuery(object,script))
+  *result=flying?flightX:arcadeOwns?arcade_drive::scriptAxis(steering):steering;
+ return ok;
+}
 bool __cdecl gas(ARGS){bool ok=originals[1](PASS);if(ok&&ownsVehicleQuery(object,script))*result=arcadeOwns&&!flying?0:throttle;return ok;}
 bool __cdecl stop(ARGS){bool ok=originals[2](PASS);if(ok&&ownsVehicleQuery(object,script))*result=arcadeOwns&&!flying?0:brake;return ok;}
 bool __cdecl fore(ARGS){bool ok=originals[3](PASS);if(ok&&flying&&ownsVehicleQuery(object,script))*result=flightY;return ok;}

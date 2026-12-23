@@ -70,11 +70,22 @@ def run(pair,session,log):
     if not any("command 'status'" in x for x in command(0,'status')):
         raise RuntimeError('No native diagnostics')
     if mode=='probe':return
+    outside=os.environ.get('FC_QA_START_OUTSIDE')=='1'
     def exterior(client):
         if mode in ('truck','crew','horse','plane'):
-            log('Loading exterior after connection',client.pid)
-            client.send('tdetect\ntgm')
-            client.send('cow WastelandNV -13 -5' if mode=='plane' else 'cow WastelandNV -14 -20')
+            log('Loading exterior',('before' if outside else 'after'),'connection',client.pid)
+            client.send('tdetect\ntgm',ack_timeout=32)
+            client.send('cow WastelandNV -13 -5' if mode=='plane' else 'cow WastelandNV -14 -20',ack_timeout=32)
+    def confirm_exterior(client):
+        from native_truck import expr
+        for _ in range(30):
+            if expr(client,'GetActiveMenuMode')==0 and expr(client,'player.IsInInterior')==0:return
+            time.sleep(.25)
+        raise RuntimeError(('Exterior not ready',client.seat))
+    if outside:
+        exterior(pair[0])
+        time.sleep(10)
+        confirm_exterior(pair[0])
     host={'coop':'host this','truck':'host this','crew':'host this','horse':'host this','plane':'host this','pool':'host this','tdm':'host this match','ffa':'host this ffa'}[mode]
     if mode in ('tdm','ffa'):command(0,'match bots off')
     messages=command(0,host)
@@ -110,38 +121,19 @@ def run(pair,session,log):
     if pair[0].pid==pair[1].pid:raise RuntimeError('duplicate client')
     if traces[0].loaded!=traces[1].loaded:raise RuntimeError('Plugin builds differ')
     log('Matched both game plugin sets',sorted(traces[0].loaded))
+    if outside:
+        exterior(pair[1])
+        time.sleep(10)
+        confirm_exterior(pair[1])
     command(1,'join 127.0.0.1:48600 '+secret)
 
     time.sleep(4)
+    # Joining can load a save. Wait on the guest's own mailbox while both
+    # games can advance. Sending another shared command too early holds
+    # the host's frame clock while the guest is waiting on the host.
+    pair[1].send('sc_state',ack_timeout=32)
     command(1,'voice off')
     time.sleep(6)
-    for i in (0,1):command(i,'status')
-    if mode in ('truck','crew','horse','plane'):
-        for c in pair:exterior(c)
-        time.sleep(12)
-    if mode=='pool':
-        for client,(x,y,heading) in zip(pair,[(120,25,260),(128,85,348)]):
-            client.send(f'player.MoveTo 00107D7B {x} {y} -24\nplayer.SetAngle Z {heading}')
-        pair[1].send('head pose 0 1.45 0 27 -20 0','command.txt')
-    elif mode=='plane':
-        for c,x,y,az in zip(pair,(-51972,-51600),(-19322,-18400),(16,210)):
-            c.send(f'player.SetPosEx {x} {y} 6210\nplayer.SetAngle Z {az}')
-            c.send('input clear\nhead pose 0 1.12 0 0 -9 0','command.txt')
-    elif mode in ('truck','crew','horse'):
-        for c,x,y,az in zip(pair,(-53775,-53510),(-78192,-77680),(0,245)):
-            c.send(f'player.SetPosEx {x} {y} 5316\nplayer.SetAngle Z {az}')
-            c.send('input clear\nhead pose 0 1.45 0 0 -8 0','command.txt')
-    elif mode=='coop':
-        for i,client in enumerate(pair):
-            client.send(f'player.MoveTo 00107D7B 140 {25 if not i else -92} -24')
-        time.sleep(4)
-        for i,client in enumerate(pair):
-            sign=1 if i==0 else -1
-            client.send(f'head pose 0 1.55 0 {sign*90} -6 0\nhand r grip pose {-sign*.26} 1 {-sign*.28} {sign*90} 42 0\nhand l grip pose {-sign*.26} 1 {sign*.28} {sign*90} 42 0','command.txt')
-    else:
-        command(0,'match bots off')
-        command(0,'match start')
-    time.sleep(14 if match else 5)
     def sample(i):
         for attempt in range(4):
             status=command(i,'status')
@@ -166,6 +158,48 @@ def run(pair,session,log):
             log('seat',i+1,'incomplete skeleton',p)
             raise RuntimeError('No remote skeleton')
         return p
+    def ready(i):
+        for retry in range(12):
+            try:return sample(i)
+            except RuntimeError as e:
+                if retry==11 or str(e) not in ('No remote skeleton','No peer yet'):raise
+                time.sleep(2)
+    if mode in ('truck','crew','horse','plane'):
+        # A joined client can report poses while its actor still has zero
+        # bound bones. Wait for both bodies before moving either client.
+        joined=[ready(i) for i in (0,1)]
+        if joined[0]['place']!=joined[1]['place']:
+            raise RuntimeError('Clients did not join the same location')
+        log('Both bodies ready before positioning',[row['bones'] for row in joined])
+        if not outside:
+            for c in pair:exterior(c)
+            time.sleep(12)
+        for c in pair:confirm_exterior(c)
+    else:
+        for i in (0,1):command(i,'status')
+    if mode=='pool':
+        for client,(x,y,heading) in zip(pair,[(120,25,260),(128,85,348)]):
+            client.send(f'player.MoveTo 00107D7B {x} {y} -24\nplayer.SetAngle Z {heading}')
+        pair[1].send('head pose 0 1.45 0 27 -20 0','command.txt')
+    elif mode=='plane':
+        for c,x,y,az in zip(pair,(-51972,-51600),(-19322,-18400),(16,210)):
+            c.send(f'player.SetPosEx {x} {y} 6210\nplayer.SetAngle Z {az}')
+            c.send('input clear\nhead pose 0 1.12 0 0 -9 0','command.txt')
+    elif mode in ('truck','crew','horse'):
+        for c,x,y,az in zip(pair,(-53775,-53510),(-78192,-77680),(0,245)):
+            c.send(f'player.SetPosEx {x} {y} 5316\nplayer.SetAngle Z {az}')
+            c.send('input clear\nhead pose 0 1.45 0 0 -8 0','command.txt')
+    elif mode=='coop':
+        for i,client in enumerate(pair):
+            client.send(f'player.MoveTo 00107D7B 140 {25 if not i else -92} -24')
+        time.sleep(4)
+        for i,client in enumerate(pair):
+            sign=1 if i==0 else -1
+            client.send(f'head pose 0 1.55 0 {sign*90} -6 0\nhand r grip pose {-sign*.26} 1 {-sign*.28} {sign*90} 42 0\nhand l grip pose {-sign*.26} 1 {sign*.28} {sign*90} 42 0','command.txt')
+    else:
+        command(0,'match bots off')
+        command(0,'match start')
+    time.sleep(14 if match else 5)
     if match:
         match['status']=[]
         for i in (0,1):
@@ -173,12 +207,6 @@ def run(pair,session,log):
             row=next((line for line in lines if '[match] status:' in line),None)
             if not row or ' 2 in it,' not in row:raise RuntimeError('Expected a two-player match')
             match['status'].append(row)
-    def ready(i):
-        for retry in range(12):
-            try:return sample(i)
-            except RuntimeError as e:
-                if retry==11 or str(e) not in ('No remote skeleton','No peer yet'):raise
-                time.sleep(2)
     before=[ready(i) for i in (0,1)]
     pool=truck=horse=plane=None
     if mode=='pool':
@@ -186,7 +214,8 @@ def run(pair,session,log):
         try:pool=play(pair,session,log,traces[0])
         finally:
             for seat,trace in traces.items():
-                log('table globals',seat+1,[line for line in trace.recent() if 'quests: global ' in line and '000803 ' in line][:6])
+                log('table globals',seat+1,[line for line in trace.recent()
+                    if re.search(r'quests: global [0-9A-F]{2}00080[3-7] ',line)][-12:])
     elif mode=='plane':
         from native_plane import fly
         plane=fly(pair,session,log,capture)
@@ -234,7 +263,7 @@ def run(pair,session,log):
             raise RuntimeError('No disconnect confirmation from seat '+str(i+1))
         pair[i].send('sc_state')
     from verify_vault import check_samples
-    result=dict(mode=mode,pids=[c.pid for c in pair],before=before,after=after,pool=pool,match=match,truck=truck,horse=horse,plane=plane,
+    result=dict(mode=mode,pids=[c.pid for c in pair],before=before,after=after,pool=pool,match=match,truck=truck,horse=horse,plane=plane,startedOutside=outside,
                 disconnected=True,plugins=[traces[i].loaded for i in (0,1)])
     check_samples(result)
     (session/'vault.json').write_text(json.dumps(result,indent=2))

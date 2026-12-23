@@ -7,6 +7,7 @@
 #include "lamp_light_adapter.hpp"
 #include "lamp_falloff.hpp"
 #include "projected_render_adapter.hpp"
+#include "head_lamp.hpp"
 // Wrist-directed projected light with native lighting fallback.
 // Original lamp/cord attachment and native toggle; no persistent world reference.
 namespace wrist_light {
@@ -61,11 +62,8 @@ inline void* pipSocket(void* rig){
  auto now=GetTickCount64();if(now<pipRetry)return nullptr;pipRetry=now+1000;
  // TTR can rename/reparent the imported root; the original body mesh remains
  // identifiable. Use its direct parent, the NIF's actual device frame.
- auto search=rig;while(search&&scene::parent(search))search=scene::parent(search);
- auto body=scene::find(search,"PipBoyArm:0");
  bool female=false;
- if(!body){body=scene::find(search,"PipBoyArmFemale:0");female=body!=nullptr;}
- auto p=body?scene::parent(body):scene::find(search,"PipBoyArm");
+ auto p=scene::pipBoy(rig,&female);
  if(p){
   pipAnchor=p;scene::retain(pipAnchor);lamp_clearance::build(p);
   // Seat the collar into the lower case wall on the FILTHY side. The
@@ -92,6 +90,47 @@ inline void cableSegment(void* node,scene::Vec a,scene::Vec b){
  if(xl<.001f)x={1,0,0};else x=x*(1/xl);auto y=scene::cross(z,x);
  // Stretch along the wire only; its physical diameter remains constant.
  scene::Transform t{{{x.x,y.x,delta.x},{x.y,y.y,delta.y},{x.z,y.z,delta.z}},a,1};scene::setWorld(node,t);
+}
+inline head_lamp::Swing cordSwing;inline LONGLONG cordClock=0;inline float cordStretch=1,cordSpan=0;inline head_lamp::Frame headLast;inline bool headFound=false;
+// The skeleton of the wearer. The 1.3 renderer path has no other player link.
+inline void* wearer=nullptr;
+// Head axes come from the final native pose, never from its (hidden) scale.
+inline bool headFrame(void* root,head_lamp::Frame& out){
+ auto head=scene::find(root,"Bip01 Head");if(!head)return false;
+ const auto h=scene::world(head);
+ out.p=h.p;out.up=head_lamp::unit(scene::rotate(h,{1,0,0}));out.forward=head_lamp::unit(scene::rotate(h,{0,1,0}));
+ out.right=head_lamp::unit(scene::rotate(h,{0,0,-1}));
+ const float body=scene::world(root).scale;out.scale=body>.5f&&body<2.f?body:1;
+ return std::isfinite(out.p.x)&&head_lamp::length(out.forward)>.9f&&head_lamp::length(out.up)>.9f;
+}
+inline void headCord(void* root,const head_lamp::Frame& head,scene::Vec port,scene::Vec exit,scene::Vec rear,scene::Vec direction){
+ constexpr int n=head_lamp::cordCount;
+ auto chestNode=scene::find(root,"Bip01 Spine1");
+ const auto chest=chestNode?scene::world(chestNode).p:head.p-head.up*(38*head_lamp::cm);
+ const auto end=head_lamp::ear(head);const float span=scene::distance(port,end);
+ cordStretch=head_lamp::stretch(span);cordSpan=span;headLast=head;
+ LARGE_INTEGER now,frequency;QueryPerformanceCounter(&now);QueryPerformanceFrequency(&frequency);
+ const float dt=cordClock?float(double(now.QuadPart-cordClock)/double(frequency.QuadPart)):0;cordClock=now.QuadPart;
+ const auto middle=(port+end)*.5f;
+ const auto bob=cordSwing.step(middle,dt,cordStretch)-middle+scene::Vec{0,0,-head_lamp::sag(span)};
+ scene::Vec line[n+1];head_lamp::route(port,exit,head,bob,chest,line,n+1);
+ scene::Vec last=port,normal=head.right;const float radius=head_lamp::coil(span);
+ for(int i=1;i<=n;i++){
+  auto tangent=head_lamp::unit(line[std::min(i+1,n)]-line[i-1]);
+  auto across=normal-tangent*head_lamp::dot(normal,tangent);
+  if(head_lamp::length(across)<.05f)across=head.up-tangent*head_lamp::dot(head.up,tangent);
+  normal=head_lamp::unit(across);
+  const auto around=scene::cross(tangent,normal);
+  const float t=float(i)/n,edge=std::clamp(std::min(t,1-t)*6.f,0.f,1.f),phase=t*9*6.2831853f;
+  const auto next=i==n?end:line[i]+(normal*std::cos(phase)+around*std::sin(phase))*(radius*edge*edge*(3-2*edge));
+  cableSegment(cable[i-1],last,next);last=next;
+ }
+ // Along the strap to the back of the lamp, then once around the head.
+ cordStart=port;cordEnd=rear;
+ const auto temple=head_lamp::band(head,-1.15f);
+ cableSegment(cable[n],end,temple);cableSegment(cable[n+1],temple,rear-direction*.55f);
+ constexpr int strap=64-n-2;
+ for(int i=0;i<strap;i++)cableSegment(cable[n+2+i],head_lamp::band(head,6.2831853f*i/strap),head_lamp::band(head,6.2831853f*(i+1)/strap));
 }
 inline void hideBeam(){projected_depth_adapter::requested=false;projected_lighting::publish(false,nullptr,nullptr,0,0,nullptr,0);lamp_lights::disable();if(beamPin.node)scene::field<unsigned>(beamPin.node,0x30)|=1;deployAt=0;}
 inline scene::Transform originalLocal{};
@@ -146,6 +185,13 @@ inline void publishHousing(void* pip,const scene::Transform& h,scene::Vec direct
   }
   if(mount){scene::Transform socket{{{side.x,portForward.x,portUp.x},{side.y,portForward.y,portUp.y},{side.z,portForward.z,portUp.z}},port,1};scene::setWorld(mount,socket);}
   auto rear=lastOrigin-direction*2.45f;
+  if(config.headMount){
+   head_lamp::Frame head;auto rig=wearer;
+   if(headFrame(rig,head)){
+    cableSegment(plug,rear,rear-direction*.55f);
+    headCord(rig,head,port+portUp*.65f,portUp,rear,direction);return;
+   }
+  }
   cableSegment(plug,rear,rear-direction*.55f);
   cordStart=port+portUp*.65f;cordEnd=rear-direction*.55f;
   // Lead out of the downward-facing socket before bending back toward the hand.
@@ -231,7 +277,7 @@ inline void publish(bool completed){
  projected_render_adapter::install(gameplay&&config.enabled&&config.projected);
  auto light=nativeLight();if(!light){restoreStockBeam();changed=nullptr;hit=false;hideBeam();return;}
  if(!config.enabled||!gameplay){restore();return;}
- auto root=scene::root(player);
+ auto root=scene::root(player);wearer=root;
  auto pip=pipSocket(root);fixedSocket=pip!=nullptr;
  if(config.projected)suppressStockBeam(pip?pip:root);else restoreStockBeam();
  auto hand=scene::find(root,"Bip01 L Hand");
@@ -261,7 +307,10 @@ inline void publish(bool completed){
   // Keep beam aim wrist-guided; the housing stays in that hand frame.
   lastOrigin=h.p+direction*4.f+dorsal*4.1f;
  }
- for(int pass=0;!config.gloveMount&&pass<10;pass++){
+ head_lamp::Frame headPose;
+ const bool onHead=config.headMount&&headFrame(root,headPose);headFound=onHead;
+ if(onHead){direction=headPose.forward;dorsal=headPose.up;lastDirection=direction;lastOrigin=head_lamp::brow(headPose);}
+ for(int pass=0;!onHead&&!config.gloveMount&&pass<10;pass++){
   float moved=0;
   for(float along:{0.f,1.2f,2.45f}){
    auto sample=lastOrigin-direction*along;

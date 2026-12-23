@@ -20,10 +20,10 @@ inline int64_t clock(){LARGE_INTEGER value{};QueryPerformanceCounter(&value);ret
 inline void reset(){std::lock_guard<std::mutex> lock(cacheMutex);epoch.fetch_add(1);cache[0]={};cache[1]={};}
 inline bool eligible(unsigned slot){
  auto b=pool_equipment::module;const bool v120=pool_equipment::is120;
- const unsigned flags[]={v120?0x182CA0Du:0x1538805u,v120?0x182CADCu:0x15388D4u};
- const unsigned nodes[]={v120?0x182D7ECu:0x15395E4u,v120?0x182CAE8u:0x15388E0u};
- const unsigned enabled[]={v120?0x182D8A5u:0x153969Du,v120?0x182CC14u:0x1538A0Cu};
- const unsigned render[]={v120?0x182D866u:0x153965Eu,v120?0x182CB84u:0x153897Cu};
+ const unsigned flags[]={v120?ttr_field::get().firstHeld:0x1538805u,v120?ttr_field::get().secondHeld:0x15388D4u};
+ const unsigned nodes[]={v120?ttr_field::get().firstNode:0x15395E4u,v120?ttr_field::get().secondNode:0x15388E0u};
+ const unsigned enabled[]={ttr_field::is130()?ttr_field::revision(0x166887Au,0x166e33au,0x19389bau):v120?0x182D8A5u:0x153969Du,ttr_field::is130()?ttr_field::revision(0x1667BF4u,0x166d6b4u,0x1937d34u):v120?0x182CC14u:0x1538A0Cu};
+ const unsigned render[]={v120?ttr_field::get().hasRoot:0x153965Eu,ttr_field::is130()?ttr_field::revision(0x1667B64u,0x166d624u,0x1937ca4u):v120?0x182CB84u:0x153897Cu};
  return b[flags[slot]]&&!*reinterpret_cast<void**>(b+nodes[slot])&&b[enabled[slot]]&&b[render[slot]];
 }
 inline void __fastcall observe(void* child,unsigned flags,void* updateData){
@@ -36,8 +36,8 @@ inline void __fastcall observe(void* child,unsigned flags,void* updateData){
  // hand-pose retrieval; skipped native slots cannot generate a fresh sample.
  // Slots swap, so retain their actual native hand identity.
  const bool v120=pool_equipment::is120;
- const unsigned handAt[]={v120?0x1328050u:0x1035E60u,v120?0x182CAE0u:0x15388D8u};
- const unsigned refAt[]={v120?0x182D7E8u:0x15395E0u,v120?0x182CAE4u:0x15388DCu};
+ const unsigned handAt[]={v120?ttr_field::get().firstHand:0x1035E60u,v120?ttr_field::get().secondHand:0x15388D8u};
+ const unsigned refAt[]={v120?ttr_field::get().firstRef:0x15395E0u,v120?ttr_field::get().secondRef:0x15388DCu};
  Sample pending[2];bool valid[2]{};
  for(unsigned i=0;i<2;i++){
   if(!eligible(i))continue;
@@ -63,7 +63,7 @@ inline bool install(unsigned baseID){
  if(installed)return cueBase==baseID;
  if(!baseID||!pool_equipment::onOwnerThread())return false;
  auto b=pool_equipment::module;const bool v120=pool_equipment::is120;
- const unsigned callRva=v120?0x60EB79u:0x1B3D89u,writesRva=v120?0x60EADBu:0x1B3CEBu;
+ const unsigned callRva=ttr_field::is130()?ttr_field::revision(0x11B5F9u,0x11B5F9u,0x11cb69u):v120?0x60EB79u:0x1B3D89u,writesRva=ttr_field::is130()?ttr_field::revision(0x11B55Bu,0x11B55Bu,0x11cacbu):v120?0x60EADBu:0x1B3CEBu;
  const unsigned char expected[]={0xB8,0x60,0x9C,0xA5,0x00,0xFF,0xD0};
  const unsigned char writes[]={0x0F,0x11,0x47,0x68};
  if(memcmp(b+callRva,expected,sizeof expected)||memcmp(b+writesRva,writes,4))return false;

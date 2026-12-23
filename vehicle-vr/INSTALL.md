@@ -38,6 +38,8 @@ passed runtime acceptance.
 
 - Car: right trigger accelerates, left trigger brakes then reverses, and left stick steers. Release to coast. Drawing a gun frees both triggers. After holstering, release the triggers before pressing again. B exits.
 - On-foot, car, flight and creature heights save independently.
-- Bighorner: both grips at its flank to mount, keep one hand gripping the body through the 30-second challenge, then left stick moves/right stick turns. B dismounts.
+- Bighorner: both grips at its flank to mount, keep one hand gripping the body through the five-second challenge, then left stick moves/right stick turns. B dismounts.
 - Deathclaw: sneak behind it while undetected, mount and hold on for 60 seconds. Dismount restores hostility.
-- ChallengeSeconds is configurable per species in FilthyCasualVehicles.ini; zero unlocks steering after a valid mount.
+- Set ChallengeSeconds under [Bighorner] or [Deathclaw] in FilthyCasualVehicles.ini. The latter also covers wild super mutants and behemoths. Zero unlocks steering after a valid mount.
+- In 1.3h4 a recruited mutant gives immediate control and keeps its own combat decisions. Put the weapon away and tap its head for drums. An eligible wild mutant gets the temporary neck injector only after winning the challenge. Press B to let it go hostile.
+- With the optional horse installed, use FILTHY > WORLD > Giddyup Buttercup > CALL. Close the device to grow the horse. Dismount and choose COLLAPSE from the same row or activate the horse on foot. See [Buttercup](../docs/BUTTERCUP.md).

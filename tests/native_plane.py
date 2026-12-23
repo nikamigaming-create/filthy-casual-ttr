@@ -1,6 +1,6 @@
 """Take off from Jean. The second client only looks and reads the world."""
 import math,time
-from native_truck import expr
+from native_truck import expr,position
 
 def fly(pair,session,log,capture):
     host,guest=pair
@@ -19,9 +19,24 @@ def fly(pair,session,log,capture):
             if expr(host,f'Call (CompileScript "FCVertibirdTest.txt") {n}')!=1:raise RuntimeError('Boarding fixture')
             time.sleep(2)
         if expr(host,cmd+'2')!=2:raise RuntimeError('Boarding rejected')
-        time.sleep(12)
-        log('Plane',flight())
-        ref=expr(guest,lookup+' 0 "scan"')
+        # Loading the pilot, cockpit and shared vehicle spans multiple
+        # updates. Check the host first so a missing pilot is distinguishable
+        # from a replication failure.
+        for _ in range(60):
+            time.sleep(.5)
+            plane=flight()
+            if (plane.get('active') and plane.get('jean') and plane.get('motor')
+                    and len(host.read('flight-control.json').get('sockets',[]))==2):
+                break
+        else:
+            log('Plane not ready',plane,'piloting',
+                expr(host,'GetVariable "Piloting" (GetFormFromMod "Player Vertibird.esm" "000AE7")'))
+            raise RuntimeError('Host never acquired the Jean cockpit and motor')
+        log('Plane',plane)
+        for attempt in range(12):
+            ref=expr(guest,lookup+f' {attempt} "scan"')
+            if ref!='00000000':break
+            time.sleep(.5)
         log('Guest plane',ref)
         if not isinstance(ref,str) or not int(ref,16):raise RuntimeError('No unique plane on guest')
         if expr(guest,lookup+' 7 "0015296D"')!=1:raise RuntimeError('Original wreck remains on guest')
@@ -35,8 +50,7 @@ def fly(pair,session,log,capture):
         gx,gy,gz=[expr(guest,'player.GetPos '+a) for a in 'XYZ']
         az=expr(guest,'player.GetAngle Z')
         def sample():
-            r=flight()
-            xyz=[expr(guest,f'({lookup} {a} "{ref}") + (0 * {len(samples)})') for a in (1,2,6)]
+            r,xyz=position(guest,lookup,ref,len(samples),flight,(1,2,6))
             x,y,z=[a-b for a,b in zip(xyz,(gx,gy,gz))]
             yaw=(az-math.degrees(math.atan2(x,y))+180)%360-180
             pitch=math.degrees(math.atan2(z-60,math.hypot(x,y)))
@@ -53,5 +67,7 @@ def fly(pair,session,log,capture):
             finally:xr('stick r 0 0\nstick l 0 0')
         capture(pair,session,action)
     finally:
-        if expr(host,cmd+'0')!=0:raise RuntimeError('Failed to restore Jean scenery')
+        restored=expr(host,cmd+'0')
+        log('Jean scenery restore',restored)
+        if restored!=0:raise RuntimeError('Failed to restore Jean scenery')
     return samples

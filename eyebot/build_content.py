@@ -35,10 +35,18 @@ def group(label, kind, body):
 def screen(output):
     texture = output / 'textures/RobCoEyebot/screen.dds'
     texture.parent.mkdir(parents=True, exist_ok=True)
-    image = Image.new('RGB', (128, 128), (12, 23, 15))
+    image = Image.new('RGB', (128, 128), (11, 20, 13))
     draw = ImageDraw.Draw(image)
-    draw.rectangle((5, 5, 122, 122), outline=(29, 67, 42), width=2)
-    draw.text((64, 66), 'ROBCO', anchor='mm', fill=(70, 128, 85))
+    # Aged RobCo CRT bezel, phosphor scanlines, and faint glass scuffs
+    for y in range(0, 128, 2):
+        draw.line((0, y, 127, y), fill=(8, 15, 10))
+    draw.rectangle((5, 5, 122, 122), outline=(26, 58, 36), width=2)
+    draw.text((64, 66), 'ROBCO', anchor='mm', fill=(64, 114, 76))
+    # Subtle CRT corner grime & hairline scratch across the aged glass
+    for i in range(4):
+        draw.rectangle((i, i, 127-i, 127-i), outline=(7, 12, 8))
+    draw.line((22, 30, 56, 48), fill=(18, 32, 22), width=1)
+    draw.line((88, 92, 110, 102), fill=(16, 28, 20), width=1)
     image.save(texture)
 
     # An original curved CRT panel, fitted just forward of the stock glass.

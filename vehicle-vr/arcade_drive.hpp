@@ -33,6 +33,20 @@ struct Crest {
  }
 };
 inline float axis(float v){if(!std::isfinite(v))return 0;float a=std::abs(v);return a<=.12f?0:std::copysign(std::clamp((a-.12f)/.88f,0.f,1.f),v);}
+// The installed 8b Ground scripts gate the steering branch on a strict
+// |GetLeftStickX| > .1 and then multiply this value by MaxTurnSpeed. Encode
+// the gate and compensate its gain as a pair. A hand at 3 degrees must
+// produce a 3 degree input, never zero or an artificial 9 degree step.
+inline float scriptAxis(float steering){
+ if(!std::isfinite(steering)||std::abs(steering)<=.0001f)return 0;
+ return std::copysign(std::clamp(std::abs(steering),.101f,1.f),steering);
+}
+inline float scriptRate(float steering,Result result,float dt){
+ float input=scriptAxis(steering);
+ if(!input||!std::isfinite(result.yawRate)||!std::isfinite(dt)||
+    result.yawRate*input*(result.reverse?-1.f:1.f)<=0)return 0;
+ return std::abs(result.yawRate/input)*std::clamp(dt,0.f,.05f)/(result.reverse?.33f:1.f);
+}
 inline float approach(float value,float target,float amount){return value+std::clamp(target-value,-amount,amount);}
 inline Result step(State& s,const Config& c,float pedal,float steering,float contact,float dt,bool live){
  if(!std::isfinite(dt)||dt<=0)return {};dt=std::min(dt,.05f);

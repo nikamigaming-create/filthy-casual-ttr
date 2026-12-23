@@ -13,6 +13,8 @@ import json
 from contextlib import nullcontext
 
 root=Path(__file__).resolve().parents[1]
+sys.path.insert(0,str(root/'tools'))
+import ttr_release as ttr_host
 mo=Path('D:/TTWVR/Filthy Flashlight')
 profile=mo/'profiles/FC Private Playtest'
 mod=mo/'mods/FC Private Playtest'
@@ -57,11 +59,19 @@ def stage_payload(mod,options):
             shutil.copyfile(root/'build/wheel-markers'/rel,mod/rel)
     if '--core-candidate' in options:
         baseDll=mod/'NVSE/Plugins'
+        if ttr_host.VERSION=='1.3':
+            shutil.copyfile(root/'build/settlement-vr/FilthyCasualSettlements.dll',baseDll/'FilthyCasualSettlements.dll')
+        if '--qa-only' in options:
+            shutil.copyfile(root/'build/enclave-vr/FilthyCasualEnclave.dll',baseDll/'FilthyCasualEnclave.dll')
         for name in ('SeatedControls.dll','FilthyFieldComfort.dll','SeatedInput.dll'):
             dest=baseDll/'SeatedControls'/name if name=='SeatedInput.dll' else baseDll/name
             if not dest.is_file():raise RuntimeError('Missing candidate slot '+str(dest))
             shutil.copyfile(root/'build'/name,dest)
     if '--wrist-candidate' in options:
+        for rel in ('Filthy City Plans.esp','NVSE/user_defined_functions/FilthyCasual/City/Blueprints.txt'):
+            if not (mod/'Filthy City Plans.esp').exists():
+                raise RuntimeError('Candidate is missing the City Plans option')
+            shutil.copyfile(root/'build/city-qa'/rel,mod/rel)
         shutil.copyfile(root/'build/eyebot/FilthyCasualNativeSettings.dll',mod/'NVSE/Plugins/FilthyCasualNativeSettings.dll')
         shutil.copyfile(root/'eyebot/general_settings.xml',mod/'menus/prefabs/RobCoEyebot/wrist.xml')
     if '--pool-candidate' in options:
@@ -126,7 +136,7 @@ def launch():
     pi=Process()
     sys.path.insert(0,str(root/'tests'))
     import usvfs_launch
-    if usvfs_launch.job_forbids_breakaway():
+    if usvfs_launch.job_forbids_breakaway() or ('--qa-only' in sys.argv and os.getenv('FC_QA_PRIVATE_VFS')=='1'):
         exe=sys.executable
         helper=str(root/'tests/usvfs_launch.py')
         line=c.create_unicode_buffer(f'"{exe}" -B -u "{helper}" "{mo}" "{game}" "{profile.name}" "{name}"')
@@ -145,14 +155,18 @@ def launch():
 regression_saves={
     'SC_QA_fixture':('saloon-recipe','book-contacts','wheel-fingers','controls-runtime','center-cap','wheel-empty','sticky-food','caption-opt-in-runtime','native-consume','controls-book-pickup','eyebot-native-capture','workshop-qa','field-roundtrip'),
     'SC_QA_scope_autosave':('bottle-handoff','bottle-impact-runtime'),
-    'FC_RC18_Clean_Goodsprings':('height-menu-runtime','comfort-response','filthy-feature-gate-sweep','current-field-tabs','wheel-pages','settlement-company','flashlight-reach'),
+    'FC_RC18_Clean_Goodsprings':('height-menu-runtime','comfort-response','field-movement','filthy-feature-gate-sweep','current-field-tabs','wheel-pages','settlement-company','flashlight-reach'),
     'FC_TTR_Cars_Goodsprings':('sprint-runtime',),
 }
 
 def run(cold=None):
     global tick,original
-    dll=mo/'mods/TTWVR 1.2/NVSE/Plugins/TTWVR.dll'
-    if hashlib.sha256(dll.read_bytes()).hexdigest().upper()!='31625212D1D9E9A70F427D18435BDC1CF38B7F7C6C5079795F9B21B3FDFC6950':raise RuntimeError('Unknown host')
+    dll=ttr_host.DLL
+    if ttr_host.sha(dll)!=ttr_host.EXPECTED:raise RuntimeError('Unknown host')
+    if ttr_host.VERSION=='1.3' and profile.name=='FC Private Playtest':
+        if '--qa-only' not in sys.argv or os.getenv('FC_QA_PRIVATE_VFS')!='1':
+            raise RuntimeError('Select the isolated VFS for 1.3 simulator runs')
+    print('Host selected',ttr_host.VERSION,ttr_host.EXPECTED,flush=True)
     if hashlib.sha256((game/'FalloutNV.exe').read_bytes()).hexdigest().upper()!='518C87F58A6C4D9826E9EF8FBB7F4213882FA70822675610D45AEA2464502A57':raise RuntimeError('Unknown FalloutNV build')
     if '--qa-only' in sys.argv and os.environ.get('FC_QA_EXPECTED_ARCHIVE'):
         if hashlib.sha256(qa.read_bytes()).hexdigest()!=os.environ['FC_QA_EXPECTED_ARCHIVE']:
@@ -168,7 +182,9 @@ def run(cold=None):
     if '--handling' in sys.argv:
         mode=(sys.argv+[''])[sys.argv.index('--handling')+1]
         if '--road-check' not in sys.argv or mode not in ('arcade','native'):raise ValueError('Expected --road-check --handling arcade or native')
-    if '--flight-sync' in sys.argv and not {'--flight','--lever-check','--yaw-check','--park-check','--crew'}<=set(sys.argv):
+    flight_flags={'--flight','--park-check','--crew'}
+    if '--buckle' not in sys.argv:flight_flags.update(('--lever-check','--yaw-check'))
+    if '--flight-sync' in sys.argv and not flight_flags<=set(sys.argv):
         raise ValueError('Use --flight-sync with the full lever, yaw, parking and crew checks')
     if '--road-check' in sys.argv and ('--drive' not in sys.argv or set(sys.argv)&{'--reload-seat','--outpost','--fleet','--short','--flight'}):
         raise ValueError('Run the road check as a standalone drive without saving')
@@ -180,9 +196,18 @@ def run(cold=None):
     if '--reload-seat' in sys.argv and list(transient.glob('FC_SeatProbe.*')):raise RuntimeError('Preserving existing seat probe')
     headset_smoke='--headset-smoke' in sys.argv
     smoke={}
+    if '--host-start' in sys.argv:
+        if '--qa-only' not in sys.argv or profile.name!='FC Private Playtest':
+            raise RuntimeError('Host startup requires the private fixture')
+        sys.argv.extend(('--menu-baseline','--menu-quit'))
     menu_baseline='--menu-baseline' in sys.argv
     if menu_baseline and not {'--menu-quit','--qa-only','--reduced','--raster'}<=set(sys.argv):
         raise ValueError('The comparison profile is for menu-only private QA')
+    menu_omit={flag:name for flag,name in {
+        '--menu-no-lod':'TTWVR LOD Medium','--menu-no-knvse':'kNVSE','--menu-no-jg':'JohnnyGuitar NVSE',
+    }.items() if flag in sys.argv}
+    if menu_omit and (not menu_baseline or profile.name!='FC Private Playtest'):
+        raise ValueError('Dependency comparison is only for the isolated title screen')
     pete='--easy-pete' in sys.argv
     if pete:
         if (not {'--qa-only','--reduced','--sound'}<=set(sys.argv) or
@@ -193,7 +218,7 @@ def run(cold=None):
         stocked_files=[profile/'saves'/('FC_Stocked.'+ext) for ext in ('fos','nvse')]
         stocked_digests=[hashlib.sha256(path.read_bytes()).digest() for path in stocked_files]
     elif headset_smoke:
-        if profile.name!='FC Headset Test' or not (profile/'.fc-headset-candidate').is_file():
+        if profile.name!=candidate['name'] or not (profile/'.fc-headset-candidate').is_file():
             raise RuntimeError('Expected checked headset slot')
         stocked_files=[profile/'saves'/('FC_Stocked.'+ext) for ext in ('fos','nvse')]
         stocked_digests=[candidate['digest'](path) for path in stocked_files]
@@ -210,6 +235,7 @@ def run(cold=None):
             folder=mod/'NVSE/Plugins'
             if name=='SeatedInput.dll':folder=folder/'SeatedControls'
             if name=='FilthyCasualVehiclesInput.dll':folder=folder/'FilthyCasualVehicles'
+            if name=='FilthyCasualPoolInput.dll':folder=folder/'FilthyCasualPool'
             if Path(name).name!=name or hashlib.sha256((folder/name).read_bytes()).hexdigest()!=expected:
                 raise RuntimeError('Candidate changed while staging '+name)
         if os.environ.get('FC_QA_EXPECTED_MENU'):
@@ -220,6 +246,10 @@ def run(cold=None):
             script=mod/'NVSE/user_defined_functions/FilthyCasualPool/SunnyTick.txt'
             if hashlib.sha256(script.read_text(encoding='ascii').encode('ascii')).hexdigest()!=os.environ['FC_QA_EXPECTED_SUNNY']:
                 raise RuntimeError('Candidate pool script changed while staging')
+        if os.environ.get('FC_QA_EXPECTED_PLANS'):
+            for rel,expected in json.loads(os.environ['FC_QA_EXPECTED_PLANS']).items():
+                if hashlib.sha256((mod/rel).read_bytes()).hexdigest()!=expected:
+                    raise RuntimeError('Candidate blueprint catalog changed while staging '+rel)
         if os.environ.get('FC_QA_EXPECTED_PAPER'):
             paper=mod/'meshes/FilthyCasual/controls-book.nif'
             if hashlib.sha256(paper.read_bytes()).hexdigest()!=os.environ['FC_QA_EXPECTED_PAPER']:
@@ -332,11 +362,26 @@ end
         if counter.exists():raise RuntimeError(counter)
         shutil.copyfile(root/'tests/fixtures/FCQACountPiece.txt',counter)
     session.mkdir(parents=True,exist_ok=False)
+    if '--driver-turn' in sys.argv:(session/'driver-motion.flag').touch()
     os.environ.pop('FC_PROFILE_DIR',None)
     if '--reload-open-book' in sys.argv:os.environ['FC_QA_READER_TRACE']='1'
     os.environ.update(XR_RUNTIME_JSON=str(root/'xrsim/runtime.json'),BVR_XRSIM_DIR=str(session),SEATED_TEST_DIR=str(session),SC_TEST_PRESENTATION='1',SC_TEST_ISOLATE_BODY='1',XR_API_LAYER_PATH='',XR_ENABLE_API_LAYERS='',PATH='C:/Program Files (x86)/Steam;'+os.environ['PATH'])
-    if set(sys.argv)&{'--buttercup-mix','--buckle','--exchange'}:os.environ['FC_AUDIO_FLOAT']='1'
+    if set(sys.argv)&{'--buttercup-mix','--buckle','--exchange','--races'}:os.environ['FC_AUDIO_FLOAT']='1'
     if any(opt in sys.argv for opt in ('--tour','--drive','--flight','--sound','--city-check','--vault-check')):os.environ['FC_XRSIM_DELIVERY']='2' if '--compact' in sys.argv else '1'
+    if '--half-eye' in sys.argv:
+        if not {'--qa-stereo','--qa-only','--private-cases'}<=set(sys.argv) or cases!=['bottle-handoff']:
+            raise ValueError('Half-size eyes are for the isolated bottle comparison')
+        os.environ['FC_XRSIM_DELIVERY']='1'
+    if '--two-games' in sys.argv and '--compact' in sys.argv and '--qa-only' in sys.argv:
+        # Two full 2064 x 2208 stereo pairs can exhaust the GPU while the
+        # guest loads. The local network check measures game state only.
+        os.environ['FC_XRSIM_DELIVERY']='2'
+    if '--widescreen' in sys.argv:
+        # Film takes only. The game renders this frame itself, so nothing is cropped.
+        if '--qa-only' not in sys.argv or '--two-games' in sys.argv:raise ValueError('Widescreen is for private film takes')
+        os.environ['FC_XRSIM_DELIVERY']='3'
+    eye_size={'1':(1032,1104),'2':(774,828),'3':(1920,1080)}.get(os.environ.get('FC_XRSIM_DELIVERY'),(2064,2208))
+    print('Simulator recommended eye',*eye_size,flush=True)
     # The plugin accepts a test path only if it exists at startup.
     if headset_smoke:
         # Exercise the same explicit paths as the headset launcher. Restore
@@ -346,9 +391,10 @@ end
     else:
         with zipfile.ZipFile(qa) as archive:
             (session/'playtest.ini').write_bytes(archive.read('Flashlight/NVSE/Plugins/SeatedControls.ini'))
-        if '--no-wheel-markers' in sys.argv:
+        if '--enable-wheel-markers' in sys.argv or '--no-wheel-markers' in sys.argv:
+            value=b'1' if '--enable-wheel-markers' in sys.argv else b'0'
             with (session/'playtest.ini').open('ab') as prefs:
-                prefs.write(b'\r\n[Selector]\r\nWheelMarkers=0\r\n')
+                prefs.write(b'\r\n[Selector]\r\nWheelMarkers='+value+b'\r\n')
         os.environ['FC_TEST_CONFIG']=str(session/'playtest.ini')
         if '--qa-only' in sys.argv and not menu_baseline:
             local=session/'FilthyField'
@@ -381,6 +427,24 @@ end
         files.append(support_log)
     prefs=profile/'FalloutPrefs.ini'
     table_probe={}
+    if '--archery' in sys.argv:
+        import archery_qa
+        table_probe.update(archery_qa.stage(root,profile,mod,None if '--races' in sys.argv else cold))
+        if '--races' in sys.argv:
+            import races_qa
+            races_qa.stage(root,profile,mod,table_probe)
+    if '--the-waste' in sys.argv:
+        import waste_playtest
+        table_probe.update(waste_playtest.stage(root,profile,mod,table_probe))
+    if '--combined-slot' in sys.argv:
+        if not {'--archery','--races','--qa-only','--core-candidate','--pool-candidate',
+                '--candidate','--wrist-candidate'}<=set(sys.argv) or peers or pete or cold and '--races-probe' in sys.argv:
+            raise ValueError('Single private 1.3 combined candidate only')
+        races_qa.combined(root,profile,mod,table_probe,'--the-waste' in sys.argv)
+    if '--guard-check' in sys.argv and '--sample-views' in sys.argv:
+        probe=counter.with_name('FCQAGuard.txt')
+        if probe.exists():raise RuntimeError('Occupied guard probe')
+        table_probe[probe]=(root/'tests/fixtures/FCQAGuard.txt').read_bytes()
     if pete:
         import easy_pete
         os.environ.update(FC_AUDIO_FLOAT='1',FC_PETE_QA_DIR=str(session))
@@ -397,11 +461,15 @@ end
         if not (profile/marker).is_file() or not (donor/marker).is_file():
             raise RuntimeError('Expected private simulator profile')
         excluded={p.name.casefold() for p in mod.iterdir() if p.suffix.lower() in ('.esp','.esm')}
+        for item in menu_omit.values():
+            excluded.update(p.name.casefold() for p in (mo/'mods'/item).iterdir() if p.suffix.lower() in ('.esp','.esm'))
         for filename in ('modlist.txt','plugins.txt','loadorder.txt'):
             target=profile/filename
             entries=target.read_text(encoding='utf-8-sig').splitlines()
             if filename=='modlist.txt':
                 entries[entries.index('+'+mod.name)]='-'+mod.name
+                for item in menu_omit.values():
+                    entries[entries.index('+'+item)]='-'+item
             else:
                 entries=[e for e in entries if e.lstrip('*').casefold() not in excluded]
             table_probe[target]=('\n'.join(entries)+'\n').encode()
@@ -413,7 +481,8 @@ end
     if peers and os.environ.get('FC_VAULT_MODE')=='pool':
         import runpy
         stage=runpy.run_path(str(root/'pool-vr/pool_globals.py'))['stage']
-        table_probe.update(stage(mod))
+        pool_fixture=stage(mod)
+        table_probe.update(pool_fixture)
     if peers and os.environ.get('FC_VAULT_MODE') in ('crew','truck','horse','plane'):
         table_probe[counter]=(root/'tests/fixtures/FCQACountPiece.txt').read_bytes()
         table_probe[counter.with_name('FCQATruck.txt')]=(root/'tests/fixtures/FCQATruck.txt').read_bytes()
@@ -439,6 +508,10 @@ end
             path=profile/name
             if esp in path.read_text(encoding='utf-8-sig'):raise RuntimeError('Already installed')
             table_probe[path]=path.read_bytes()+b'\r\n'+esp.encode()+b'\r\n'
+    if '--widescreen' in sys.argv and '--flight' not in sys.argv:
+        # Film sessions reach the Vertibird without the whole flight test.
+        if aircraft.exists():raise RuntimeError(aircraft)
+        table_probe[aircraft]=(old/'mods/FC QA City construction/NVSE/user_defined_functions/FCVertibirdTest.txt').read_bytes()
     new_dirs={d for p in table_probe for d in p.parents if mod in d.parents and not d.exists()}
     def restore_dirs():
         for d in sorted(new_dirs,key=lambda d:-len(d.parts)):
@@ -508,10 +581,20 @@ end
     if reduced:
         render.parent.mkdir(parents=True,exist_ok=True)
         config=(dll.parent/'TTWVR/TTWVR.ini').read_bytes()
+        if '--archery' in sys.argv:
+            config=config.replace(b'Resolution=150%',b'Resolution=100%')
         if '--no-dlss' in sys.argv:
             config=config.replace(b'Upscaler=DLSS',b'Upscaler=Off')+b'\r\n[DLSS]\r\nbEnabled=0\r\n'
         if '--hands-only' in sys.argv:
             config=config.replace(b'Full Body=On',b'Full Body=Off')
+        if '--widescreen' in sys.argv:
+            # 1.3.1 always draws a 4:3 screen of 2944 x 2208 and always upscales.
+            # Spend the graphics memory on real detail, never on invented frames.
+            for was,now in ((b'Resolution=100%',b'Resolution='+os.environ.get('FC_FILM_SCALE','80').encode()+b'%'),
+                            (b'Upscaler=Off',b'Upscaler=DLSS'),(b'bEnabled=0',b'bEnabled=1'),
+                            (b'Upscaler Level=Performance',b'Upscaler Level=Quality'),(b'Fov Render=75%',b'Fov Render=100%'),(b'Frame Gen=On',b'Frame Gen=Off')):
+                if config.count(was)!=1:raise RuntimeError(('Unexpected film setting',was))
+                config=config.replace(was,now)
         with render.open('xb') as f:f.write(config.replace(b'Resolution=175%',b'Resolution=100%').replace(b'Ray Tracing=On',b'Ray Tracing=Off' if '--raster' in sys.argv else b'Ray Tracing=On'))
     try:
         if mode and not c.windll.kernel32.WritePrivateProfileStringW('Driving','ExperimentalArcadeHandling','1' if mode=='arcade' else '0',str(driving)):
@@ -519,6 +602,8 @@ end
         for path,data in table_probe.items():
             path.parent.mkdir(parents=True,exist_ok=True)
             path.write_bytes(data)
+        if '--combined-slot' in sys.argv:
+            races_qa.order_private_plugins(profile,mod,saved)
         if peers:
             if not (profile/'saves/FC_Stocked.fos').is_file():raise RuntimeError('Requires existing private fixture')
             # One MO2 session owns both children. The helper runs inside its VFS.
@@ -583,6 +668,13 @@ end
                             raise RuntimeError('Mismatched headset plugins')
                     data['testedUtc']=datetime.now(timezone.utc).isoformat(timespec='seconds')
                     data['simulator']=os.environ['FC_QA_EXPECTED_XRSIM']
+                    data['recommendedEyeSize']=list(eye_size)
+                    data['candidate']=json.loads(os.environ['FC_QA_PEER_IDENTITY'])
+                    if data['mode']=='pool':
+                        if any(f.read_bytes()!=b for f,b in pool_fixture.items()):
+                            raise RuntimeError('Two-client pool overlay changed during play')
+                        data['poolOverlay']={f.relative_to(mod).as_posix():hashlib.sha256(b).hexdigest()
+                                             for f,b in pool_fixture.items()}
                     out=root/'outputs'/('Candidate-Pair-'+data['mode']+'.json')
                     temp=out.with_suffix('.tmp')
                     temp.write_text(json.dumps(data,indent=2))
@@ -600,7 +692,7 @@ end
                     (session/'vault.mp4').replace(target.with_suffix('.mp4'))
                 (session/'vault.json').replace(target.with_suffix('.json'))
             return
-        for _ in range(150):
+        for _ in range(300):
             if state().get('sessionRunning'):
                 live=True
                 break
@@ -626,17 +718,22 @@ end
             # tasklist /m omits WOW64 DLLs on this host. Query the already
             # validated game PID and report only its two relevant module names.
             modules=subprocess.check_output([shutil.which('pwsh') or 'powershell','-NoProfile','-NonInteractive','-Command',
-                f"(Get-Process -Id {int(pid)}).Modules.ModuleName | Where-Object {{$_ -in 'TTWVR.dll','SeatedControls.dll'}}"],
+                f"(Get-Process -Id {int(pid)}).Modules.ModuleName | Where-Object {{$_ -in 'TTWVR.dll','SeatedControls.dll','kNVSE.dll','LOD Fixes.dll','JohnnyGuitar.dll'}}"],
                 text=True,creationflags=subprocess.CREATE_NO_WINDOW).lower().splitlines()
             if 'ttwvr.dll' not in modules or ('seatedcontrols.dll' in modules)==menu_baseline:
                 raise RuntimeError('Unexpected menu module set')
             print('Menu module check',pid,'host only' if menu_baseline else 'candidate',flush=True)
+            if menu_baseline:
+                print('Menu dependencies',sorted(modules),flush=True)
+                for flag,dll in [('--menu-no-lod','lod fixes.dll'),('--menu-no-knvse','knvse.dll'),
+                                 ('--menu-no-jg','johnnyguitar.dll')]:
+                    if (dll in modules)==(flag in menu_omit):raise RuntimeError(('Unexpected menu dependency',dll))
             return
         stocked=(profile/'saves/FC_Stocked.fos').exists()
         tour_only='--cold-tour' in sys.argv
         if tour_only and not (profile/'saves/FC_Watchpost.fos').exists():raise RuntimeError('Missing watchpost')
-        direct='--private-cases' in sys.argv and cases[0] in (
-            'center-cap','field-roundtrip','bottle-impact-runtime','height-menu-runtime','flashlight-reach')
+        direct='--saloon-recipe' in sys.argv or '--private-cases' in sys.argv and cases[0] in (
+            'center-cap','field-roundtrip','bottle-handoff','bottle-impact-runtime','height-menu-runtime','flashlight-reach','field-movement')
         initial=(next(key for key,group in regression_saves.items() if cases[0] in group) if direct
                  else cold['name'] if cold and cold.get('reload') else 'FC_Watchpost' if tour_only
                  else 'FC_Stocked' if stocked else 'FC_Ready_Pool')
@@ -663,7 +760,7 @@ end
         if state('addon-state.json').get('menu')!=0:raise RuntimeError('Save not in gameplay')
         ttr('CloseAllMenus')
         ttr('player.SetWeaponOut 0')
-        if not pete and not headset_smoke and not direct and not tour_only and not (cold and cold.get('reload')):
+        if '--archery' not in sys.argv and not pete and not headset_smoke and not direct and not tour_only and not (cold and cold.get('reload')):
             ttr('player.MoveTo 00107D7B 135 0 -24')
             ttr('player.SetAngle Z 270')
         for ids,count in [] if stocked or direct else [('4346 434F E3778 4335 4333 E9C3B CD53A 7EA24 4326 421C 20423',1),('4241 8ED03 20772 6B53C 4240 E86F2',80),('15169 15167 15168 15165 15198 151A3 1519E 103B1E CB05C',6),('F',1500)]:
@@ -674,34 +771,80 @@ end
             time.sleep(4)
         print('save files',[(p.name,p.stat().st_size) for p in (profile/'saves').glob('FC_Stocked.*')],flush=True)
         def core():
-            (session/'game-command.txt').write_text('sc_state')
+            inbox=session/'game-command.txt'
+            path=session/'addon-state.json'
+            if inbox.exists():raise RuntimeError('Pending game command while requesting state')
+            before=path.stat().st_mtime_ns if path.exists() else None
+            pending=session/'sc-state.pending'
+            with pending.open('x') as f:f.write('sc_state')
+            try:pending.rename(inbox)
+            finally:pending.unlink(missing_ok=True)
             time.sleep(.35)
-            return state('addon-state.json')
+            end=time.monotonic()+5
+            while time.monotonic()<end:
+                if not inbox.exists() and path.exists() and path.stat().st_mtime_ns!=before:
+                    data=state('addon-state.json')
+                    if data.get('pid')==pid:return data
+                time.sleep(.03)
+            raise RuntimeError('Missing fresh add-on state from current game')
         def take(label):
+            for attempt in range(3):
+                try:
+                    return take_once(label)
+                except RuntimeError as exc:
+                    if (attempt==2 or '--qa-only' not in sys.argv or
+                            not label.startswith('cockpit') or
+                            not str(exc).startswith(('Incomplete stereo feed','Uneven stereo feed',
+                                                     'Insufficient time in the composed-eye feed'))):raise
+                    print(label,'rejected stereo take',str(exc),flush=True)
+                    time.sleep(1)
+        def take_once(label):
             # Stereo QA, 2 s per view. Keep only one compressed take at a time.
             xr('video on')
             clip=session/'eyes.mp4'
             try:
                 subprocess.run([sys.executable,str(root/'tests/record-eyes.py'),'--eye','stereo','--fps','10','--pid',str(pid),'--out',str(clip),'--seconds','2'],check=True,timeout=25,stdout=subprocess.DEVNULL)
                 if '--qa-only' in sys.argv:
+                    import stereo_window
                     info=json.loads(clip.with_suffix('.json').read_text())
-                    frames=info['frames']
-                    if (info['encodedFrames']!=20 or len(frames)!=20 or info['repeatedFrames'] or
-                            any(f['projectionViews']!=2 for f in frames)):
+                    if (stereo_window.verify(info,pid,2)!=(20,0) or
+                            stereo_window.review(clip)[0]!=20):
                         raise RuntimeError('Incomplete stereo feed for '+label)
+                    print('Stereo view',label,'20 distinct pairs',flush=True)
                 subprocess.run(['ffmpeg','-loglevel','error','-y','-i',str(clip),'-vf','fps=1,scale=1640:-2,tile=1x2','-frames:v','1',str(session/(label+'.jpg'))],check=True,timeout=15)
+                if ('--archery' in sys.argv and label.startswith('archery-')) or os.environ.get('FC_REVIEW_SHEETS')=='1' and label in {
+                        'parity-wrist','parity-reading','parity-full','parity-controller','cockpit','cockpit-jean','cockpit-grip',
+                        'seat','front','home-interior','home-exterior','vault-floor','guards','mixed','rack6','rack10','rack1'}:
+                    target=root/'work/eye-review'
+                    target.mkdir(exist_ok=True)
+                    shutil.copyfile(session/(label+'.jpg'),target/(label+'.jpg'))
             finally:
                 xr('video off')
                 clip.unlink(missing_ok=True)
+        def face_target(x,y,pitch=-6):
+            import math
+            xr('input clear','head pose 0 1.14 0 0 -6 0')
+            time.sleep(.55)
+            angle=math.degrees(math.atan2(x-expr('player.GetPos X'),y-expr('player.GetPos Y')))
+            yaw=(expr('player.GetAngle Z')-angle+180)%360-180
+            xr(f'head to 0 1.14 0 {yaw} {pitch} 0 1200')
+            time.sleep(1.5)
         import re
         def expr(expression):
             log=game/'SeatedControls.log'
             offset=log.stat().st_size
+            many=isinstance(expression,tuple)
+            queries=expression if many else (expression,)
+            if many and ('--races' not in sys.argv or not 1<=len(queries)<=16 or
+                         len(set(queries))!=len(queries) or
+                         any(not q.startswith(('Get','player.Get','player.Is','player.HasPerk','ModelHasBlock'))
+                             or '\n' in q or '\r' in q for q in queries)):
+                raise ValueError('Expected distinct private read-only race queries')
             # The native reader consumes and deletes the inbox on sight.
             # Publish a complete command exactly once, even for PlaceAtMe.
             inbox=session/'game-command.txt'
             pending=session/'expr.pending'
-            with pending.open('x') as f:f.write('expr '+expression)
+            with pending.open('x') as f:f.write('\n'.join('expr '+q for q in queries))
             try:
                 for attempt in range(100):
                     try:
@@ -712,17 +855,53 @@ end
                         time.sleep(.04)
             finally:
                 pending.unlink(missing_ok=True)
-            for _ in range(100):
+            # A first-use recipe list can stall the game for considerably
+            # longer than the ordinary inbox timeout. Let that one read
+            # finish so the craft probe can report the stall, close the menu
+            # and reject it on latency without overwriting a pending command.
+            diagnostic=(expression=='GetActiveMenuMode' and '--the-waste' in sys.argv
+                        and os.getenv('FC_WASTE_CASE','').startswith(('craft','stockcraft','baselinecraft')))
+            # A cell load can defer inbox processing past the ordinary 8 s.
+            # Wait for the single response and record the latency. Never
+            # reissue a command while a world or its terrain is loading.
+            transition='--the-waste' in sys.argv and expression in (
+                'player.GetAngle Z','player.GetParentWorldspace','player.GetParentCell',
+                'GetGlobalValue FCWLock','GetActiveMenuMode')
+            read_start=time.monotonic()
+            for _ in range(1125 if diagnostic else 500 if transition else 100):
                 time.sleep(.08)
                 with log.open('rb') as f:
                     f.seek(offset)
                     text=f.read().decode(errors='ignore')
-                r=re.search('TEST EXPR '+re.escape(expression)+r' => ok=1 type=(\d+) number=([^ ]+) form=([0-9A-Fa-f]+)',text)
-                if r:return r[3] if r[1]=='2' else float(r[2])
-            raise RuntimeError('No expression '+expression)
+                values=[]
+                for query in queries:
+                    r=re.search('TEST EXPR '+re.escape(query)+r' => ok=1 type=(\d+) number=([^ ]+) form=([0-9A-Fa-f]+)',text)
+                    if not r:break
+                    if r[1]=='3' and '--races' in sys.argv:
+                        if '\n' not in text[r.end():]:break
+                        values.append(text[r.end():].splitlines()[0].removeprefix(' text='))
+                    else:values.append(r[3] if r[1]=='2' else float(r[2]))
+                if len(values)==len(queries):
+                    elapsed=time.monotonic()-read_start
+                    if elapsed>3:print('Native read wait',expression,round(elapsed,2),flush=True)
+                    return values if many else values[0]
+            raise RuntimeError('No expression '+query)
+        expr.batch=lambda *queries:expr(queries)
+        if '--races' in sys.argv:
+            rig=races_qa.check(root,session,pid,ttr,xr,state,expr,core,take,await_play,cold)
+            if '--private-cases' not in sys.argv and '--pause-quit' not in sys.argv:return
+        elif '--archery' in sys.argv:
+            archery_qa.check(root,session,pid,ttr,xr,state,expr,core,take,await_play,cold)
+            return
+        if '--the-waste' in sys.argv and '--races' not in sys.argv:
+            waste_playtest.check(root,session,pid,ttr,xr,state,expr,core,take,await_play,cold)
+            if '--pause-quit' not in sys.argv:return
         if pete:
             easy_pete.run(root,session,pid,ttr,xr,state,expr,await_play)
             if '--pause-quit' not in sys.argv:return
+        if '--save-restart' in sys.argv:
+            import stocked_restart
+            stocked_restart.check(cold,pid,xr,ttr,expr,core)
         if '--pause-quit' in sys.argv:
             if '--qa-only' not in sys.argv or peers:
                 raise ValueError('Use --pause-quit with one private QA client')
@@ -748,49 +927,81 @@ end
             smoke['plugins']=content
             smoke['mask']=info['featureMask']
             print('Combined profile loaded',pid,info['featureMask'],len(smoke['modules']),'modules',len(content),'ESPs',flush=True)
-            ttr('TogglePipBoy 1002')
-            time.sleep(1.5)
-            ttr('DispatchEvent "RobCo:EyebotWrist" (ar_Map "button"::7101)')
-            time.sleep(1)
-            page=state('wrist-settings-state.json')
-            if (page.get('pid')!=pid or page.get('title')!='FILTHY / QUICK' or
+            from field_parity import enter_quick,raise_wrist,tap_pipboy
+            # No menu dispatch or console toggle. Use the same gestures as
+            # the first-session card in the actual stocked profile.
+            for wrist in (False,True):
+                xr('input clear','head pose 0 1.11 0 0 -10 0',
+                   'hand l grip pose -.23 .75 -.27 0 24 -8','hand r grip pose .2 .78 -.3 0 18 9')
+                time.sleep(.9)
+                raise_wrist(xr)
+                if not wrist:
+                    tap_pipboy(xr)
+                    if not core()['menu']:raise RuntimeError('Trigger tap did not open the full Pip-Boy')
+                    xr('head to 0 1.11 0 0 -10 0 800','hand r to grip .22 .80 -.28 0 -50 0 720')
+                    time.sleep(1.05)
+                presses=enter_quick(xr,state,pid,wrist)
+                if wrist:
+                    xr('hand l to grip .16 1.045 -.36 -137.95 19.6 -167.1 1050',
+                       'hand r to grip .32 .72 -.24 5 36 9 950','head to 0 1.11 0 6 -31 0 950')
+                    time.sleep(1.35)
+                page=state('wrist-settings-state.json')
+                if (page.get('pid')!=pid or page.get('title')!='FILTHY / QUICK' or
+                    'onArm' not in page or bool(page['onArm'])!=wrist or page.get('selected')!=0 or
                     len(page['labels'])!=9 or not all(row.strip() for row in page['labels'])):
-                raise RuntimeError(('Quick page failed',page))
-            print('Headset slot Quick',page['labels'],flush=True)
-            take('headset-quick')
-            from field_parity import close_full
-            close_full(xr,core,ttr)
-            smoke['quick']=page['labels']
-            smoke['stereoFrames']=20
+                    raise RuntimeError(('Quick page failed',page))
+                print('Headset slot Quick',wrist,presses,page['labels'],flush=True)
+                take('headset-wrist' if wrist else 'headset-quick')
+                if wrist:
+                    if page['labels']!=smoke['quick']:raise RuntimeError('Wrist Quick rows differ')
+                    smoke.update(wristGrips=presses,wristQuick=page['labels'],wristFrames=20)
+                    xr('head to 0 1.11 0 0 -10 0 850','hand l to grip -.23 .75 -.27 0 24 -8 800')
+                    time.sleep(1.3)
+                else:
+                    smoke.update(menuGrips=presses,quick=page['labels'],stereoFrames=20)
+                    tap_pipboy(xr)
+                if core()['menu']:raise RuntimeError(('Controller did not return to play',wrist))
+            smoke['quickViaControllers']=True
             # Use the stocked profile's own inventory and launcher paths.
             # Open, page and cancel without taking an item or writing a save.
             xr('input clear','head pose 0 1.1 0 0 -9 0',
                'hand l grip pose -0.35 0.60 -0.10 0 0 0','hand r grip pose 0.35 0.60 -0.10 0 0 0')
             time.sleep(.55)
-            for button,delay in [('r on',.18),('l on',.09),('l off',.11),('l on',.15)]:
-                xr('thumbrest '+button)
-                time.sleep(delay)
-            xr('thumbrest l off','thumbrest r off')
-            time.sleep(.35)
-            selector=core()
-            slots=[p['slot'] for p in selector['previews']]
-            if selector['openHand']!=0 or slots!=list(range(7)) or selector['wheelPages']<2:
-                raise RuntimeError(('Missing stocked Aid controls',slots,selector['openHand']))
-            take('headset-aid')
-            for button,expected in [('a',1),('x',0)]:
-                xr('btn '+button+' press 170')
+            for hand,key,hold,tap in ((0,'aid','r','l'),(1,'weapons','l','r')):
+                for button,delay in [(hold+' on',.18),(tap+' on',.09),(tap+' off',.11),(tap+' on',.15)]:
+                    xr('thumbrest '+button)
+                    time.sleep(delay)
+                xr('thumbrest l off','thumbrest r off')
                 time.sleep(.45)
-                if core()['wheelPage']!=expected:raise RuntimeError('Headset Aid paging failed')
-            xr('btn b press 170')
-            time.sleep(.45)
-            end=core()
-            if end['openHand']!=-1 or end['previews'] or end['menu']:
-                raise RuntimeError('Headset Aid wheel did not dismiss')
-            guide=[r for r in (game/'SeatedControls.log').read_text(errors='replace').splitlines() if 'WHEEL guide' in r]
-            if len(guide)!=3 or any('mask=127 mounted=0' not in r for r in (guide[0],guide[-1])) or 'mask=' not in guide[1]:
-                raise RuntimeError(('Missing headset guide',guide[-3:]))
-            smoke['aid']=dict(slots=slots,pages=selector['wheelPages'],closed=True,stereoFrames=20)
-            print('Headset slot Aid',smoke['aid'],flush=True)
+                selector=core()
+                slots=[p['slot'] for p in selector['previews']]
+                original=[p['form'] for p in selector['previews']]
+                if (selector['openHand']!=hand or slots!=list(range(7)) or
+                        selector['wheelPages']<2 or selector['wheelPage']!=0):
+                    raise RuntimeError(('Missing stocked wheel',key,slots,selector['openHand']))
+                take('headset-'+key)
+                for button,expected in [('a',1),('x',0)]:
+                    xr('btn '+button+' press 170')
+                    time.sleep(.5)
+                    current=core()
+                    forms=[p['form'] for p in current['previews']]
+                    if (current['openHand']!=hand or current['wheelPage']!=expected or
+                            (forms==original)!=(expected==0) or len(forms)<2 or
+                            [p['slot'] for p in current['previews']].count(6)!=1):
+                        raise RuntimeError(('Headset paging failed',key,expected,forms))
+                xr('btn b press 170')
+                time.sleep(.5)
+                end=core()
+                if end['openHand']!=-1 or end['previews'] or end['menu']:
+                    raise RuntimeError('Headset wheel did not dismiss: '+key)
+                guide=[r for r in (game/'SeatedControls.log').read_text(errors='replace').splitlines() if 'WHEEL guide' in r]
+                if guide:raise RuntimeError(('Unexpected headset wheel markers',guide[-3:]))
+                smoke[key]=dict(slots=slots,pages=selector['wheelPages'],closed=True,stereoFrames=20,markers=False)
+                print('Headset slot',key,smoke[key],flush=True)
+            # Exercise the exit the player actually uses, after returning to play.
+            from pause_quit import check
+            check(session,ttr,expr,take,lambda ms:k.WaitForSingleObject(game_handle,ms)==0)
+            smoke['quitViaPause']=True
             return
         if '--saloon-recipe' in sys.argv:
             def bench():
@@ -806,19 +1017,20 @@ end
                         return data
                     time.sleep(.1)
                 raise RuntimeError('No workbench diagnostics')
-            ttr('load SC_QA_fixture')
-            await_play()
-            ttr('CloseAllMenus')
+            if initial!='SC_QA_fixture':raise RuntimeError('Missing direct workbench fixture')
             ttr('cow WastelandNV -16 -3')
-            time.sleep(6)
+            await_play()
             ttr('player.SetPosEx -64200 -11660 7320')
             ttr('player.SetAV Repair 80')
             ttr('player.AddItem 00022103 2 1')
             before=bench()
             if before[0]<2:raise RuntimeError('Missing empty bottles')
+            print('Recipe entry',expr('GetActiveMenuMode'),state().get('frame'),flush=True)
             ttr('player.ShowRecipeMenu 0013B2C1')
             time.sleep(1)
+            print('Recipe frame',state().get('frame'),flush=True)
             ttr('ClickMenuButton "TutorialMenu#3" 1')
+            time.sleep(.3)
             for _ in range(15):
                 selected=bench()
                 if selected[4]==before[2]:break
@@ -840,22 +1052,43 @@ end
                 claims=session/'assertions.jsonl'
                 claims.unlink(missing_ok=True)
                 env=dict(os.environ,FC_PRIVATE_REGRESSION='1',FC_QA_PROFILE_SAVES=str(profile/'saves'),
+                         FC_QA_CORE_CANDIDATE='1' if '--core-candidate' in sys.argv else '0',
                          FC_QA_READER_GRIP='1' if '--reader-grip' in sys.argv else '0',
                          FC_QA_GLASS_CYCLE='1' if '--glass-cycle' in sys.argv else '0',
                          FC_QA_GLASS_CROWDED='1' if '--glass-crowded' in sys.argv else '0',
                          FC_QA_READER_LIGHT='1' if '--reader-light' in sys.argv else '0',
-                          FC_QA_STEREO='1' if '--qa-stereo' in sys.argv else '0',
+                         FC_QA_STEREO='1' if '--qa-stereo' in sys.argv else '0',
+                         FC_QA_BOTTLE_GRIP='1' if '--grip-review' in sys.argv else '0',
                          FC_QA_LAMP_WALL='1' if '--lamp-wall' in sys.argv else '0',
                          FC_QA_LAMP_ROCK='1' if '--lamp-rock' in sys.argv else '0',
                          FC_QA_LAMP_LIMIT=('30' if '--lamp-long' in sys.argv else '15') if '--lamp-bounds' in sys.argv else '',
                          FC_QA_BOOK_LOAD_OPEN='1' if '--reload-open-book' in sys.argv else '0',
                          FC_QA_INITIAL_SAVE=initial if case==cases[0] else '')
                 window=nullcontext()
+                if case=='field-movement':
+                    if len(cases)!=1 or initial!='FC_RC18_Clean_Goodsprings':
+                        raise ValueError('Run field movement on its own private save')
+                    ttr('cow WastelandNV -14 -20')
+                    await_play()
                 if '--qa-stereo' in sys.argv:
                     import stereo_window
-                    if len(cases)!=1 or case not in ('book-contacts','center-cap','wheel-pages'):
-                        raise ValueError('Select just one reader or wheel check')
-                    window=stereo_window.sample(session,xr,pid,case+'-stereo',32,10)
+                    if len(cases)!=1 or case not in ('book-contacts','center-cap','wheel-pages','bottle-handoff'):
+                        raise ValueError('Select just one reader, bottle or wheel check')
+                    label='bottle-half-stereo' if '--half-eye' in sys.argv else case+'-stereo'
+                    if '--grip-review' in sys.argv:
+                        if case!='bottle-handoff':raise ValueError('Use grip review with the bottle check')
+                        label='bottle-grip-stereo'
+                    if '--wheel-daylight' in sys.argv:
+                        if case!='wheel-pages' or initial!='FC_Stocked':
+                            raise ValueError('Daylight wheels need the same stocked inventory as the saloon')
+                        ttr('cow WastelandNV -14 -20')
+                        await_play()
+                        ttr('set GameHour to 12')
+                        if expr('player.IsInInterior')!=0 or not 12<=expr('GameHour')<13:
+                            raise RuntimeError('Daylight wheel test did not reach the exterior at noon')
+                        label='wheel-daylight-stereo'
+                    window=stereo_window.sample(session,xr,pid,label,105 if case=='bottle-handoff' else 32,10)
+                result=None
                 try:
                     with window:
                         result=subprocess.run([shutil.which('pwsh') or 'powershell','-NoProfile','-NonInteractive','-File',str(root/'tests'/(case+'.ps1'))],
@@ -864,16 +1097,31 @@ end
                     print('Case',case,'timeout',flush=True)
                     failed.append(case)
                     continue
+                except RuntimeError:
+                    # An aborted action also leaves a short stereo take. Keep
+                    # the script's error visible alongside the capture error.
+                    if result is not None:
+                        print('Stereo case',case,'script exit',result.returncode,flush=True)
+                        for line in result.stdout.splitlines():
+                            if line.startswith(('Replacement pose:','Turned pose:','Bottle hold ')):print(line,flush=True)
+                        print(result.stdout[-1600:],result.stderr[-1600:],flush=True)
+                    raise
                 checks=[json.loads(line) for line in claims.read_text(encoding='utf-8-sig').splitlines()] if claims.exists() else []
                 count=sum(row['pass'] is True for row in checks)
                 unavailable=[line for line in result.stdout.splitlines() if 'UNAVAILABLE' in line]
                 if unavailable:print(unavailable)
-                if case in ('book-contacts','controls-book-pickup','center-cap'):
+                if case in ('book-contacts','controls-book-pickup','center-cap','bottle-handoff'):
                     for line in result.stdout.splitlines():
-                        if line.startswith(('Book ','Table=','Transfer ','Pickup try=','Selecting ')):print(line,flush=True)
-                if case in ('field-roundtrip','flashlight-reach'):
+                        if line.startswith(('Book ','Table=','Transfer ','Pickup try=','Selecting ','Replacement pose:','Turned pose:','Drink notification:','Bottle hold ')):print(line,flush=True)
+                    if case=='bottle-handoff' and '--core-candidate' in sys.argv:
+                        moves=[line for line in (game/'SeatedControls.log').read_text(errors='replace').splitlines()
+                               if 'EMPTY BOTTLE adjusted=' in line]
+                        for line in moves:print(line,flush=True)
+                        if result.returncode==0 and (len(moves)!=4 or any('adjusted=1 ' not in line for line in moves)):
+                            raise RuntimeError('Expected exactly one native handoff correction per drink')
+                if case in ('field-roundtrip','flashlight-reach','field-movement'):
                     for line in result.stdout.splitlines():
-                        if line.startswith(('Timing ','Shadow ','left eye:','right eye:')):print(line,flush=True)
+                        if line.startswith(('Timing ','Shadow ','left eye:','right eye:','Movement ')):print(line,flush=True)
                 if case=='eyebot-native-capture':
                     for line in result.stdout.splitlines():
                         if line.startswith(('Captured ','Export {')):print(line,flush=True)
@@ -882,7 +1130,7 @@ end
                              if 'WHEEL guide' in s]
                     masks=[int(r.split('mask=')[1].split()[0]) for r in records if 'mask=' in r]
                     print('Wheel guide masks',masks,flush=True)
-                    if '--no-wheel-markers' in sys.argv:
+                    if '--enable-wheel-markers' not in sys.argv:
                         if records:raise RuntimeError('Disabled wheel guide visible')
                     elif len(records)!=len(masks) or not ({127,64} if case=='center-cap' else {127,65}).issubset(masks):
                         raise RuntimeError('Missing full or partial wheel guide')
@@ -920,13 +1168,18 @@ end
                     print('Diagnostic',{k:addon.get(k) for k in ('menu','featureMask','mouthPoint','heldCenter','mouthArmed','mouthDistance','openHand','gestureGameplayAllowed','emptyPoseError','emptyRotationError')})
                     if case=='center-cap':
                         print('Selection log',[line for line in (game/'SeatedControls.log').read_text(errors='replace').splitlines() if any(term in line for term in ('TOUCH ','Hand','NATIVE AID','UI (muted)','STIM'))][-14:])
-                    if case in ('controls-book-pickup','center-cap'):
+                    if case=='bottle-handoff':
+                        print('Bottle handoff',{k:addon.get(k) for k in ('aidHand','aidGripLatch','nativeGrabHand','nativeGrabRef','nativeGrabBase','emptyBottleRef','bottleBreaks')})
+                    if case in ('controls-book-pickup','center-cap','bottle-handoff'):
                         for file in [native/'TTWVR.log',game/'SeatedControls.log']:
                             if file.exists():
                                 lines=file.read_text(errors='replace').splitlines()
                                 print(file.name,[s[:240] for s in lines if any(k in s.lower() for k in ('grab','book ','clutter','release','pull '))][-16:])
                     failed.append(case)
             if failed:raise RuntimeError('Incomplete cases '+str(failed))
+            if '--race-case' in sys.argv:
+                rig.verify(int(sys.argv[sys.argv.index('--race-case')+1]))
+                print('Body preserved after',cases[0],flush=True)
             return
         if cold and cold.get('reload'):
             import math
@@ -940,6 +1193,7 @@ end
                 if expr('player.GetItemCount SpareParts')!=cold['balance']:raise RuntimeError('Balance changed')
             if pid==cold['pid']:raise RuntimeError('Same process')
             fixtures()
+            if '--sample-views' in sys.argv:take('home-interior')
             if expr('FCHomeExit.IsLoadDoor')!=1:raise RuntimeError('Unlinked inside')
             for cycle in range(3):
                 ttr('FCHomeExit.Activate player')
@@ -950,13 +1204,31 @@ end
                 print('Cold return',cycle,front,xyz,distance,flush=True)
                 if home_probe(0)!=1 or front!=cold['front'] or not 40<distance<185 or math.dist(xyz,cold['outside'])>20:
                     raise RuntimeError('Lost exterior link')
+                if cycle==0 and '--sample-views' in sys.argv:
+                    # The exit faces away from the building. Turn around
+                    # before checking the exterior door in both eyes.
+                    face_target(*(expr(f'Call (CompileScript "FCHousePose.txt") {i}') for i in (0,1)))
+                    take('home-exterior')
+                    xr('head pose 0 1.12 0 0 -10 0')
                 ttr(front+'.Activate player')
                 time.sleep(6)
                 fixtures()
             print('Cold house PASS',cold['pid'],pid,flush=True)
             return
+        pilot_faults=[]
         def film(label,seconds,motion,*,stereo_check=False,accept=None):
-            if cold is not None or ('--qa-only' in sys.argv and
+            # Opt-in, named campaign takes from the same isolated fixtures.
+            # Never retain stereo diagnostics or incidental footage.
+            selected=os.environ.get('FC_FILM_SHOTS','').split(',')
+            reel=('--qa-only' in sys.argv and not peers and not stereo_check and
+                  bool(re.fullmatch('FC-[A-Za-z0-9]+',label)) and label in selected)
+            if reel:
+                library=root/'work/waste-qa/shots'
+                library.mkdir(parents=True,exist_ok=True)
+                occupied=sum(f.stat().st_size for f in library.parent.rglob('*') if f.is_file())
+                if seconds>32 or occupied+(seconds+6)*4_600_000>760_000_000:
+                    raise RuntimeError('Inspect and retire other campaign takes first')
+            if cold is not None or (not reel and '--qa-only' in sys.argv and
                     (('--ride-film' in sys.argv and label.startswith('FC-Ride')) or '--match-film' in sys.argv
                      or '--catalog' in sys.argv or ('--orders-only' in sys.argv and label=='FC-SteadyOrders'))):
                 motion()
@@ -974,12 +1246,15 @@ end
                 driver_first=len(driver_trace.read_bytes().splitlines()) if driver_trace.exists() else 0
             variable=label.startswith('FC-MatchFull')
             stopFile=clip.with_suffix('.stop')
+            # A rejected take may be retried with the same name. Do not let
+            # the old ready signal start motion before the recorder is live.
+            clip.with_suffix('.ready.json').unlink(missing_ok=True)
             if sound:
                 audio=subprocess.Popen([str(root/'build/game-audio.exe'),str(pid),str(clip.with_suffix('.packets')),str(seconds+4),*([str(stopFile)] if variable else [])],stdout=subprocess.PIPE,creationflags=subprocess.CREATE_NO_WINDOW)
                 if audio.stdout.readline().strip()!=b'ready':raise RuntimeError('Game audio activation failed')
             try:
                 xr('video on')
-                proc=subprocess.Popen([sys.executable,str(root/'tests/record-eyes.py'),*(['--encoder','h264_nvenc'] if seconds>56 or '--sync-test' in sys.argv else []),*(['--stop-file',str(stopFile)] if variable else []),'--eye',eye,'--fps','24' if label.startswith(('FC-Wheel','FC-PracticeStroke','FC-Watchpost','FC-Match','FC-Ride','FC-Beam','FC-Automatic','FC-Book','FC-LightMenu','FC-Steady','FC-Buckle','FC-SeatAudit','FC-JeanTakeoff','FC-Whiskey','FC-Park','FC-Smash')) else '30','--pid',str(pid),'--out',str(clip),'--seconds',str(seconds)],creationflags=subprocess.CREATE_NO_WINDOW)
+                proc=subprocess.Popen([sys.executable,str(root/'tests/record-eyes.py'),*(['--encoder','h264_nvenc'] if seconds>56 or '--sync-test' in sys.argv else []),*(['--stop-file',str(stopFile)] if variable else []),'--eye',eye,'--fps','24' if reel or label.startswith(('FC-Wheel','FC-PracticeStroke','FC-Watchpost','FC-Match','FC-Ride','FC-Beam','FC-Automatic','FC-Book','FC-LightMenu','FC-Steady','FC-Buckle','FC-SeatAudit','FC-JeanTakeoff','FC-Whiskey','FC-Park','FC-Smash')) else '30','--pid',str(pid),'--out',str(clip),'--seconds',str(seconds)],creationflags=subprocess.CREATE_NO_WINDOW)
                 try:
                     for _ in range(180):
                         if clip.with_suffix('.ready.json').exists():break
@@ -998,6 +1273,13 @@ end
                     if audio.wait(timeout=6):raise RuntimeError('Audio error')
                     from game_sound import mux
                     mux(clip,meta)
+                if '--qa-only' in sys.argv and label.startswith(('FC-JeanTakeoff','FC-BuckleAir','FC-Flyby','FC-DriverTurn','FC-CabinTurn')):
+                    from pilot_motion import check as check_pilot
+                    pilot_faults.extend(check_pilot(session,meta))
+                    if label.startswith('FC-JeanTakeoff'):
+                        from pilot_motion import inspect_jean
+                        pilot_faults.extend(inspect_jean(session,clip,meta))
+                    print('Seated motion faults',pilot_faults,flush=True)
                 if meta['repeatedFrames']>.05*meta['encodedFrames']:
                     print('Rejected for uneven cadence',label)
                     return False
@@ -1006,13 +1288,19 @@ end
                     check(session,first)
                     from passenger_check import driver
                     vehicle=state('bighorner-state.json').get('ref') if '--buttercup-party' in sys.argv else state('companion-seating.json').get('vehicle')
-                    driver(session,driver_first,vehicle)
+                    driver(session,driver_first,vehicle,meta)
                 if label.startswith(('FC-BuckleProp','FC-JeanTakeoff')):
                     from jean_sound import analyze
                     if not analyze(clip):raise RuntimeError('Engine tone mismatch')
                 if accept and not accept():return False
-                if '--qa-only' in sys.argv:clip.unlink()
-                else:
+                if reel:
+                    if (meta['pid']!=pid or meta.get('transportVersion')!=2 or meta['eye']!='right' or
+                            min(meta['width'],meta['height'])<774 or not meta['frames']):
+                        raise RuntimeError('Missing current composed right eye')
+                    dest=library/(label.lower()+'.mp4')
+                    clip.replace(dest)
+                    dest.with_suffix('.json').write_text(json.dumps(meta))
+                elif '--qa-only' not in sys.argv:
                     target=root/('work' if stereo_check else 'outputs')/(label+'.mp4')
                     if '--exchange' in sys.argv and label.startswith('FC-SteadyRack') and sound:
                         target=target.with_name(target.name.replace('FC-SteadyRack','FC-CrewRack'))
@@ -1028,6 +1316,9 @@ end
             finally:
                 if audio and audio.poll() is None:audio.kill();audio.wait()
                 xr('video off')
+                if '--qa-only' in sys.argv:
+                    for suffix in ('.mp4','.json','.ready.json','.packets','.wav','.mux.mp4','.stop'):
+                        clip.with_suffix(suffix).unlink(missing_ok=True)
         if '--throws' in sys.argv:
             ttr('cow WastelandNV -14 -20')
             time.sleep(7)
@@ -1277,17 +1568,39 @@ end
         if '--auto-film' in sys.argv:
             # Use the game's existing QA item and wheel commands in the unsaved outdoor fixture.
             ttr('cow WastelandNV -14 -20')
-            time.sleep(7)
+            await_play()
             ttr('CloseAllMenus')
             ttr('set GameHour to 11')
-            xr('input clear','head pose 0 1.16 0 0 -13 0','hand l grip pose -.22 .67 -.2 0 35 -10','hand r grip pose .21 .85 -.34 -6 18 5')
+            # Leave both hands clear while sc_pick is in flight. A real wheel
+            # touch can otherwise equip another weapon before the command.
+            xr('input clear','head pose 0 1.16 0 0 -13 0','hand l grip pose -.38 .52 -.06 0 5 -10','hand r grip pose .38 .52 -.06 -6 5 5')
+            time.sleep(.5)
             for cmd in ('sc_weapons','sc_pick 0000434F'):
-                (session/'game-command.txt').write_text(cmd)
-                time.sleep(1)
-            if core()['manualReload'] or expr('player.GetEquippedObject 5')!='0000434F':
-                raise RuntimeError('Automatic mode fixture unavailable')
+                mailbox=session/'game-command.txt'
+                with mailbox.open('x') as out:out.write(cmd)
+                for _ in range(80):
+                    time.sleep(.1)
+                    if not mailbox.exists():break
+                else:raise RuntimeError('Weapon selection command was not acknowledged')
+                if cmd=='sc_weapons' and core().get('openHand')!=1:
+                    raise RuntimeError('Weapon wheel failed to open before automatic reload')
+            # Equipping the form precedes drawing it. The native draw can
+            # initialize the magazine after GetEquippedObject changes.
+            for _ in range(20):
+                current=core()
+                equipped=expr('player.GetEquippedObject 5')
+                drawn=expr('player.IsWeaponOut')
+                if (equipped=='0000434F' and current.get('openHand')==-1 and drawn==1 and
+                        current.get('gestureGameplayAllowed') and expr('player.GetCurrentAmmoRounds')>0):break
+            else:raise RuntimeError(('Pistol not ready',equipped,drawn,current.get('openHand'),current.get('menu'),
+                                     current.get('gestureGameplayAllowed'),expr('player.GetCurrentAmmoRounds')))
+            if current['manualReload']:raise RuntimeError('Expected automatic reload mode')
+            xr('hand l grip pose -.22 .67 -.2 0 35 -10','hand r grip pose .21 .85 -.34 -6 18 5')
+            time.sleep(1)
             ttr('player.SetCurrentAmmoRounds 1')
-            if expr('player.GetCurrentAmmoRounds')!=1:raise RuntimeError('Fixture failed')
+            rounds=expr('player.GetCurrentAmmoRounds')
+            if rounds!=1:raise RuntimeError(('One-round fixture failed',rounds,expr('player.IsWeaponOut'),
+                                             expr('player.GetEquippedObject 5')))
             def automatic():
                 xr('hand r to grip .17 .94 -.39 -6 12 4 1400')
                 time.sleep(1.8)
@@ -1297,7 +1610,14 @@ end
                 print('Automatic before 1 after',count)
                 if count!=12:raise RuntimeError('Native automatic refill failed')
                 xr('hand r to grip .23 .92 -.32 -9 28 5 1440')
-            film('FC-SteadyAuto' if '--steady' in sys.argv else 'FC-Automatic',8,automatic)
+            if '--qa-stereo' in sys.argv:
+                import stereo_window
+                with stereo_window.sample(session,xr,pid,'automatic-stereo',12,6):
+                    time.sleep(1)
+                    automatic()
+                    time.sleep(2)
+            elif not film('FC-SteadyAuto' if '--steady' in sys.argv else 'FC-Automatic',8,automatic):
+                raise RuntimeError('Automatic reload cadence')
             if '--ride-film' not in sys.argv:return
         if '--catalog' in sys.argv or '--lamp-film' in sys.argv:
             ttr('CloseAllMenus')
@@ -1448,6 +1768,7 @@ end
             if '--door-film' in sys.argv:
                 film('FC-SteadyVault',6,lambda:xr('head to 0 1.12 0 32 -9 0 3900'))
                 xr('head pose 0 1.12 0 0 -10 0')
+            if '--sample-views' in sys.argv:take('vault-floor')
             start=expr('player.GetPos Y')
             xr('stick l 0 .6')
             time.sleep(1.6)
@@ -1503,7 +1824,8 @@ end
                         time.sleep(1.5)
                         film('FC-BeamSun'+str(heading),8,cast)
                     ttr('set GameHour to 11')
-                if '--buckle' in sys.argv:
+                if '--buckle' in sys.argv or ('--driver-turn' in sys.argv and
+                        'FC-DriverTurn' in os.environ.get('FC_FILM_SHOTS','').split(',') and '--qa-only' in sys.argv):
                     ttr('player.AddItem 001264FE 1 1')
                     ttr('player.EquipItem 001264FE')
                     ttr('set GameHour to 10')
@@ -1569,7 +1891,16 @@ end
                             side=-1080 if '--late-crew' in sys.argv and index==0 else 310 if index else -310
                             ttr(f'{actor}.MoveTo {jeep} {side} {140 if index==2 else 0} 0')
                             ttr(actor+'.SetPlayerTeammate 1')
-                            if '--follow-check' in sys.argv:ttr(actor+'.AddScriptPackage DefaultFollowPlayerClose')
+                            if actor=='RexRef' and '--qa-only' in sys.argv and '--park-dog' not in sys.argv:
+                                from pilot_motion import hire_dog
+                                hire_dog(ttr,expr,'--wait-order' in sys.argv)
+                            elif '--follow-check' in sys.argv:ttr(actor+'.AddScriptPackage DefaultFollowPlayerClose')
+                        wait_order='--wait-order' in sys.argv
+                        if wait_order:
+                            if '--qa-only' not in sys.argv or actors!=('SunnyRef','RexRef') or '--park-dog' in sys.argv:
+                                raise RuntimeError('Use a two-seat private fixture for wait orders')
+                            wait_start=[expr('RexRef.GetPos '+k) for k in 'XYZ']
+                            expected=1
                         parked=expected==2 and '--park-dog' in sys.argv
                         if parked:
                             ttr('RexRef.AuxVarSetFlt "_FCAtFort" 1')
@@ -1627,6 +1958,10 @@ end
                             time.sleep(.7)
                             print('Grip',state('vehicle-state.json').get('grabbed'))
                         if '--review' in sys.argv:take('seated-'+model)
+                        if '--driver-turn' in sys.argv:
+                            import pilot_motion
+                            if not pilot_motion.look_around(xr,state,film):failures.append('Rejected driver take')
+                            if pilot_faults:failures.append(('Driver stability',list(pilot_faults)))
                         if '--buckle' in sys.argv:
                             from buckle_film import drive_party,park,drink
                             drive_party(film,xr,state,session,road,model,ids)
@@ -1816,13 +2151,22 @@ end
                             print('Dismount',gaps)
                             crew=crew and max(gaps)<500 and state('companion-seating.json').get('active')==False
                             for actor in actors[:expected]:
-                                if '--follow-check' in sys.argv:ttr(actor+'.RemoveScriptPackage')
+                                if '--follow-check' in sys.argv and (actor!='RexRef' or '--qa-only' not in sys.argv):
+                                    ttr(actor+'.RemoveScriptPackage')
                                 ttr(actor+'.SetPlayerTeammate 0')
                                 if roster:ttr(actor+'.Disable')
                             if '--eyebot-crew' in sys.argv:ttr(bot+'.Disable')
                         if parked:
                             ttr('RexRef.SetPlayerTeammate 0')
                             ttr('RexRef.AuxVarErase "_FCAtFort"')
+                        if wait_order:
+                            wait_end=[expr('RexRef.GetPos '+k) for k in 'XYZ']
+                            order=expr('RexRef.GetCurrentStablePackage')
+                            drift=math.dist(wait_start,wait_end)
+                            print('Crew wait order',order,'displacement',drift,'riders',riders,flush=True)
+                            if order!='001176BA' or drift>90 or 0x10D8DF in riders:
+                                raise RuntimeError(('Wait order ignored',order,drift,riders))
+                            ttr('RexRef.SetPlayerTeammate 0')
                         print('Road result',carname,'handling and contacts',bool(ok),'crew and exit',bool(crew),flush=True)
                         if not ok or not crew:failures.append(carname)
                         ttr(jeep+'.Disable')
@@ -2122,6 +2466,11 @@ end
                     xr('input clear','head pose 0 1.12 0 0 -9 0')
                     ttr('cow WastelandNV -14 -20')
                     time.sleep(6)
+                if os.environ.get('FC_FILM_SHOTS') and '--qa-only' in sys.argv:
+                    ttr('player.AddItem 001264FE 1 1')
+                    ttr('player.EquipItem 001264FE 1 1')
+                    ttr('set GameHour to 16.4')
+                    time.sleep(1)
                 flight_sync='--flight-sync' in sys.argv
                 if flight_sync:
                     ttr('tdetect')
@@ -2145,7 +2494,13 @@ end
                         for actor,x in zip(flight_crew,(-120,120)):
                             ttr(f'{actor}.MoveTo PVHVertibirdREF {x} 0 0')
                             ttr(actor+'.SetPlayerTeammate 1')
-                            ttr(actor+'.AddScriptPackage DefaultFollowPlayerClose')
+                            if actor=='RexRef' and '--native-roster' in sys.argv:
+                                if '--qa-only' not in sys.argv:raise ValueError('Disposable roster required')
+                                from pilot_motion import hire_dog
+                                hire_dog(ttr,expr)
+                            else:ttr(actor+'.AddScriptPackage DefaultFollowPlayerClose')
+                            print('Crew boarding',actor,'package',expr(actor+'.GetCurrentPackage'),
+                                  'stable',expr(actor+'.GetCurrentStablePackage'),flush=True)
                     if a==1 and jean_test:
                         stage=3 if '--strip' in sys.argv and '--air-start' in sys.argv else 2
                         started=expr('Call (CompileScript "FCJeanFixture.txt") '+str(stage))
@@ -2158,7 +2513,8 @@ end
                 if flight_sync:
                     for actor in flight_crew:
                         distance=expr(actor+'.GetDistance player')
-                        print('Crew distance to pilot',actor,distance)
+                        print('Crew distance to pilot',actor,distance,'package',expr(actor+'.GetCurrentPackage'),
+                              'stable',expr(actor+'.GetCurrentStablePackage'),flush=True)
                         if not 10<distance<140:print('Outside cockpit',actor)
                 if '--prop' in sys.argv and flight_sync:
                     ttr('SunnyRef.UnequipItem (SunnyRef.GetEquippedObject 5) 1 1')
@@ -2177,7 +2533,7 @@ end
                     take('pilot-legs')
                     xr('head to 0 1.12 0 0 -4 0 900')
                     time.sleep(1)
-                take('cockpit')
+                take('cockpit-jean' if '--jean' in sys.argv else 'cockpit')
                 if '--buckle' in sys.argv and '--flight-sync' in sys.argv:
                     from buckle_film import fly_party
                     def world_check(label):
@@ -2189,6 +2545,20 @@ end
                               'player',xyz,'craft',[flight.get(k) for k in 'xyz'],
                               'landing',flight.get('landing'),flush=True)
                     world_check('before')
+                    if 'FC-Flyby' in os.environ.get('FC_FILM_SHOTS','').split(',') and '--qa-only' in sys.argv:
+                        from casual_flyby import fly_party
+                    if '--qa-only' in sys.argv and (not jean_test or '--jean' in sys.argv):
+                        from pilot_motion import parked
+                        try:
+                            fly_party(film,xr,state,session,sockets)
+                            world_check('approach')
+                        finally:
+                            # Even rejected recordings must exercise the real
+                            # landing, pilot exit and passenger regrouping.
+                            parked(xr,expr,state,flight_crew,game/'FilthyCasualVehicles.log')
+                            world_check('after landing')
+                        if pilot_faults:raise RuntimeError(('Pilot stability',pilot_faults))
+                        return
                     fly_party(film,xr,state,session,sockets)
                     world_check('approach')
                     xr('grip l 0','grip r 0')
@@ -2196,6 +2566,7 @@ end
                     xr('btn b press 350')
                     time.sleep(14)
                     world_check('after landing request')
+                    if pilot_faults:raise RuntimeError(('Pilot stability',pilot_faults))
                     return
                 if '--lever-check' in sys.argv:
                     if len(sockets)!=2:raise RuntimeError('No flight sockets')
@@ -2220,7 +2591,12 @@ end
                     neutral,_=sample('Neutral')
                     if neutral['gripped']!=[1,1]:raise RuntimeError('No dual grip')
                     if not state('flight-screen.json').get('projectResult'):raise RuntimeError('No cockpit display')
+                    if '--sample-views' in sys.argv:take('cockpit-grip')
                     errors=[]
+                    if '--cabin-turn' in sys.argv:
+                        import pilot_motion
+                        if not pilot_motion.look_around(xr,state,film,air=True):errors.append('Rejected cabin take')
+                        errors.extend(pilot_faults)
                     for side,dx,dy,dz,key,sign in [
                         ('l',0,.08,0,'lift',1),('r',.07,0,0,'sx',1),('r',-.07,0,0,'sx',-1),
                         ('r',0,0,-.07,'sy',1),('r',0,0,.07,'sy',-1),('l',0,-.08,0,'lift',-1)]:
@@ -2431,10 +2807,12 @@ end
                         xr('head pose 0 1.12 0 0 -15 0')
                     ttr(animal+'.SetAngle Z 0')
                     ttr(animal+'.SetRestrained 1')
-                    ttr('player.MoveTo '+animal+(' 0 -89 0' if name=='Deathclaw' else ' 85 0 0'))
-                    ttr('player.SetAngle Z 0' if name=='Deathclaw' else 'player.SetAngle Z 270')
+                    if name=='CompanionMutant':ttr(animal+'.SetPlayerTeammate 1')
+                    rear_mount=name in ('Deathclaw','Behemoth','CompanionMutant')
+                    ttr('player.MoveTo '+animal+(' 0 -89 0' if rear_mount else ' 85 0 0'))
+                    ttr('player.SetAngle Z 0' if rear_mount else 'player.SetAngle Z 270')
                     time.sleep(1.8)
-                    if name=='Deathclaw' and not state('deathclaw-eligibility.json').get('eligible'):
+                    if name in ('Deathclaw','Behemoth') and not state('deathclaw-eligibility.json').get('eligible'):
                         rear=session/'deathclaw-approach.txt'
                         if rear.exists():
                             ref,x,y,z=rear.read_text().split()
@@ -2468,7 +2846,7 @@ end
                                 sim=state()
                                 for index,side in enumerate('lr'):
                                     p=sim['hand'+side.upper()]['pos']
-                                    offset=(.35,.24,.46)[attempt] if name in ('Nightstalker','Scorpion','Deathclaw') else .48
+                                    offset=(.35,.24,.46)[attempt] if name in ('Nightstalker','Scorpion','Deathclaw','Behemoth','CompanionMutant') else .48
                                     aim=[x*(1-offset/distance)+(.09 if index else -.09),y+.12,z*(1-offset/distance)]
                                     q=[a+b-d for a,b,d in zip(p,aim,hands[index])]
                                     xr('hand '+side+' to grip '+' '.join(map(str,q))+f' {yaw} 35 0 1100')
@@ -2587,7 +2965,13 @@ end
                             if '--qa-only' in sys.argv or name=='Buttercup':
                                 trace=session/'cabin.csv'
                                 cursor=trace.stat().st_size
-                            good=film(label,13,trail)
+                            if '--qa-stereo' in sys.argv:
+                                import stereo_window
+                                with stereo_window.sample(session,xr,pid,'trail-'+name.lower(),26,10):
+                                    trail()
+                                good=True
+                            else:
+                                good=film(label,13,trail)
                             sample()
                             print('Ride controls',name,samples,flush=True)
                             if '--qa-only' in sys.argv or name=='Buttercup':
@@ -2629,7 +3013,7 @@ end
                             if not good or not all(x[0] for x in samples) or samples[1][1]<2 or samples[-1][1]>.5 or math.dist(samples[0][2],samples[2][2])<10:
                                 raise RuntimeError('Incomplete ride '+name)
                         else:film('FC-Ride',11,mount)
-                herd={'Brahmin':'00167ef3','Pack':'00167ef4','Nightstalker':'0017283c','Scorpion':'00167ea6','Yao':'(GetFormFromMod "Fallout3.esm" "01CFA0")','Bighorner':'VCrFarmBigHorner','Deathclaw':'0001cf9a'}
+                herd={'Brahmin':'00167ef3','Pack':'00167ef4','Nightstalker':'0017283c','Scorpion':'00167ea6','Yao':'(GetFormFromMod "Fallout3.esm" "01CFA0")','Bighorner':'VCrFarmBigHorner','Deathclaw':'0001cf9a','Behemoth':'00097f30','CompanionMutant':'00167eef'}
                 if '--buttercup' in sys.argv:herd={'Buttercup':'(GetFormFromMod "Filthy Casual Buttercup.esp" "000800")'}
                 if '--herd' in sys.argv:
                     rejected=[]
@@ -2638,7 +3022,7 @@ end
                     home=[expr('player.GetPos '+axis) for axis in 'XYZ']
                     for name,form in herd.items():
                         if '--only' in sys.argv and name not in sys.argv:continue
-                        if name=='Deathclaw' and not expr('player.IsSneaking'):
+                        if name in ('Deathclaw','Behemoth') and not expr('player.IsSneaking'):
                             xr('stick r 0 -1')
                             time.sleep(.24)
                             xr('stick r 0 0')
@@ -2682,6 +3066,8 @@ end
                     if rejected and ('--qa-only' in sys.argv or '--buttercup' in sys.argv):raise RuntimeError(('Rejected mounts',rejected))
                 else:ride_one('Bighorner',herd['Bighorner'])
             if '--wrist-film' in sys.argv:
+                if '--qa-stereo' in sys.argv:
+                    await_play()
                 if '--workshop-preview' in sys.argv:
                     ttr('tdetect')
                     ttr('tgm')
@@ -2692,7 +3078,7 @@ end
                 xr('input clear','head pose 0 1.11 0 0 -10 0','hand l grip pose -.23 .75 -.27 0 24 -8','hand r grip pose .2 .78 -.3 0 18 9')
                 time.sleep(1)
                 def wrist():
-                    xr('head to 0 1.11 0 8 -26 0 1100','hand l to grip -.07 .97 -.45 -12 47 152 1150','hand r to grip -.045 .96 -.28 0 -15 0 1100')
+                    xr('head to 0 1.11 0 8 -29 0 1100','hand l to grip -.07 .97 -.45 -12 47 152 1150','hand r to grip -.045 .96 -.28 0 -15 0 1100')
                     time.sleep(1.5)
                     xr('trigger r .99')
                     time.sleep(.3)
@@ -2705,7 +3091,10 @@ end
                         if page.get('onArm') and page.get('title')=='FILTHY / QUICK':break
                     xr('trigger r 0')
                     print('Wrist',str(page)[:260])
-                    if not page.get('onArm'):raise RuntimeError('Wrist did not open')
+                    if not page.get('onArm') or page.get('pid')!=pid or page.get('title')!='FILTHY / QUICK':
+                        trace=session/'filthy-focus.csv'
+                        print('Wrist focus',trace.read_text().splitlines()[-12:] if trace.exists() else [],'menu',core().get('menu'))
+                        raise RuntimeError('Wrist did not open on Quick')
                     time.sleep(1.35)
                     def device(button):
                         ttr('DispatchEvent "RobCo:EyebotWrist" (ar_Map "button"::'+str(button)+')')
@@ -2713,10 +3102,15 @@ end
                     if '--tour-check' in sys.argv:
                         def menu(title=None,selected=None):
                             snap=state('wrist-settings-state.json')
+                            if '--qa-stereo' in sys.argv and (snap.get('pid')!=pid or not snap.get('onArm')):
+                                raise RuntimeError(('Lost active wrist page',snap.get('title')))
                             index=snap.get('selected',0)
                             label=snap.get('labels',[])[index]
                             print('Page',snap.get('title'),index,label,(session/'filthy-focus.csv').read_text().splitlines()[-1])
-                            if title and title!=snap['title'] or selected and selected!=label:raise RuntimeError(snap)
+                            if title and title!=snap['title'] or selected and selected!=label:
+                                trace=session/'filthy-input.csv'
+                                print('Wrist button edges',trace.read_text().splitlines()[-8:] if trace.exists() else [],flush=True)
+                                raise RuntimeError(('Expected wrist page',title,selected,snap))
                             return snap
                         def step(y):
                             xr(f'stick r 0 {y}')
@@ -2724,8 +3118,10 @@ end
                             xr('stick r 0 0')
                             time.sleep(.45)
                         def button(key):
-                            xr(f'btn {key} press 150')
-                            time.sleep(.65)
+                            xr(f'btn {key} down')
+                            try:time.sleep(.2)
+                            finally:xr(f'btn {key} up')
+                            time.sleep(.55)
                         def tour():
                             xr('head to -.02 1.10 -.1 -7 -24 0 950')
                             # Approach from the side and keep the display clear.
@@ -2735,6 +3131,8 @@ end
                                 if (session/'filthy-focus.csv').read_text().splitlines()[-1].split(',')[-2]=='1':
                                     print('Wrist active',target)
                                     break
+                            else:
+                                if '--qa-stereo' in sys.argv:raise RuntimeError('Wrist input did not activate')
                             device(7152)
                             menu('FILTHY / COMFORT')
                             device(7118)
@@ -2849,7 +3247,11 @@ end
                             time.sleep(8)
                             if vault(0)!=1:raise RuntimeError('Wrist exit failed')
                             return
-                        if not film('FC-SteadyTourQA',23,tour,stereo_check=True):raise RuntimeError('Tour cadence')
+                        if '--qa-stereo' in sys.argv:
+                            import stereo_window
+                            with stereo_window.sample(session,xr,pid,'wrist-tour-stereo',35,12):
+                                tour()
+                        elif not film('FC-SteadyTourQA',23,tour,stereo_check=True):raise RuntimeError('Tour cadence')
                         if '--tour-short' in sys.argv:return
                         device(7121)
                         for cmd in (7102,7103,7105):device(cmd)
@@ -3509,6 +3911,17 @@ end
                     for i in range(3):
                         arg=f' (aaaSettlementMapMarker.AuxVarGetRef "_FCCompanyGuards" {i})'
                         if city('Forts/GuardPost',arg+' 0 0 0 0')!=2:raise RuntimeError(('Post lost',i))
+                    if '--sample-views' in sys.argv:
+                        def guard_info(i,info):
+                            return expr(f'Call (CompileScript "FCQAGuard.txt") (aaaSettlementMapMarker.AuxVarGetRef "_FCCompanyGuards" {i}) {info}')
+                        # Face a real posted actor. A retained order alone
+                        # does not show where the actor actually ended up.
+                        gaps=[guard_info(i,0) for i in range(3)]
+                        if min(gaps)<0:raise RuntimeError(('Missing live guard or post',gaps))
+                        print('Posted distances',gaps,flush=True)
+                        index=gaps.index(min(gaps))
+                        face_target(guard_info(index,1),guard_info(index,2))
+                        take('guards')
                 if '--outpost' in sys.argv:
                     ttr('set aaaSettlementDaysCounter.guardcap to 25')
                     ttr('set aaaSettlementSuppliesStorageLogic.foodcount to 90')
@@ -3810,7 +4223,9 @@ end
             if k.WaitForSingleObject(game_handle,0)!=0:
                 try:ttr('qqq')
                 except Exception:pass
-            forced=k.WaitForSingleObject(game_handle,12000)!=0
+            # Give the title time to release the renderer under GPU load.
+            # Keep a timeout classified as a failure even for exit status 0.
+            forced=k.WaitForSingleObject(game_handle,30000)!=0
             if forced:
                 k.TerminateProcess(game_handle,0)
                 k.WaitForSingleObject(game_handle,5000)
@@ -3869,7 +4284,14 @@ end
         k.CloseHandle(handle)
         for p in session.iterdir():
             if p.is_dir():shutil.rmtree(p)
-            elif p.suffix!='.jpg' or '--review' not in sys.argv:p.unlink()
+            elif p.suffix!='.jpg' or '--review' not in sys.argv:
+                for attempt in range(40):  # A reader may still hold it for an instant.
+                    try:
+                        p.unlink()
+                        break
+                    except PermissionError:
+                        if attempt==39:raise
+                        time.sleep(.05)
         if not list(session.iterdir()):session.rmdir()
         if pete:
             if not all(path.is_file() and hashlib.sha256(path.read_bytes()).digest()==expected
@@ -3889,7 +4311,7 @@ end
                          launcherTimeout=launcher_timeout)
             if live and game_handle:
                 smoke.update(exit=f'0x{exit_code.value:08X}',forced=forced)
-            pending=root/'outputs/Headset-Smoke.tmp'
+            pending=root/'outputs'/('Headset-Smoke-1.3.tmp' if ttr_host.VERSION=='1.3' else 'Headset-Smoke.tmp')
             pending.write_text(json.dumps(smoke,indent=2))
             pending.replace(pending.with_suffix('.json'))
             if not smoke['stockedUnchanged']:
@@ -3906,16 +4328,57 @@ end
             else:
                 raise RuntimeError('Gameplay completed without a clean exit')
 if __name__=='__main__':
+    if len(sys.argv)<2 or sys.argv[1].startswith('-') or not Path(sys.argv[1]).is_dir():
+        sys.exit('Usage: python tests/private-playtest.py "<Documents/My Games/FalloutNV>" --headset-smoke --qa-only [--review]')
     if '--headset-smoke' in sys.argv:
-        if sys.argv[2:]!=['--headset-smoke','--qa-only','--review']:raise ValueError('Use the headset smoke runner')
+        if sys.argv[2:] not in (['--headset-smoke','--qa-only'],['--headset-smoke','--qa-only','--review']):
+            raise ValueError('Use the headset smoke runner')
         import runpy
+        sys.path.insert(0,str(root/'tools'))
+        import fc_session
         candidate=runpy.run_path(str(root/'tools/headset_candidate.py'))
-        candidate['preflight']()
-        candidate['check']()
-        profile,mod=candidate['profile'],candidate['mod']
-        run()
+        with fc_session.simulator():
+            candidate['preflight']()
+            candidate['check']()
+            profile,mod=candidate['profile'],candidate['mod']
+            run()
+    elif '--archery' in sys.argv and '--private-cases' not in sys.argv:
+        if not {'--qa-only','--core-candidate'}<=set(sys.argv) or '--two-games' in sys.argv or ttr_host.VERSION!='1.3':
+            raise ValueError('Use single-player 1.3 private QA')
+        import fc_session, archery_qa
+        with fc_session.simulator():
+            if '--races' in sys.argv and '--save-restart' in sys.argv:
+                if '--pause-quit' not in sys.argv or '--races-probe' in sys.argv:
+                    raise ValueError('Use private race restart with pause quit and no probe')
+                import stocked_restart
+                stocked_restart.run_twice(run,profile,marker,session)
+            elif '--archery-starter' in sys.argv:archery_qa.launch(run,root,profile,mod,marker,session)
+            else:run()
+    elif '--the-waste' in sys.argv and '--private-cases' not in sys.argv:
+        sys.path.insert(0,str(root/'tools'))
+        import fc_session, waste_playtest
+        with fc_session.simulator():
+            waste_playtest.launch(run,root,profile,mod,marker,session)
+    elif '--easy-pete' in sys.argv:
+        sys.path.insert(0,str(root/'tools'))
+        import fc_session
+        with fc_session.simulator():run()
+    elif '--save-restart' in sys.argv:
+        if not {'--pause-quit','--qa-only','--core-candidate'}<=set(sys.argv) or '--two-games' in sys.argv:
+            raise ValueError('Use the single-player private save test with pause quit')
+        import stocked_restart
+        stocked_restart.run_twice(run,profile,marker,session)
     elif '--private-cases' in sys.argv or '--saloon-recipe' in sys.argv:
         cases=['saloon-recipe'] if '--saloon-recipe' in sys.argv else sys.argv[sys.argv.index('--private-cases')+1].split(',')
+        if set(sys.argv)&{'--race-case','--archery','--the-waste','--races'}:
+            # These cases can use the initial save without reloading a human
+            # over the selected appearance in the middle of the test.
+            allowed={'center-cap','field-roundtrip','bottle-handoff','flashlight-reach','field-movement',
+                     'wheel-pages','book-contacts'}
+            if (len(cases)!=1 or cases[0] not in allowed or
+                not {'--combined-slot','--races','--archery','--race-case','--qa-only'}<=set(sys.argv)
+                or set(sys.argv)&{'--races-probe','--save-restart','--pause-quit','--two-games','--races-control'}):
+                raise ValueError('Choose one compatible private case with a combined candidate')
         if 'saloon-recipe' in cases and '--saloon-recipe' not in sys.argv:raise ValueError('Use --saloon-recipe alone')
         if set(cases)-{case for group in regression_saves.values() for case in group}:raise ValueError('Unknown private case')
         if not (profile/marker).is_file() or session.exists():raise RuntimeError('Private QA profile unavailable')
@@ -3947,7 +4410,10 @@ if __name__=='__main__':
                     with source.open('rb') as src,target.open('xb') as dst:
                         staged.append(target)
                         shutil.copyfileobj(src,dst)
-            run()
+            if '--race-case' in sys.argv:
+                import fc_session
+                with fc_session.simulator():run()
+            else:run()
         finally:
             for f in staged:f.unlink(missing_ok=True)
     elif '--prop' in sys.argv:

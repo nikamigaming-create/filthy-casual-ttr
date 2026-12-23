@@ -4,10 +4,11 @@
 #include <cstdio>
 #include <cstring>
 #include <vector>
+#include "ttr_gameplay_adapter.hpp"
 #pragma comment(lib,"bcrypt.lib")
 // Exact TTR 1.1.7 adapters. Unknown builds keep their original behavior.
 namespace build_adapter {
-enum class TtrBuild { Unknown, V117, V118, V119, V120 };
+enum class TtrBuild { Unknown, V117, V118, V119, V120, V130, V130h4, V131 };
 inline void freeGameString(void* p) {
  // FalloutNV 1.4.0.525, runtime 040020D0; xNVSE GameAPI.cpp FormHeap_Free.
  reinterpret_cast<void(__cdecl*)(void*)>(0x401030)(p);
@@ -40,6 +41,12 @@ inline TtrBuild identifyTTWVR(HMODULE m) {
  if(!memcmp(digest,v119,sizeof digest))return TtrBuild::V119;
  constexpr unsigned char v120[32]={0x31,0x62,0x52,0x12,0xd1,0xd9,0xe9,0xa7,0x0f,0x42,0x7d,0x18,0x43,0x5b,0xdc,0x1c,0xf3,0x8b,0x7f,0x7c,0x6c,0x50,0x79,0x79,0x5f,0x9b,0x21,0xb3,0xfd,0xfc,0x69,0x50};
  if(!memcmp(digest,v120,sizeof digest))return TtrBuild::V120;
+ constexpr unsigned char v130[32]={0xf8,0xd6,0xf2,0xf7,0xbe,0x58,0xe6,0x04,0xb3,0x33,0x2c,0x23,0x2a,0xcc,0x2d,0x03,0x12,0x01,0xde,0xc7,0xa3,0x8b,0x6f,0x54,0x66,0xe4,0xbc,0x4f,0x05,0x0d,0xcc,0x08};
+ if(!memcmp(digest,v130,sizeof digest))return TtrBuild::V130;
+ constexpr unsigned char h4[32]={0x06,0x98,0x7f,0x46,0x5a,0x10,0x3d,0xec,0xe6,0xea,0x66,0x64,0xd0,0xe2,0x88,0x8d,0xf1,0x81,0x8a,0xe4,0xf8,0xec,0x6a,0x04,0x21,0x22,0xd2,0x17,0xc1,0x32,0x82,0x0b};
+ if(!memcmp(digest,h4,sizeof digest))return TtrBuild::V130h4;
+ constexpr unsigned char v131[32]={0x08,0xd0,0x48,0x24,0xc5,0x5b,0xe2,0x65,0xf0,0xcc,0x06,0x21,0x80,0xd0,0xe3,0x12,0x1e,0x2d,0x31,0x28,0x26,0x58,0x8b,0x35,0x71,0x1b,0x3c,0x58,0xde,0xff,0x79,0x08};
+ if(!memcmp(digest,v131,sizeof digest))return TtrBuild::V131;
  return TtrBuild::Unknown;
 }
 inline bool verifiedTTWVR(HMODULE m) {return identifyTTWVR(m)==TtrBuild::V117;}
@@ -53,12 +60,57 @@ inline const char* testDisableUpscaler() {
  InterlockedExchangePointer((void* volatile*)(void*)&e->value,const_cast<char*>(off));DWORD unused;VirtualProtect(&e->value,4,old,&unused);
  return "DLSS bEnabled=0 (test only)";
 }
-// Set only after the exact V120 digest and the native grab and draw call sites
-// have been validated. Other subsystems must continue using heldModule().
+// In 1.3 the call targets are direct. Check their native callers, x86
+// caller cleanup, swap/tail-call picker and selected-hand data operands.
+// The getter and picker can be called without touching an unavailable slot.
+inline bool is13(TtrBuild id){return id==TtrBuild::V130||id==TtrBuild::V130h4||id==TtrBuild::V131;}
+inline const ttr_field::Layout& layout13(TtrBuild id){
+ return id==TtrBuild::V131?ttr_field::v131:id==TtrBuild::V130h4?ttr_field::v130h4:ttr_field::v130;
+}
+inline bool selected13(TtrBuild id){return is13(id)&&ttr_field::selected==&layout13(id);}
+inline bool fieldBuild(TtrBuild id){return id==TtrBuild::V120||is13(id);}
+inline bool checkInventory130(unsigned char* b,TtrBuild build){
+ auto& x=layout13(build);
+ auto site=[build](unsigned h2,unsigned h4,unsigned v131){
+  return build==TtrBuild::V131?v131:build==TtrBuild::V130h4?h4:h2;
+ };
+ auto branch=[&](unsigned a,unsigned target,unsigned char opcode=0xe8){
+  int d;memcpy(&d,b+a+1,4);
+  return b[a]==opcode&&a+5+d==target;
+ };
+ auto ref=[&](unsigned a,unsigned target){
+  unsigned char* p;memcpy(&p,b+a,4);return p==b+target;
+ };
+ auto cleanup=[&](unsigned a,unsigned n){return b[a]==0x83&&b[a+1]==0xc4&&b[a+2]==n;};
+ const unsigned char getter[]={0x0f,0x49,0xc1,0xc3};
+ const unsigned char select[]={0x53,0x56,0x8b,0x74,0x24,0x0c,0x57,0x83,0xfe,0x01};
+ const unsigned char cancel[]={0x56,0x8b,0x35};
+ const unsigned char swap[]={0x81,0xec,0xcc,0,0,0,0x56,0x57};
+ const unsigned char manual[]={0x88,0x87,0xd8,0x04,0,0};
+ return branch(site(0x3046c4,0x306584,0x308934),x.drawHand)&&ref(x.drawHand+2,x.drawIndex)&&ref(x.drawHand+9,x.activeIndex)&&
+  !memcmp(b+x.drawHand+13,getter,sizeof getter)&&branch(site(0xeaa20,0xeaa70,0xebfb0),x.stim)&&cleanup(site(0xeaa25,0xeaa75,0xebfb5),4)&&
+  !memcmp(b+x.stim,select,sizeof select)&&ref(x.stim+14,x.stimHand)&&
+  branch(site(0x2fd6a6,0x2ff566,0x301916),x.cancelStim)&&cleanup(site(0x2fd6ab,0x2ff56b,0x30191b),8)&&!memcmp(b+x.cancelStim,cancel,sizeof cancel)&&
+  ref(x.cancelStim+3,x.stimHand)&&branch(site(0x11df32,0x11df32,0x11f4a2),x.grab)&&ref(x.grab+2,x.firstHeld)&&ref(x.grab+11,x.secondHeld)&&
+  branch(x.grab+18,x.swapHands)&&branch(x.grab+23,site(0x136d70,0x136d70,0x1382d0),0xe9)&&branch(site(0x13c322,0x13c322,0x13d882),site(0x136d70,0x136d70,0x1382d0))&&cleanup(site(0x13c327,0x13c327,0x13d887),16)&&
+  branch(site(0x12ff46,0x12ff46,0x1314a6),x.release)&&cleanup(site(0x12ff4b,0x12ff4b,0x1314ab),4)&&branch(site(0x12ff57,0x12ff57,0x1314b7),x.swapHands)&&
+  !memcmp(b+x.swapHands,swap,sizeof swap)&&branch(site(0x12ff6d,0x12ff6d,0x1314cd),x.cancelPull)&&
+  branch(site(0x17ed33,0x1807e3,0x181da3),x.drawWeapon)&&cleanup(site(0x17ed38,0x1807e8,0x181da8),8)&&ref(site(0x17ed0c,0x1807bc,0x181d7c),x.drawSource)&&ref(site(0x17ed3d,0x1807ed,0x181dad),x.drawIndex)&&
+  ref(site(0x17ed45,0x1807f5,0x181db5),x.drawTimer)&&ref(site(0x17ed53,0x180803,0x181dc3),x.drawStarted)&&ref(site(0x17ed5a,0x18080a,0x181dca),x.drawDistance)&&ref(site(0x17ed64,0x180814,0x181dd4),x.drawTarget)&&
+  ref(site(0x163fd3,0x165ad3,0x167053),x.offHand)&&ref(site(0x458a9,0x458c9,0x45b09),x.settingsData)&&!memcmp(b+site(0x4a51b,0x4a56b,0x4a77b),manual,sizeof manual);
+}
+// This historical name is the common validated inventory base for both
+// field releases. No 1.1.x path is enabled by a 1.2 or 1.3 image.
 inline unsigned char* inventory120=nullptr;
 inline bool enableInventory120(HMODULE host){
- if(identifyTTWVR(host)!=TtrBuild::V120)return false;
+ const auto build=identifyTTWVR(host);
+ if(!fieldBuild(build))return false;
  auto b=reinterpret_cast<unsigned char*>(host);
+ if(is13(build)){
+  if(!checkInventory130(b,build))return false;
+  ttr_field::selected=&layout13(build);
+  inventory120=b;return true;
+ }
  auto call=[&](unsigned site,unsigned target){int d;memcpy(&d,b+site+1,4);return b[site]==0xe8&&site+5+d==target;};
  const unsigned char pick[]={0xe8,0x4b,0xe2,0xfd,0xff,0x84,0xc0,0x75,0x03,0x33,0xc0,0xc3};
  // Native quick-select takes one hand index, returns AL. The native
@@ -78,20 +130,20 @@ inline bool enableInventory120(HMODULE host){
     memcmp(b+0x495930,select,sizeof(select))||memcmp(b+0x4955c0,cancel,sizeof(cancel)))return false;
  if(memcmp(b+0x204330,pick,sizeof(pick))||!call(0x1f80b6,0x65bf20)||!call(0x1f80c7,0x1fc3e0)||
     !call(0x1f80dd,0x474a00)||!call(0x25a21a,0x1586b)||b[0x1586b]!=0xe9)return false;
- inventory120=b;return true;
+ ttr_field::selected=&ttr_field::v120;inventory120=b;return true;
 }
 inline int readerDrawHand120(){
  if(!inventory120)return -1;
- auto value=reinterpret_cast<int(__cdecl*)()>(inventory120+0x25b3d0)();
+ auto value=reinterpret_cast<int(__cdecl*)()>(inventory120+ttr_field::get().drawHand)();
  return unsigned(value)<2?value:-1;
 }
 inline const char* requestHandDraw(int hand=1) {
  if(auto b=inventory120){
-  *reinterpret_cast<void**>(b+0x1918798)=nullptr;
-  reinterpret_cast<void(__cdecl*)(bool,const char*)>(b+0x24cfe0)(hand==0,"Filthy weapon wheel");
-  *reinterpret_cast<ULONGLONG*>(b+0x19187a0)=GetTickCount64();
-  *reinterpret_cast<int*>(b+0x132affc)=hand;b[0x1918762]=0;
-  *reinterpret_cast<float*>(b+0x19187b0)=0;*reinterpret_cast<void**>(b+0x19187c0)=nullptr;
+  *reinterpret_cast<void**>(b+ttr_field::get().drawSource)=nullptr;
+  reinterpret_cast<void(__cdecl*)(bool,const char*)>(b+ttr_field::get().drawWeapon)(hand==0,"Filthy weapon wheel");
+  *reinterpret_cast<ULONGLONG*>(b+ttr_field::get().drawTimer)=GetTickCount64();
+  *reinterpret_cast<int*>(b+ttr_field::get().drawIndex)=hand;b[ttr_field::get().drawStarted]=0;
+  *reinterpret_cast<float*>(b+ttr_field::get().drawDistance)=0;*reinterpret_cast<void**>(b+ttr_field::get().drawTarget)=nullptr;
   return "native 1.2 hand draw armed";
  }
  auto m=GetModuleHandleW(L"TTWVR.dll");
@@ -129,8 +181,8 @@ inline bool temporalEyeCopyActive() {
 }
 inline void* grabbedItem() {
  if(auto b=inventory120){
-  if(b[0x182cadc]&&*reinterpret_cast<int*>(b+0x182cae0)==1)return *reinterpret_cast<void**>(b+0x182cae4);
-  return b[0x182ca0d]?*reinterpret_cast<void**>(b+0x182d7e8):nullptr;
+  if(b[ttr_field::get().secondHeld]&&*reinterpret_cast<int*>(b+ttr_field::get().secondHand)==1)return *reinterpret_cast<void**>(b+ttr_field::get().secondRef);
+  return b[ttr_field::get().firstHeld]?*reinterpret_cast<void**>(b+ttr_field::get().firstRef):nullptr;
  }
  auto b=heldModule();if(!b)return nullptr;
  if(b[0x15388D4]&&*reinterpret_cast<int*>(b+0x15388D8)==1)return *reinterpret_cast<void**>(b+0x15388DC);
@@ -148,11 +200,11 @@ inline void ignoreSyntheticBookSlotHold(int hand) {
  if(*reinterpret_cast<int*>(slot)>=0&&!slot[8])*reinterpret_cast<float*>(slot+4)=0.f;
 }
 inline int grabbedHand() {
- if(auto b=inventory120){if(b[0x182cadc]&&*reinterpret_cast<int*>(b+0x182cae0)==1)return 1;return b[0x182ca0d]?*reinterpret_cast<int*>(b+0x1328050):-1;}
+ if(auto b=inventory120){if(b[ttr_field::get().secondHeld]&&*reinterpret_cast<int*>(b+ttr_field::get().secondHand)==1)return 1;return b[ttr_field::get().firstHeld]?*reinterpret_cast<int*>(b+ttr_field::get().firstHand):-1;}
  auto b=heldModule();if(!b)return -1;if(b[0x15388D4]&&*reinterpret_cast<int*>(b+0x15388D8)==1)return 1;return b[0x1538805]?*reinterpret_cast<int*>(b+0x1035E60):-1;}
-inline int stimHand() {if(inventory120)return *reinterpret_cast<int*>(inventory120+0x1333784);auto b=heldModule();return b?*reinterpret_cast<int*>(b+0x1041574):-1;}
+inline int stimHand() {if(inventory120)return *reinterpret_cast<int*>(inventory120+ttr_field::get().stimHand);auto b=heldModule();return b?*reinterpret_cast<int*>(b+0x1041574):-1;}
 inline int drawnWeaponHand() {
- if(inventory120){int other=inventory120[0x1914e1e];return other<2?1-other:-1;}
+ if(inventory120){int other=inventory120[ttr_field::get().offHand];return other<2?1-other:-1;}
  auto b=heldModule();if(!b)return -1;
  // 209E80 excludes the offhand stored at 15F51D6 from primary ownership.
  const unsigned char code[]={0x8A,0x44,0x24,0x04,0x3A,0x05};
@@ -160,38 +212,40 @@ inline int drawnWeaponHand() {
  int offhand=b[0x1611D36];return offhand<2?1-offhand:-1;
 }
 inline void releaseGrab() {if(auto b=heldModule())reinterpret_cast<void(__cdecl*)(const char*)>(b+0x1C8DD0)("selector replacement");}
-inline void clearStim(void* player) {
+inline void clearStim(void* player,bool eitherHand=false) {
  if(auto b=inventory120){
-  if(player&&stimHand()==1)reinterpret_cast<void(__cdecl*)(void*,const char*)>(b+0x4955c0)(player,"selector replacement");
+  const int hand=stimHand();
+  if(player&&(hand==1||(eitherHand&&hand==0)))
+   reinterpret_cast<void(__cdecl*)(void*,const char*)>(b+ttr_field::get().cancelStim)(player,"selector replacement");
   return;
  }
  if(auto b=heldModule())reinterpret_cast<void(__cdecl*)(void*,const char*)>(b+0x44CB70)(player,"selector replacement");
 }
 inline bool stowSelectedGrab(void* player,void* wanted){
  auto b=inventory120?inventory120:heldModule();if(!b||!player||!wanted)return false;
- void* first=b[(inventory120?0x182ca0d:0x1538805)]?*reinterpret_cast<void**>(b+(inventory120?0x182d7e8:0x15395E0)):nullptr;
- void* second=b[(inventory120?0x182cadc:0x15388D4)]?*reinterpret_cast<void**>(b+(inventory120?0x182cae4:0x15388DC)):nullptr;
+ void* first=b[(inventory120?ttr_field::get().firstHeld:0x1538805)]?*reinterpret_cast<void**>(b+(inventory120?ttr_field::get().firstRef:0x15395E0)):nullptr;
+ void* second=b[(inventory120?ttr_field::get().secondHeld:0x15388D4)]?*reinterpret_cast<void**>(b+(inventory120?ttr_field::get().secondRef:0x15388DC)):nullptr;
  bool primary=first==wanted,secondary=second==wanted;
  if(!primary&&!secondary)return false;
  // Native IsSameGrabbedObject (194E00) recognizes a legitimate two-hand hold.
  // 197479..1974A3 releases both aliases before activating that reference once.
  bool shared=primary&&secondary;
  // The optional slot context may be null in both aliases; native equality permits it.
- if(shared&&*reinterpret_cast<void**>(b+(inventory120?0x182d7ec:0x15395E4))!=*reinterpret_cast<void**>(b+(inventory120?0x182cae8:0x15388E0)))return false;
+ if(shared&&*reinterpret_cast<void**>(b+(inventory120?ttr_field::get().firstNode:0x15395E4))!=*reinterpret_cast<void**>(b+(inventory120?ttr_field::get().secondNode:0x15388E0)))return false;
  // Exact native release-all routine 1930E0 uses this swap/release/swap sequence
  // to address slot two. Use it for the selected slot only, preserving the other.
  const unsigned char swapCode[]={0x81,0xEC,0xCC,0,0,0,0x56,0x57};
- if(memcmp(b+(inventory120?0x1fc3e0:0x1CC310),swapCode,sizeof(swapCode)))return false;
- int otherHand=*reinterpret_cast<int*>(b+(inventory120?0x1328050:0x1035E60));
- int hand=*reinterpret_cast<int*>(b+(secondary?(inventory120?0x182cae0:0x15388D8):(inventory120?0x1328050:0x1035E60)));
- auto swap=reinterpret_cast<void(__cdecl*)()>(b+(inventory120?0x1fc3e0:0x1CC310));
- auto release=reinterpret_cast<void(__cdecl*)(const char*)>(b+(inventory120?0x65bf20:0x1C8DD0));
+ if(memcmp(b+(inventory120?ttr_field::get().swapHands:0x1CC310),swapCode,sizeof(swapCode)))return false;
+ int otherHand=*reinterpret_cast<int*>(b+(inventory120?ttr_field::get().firstHand:0x1035E60));
+ int hand=*reinterpret_cast<int*>(b+(secondary?(inventory120?ttr_field::get().secondHand:0x15388D8):(inventory120?ttr_field::get().firstHand:0x1035E60)));
+ auto swap=reinterpret_cast<void(__cdecl*)()>(b+(inventory120?ttr_field::get().swapHands:0x1CC310));
+ auto release=reinterpret_cast<void(__cdecl*)(const char*)>(b+(inventory120?ttr_field::get().release:0x1C8DD0));
  if(shared){release("sticky shared item stow");swap();release("sticky shared item stow");swap();}
  else {if(secondary)swap();release("sticky item stow");if(secondary)swap();}
- auto cancelPull=reinterpret_cast<void(__cdecl*)(int,const char*)>(b+(inventory120?0x474a00:0x1BD270));
+ auto cancelPull=reinterpret_cast<void(__cdecl*)(int,const char*)>(b+(inventory120?ttr_field::get().cancelPull:0x1BD270));
  cancelPull(hand,"sticky item stow");
  if(shared&&otherHand!=hand)cancelPull(otherHand,"sticky shared item stow");
- if((b[(inventory120?0x182ca0d:0x1538805)]&&*reinterpret_cast<void**>(b+(inventory120?0x182d7e8:0x15395E0))==wanted)||(b[(inventory120?0x182cadc:0x15388D4)]&&*reinterpret_cast<void**>(b+(inventory120?0x182cae4:0x15388DC))==wanted))return false;
+ if((b[(inventory120?ttr_field::get().firstHeld:0x1538805)]&&*reinterpret_cast<void**>(b+(inventory120?ttr_field::get().firstRef:0x15395E0))==wanted)||(b[(inventory120?ttr_field::get().secondHeld:0x15388D4)]&&*reinterpret_cast<void**>(b+(inventory120?ttr_field::get().secondRef:0x15388DC))==wanted))return false;
  reinterpret_cast<void(__thiscall*)(void*,void*,int,int,int)>(0x573170)(wanted,player,0,0,1);
  return true;
 }
@@ -207,7 +261,7 @@ inline void stowGrab(void* player) {
  if(second&&second!=first)reinterpret_cast<void(__thiscall*)(void*,void*,int,int,int)>(0x573170)(second,player,0,0,1);
 }
 inline int grabSelected(void* player,const float* head,void* item,int hand=1) {
- if(inventory120&&player&&head&&item)return reinterpret_cast<int(__cdecl*)(void*,const float*,bool,void*)>(inventory120+0x204330)(player,head,hand==1,item);
+ if(inventory120&&player&&head&&item)return reinterpret_cast<int(__cdecl*)(void*,const float*,bool,void*)>(inventory120+ttr_field::get().grab)(player,head,hand==1,item);
  auto b=heldModule();if(!b||!player||!head||!item)return 0;
  // cdecl(player, world head position, right-hand bool, required reference).
  // Required reference restricts native proximity picking to the selected item.
@@ -223,7 +277,7 @@ inline void* dropOneAid(void* player,void* form,void* extra) {
 }
 inline bool selectStim(void* player) {
  if(auto b=inventory120)
-  return player&&stimHand()<0&&reinterpret_cast<bool(__cdecl*)(int)>(b+0x495930)(1)&&stimHand()==1;
+  return player&&stimHand()<0&&reinterpret_cast<bool(__cdecl*)(int)>(b+ttr_field::get().stim)(1)&&stimHand()==1;
  auto b=heldModule();if(!b||!player)return false;
  if(reinterpret_cast<int(__cdecl*)(void*)>(b+0x9AF2)(player)<=0)return false;
  auto bone=reinterpret_cast<void*(__cdecl*)(void*,int)>(b+0x44BD20)(player,1);

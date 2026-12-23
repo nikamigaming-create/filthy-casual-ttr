@@ -1,5 +1,5 @@
 @echo off
-call msvc32.cmd
+call .\msvc32.cmd
 cl /nologo /std:c++17 /EHsc /W4 /O2 /I. tests\controls-unit.cpp /Fo:build\controls-unit.obj /Fe:build\controls-unit.exe
 if not "%errorlevel%"=="0" exit /b 1
 build\controls-unit.exe

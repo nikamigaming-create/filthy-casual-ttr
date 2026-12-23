@@ -31,6 +31,8 @@ inline bool braced(V bridge,V rear,V tip,V axis,float length,float scale){
 }
 // Coordinates from the native 1000 x 500 table solver, in local model units.
 inline bool aboveCloth(float x,float y){return x>=-109.7778f&&x<=112.4445f&&y>=-56.f&&y<=55.1112f;}
+// Full table footprint including the outer wooden rails so leaning over the table never clips the shaft.
+inline bool overTableFrame(float x,float y){return x>=-122.f&&x<=124.f&&y>=-66.f&&y<=66.f;}
 inline float clothDepth(float tipZ,float tableZ,float scale){
  return std::max(0.f,tableZ+(27.566667f-2.666667f+.51f)*scale-tipZ);
 }

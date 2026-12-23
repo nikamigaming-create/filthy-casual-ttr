@@ -17,9 +17,13 @@ or **Goodbye.** to end the conversation. See [installation and controls](EASY-PE
 
 Start with the [test card](HEADSET-CANDIDATE.md). **Quick**, **Light**, **Comfort**, **Gear**, **Controls** and **World** use the same list on the wrist and the paused Pip-Boy. Hold right trigger and cycle forward with right grip or back with left grip. The highlighted band marks the selected row. Use the paused panel for larger text.
 
-For Aid, hold the right thumbrest and double-tap the left. A moves forward, X moves back and B closes the wheel. Touch the center cap to return a held selection. A selected Stimpak goes back through the game's own return action. Check the count before and after.
+For Aid, hold the right thumbrest and double-tap the left. For Weapons, hold the left thumbrest and double-tap the right. A moves forward, X moves back and B closes the wheel. Touch the center cap to return a held selection. A selected Stimpak goes back through the game's own return action. Check the count before and after.
 
-The optional brass plates mark occupied wheel slots. Touch the items or the center cap. Plates have no touch geometry. Set `WheelMarkers=0` under `[Selector]` in the headset profile's `SeatedControls.ini` to hide them. This leaves the popup setting alone.
+The wheel shows items and the center cap without plates by default. Touch the items or the cap directly. Optional slot markers require `WheelMarkers=1` under `[Selector]` in the profile SeatedControls.ini and the guide assets. They leave touch targets and popups unchanged.
+
+Equip **Kupo's Controls** with both hands away from the holsters. The reader follows the holding palm and can tip slightly as the other hand brushes a corner. Right trigger turns forward and left trigger turns back. Press B to put the reader away before loading another save.
+
+Bring a drink to your mouth with your right hand. After you drink, the empty should stay in the same grip as you turn your wrist. Release it over a clear surface to set it down, or throw it to test an impact.
 
 In the Roadster, squeeze both grips at the sides of the steering wheel to steer. Release to use the stick. The knees rise for hands-free steering and lower to clear your grip when you take the rim. Adjust the seat only while stopped. The initial pose change leaves the camera and saved adjustments intact.
 

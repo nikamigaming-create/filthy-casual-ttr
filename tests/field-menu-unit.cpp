@@ -51,9 +51,15 @@ int main() {
 
         auto l = build(cap, val, fc_settings::TabLight);
         assert(l.view.activeTab == 1);
-        assert(l.view.count == 7); // Enabled, Brightness, Width, Reach, Colour, Forward, Upward (all flat!)
-        assert(l.rowIds[5] == RowId::LightForward);
-        assert(l.rowIds[6] == RowId::LightAbove);
+        assert(l.view.count == 8); // Enabled, Worn on, Brightness, Width, Reach, Colour, Forward, Upward (all flat!)
+        assert(l.rowIds[1] == RowId::LightMount && strcmp(l.view.rows[1].value, "WRIST") == 0);
+        assert(l.rowIds[6] == RowId::LightForward);
+        assert(l.rowIds[7] == RowId::LightAbove);
+        // The wrist position sliders have no meaning on the head strap.
+        val.light.headMount = true;
+        auto worn = build(cap, val, fc_settings::TabLight);
+        assert(worn.view.count == 6 && strcmp(worn.view.rows[1].value, "HEAD") == 0);
+        val.light.headMount = false;
     }
 
     // 3. Full Wave 1 install shows all 5 flat tabs (QUICK, LIGHT, COMFORT, GEAR, CONTROLS) with zero overflow.
@@ -83,13 +89,14 @@ int main() {
 
         auto w = build(cap, val, fc_settings::TabWorld);
         assert(w.view.activeTab == 5);
-        assert(w.view.count == 6);
+        assert(w.view.count == 7);
         assert(w.rowIds[0] == RowId::OpenEyebot);
         assert(w.rowIds[1] == RowId::OpenSettlements);
         assert(w.rowIds[2] == RowId::OpenTroops);
         assert(w.rowIds[3] == RowId::NpcAllegiance);
         assert(w.rowIds[4] == RowId::CrashStrength);
-        assert(w.rowIds[5] == RowId::DrivingStatus);
+        assert(w.rowIds[5] == RowId::SandboxOverride);
+        assert(w.rowIds[6] == RowId::SandboxSupply);
 
         auto c = build(cap, val, fc_settings::TabComfort);
         assert(c.view.activeTab == 2);
@@ -107,38 +114,97 @@ int main() {
         assert(g.rowIds[1] == RowId::HolsterLayout);
         assert(g.rowIds[6] == RowId::MouthUse);
         assert(g.rowIds[9] == RowId::ControlsBook);
+
+        cap.hasArchery = true;
+        auto ga = build(cap, val, fc_settings::TabGear);
+        assert(ga.view.count == 11);
+        assert(ga.rowIds[9] == RowId::ArcheryAimArc);
+        assert(strcmp(ga.view.rows[9].value, "ON") == 0);
+        assert(ga.rowIds[10] == RowId::ControlsBook);
+
+        cap.hasPlayableRaces = true;
+        const char* labels[] = {"HUMAN", "GHOUL", "SUPER MUTANT", "ROBOT"};
+        for (int i = 0; i < 4; ++i) {
+            val.playerRace = i;
+            auto race = build(cap, val, fc_settings::TabGear);
+            assert(race.view.count == 12);
+            assert(race.rowIds[10] == RowId::PlayerRace);
+            assert(race.view.rows[10].kind == fc_settings::Action);
+            assert(strcmp(race.view.rows[10].value, labels[i]) == 0);
+            {
+                // Every body keeps the same Quick page; only a mutant adds a size.
+                auto quick=build(cap,val,fc_settings::TabQuick);
+                bool size=false;
+                for(unsigned row=0;row<quick.view.count;++row)size|=quick.rowIds[row]==RowId::MutantSize;
+                assert(size==(i==2)&&quick.view.count<=fc_settings::MaxRows);
+            }
+            if (i==2) {
+                assert(race.rowIds[11]==RowId::MutantKit);
+                assert(strcmp(race.view.rows[11].value,"TAKE")==0);
+                val.mutantKitClaimed=true;
+                auto issued=build(cap,val,fc_settings::TabGear);
+                assert(strcmp(issued.view.rows[11].value,"CLAIMED")==0);
+            }
+            if (i==3) {
+                assert(race.rowIds[11]==RowId::RobotRepair);
+                assert(strcmp(race.view.rows[11].value,"0 EMPTY")==0);
+                val.chargeCount=23;val.chargeHP=18;val.chargeCode="MFC";
+                auto ready=build(cap,val,fc_settings::TabGear);
+                assert(strcmp(ready.view.rows[11].value,"23 READY")==0);
+                assert(strstr(ready.view.rows[11].detail,"18 HP with one MFC"));
+            }
+            if (i<2) assert(race.rowIds[11] == RowId::ControlsBook);
+            auto controls=build(cap,val,fc_settings::TabControls);
+            assert(controls.rowIds[controls.view.count-1]==RowId::ControlsBook);
+        }
+        cap = {};
+        cap.hasPlayableRaces = true;
+        // Without the other Gear features, only a robot keeps a second row.
+        assert(val.playerRace == 3);
+        auto robot = build(cap, val, fc_settings::TabGear);
+        assert(robot.view.count == 2 && robot.rowIds[0] == RowId::PlayerRace && robot.rowIds[1] == RowId::RobotRepair);
+        val.playerRace = 0;
+        auto gear = build(cap, val, fc_settings::TabGear);
+        assert(gear.view.count == 1 && gear.rowIds[0] == RowId::PlayerRace);
     }
 
     {
         Capabilities cap{};
         cap.hasPool=true;
         auto w=build(cap, LiveValues{}, fc_settings::TabWorld);
-        assert(w.view.count==1&&w.rowIds[0]==RowId::OpenPool);
+        assert(w.view.count==3&&w.rowIds[0]==RowId::OpenPool&&w.rowIds[1]==RowId::SandboxOverride&&w.rowIds[2]==RowId::SandboxSupply);
     }
     {
         Capabilities cap{};
         cap.hasHeavyThrows=true;
         LiveValues live{};
         auto world=build(cap,live,fc_settings::TabWorld);
-        assert(world.view.count==1&&world.rowIds[0]==RowId::HeavyThrows);
+        assert(world.view.count==3&&world.rowIds[0]==RowId::HeavyThrows&&world.rowIds[1]==RowId::SandboxOverride);
         assert(strcmp(world.view.rows[0].value,"OFF")==0);
         live.throwMode=1;
         world=build(cap,live,fc_settings::TabWorld);
-        assert(world.view.count==2&&world.rowIds[1]==RowId::ThrowImpact);
+        assert(world.view.count==4&&world.rowIds[1]==RowId::ThrowImpact);
         assert(!strcmp(world.view.rows[0].value,"STOCK")&&!strcmp(world.view.rows[1].value,"FIRM"));
         live.throwMode=2;
         live.hardImpact=true;
         cap.hasPool=cap.hasEyebot=cap.hasSettlements=cap.hasTroops=cap.hasFlight=cap.hasDriving=true;
         world=build(cap,live,fc_settings::TabWorld);
-        assert(world.view.count==10&&world.rowIds[9]==RowId::FlightStatus);
+        assert(world.view.count==10&&world.rowIds[8]==RowId::SandboxOverride&&world.rowIds[9]==RowId::SandboxSupply);
         cap.hasPassengerSeats=true;
         world=build(cap,live,fc_settings::TabWorld);
         assert(world.view.count==11&&world.rowIds[7]==RowId::BringCompanions);
         assert(!strcmp(world.view.rows[7].value,"OFF"));
         cap.hasButtercup=true;
         world=build(cap,live,fc_settings::TabWorld);
-        assert(world.view.count==12&&world.rowIds[7]==RowId::CallButtercup);
+        assert(world.view.count==12&&world.rowIds[7]==RowId::CallButtercup&&world.rowIds[10]==RowId::SandboxOverride&&world.rowIds[11]==RowId::SandboxSupply);
         assert(!strcmp(world.view.rows[7].value,"CALL"));
+        for(unsigned mode=1;mode<=3;++mode){
+            cap.buttercupMode=mode;
+            world=build(cap,live,fc_settings::TabWorld);
+            assert(world.rowIds[7]==RowId::CallButtercup);
+            assert(!strcmp(world.view.rows[7].value,mode==1?"COLLAPSE":mode==2?"GROWING":"FOLDING"));
+        }
+        cap.buttercupMode=0;
         cap.hasButtercup=false;
         live.bringCompanions=true;
         world=build(cap,live,fc_settings::TabWorld);

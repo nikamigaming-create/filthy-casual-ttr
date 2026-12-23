@@ -119,10 +119,7 @@ inline void publish(bool completed){
   hide(ring,false);
   if(ring){auto normal=hovered>=0?scene::Vec{mount.r[0][2],mount.r[1][2],mount.r[2][2]}:hitValid?hitNormal:y*(-1.f);const auto contact=hovered<0&&hitValid?hit:end;scene::setWorld(ring,frame(contact+normal*.12f,normal,mount.scale*(hovered>=0?.055f:1.f)));}
   if(wristHost){
-   auto search=root;while(scene::parent(search))search=scene::parent(search);
-   auto body=scene::find(search,"PipBoyArm:0");
-   auto device=body?scene::parent(body):scene::find(search,"PipBoyArm");
-   if(!device){body=scene::find(search,"PipBoyArmFemale:0");if(body)device=scene::parent(body);}
+   auto device=scene::pipBoy(root);
    if(device){
     const auto p=scene::world(device);
     const auto button=scene::find(device,"PipBoyButton03");

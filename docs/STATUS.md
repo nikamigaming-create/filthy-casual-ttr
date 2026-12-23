@@ -1,3 +1,381 @@
+## December 23 | TTWVR 1.3.1 installed
+
+Core Plus, Everything, Headset Test and The Waste 1.3 now use TTWVR 1.3.1 with
+plugins built on December 23. Saves and settings were not changed. The
+installed road files of The Waste were left alone and the road was not played
+on 1.3.1. Gameplay evidence is simulator only. The 1.3.1 adapters are in [adapter-evidence.txt](../adapter-evidence.txt).
+
+* **Car removed under the driver.** Disabling a car with the driver seated
+  left the controls locked, and 1.3.1 hides the whole body while they are.
+  The vehicle plugin now releases the driver. Normal exit, wreck, rolling
+  exit and hard braking also recover.
+* **Crash after deleting a car.** Every car script ends its exit with
+  `player.SyncPos SelfRef 0 0 "Null"`, which leaves JIP pointing at the car.
+  A deleted car could then crash the game at `jip_nvse.dll+A8F6`. The vehicle
+  plugin now hands that pointer to the player once the exit has finished.
+  In the simulator the pointer left a Jeep and a roadster after each exit,
+  the player did not move, and deleting both cars was harmless.
+* **Crash after a deleted car unloads.** The car and vertibird mods keep a
+  plain pointer to the last vehicle. The plugin read its model every frame,
+  and crashed once the car was gone (`FilthyCasualVehicles.dll+1F86B`). A
+  first fix asked the game whether the reference still existed. It crashed
+  once more, with the reference still listed but marked deleted and its base
+  object already junk. The plugin now also refuses a deleted or malformed
+  reference. Losing one car and boarding another then worked every time in
+  the simulator, from the seat and after climbing out.
+* **Crash on leaving after riding Fawkes.** The game checked a landing sound
+  while no cell was loaded (`FalloutNV.exe+25FDA`), four times in testing.
+  `vehicle-vr/landing_guard.hpp` now skips that one check. The first build
+  only installed it on the older host path; it now installs on both. On 1.3.1
+  the same ride and jump then logged the skipped check and carried on. One
+  pass so far, simulator only.
+* **Easy Pete's model files** were missing from the installed EZ-PZ folder, so
+  he stayed human there. The updater now installs them.
+* **Stale core plugin.** The standalone core DLL was older than its source and
+  lacked the drink fix. Every plugin was rebuilt before the install.
+* **Super mutant size.** Legs and stance were rebuilt to match a stock super
+  mutant, at scale 1.2, and compared standing beside one. The **Mutant size**
+  row switched 1.2 and 1.0 both ways. A mutant save loaded at 1.2 and a human
+  save at 1.0. Two clean runs went car, on foot, Bighorner, on foot with
+  human size only while seated. Eight walks through the saloon went at least
+  as far as a human's. At 1.2 he drew
+  from the shoulder three times out of three, as a human did, and made a pool
+  shot. His hands reached 1.2 times as far as a human's, low, ahead and high.
+  Archery passed as a Nightkin. Two earlier
+  rides after a saloon walk hardly moved and were not reproduced.
+* **Lamp worn on** switched HEAD and WRIST from the LIGHT page. The head lamp
+  and its cord stayed on through two loads in the same game run.
+* **Crossbow, robot repair and vendor** suites completed on 1.3.1. Short
+  stalls no longer reset the crossbow. Test button presses now last several
+  frames.
+* **Clock crash was a test fault.** `set GameHour` to an earlier hour filled
+  the game task queue and crashed at 00877C6D. Test scenes now only move
+  the clock forward, in small steps.
+* **Held drinks:** the game could grab a drink by itself before the add-on had
+  set it in the palm, up to 12 cm low. The core plugin now holds it at the palm
+  from the first tick. All four drinks then settled with no gap.
+* **Empty bottles:** `bottle-handoff` passed, 40 checks. It used to compare
+  readings from two moments of a frame. Stereo capture shows neither eye draws
+  the second one, so it now reads the drawn place, with the same limit.
+* **Open: the game disappeared twice** with no crash file, once in a building
+  scene and once in the mutant size scene. Nine later scenes in the same order
+  did not repeat it.
+* **Loose bottles** move their drawn model on every second game tick, on 1.3h4
+  as well. The release check now allows that and still rejects a freeze.
+
+The host still reports 0xC0000005 on shutdown. Headset comfort, haptics,
+frame rate and multiplayer are not covered.
+
+## December 21 | Core Plus 1.3h4 ride playtest installed
+
+Use [Play FC Core Plus 1.3.cmd](../Play%20FC%20Core%20Plus%201.3.cmd)
+and **Load > FC_Stocked**. Save in a fresh slot. The offline
+[headset checklist](../outputs/Filthy-Casuals-1.3-Checklist.html#core-plus)
+has a **Rides & bodies** filter with nine checks.
+[Controller steps](CONTROLLERS.md) and the
+[illustrated riding guide](../outputs/FC-Riding-Guide.pdf) cover the
+mounts. [Reproduction commands](TEST-CURRENT.md) require the private
+fixture. The [readiness report](../outputs/FC-h4-Readiness.md) separates
+the new simulator checks from previous work on this revision.
+
+* **Buttercup** grows on clear ground. After a ride, activate her or
+  use the same WORLD row to collapse her. Both controls, cancel and
+  repeated activation were exercised. The same reference completed
+  four transitions with zero lateral displacement across 567 samples.
+  A fresh process recalled the pocketed horse with no additional cost.
+  The horse is stored as a disabled reference. The collision capsule
+  remains adult size during the animation.
+* **Fawkes** took the rider into Vendortron dialogue through A. Move
+  the free hand away from the collar so it cannot target the companion.
+  The rider steered 221 game units and fired seven rounds. Fawkes
+  independently fired 23 rounds and was credited with two of the three
+  kills in this run. Nine post-combat taps produced six left and three
+  right pulses. B returned the player to standing, restored the combat
+  policy and kept the companion friendly.
+* **Lily and Dog/God** also boarded without a challenge and passed walk,
+  run and friendly dismount. The two references contributed 548 sampled
+  poses with a maximum hip error below 0.006 game units. These tests set
+  teammate status on the original references. They do not test quests
+  or the individual Dog/God personality branches.
+* **A wild mutant** survived all six buck cycles with both grips held.
+  Detection and combat were active throughout the challenge. One run
+  returned no kill credit. After adding weapon and damage reports and
+  allowing up to 20 seconds, two new runs with different weapons both
+  credited the carrier with the kill. The last ride covered 152 game
+  units during the attack. The mutant targeted the player again after
+  release with 360 HP before and after the pop. The injector and burst
+  cleared in 672 ms in the first rerun. A separate fresh process loaded
+  a save made with the injector engaged and returned the player to
+  standing. The carrier lost its temporary restraint and teammate flag.
+* **Race switching** passed on the installed files. The wrist menu
+  opened the editor for Glowing Ghoul, Vault Mutant, Nightkin Scout
+  and Protectron. The full device restored human after each change.
+  Perk, actor value, radiation response and glove checks passed,
+  including 12 DT for the starting Protectron and 0 DT on return.
+* **Installation** passed 750 base files, 26 active Core Plus mods,
+  229 race files and a fresh comparison of all generated updates.
+  All 18 settings, load-order and save files checked across both profiles
+  remained byte-identical. The 32 feature groups, 10 launcher tests,
+  56 x86 entry comparisons and the offline checklist browser checks passed.
+  The installed hashes are in [adapter-evidence.txt](../adapter-evidence.txt).
+
+The private xrsim ride checks used the stock adult human on h4.
+The host still reports 0xC0000005 on shutdown, including after the
+successful save tests. Keep separate saves. Headset comfort, hardware
+haptics, live quest recruitment, multiplayer and public distribution
+are outside this sign-off. No global runtime or road profile was changed.
+
+## December 21 | Fawkes bongos on TTWVR 1.3h4
+
+Installed in the local 1.3 Vehicles pair used by **Play FC Core Plus 1.3.cmd**.
+The paired DLL hashes in [adapter-evidence.txt](../adapter-evidence.txt)
+match the simulator build. The 750-file base and 26-mod Core Plus checks
+passed after installation. All 32 feature groups, 10 launcher tests,
+56 host function comparisons and the race payload checks passed.
+
+* [Third-person performance](../outputs/FC-Fawkes-Bongos.mp4) uses a
+  separate XR camera in the isolated simulator. The 18-second recording
+  has 540 unique composed right-eye frames and stereo game audio.
+  The 19 low and 17 high taps matched the recorded notes and 36 single
+  35 ms vibration requests on the correct controller. The onset of each
+  note measured 44 to 54 ms after the contact in the process recording.
+* During the take the carrier travelled 1,926 units. Maximum seat error
+  was 0.00561 units in 1,152 poses. Health stayed at 500 for Fawkes and
+  200 for the rider. B cleared the lease and standing head height
+  returned to within 0.1 units of the initial measurement.
+* [Rider's view](../outputs/FC-Fawkes-Bongos-VR.mp4) uses the full
+  simulator right eye. The rider plays three low taps with the right
+  hand holding on, switches grips for three high taps and then uses both
+  hands. All 31 taps produced the expected note and same-hand pulse.
+  Across both takes, 3,616 free-hand samples stayed within 1.48 game
+  units of the controllers before correction at the head surface.
+* A separate control run looking down 78 degrees checked 522 sprint
+  hand samples. The maximum palm error before surface contact remained
+  below 1.62 game units. A simultaneous strike pulsed each controller
+  once. Resting, missing the head and changing gait stayed silent.
+* [Controls and independent sound and haptic settings](CREATURE-RIDES.md#playing-the-bongos).
+  These are staged rides using the adult human and the original companion
+  with teammate status set in the fixture. Hardware feel and comfort remain
+  untested. The host still exits uncleanly after the completed checks.
+
+## December 21 | Fawkes shoulder ride on TTWVR 1.3h4
+
+The earlier shoulder fit and toe correction are included in the bongo build.
+These two takes used the preceding Vehicles pair in [adapter-evidence.txt](../adapter-evidence.txt).
+
+* [Third person](../outputs/FC-Fawkes-Third-Person.mp4) uses an independent
+  XR camera. [First person](../outputs/FC-Fawkes-VR.mp4) uses the full
+  composed simulator right eye. Both are continuous with game audio.
+  The 20 s and 24 s takes have 600 and 720 frames with no repeats.
+* With the Capital mutant skeleton, hips follow the upper spine and
+  collar. Releasing the old toe pins prevents stretched boots. In 1,209
+  and 1,356 sampled poses the largest hip error was under 0.006 game
+  units and both ankle-to-toe lengths stayed within 0.01 of 13.135.
+  The rider held both grips through walking and running.
+* The mounted camera returns the native attachment flag before the
+  next game pose. Both rides returned to the same 97.8-unit standing
+  head height after B. Separate checks covered steering, either grip,
+  repeat mounting and restoring a previously unrestrained teammate.
+* Use [the ride controls and repeatable tests](CREATURE-RIDES.md).
+  The private scene stages MQ08FawkesRef as a friendly teammate, pauses
+  detection and combat, restrains him and unequips his hammer. Only the
+  default adult human rider was filmed. Story recruitment, live combat
+  and physical headset comfort remain unverified. The known host exit
+  error still occurs after gameplay.
+
+## December 21 | TTWVR 1.3h4 Core Plus playable races
+
+Local 1.3h4 build for **Play FC Core Plus 1.3.cmd**. The current Core
+Plus lineup is playable races, Archery, EZ-PZ and Saloon Nine. The
+optional Waste profile is out of scope for this release. Use the
+[controller guide](CONTROLLERS.md) and the
+[simulator test record](../outputs/FC-h4-Readiness.md). Use new h4
+evidence for this build. No physical headset acceptance is implied.
+
+Installed and checked locally. All 31 feature groups passed, plus
+the combined launcher and 229-file payload checks. The current build
+reloaded a female Vault Mutant in a fresh process with all three
+kit pieces, matching stats, 7 DT and no duplicate kit. The private
+starter and headset save pairs were unchanged. Two earlier in-session
+reloads exited during loading. Prefer loading from a fresh launch.
+The separate non-clean exit after gameplay is still out of scope.
+
+* The exact 1.3h4 image and the older h2 image are separate providers.
+  The selected image is digest checked. See ../adapter-evidence.txt.
+* The Gene Projector and Reflectron expose 18 looks for both sexes.
+  Vault Mutant and Nightkin Scout have separate age links in a new
+  form bank. Earlier IDs remain unchanged. Ghouls support native face
+  controls and hair. Fixed heads cycle whole looks. Adult changes are
+  on FILTHY > Gear > page two. Native controls, portrait, perk display
+  and horizontal selection share the same selected list item.
+* Mutants can claim the three-piece starter kit or salvage pieces in
+  either game. Stock outfits retain game stats on the fitted body.
+  Single-model scripts that claim head, body and hands are left alone.
+* Robot apparel returns to inventory. Factory Armor grants 12 to 28 DT.
+  Robots use the existing Live-Stim spot, Aid wheel or Gear repair row.
+  Both hands, 16 power sources, interrupt, empty, hold, release and
+  controller pulses have simulator tests. No passive walking drain.
+  Organic characters keep their injectors. See tests/robot_repair.py.
+* The pickup clip uses the actual Mojave checkpoint stack and right
+  composed eye. The count, electrical transfer and pulses are added.
+  No game data or stock meshes are included in the repository.
+* Run .\tests\run-race-regression.ps1 -Suite fast without the game.
+  The other suites use the private MO2 fixture and process-local
+  xrsim/runtime.json. The checkpoint, fawkes-vr and fawkes-third
+  suites record and replace their own videos. See the test record for
+  observed limits, including save-load and shutdown results.
+
+## December 20 | TTWVR 1.3h2 update, archery stability, FO3/FNV coherence & Sandbox Override
+
+Updated all 1.3 adapters, `tools/ttr_release.py`, and the staged `TTWVR 1.3`
+MO2 host to **TTWVR 1.3h2** (`f8d6f2f7be58e604b3332c232acc2d031201dec7a38b6f5466e4bc4f050dcc08`,
+`TTWVR (14).zip`, 802 verified files). Fixed the `1.3h2` worn Pip-Boy tab-light
+change (`eyebot/native_tab_layout.hpp`, `eyebot/filthy_native_tabs.hpp` now
+resolve `StatsGlow`/`ItemsGlow`/`DataGlow` directly from the model instead of
+the removed static array).
+
+**Archery stability, aim arc & Fallout weathering:**
+- Root cause of violent arm flipping eliminated (`archery/runtime.inl`): pinned
+  `FCA_Archery` to the world scene root via `scene::WorldPin` while drawn so
+  `TTWVR.dll`'s hand/weapon collision solver no longer shoves the player's arms
+  away on alternating frames (`ABA` oscillation dropped from `19–31` to **`0`**
+  across all 13 showcase clips).
+- Blended `bowDraw` over the first 22% of draw (`archery/geometry.hpp`), added a
+  3-frame component-wise median palm filter and 8-slot event queue
+  (`archery/runtime.inl`), and added a toggleable 16-bead amber ballistic **Aim
+  Arc** (`archery/bows.py`, `archery/visual.inl`, `Archery.ini` `AimArc=1`,
+  toggled live with **Y** or via `FILTHY / GEAR → Archery aim arc`).
+- Re-textured archery range and gear with sun-bleached, rusted, arrow-scarred
+  Mojave weathering (`archery/mesh.py`, `archery/range.py`), plus weathered
+  Buttercup (`vehicle-vr/fit-buttercup-local.py`), Pool chalkboard/snooker balls
+  (`pool-vr/scoreboard_assets.py`, `pool-vr/snooker_assets.py`), and Eyebot CRT
+  screen (`eyebot/build_content.py`).
+- Re-filmed and verified [Filthy-Casuals-Archery.mp4](../outputs/Filthy-Casuals-Archery.mp4)
+  on `TTWVR 1.3h2` (`ABA = 0` on all 13 clips, visually verified).
+
+**Fallout 3 + New Vegas organic discovery & unified Sandbox Override:**
+- Added 29 loose archery world pickups across both **Mojave** (14 refs: Coyote
+  Run, Neil's Shack, Black Mountain, Jacobstown, Devil's Throat) and **Capital
+  Wasteland** (15 refs: Springvale, Super-Duper Mart, Germantown Police HQ,
+  Jury Street Metro, Evergreen Mills) in `archery/pack.py`, alongside 52 FO3/FNV
+  merchants.
+- Made **Giddyup Buttercup** organic (`vehicle-vr/fit-buttercup-local.py`,
+  `vehicle-vr/FCButtercupCall.txt`, `plugin.cpp`): 4 salvageable `MISC` parts
+  seeded across Mojave and Capital Wasteland traders, assembled automatically
+  when calling Buttercup outdoors (or bypassed immediately with Sandbox Override).
+- Added a clean, non-bloated **Sandbox override** (`OFF`/`ON`, syncs free
+  building + instant Buttercup) and **Sandbox supply** (`GRANT`, grants archery
+  kit/ammo, Buttercup parts/unlock, and 100 scrap metal) in `FILTHY / WORLD`
+  (`field_menu_model.hpp`, `plugin.cpp`), keeping `TabWorld` within `MaxRows = 12`.
+
+Rebuilt all x86 modules, passed **58 of 58** `tests/check-standalone.py` checks,
+and refreshed **FC Headset Test 1.3** (750 verified files) and **FC The Waste
+Test 1.3**. Live simulator runs on `TTWVR 1.3h2`:
+- `--headset-smoke --qa-only` (PID 30156): all 12 modules, 13 ESPs, paused Quick,
+  wrist Quick, 3-page Aid & Weapons wheels, `Pool Initialize: ready`, and
+  StartMenu Quit (`Scenario completed True`).
+- `--archery --qa-only` (PID 11388): 44 merchants stocked, `archery sandbox
+  supply` compiled, all 5 weapons passed hip contact at 200 HP with no dropped
+  copies, and native crossbow bolt impact + rail alignment passed
+  (`Scenario completed True`).
+
+Both runs hit pre-existing shutdown exceptions (`0x80000001` / `0xC0000005`) on
+process exit after `Scenario completed True`. Physical headset testing remains
+open.
+
+## December 20 | Coyote Run archery checkpoint
+
+[Gameplay video](../outputs/Filthy-Casuals-Archery.mp4) shows the full composed
+right eye of the private 1.3 XR simulator. This is an optional development build.
+The existing headset launchers and 29-option installer do not include it yet.
+Build with `build.cmd archery`. Controlled test runs use
+`tests/private-playtest.py --archery` with the existing private QA flags.
+`--archery-starter` generates the isolated pair and repeats the load in a
+second process. Finish this check before publishing the separate test slot.
+
+The held bow had triggered native contact damage. All five weapons passed
+both hip contacts at 200 HP after changing the held form. In simulator testing
+15 field launches produced 15 impacts, including fire and EMP hits. Both hands
+completed mirrored shots. Six hits across all four lanes scored 60/60.
+Tracking loss did not release a shot. The last source changes prevent duplicate
+test-kit prizes and clear the loaded state at the line. Retest these changes
+and physically check aiming, reach, haptics and holsters. The known shutdown
+failure remains separate. See [controls](CONTROLLERS.md).
+
+## December 20 | TTWVR 1.3 headset playtest
+
+Open [the 83-check test sheet](../outputs/Filthy-Casuals-1.3-Checklist.html).
+Choose **First run** for 16 checks. It keeps your test results locally and
+can export a backup. The installer has 29 choices including The Waste.
+Both profiles below are already installed. Start Steam and Virtual Desktop,
+then open one launcher. Leave its window open. Use **Load** and save in
+a new slot. Keep road saves with their expansion.
+
+* [Play FC Headset Test 1.3.cmd](../Play%20FC%20Headset%20Test%201.3.cmd)
+  opens **FC Headset Test 1.3**. Load **FC_Stocked** in the saloon.
+* [Play The Waste 1.3.cmd](../Play%20The%20Waste%201.3.cmd) opens
+  **FC The Waste Test 1.3**. Load **FC_The_Waste** at West Pass.
+  Press **A** on the gray mailbox for a 75-cap rental or use the radio to walk.
+  **FC_Stocked** starts farther back in Goodsprings.
+
+Use the versioned launchers above. Unversioned launchers below open 1.2.
+The local 1.3 preset is 100% resolution, DLSS Performance, frame generation
+on, Fov Render 75%, ray tracing off. Each launcher selects the 32-bit
+Virtual Desktop OpenXR runtime for its process. The base slot has 750
+verified files. The separate road slot adds 4,410. Support logging stays
+off by default. The [local installer](../outputs/Filthy-Casuals-TTR-1.3-Playtest.zip)
+requires the game, the host and its third-party dependencies separately.
+
+### Simulator results and open checks
+
+The [installed slot](../outputs/Headset-Smoke-1.3.json) loaded the matching
+host, ten add-on DLLs, the test runtime and 13 plugins. Both Quick pages
+matched and both three-page wheels closed with slot plates off. The
+[packaged West Pass save](../outputs/The-Waste-Checks-1.3.json) passed
+66 gameplay checks in two processes with 14 plugins. The rental reduced
+1,500 caps to 1,425 and the published starter is still pre-rental.
+A separate local road lighting case passed 56 checks. See
+[feature runs](../outputs/Candidate-Runs-1.3.json) for movement, menu,
+field settings and inventory tests. The bottle handoff case failed on
+rotated alignment and the visible trajectory check. On this busy PC,
+loading paused for 11 to 16 seconds. The game also crashed on quit.
+Physical controls, headset performance, the reported aircraft exit motion,
+multiplayer, the complete route and the remaining feature checks on 1.3 are
+open. Do not treat earlier 1.2 evidence as acceptance. The final standalone
+cinematic and the additional street voice refinements are unfinished.
+There is no scheduled job. The CPU recording pass was stopped at line-7-24.
+
+## December 20 | TTWVR 1.2 local playtest
+
+Start [Play The Waste.cmd](../Play%20The%20Waste.cmd) with Steam and Virtual Desktop.
+Use **Load → FC_Stocked** in **FC The Waste Test**. The player starts in the
+Prospector Saloon. Save in a new slot. Head north from Goodsprings to West
+Pass. The mailbox rents a roadster for 75 caps. The radio starts a walk.
+The [road guide](wastes/The-Waste.txt) covers the four starts, towns,
+breakdowns and returning home. Use [Play FC Headset Test.cmd](../Play%20FC%20Headset%20Test.cmd)
+for the base game with the road disabled.
+
+The local [modular playtest](../outputs/Filthy-Casuals-TTR-1.2-Playtest.zip)
+preserves the original 28 installer choices. The Waste is the optional
+29th choice under Expansions. The packer checks the original selection
+rules, the expansion file list, the content of every selected file and
+the ZIP checksums. The launcher verifies a separate profile with its own
+local saves and settings. No global OpenXR selection is made. This slot
+includes local dependencies and test-only options outside the installer.
+
+The isolated simulator loaded the starter without the expansion. With it
+enabled, the 59 road functions compiled and the first district loaded.
+The first West Pass stereo take missed its frame requirement. Report
+gameplay, missing views and process exit separately. Headset comfort,
+an uninterrupted eight-district drive and full DLC parity remain open.
+Exit faults are recorded separately and are outside this gameplay pass.
+
+The city plan index is now separate from normal crafting. Choose a
+volume from the wrist before visiting a workbench. A simulator comparison
+on the new index opened the bench and reloading station in about 0.8 s
+each. The previous all-plans list took 31 s on the bench. These are
+single-machine samples.
+
 ## December 18 | Refreshed `FC Headset Test` slot + final clean `0x0` passes
 
 Refreshed `FC Headset Test` via `tools/headset_candidate.py --refresh` with

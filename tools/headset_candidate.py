@@ -1,4 +1,4 @@
-"""Stage or validate the separate, local-only 1.2 headset slot."""
+"""Stage or validate the separate, versioned local headset slot."""
 import argparse
 import hashlib
 import json
@@ -12,17 +12,19 @@ import sys
 
 root = Path(__file__).resolve().parents[1]
 qa = runpy.run_path(str(root/'tests/private-playtest.py'))
+import ttr_release as ttr_host
 mo = qa['mo']
-name = 'FC Headset Test'
+name = 'FC Headset Test'+ttr_host.SUFFIX
 profile = mo/'profiles'/name
 mod = mo/'mods'/name
 marker = '.fc-headset-candidate'
 runtime = Path('C:/Program Files/Virtual Desktop Streamer/OpenXR/virtualdesktop-openxr-32.json')
-host = mo/'mods/TTWVR 1.2/NVSE/Plugins/TTWVR.dll'
+host = ttr_host.DLL
 extras = ['FC Private House.esp', 'FC Private Vault.esp', 'Filthy Casual Buttercup.esp', 'FC Jean Plane.esp', qa['glass_esp']]
 plugins = mod/'NVSE/Plugins'
 manifest = mod/marker
 guide_files = {'meshes/FilthyCasual/wheel-guide.nif','textures/FilthyCasual/wheel-guide.dds'}
+blueprints = 'NVSE/user_defined_functions/FilthyCasual/City/Blueprints.txt'
 local_settings = ('SeatedControls.ini','SeatedControls.ini.features.ini',
                   'FilthyField/Height.ini','FilthyField/Grip.ini','FilthyField/Walking.ini')
 
@@ -37,7 +39,7 @@ def require(condition, reason):
 
 
 def preflight():
-    require(digest(host)=='31625212d1d9e9a70f427d18435bdc1cf38b7f7c6c5079795f9b21b3fdfc6950','Unknown TTWVR build')
+    require(digest(host)==ttr_host.EXPECTED,'Unknown TTWVR build for '+name)
     require(digest(qa['game']/'FalloutNV.exe')=='518c87f58a6c4d9826e9ef8fbb7f4213882fa70822675610d45aea2464502a57','Unknown FalloutNV build')
     require((mo/'ModOrganizer.exe').is_file(), 'Missing Mod Organizer')
     rt = json.loads(runtime.read_text(encoding='utf-8-sig'))
@@ -81,13 +83,14 @@ def update_binaries(payload):
     before=json.loads(manifest.read_text())
     after=json.loads((payload/marker).read_text())
     added=after.keys()-before.keys()
-    require(before.keys()<=after.keys() and (not added or added==guide_files),
+    require(before.keys()<=after.keys() and (added-{blueprints} in (set(),guide_files)),
             'Changes to the installed file list need a separate review')
     for rel in added:
         path=mod/rel
         require(not os.path.lexists(path) and mod.resolve() in path.resolve().parents,
                 'Preserving existing local file '+rel)
     allow={
+        'Filthy City Plans.esp',blueprints,
         'NVSE/Plugins/SeatedControls.dll',
         'NVSE/Plugins/SeatedControls/SeatedInput.dll',
         'NVSE/Plugins/FilthyFieldComfort.dll',
@@ -99,6 +102,11 @@ def update_binaries(payload):
         'NVSE/Plugins/FilthyCasualSettlements.dll',
         'NVSE/Plugins/RobCoEyebot.dll',
         'NVSE/user_defined_functions/FilthyCasualPool/SunnyTick.txt',
+        'NVSE/user_defined_functions/FCButtercupCall.txt',
+        'meshes/Creatures/FCButtercup/Skeleton.nif',
+        'Filthy Casual Buttercup.esp',
+        'Filthy Casual Pool.esp',
+        'Filthy Casual Pool Equipment.esp',
         'menus/prefabs/RobCoEyebot/wrist.xml',
         'meshes/FilthyCasual/controls-book.nif',
     }
@@ -162,7 +170,11 @@ def populate(source,mod,profile):
         (mod/rel).write_bytes(data)
     # Start with the simulator's performance preset. Do not edit the shared mod.
     graphics=(host.parent/'TTWVR/TTWVR.ini').read_bytes()
-    for key,value in ((b'Resolution=175%',b'Resolution=100%'),(b'Ray Tracing=On',b'Ray Tracing=Off')):
+    preset=((b'Resolution=175%',b'Resolution=100%'),(b'Ray Tracing=On',b'Ray Tracing=Off'))
+    if ttr_host.VERSION=='1.3':
+        preset=((b'Resolution=150%',b'Resolution=100%'),(b'Ray Tracing=Off',b'Ray Tracing=Off'))
+        require(b'Fov Render=75%' in graphics and b'Frame Gen=On' in graphics,'Check 1.3 host preset')
+    for key,value in preset:
         require(graphics.count(key)==1,'Review changed base graphics preset')
         graphics=graphics.replace(key,value)
     (plugins/'TTWVR').mkdir(exist_ok=True)
@@ -183,6 +195,8 @@ def populate(source,mod,profile):
     listing=profile/'modlist.txt'
     lines=listing.read_text(encoding='utf-8-sig').splitlines()
     lines[lines.index('+'+source.name)]='+'+name
+    require([l for l in lines if l.startswith('+TTWVR 1.')] == ['+TTWVR 1.2'],'Review fixture host selection')
+    lines[lines.index('+TTWVR 1.2')]='+'+ttr_host.HOST
     listing.write_text('\n'.join(lines)+'\n',encoding='utf-8')
     for file in ('plugins.txt','loadorder.txt'):
         require(not set(extras).intersection(line.lstrip('*') for line in
@@ -205,7 +219,9 @@ def check():
     require('LocalSaves=true' in settings and 'LocalSettings=true' in settings,'Local saves and settings required')
     active=[line[1:] for line in (profile/'modlist.txt').read_text(encoding='utf-8-sig').splitlines() if line.startswith('+')]
     require(active and active[0]==name and qa['profile'].name not in active,'Unexpected MO2 priority')
-    require({'TTWVR 1.2',qa['donor'].name}.issubset(active),'Missing host or local dependency')
+    require(qa['donor'].name in active,'Missing local dependency')
+    providers=[entry for entry in active if (mo/'mods'/entry/ttr_host.PLUGIN).is_file()]
+    require(providers==[ttr_host.HOST],'Unexpected host providers '+str(providers))
     for entry in active:
         require((mo/'mods'/entry).is_dir(),'Missing dependency '+entry)
     for file in ('plugins.txt','loadorder.txt'):
@@ -296,7 +312,7 @@ def launch_or_stage(args):
         env.update(XR_RUNTIME_JSON=str(runtime),SteamPath='C:/Program Files (x86)/Steam',
                    FC_PROFILE_DIR=str(profile))
         env['PATH']=env['SteamPath']+';'+env['PATH']
-        print('Load FC_Stocked. Use a new slot for any saves.',flush=True)
+        print('Use Load > FC_Stocked in '+name+'. Save in a fresh slot.',flush=True)
         return subprocess.call([str(mo/'ModOrganizer.exe'),'-p',name,'Tale of Two Wastelands'],cwd=mo,env=env)
 
 

@@ -11,28 +11,32 @@ def verify(meta,pid,minimum):
     frames=meta['frames']
     if (meta['pid']!=pid or meta['eye']!='stereo' or
             meta['source']!='private simulator final composited stereo' or meta['ffmpegExit'] or
-            meta['encodedFrames']!=len(frames) or len(frames)<meta['fps']*minimum or
-            any(f['projectionViews']!=2 or f['readRetryExhausted'] for f in frames)):
+            meta['fps']<=0 or meta['encodedFrames']!=len(frames) or len(frames)<max(2,meta['fps']*minimum) or
+            any(f['projectionViews']!=2 or f['readRetryExhausted'] or f['qpcFrequency']<=0 for f in frames)):
         raise RuntimeError('Missing composed-eye samples')
     ids=[f['sourceFrame'] for f in frames]
     stamps=[f['sourceQpc']/f['qpcFrequency'] for f in frames]
+    # Count the sampling interval of the last frame, with one frame of jitter.
+    if stamps[-1]-stamps[0] < minimum-2/meta['fps']:
+        raise RuntimeError('Insufficient time in the composed-eye feed')
     if any(a>b for a,b in zip(ids,ids[1:])) or any(a>b for a,b in zip(stamps,stamps[1:])):
         raise RuntimeError('Out of order final-eye sample')
     repeats=sum(a==b for a,b in zip(ids,ids[1:]))
-    if repeats!=meta['repeatedFrames'] or repeats>len(frames)*.05 or max(
-            b-a for a,b in zip(stamps,stamps[1:]))>.25:
-        raise RuntimeError(f'Uneven stereo feed, {repeats} repeats among {len(frames)} frames')
+    gaps=[b-a for a,b in zip(stamps,stamps[1:])]
+    longest=max(gaps)
+    if repeats!=meta['repeatedFrames'] or repeats>len(frames)*.05 or longest>.25:
+        at=gaps.index(longest)+1
+        raise RuntimeError(f'Uneven stereo feed, {repeats} repeats among {len(frames)} frames, '
+                           f'longest gap {longest:.3f}s at frame {at}')
     return len(frames),repeats
 
 
-def review(clip,label):
-    # Decode the whole take at reduced spatial resolution. Inspect both halves,
-    # rather than inferring world coverage from the projection count alone.
+def pixels(frames,require_motion=True):
     import numpy as np
-    command=['ffmpeg','-v','error','-i',str(clip)]
-    result=subprocess.run(command+['-vf','scale=224:120','-pix_fmt','gray','-f','rawvideo','-'],
-                          stdout=subprocess.PIPE,timeout=24,check=True)
-    frames=np.frombuffer(result.stdout,dtype=np.uint8).reshape(-1,120,2,112)
+    if len(frames)<2:
+        raise RuntimeError('Missing stereo pairs')
+    if np.array_equal(frames[:,:,0,:],frames[:,:,1,:]):
+        raise RuntimeError('Identical left and right images throughout')
     movement=[]
     for i in (0,1):
         eye=frames[:,:,i,:].astype(np.float32)
@@ -40,20 +44,61 @@ def review(clip,label):
             raise RuntimeError(f'Blank stereo eye {i}')
         delta=np.abs(eye[1:]-eye[:-1]).mean(axis=(1,2))
         movement.append(round(float(np.percentile(delta,95)),2))
-    if min(movement)<.2:
+    if require_motion and min(movement)<.2:
         raise RuntimeError('No visible motion in an eye')
-    # Six evenly spaced pairs from the same continuous take.
-    start=len(frames)//12
-    stride=max(1,len(frames)//6)
-    vf=f"select='gte(n,{start})*not(mod(n-{start},{stride}))',scale=1216:-2,tile=2x3"
+    return movement
+
+
+def bottle_indices(meta,marks):
+    # Match each full tilt, replacement, and empty tilt to the corresponding
+    # composed stereo frame. The runtime and Stopwatch share Windows QPC.
+    frames=meta['frames']
+    if len(marks)!=12 or any(a>=b for a,b in zip(marks,marks[1:])):
+        raise RuntimeError('Missing drink pose samples')
+    indices=[]
+    for tick in marks:
+        i=min(range(len(frames)),key=lambda j:abs(frames[j]['sourceQpc']-tick))
+        if abs(frames[i]['sourceQpc']-tick)>.2*frames[i]['qpcFrequency'] or (indices and i<=indices[-1]):
+            raise RuntimeError('Missing composed view at drink handoff')
+        indices.append(i)
+    return indices
+
+
+def review(clip,label=None,indices=None):
+    # Decode the whole take at reduced spatial resolution. Inspect both halves,
+    # rather than inferring world coverage from the projection count alone.
+    import numpy as np
+    command=['ffmpeg','-v','error','-i',str(clip)]
+    result=subprocess.run(command+['-vf','scale=224:120','-pix_fmt','gray','-f','rawvideo','-'],
+                          stdout=subprocess.PIPE,timeout=24,check=True)
+    frames=np.frombuffer(result.stdout,dtype=np.uint8).reshape(-1,120,2,112)
+    movement=pixels(frames,require_motion=label is not None)
+    if label is None:return len(frames),movement
+    if indices:
+        selected='+'.join(f'eq(n,{i})' for i in indices)
+        vf=f"select='{selected}',scale=1120:-2,tile=3x4"
+    else:
+        # Six evenly spaced pairs from the same continuous take.
+        start=len(frames)//12
+        stride=max(1,len(frames)//6)
+        vf=f"select='gte(n,{start})*not(mod(n-{start},{stride}))',scale=1216:-2,tile=2x3"
     subprocess.run(command+['-y','-vf',vf,'-frames:v','1',str(clip.parent/(label+'.jpg'))],
                    timeout=25,check=True)
+    import os, shutil
+    if os.environ.get('FC_REVIEW_SHEETS')=='1' and label in {
+            'book-contacts-stereo','center-cap-stereo','wheel-pages-stereo','wheel-daylight-stereo','rim-stereo','road-stereo',
+            'automatic-stereo','wrist-tour-stereo','bottle-handoff-stereo','bottle-half-stereo','bottle-grip-stereo',
+            'bottle-grip-rejected','trail-buttercup','trail-deathclaw'}:
+        target=clip.parent.parent/'eye-review'
+        target.mkdir(exist_ok=True)
+        shutil.copyfile(clip.parent/(label+'.jpg'),target/(label+'.jpg'))
     return len(frames),movement
 
 
 @contextlib.contextmanager
 def sample(session,xr,pid,label,limit,minimum):
-    if not 1<=minimum<=limit<=45:
+    bottles=label in ('bottle-handoff-stereo','bottle-half-stereo','bottle-grip-stereo')
+    if not 1<=minimum<=limit<=(105 if bottles else 45):
         raise ValueError('Review duration')
     clip=session/'motion.mp4'
     stop=clip.with_suffix('.stop')
@@ -77,8 +122,28 @@ def sample(session,xr,pid,label,limit,minimum):
                     raise
         if proc.returncode:
             raise RuntimeError(f'No usable final-eye recording of {label}')
-        count,repeats=verify(json.loads(meta.read_text()),pid,minimum)
-        decoded,motion=review(clip,label)
+        data=json.loads(meta.read_text())
+        try:
+            count,repeats=verify(data,pid,minimum)
+        except RuntimeError as error:
+            # A frame-time hitch does not invalidate a separate still at
+            # another time. Only inspect complete, ordered final-eye pairs.
+            # Always propagate the original rejection for the motion test.
+            marks=session/'bottle-poses.txt'
+            if label=='bottle-grip-stereo' and str(error).startswith('Uneven stereo feed') and marks.is_file():
+                try:
+                    indices=bottle_indices(data,list(map(int,marks.read_text(encoding='utf-8-sig').splitlines())))
+                    decoded,_=review(clip,'bottle-grip-rejected',indices)
+                    if decoded==len(data['frames']):
+                        print('Rejected grip recording, diagnostic stills at',indices,flush=True)
+                except (RuntimeError,ValueError,subprocess.SubprocessError) as exc:
+                    print('Grip diagnostic unavailable',exc,flush=True)
+            raise
+        indices=None
+        if bottles:
+            marks=session/'bottle-poses.txt'
+            indices=bottle_indices(data,list(map(int,marks.read_text(encoding='utf-8-sig').splitlines())) if marks.is_file() else [])
+        decoded,motion=review(clip,label,indices)
         if decoded!=count:raise RuntimeError('Truncated stereo clip')
         print('Stereo window',label,'frames',count,'repeated',repeats,'motion',motion,flush=True)
     finally:

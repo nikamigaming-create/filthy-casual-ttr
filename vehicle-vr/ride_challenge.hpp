@@ -6,7 +6,7 @@
 #include <cerrno>
 #include <limits>
 namespace creature_ride {
-constexpr float bighornerDefaultSeconds=30.f, deathclawDefaultSeconds=60.f;
+constexpr float bighornerDefaultSeconds=5.f, deathclawDefaultSeconds=60.f;
 // Two short checks in the stride. Both speed and acceleration meet the
 // walking curve at each end, without pivoting the rider's head or hands.
 inline float lurchSpeed(float seconds) {

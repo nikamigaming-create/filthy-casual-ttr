@@ -53,10 +53,16 @@ inline bool install(){
  const bool v120=build_adapter::inventory120!=nullptr;
  struct Hook{unsigned rva,size;unsigned char bytes[6];void* target;void* trampoline;DWORD old;};
  Hook hooks[]={
- {v120?0x8A5970u:0x70EC40u,5,{0x83,0xEC,0x5C,0x56,0x57},reinterpret_cast<void*>(&toWorld)},
- {v120?0x8A7DE0u:0x711040u,6,{0x83,0xEC,0x60,0x56,0x8B,0xF1},reinterpret_cast<void*>(&toTracking)},
- {v120?0x8A5C30u:0x70EF00u,6,{0x55,0x8B,0xEC,0x83,0xE4,0xF0},reinterpret_cast<void*>(&worldRotation)},
- {v120?0x8A7AD0u:0x710D30u,6,{0x55,0x8B,0xEC,0x83,0xE4,0xF0},reinterpret_cast<void*>(&trackingRotation)}};
+ {v120?ttr_field::get().worldPoint:0x70EC40u,5,{0x83,0xEC,0x5C,0x56,0x57},reinterpret_cast<void*>(&toWorld)},
+ {v120?ttr_field::get().trackingPoint:0x711040u,6,{0x83,0xEC,0x60,0x56,0x8B,0xF1},reinterpret_cast<void*>(&toTracking)},
+ {v120?ttr_field::get().worldRotation:0x70EF00u,6,{0x55,0x8B,0xEC,0x83,0xE4,0xF0},reinterpret_cast<void*>(&worldRotation)},
+ {v120?ttr_field::get().trackingRotation:0x710D30u,6,{0x55,0x8B,0xEC,0x83,0xE4,0xF0},reinterpret_cast<void*>(&trackingRotation)}};
+ if(ttr_field::is130()){
+  // Preserve the complete mov esi,ecx. Both point converters now use
+  // six relocatable bytes, and both still return with ret 8.
+  hooks[0].size=6;hooks[0].bytes[2]=0x64;hooks[0].bytes[4]=0x8B;hooks[0].bytes[5]=0xF1;
+  hooks[1].bytes[2]=0x34;
+ }
  for(auto& h:hooks)if(memcmp(base+h.rva,h.bytes,h.size))return false;
  unsigned prepared=0;
  for(auto& h:hooks){h.trampoline=VirtualAlloc(nullptr,16,MEM_RESERVE|MEM_COMMIT,PAGE_READWRITE);if(!h.trampoline)break;auto t=static_cast<unsigned char*>(h.trampoline);memcpy(t,h.bytes,h.size);t[h.size]=0xE9;*reinterpret_cast<int*>(t+h.size+1)=int((base+h.rva+h.size)-(t+h.size+5));DWORD old;if(!VirtualProtect(t,16,PAGE_EXECUTE_READ,&old))break;++prepared;}
@@ -74,9 +80,9 @@ inline bool install(){
 // Allow consumers to verify this exact owned detour without accepting arbitrary hooks.
 inline bool ownsTrackingHook(const unsigned char* entry){
  auto base=build_adapter::inventory120?build_adapter::inventory120:build_adapter::heldModule();
- if(!base||entry!=base+(build_adapter::inventory120?0x8A7DE0u:0x711040u)||!originalToTracking||entry[0]!=0xE9||entry[5]!=0x90||entry[6]!=0x57)return false;
+ if(!base||entry!=base+(build_adapter::inventory120?ttr_field::get().trackingPoint:0x711040u)||!originalToTracking||entry[0]!=0xE9||entry[5]!=0x90||entry[6]!=0x57)return false;
  int displacement{};memcpy(&displacement,entry+1,4);
- const unsigned char expected[]={0x83,0xEC,0x60,0x56,0x8B,0xF1};
+ unsigned char expected[]={0x83,0xEC,0x60,0x56,0x8B,0xF1};if(ttr_field::is130())expected[2]=0x34;
  auto trampoline=reinterpret_cast<const unsigned char*>(originalToTracking);
  int back{};memcpy(&back,trampoline+7,4);
  return entry+5+displacement==reinterpret_cast<const unsigned char*>(&toTracking)

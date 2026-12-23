@@ -1,4 +1,5 @@
 """Run the standalone x86 checks. Report all failures even when one check fails."""
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import subprocess as sp, sys, json, re, os
 root=Path(__file__).resolve().parents[1]
@@ -12,12 +13,11 @@ def command(*args,stdin=None):
     except sp.TimeoutExpired:
         return -1,'Timed out'
 if not checks:raise RuntimeError('Empty check list')
-env=sp.check_output(['cmd','/d','/c','call msvc32.cmd >nul && set'],cwd=root)
+env=sp.check_output(['cmd','/d','/c','call .\\msvc32.cmd >nul && set'],cwd=root)
 for line in env.decode('mbcs',errors='replace').splitlines():
     k,sep,v=line.partition('=')
     if k and sep:os.environ[k]=v
-results={}
-for src in checks:
+def check(src):
     name=src.stem
     exe=out/(name+'.exe')
     code,note=command('cl','/nologo','/std:c++17','/EHsc','/MD','/O2','/I.','/Ipool-vr','/Ithird_party/openxr/include/openxr',*(['/DNOMINMAX'] if name=='layer-startup-unit' else []),str(src),'/Fo'+str(out/(name+'.obj')),'/Fe'+str(exe),'/link','user32.lib','shell32.lib','advapi32.lib','ole32.lib','mfplat.lib','mfreadwrite.lib','mfuuid.lib')
@@ -29,8 +29,13 @@ for src in checks:
         if table and not code:
             x,y,speed=map(float,note.split())
             if not (abs(x*x+y*y-1)<1e-5 and y>0 and speed>0):code=1
-    results[name]=dict(stage=stage,code=code)
-    print(name,stage,code,note if code else '',flush=True)
-    (out/'results.json').write_text(json.dumps(results,indent=2))
+    return name,stage,code,note
+# Each check owns its object, executable and process. Report in list order.
+results={}
+with ThreadPoolExecutor(max_workers=min(8,os.cpu_count() or 1)) as pool:
+    for name,stage,code,note in pool.map(check,checks):
+        results[name]=dict(stage=stage,code=code)
+        print(name,stage,code,note if code else '',flush=True)
+(out/'results.json').write_text(json.dumps(results,indent=2))
 print('Passed',sum(x['code']==0 for x in results.values()),'of',len(checks))
 sys.exit(int(any(x['code'] for x in results.values())))

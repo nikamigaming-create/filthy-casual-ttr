@@ -191,12 +191,14 @@ inline bool install(HMODULE ttr, const ttr_rt::Layout& layout, LogFn logFn) {
     if (!ttr || !layout.rtSceneWalkCall || !layout.rtSceneWalkTarget) return false;
     auto* base = reinterpret_cast<unsigned char*>(ttr);
     unsigned char* callSite = base + layout.rtSceneWalkCall;
-    const unsigned char expected[5] = {0xE8, 0x26, 0x00, 0x00, 0x00};
-    if (memcmp(callSite, expected, sizeof expected) != 0) return false;
-
-    const auto target = reinterpret_cast<std::intptr_t>(base + layout.rtSceneWalkTarget);
-    const auto computed = reinterpret_cast<std::intptr_t>(callSite + 5) + 0x26;
-    if (target != computed) return false;
+    int delta{};
+    memcpy(&delta,callSite+1,4);
+    constexpr unsigned char cleanup[]{0x83,0xc4,0x08};
+    // Both field builds push the two scene arguments and clean up eight
+    // bytes. The linker shortened the 1.3 forward call to a 0x16 delta.
+    if (callSite[0]!=0xe8 || callSite[-1]!=0x50 ||
+        callSite+5+delta!=base+layout.rtSceneWalkTarget ||
+        memcmp(callSite+5,cleanup,sizeof cleanup))return false;
 
     ttrBase = base;
     activeLayout = layout;

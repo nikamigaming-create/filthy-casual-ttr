@@ -200,6 +200,40 @@ def form_ids(keys, ledger):
     return slots
 
 
+def plan_label(model):
+    path = PureWindowsPath(model)
+    label = re.sub(r"(?<=[a-z])(?=[A-Z0-9])", " ", path.stem).replace("_", " ").strip()
+    return f"{path.parent.name} / {label}"
+
+
+VOLUME_SIZE = 128
+
+
+def volumes(pieces, slots, prefix, groups):
+    """Keep the original free palettes and plan IDs in their old order.
+
+    The paid shelves have a separate alphabetical index of plan forms.
+    Zero leaves the ordinary workbench alone.
+    """
+    by_category = defaultdict(list)
+    for tag, model, category, *_ in pieces:
+        slot = slots[tag + ":" + model.casefold()]
+        by_category[category].append((plan_label(model).casefold(), slot))
+    lookup = {}
+    for n, category in enumerate(CATEGORIES):
+        index = bytearray(sub("EDID", z(f"FCCityIndex{n:02}")))
+        for j, (_, slot) in enumerate(sorted(by_category[category])):
+            number = 1 + j // VOLUME_SIZE
+            if number >= 256 or slot in lookup:
+                raise ValueError(("Invalid blueprint volume", category, number, slot))
+            lookup[slot] = 256 * n + number
+            index += sub("LNAM", U32(prefix | slot))
+        groups["FLST"].append(record("FLST", prefix | (0x910 + n), bytes(index)))
+    if len(lookup) != len(pieces):
+        raise ValueError("Unindexed city plan")
+    return lookup
+
+
 def build(profile, mods, game, dest, ledger):
     roots, plugins = profile_inputs(profile, mods, game)
     forts = next(p for p in plugins if p.name.lower() == "wasteland forts.esm")
@@ -226,22 +260,22 @@ def build(profile, mods, game, dest, ledger):
     gate = prefix | 0x900
     groups["GLOB"].append(record("GLOB", gate, sub("EDID", z("FCCityPlansEnabled")) +
                                  sub("FNAM", b"s") + sub("FLTV", struct.pack("<f", 0))))
+    shelf = prefix | 0x902
+    groups["GLOB"].append(record("GLOB", shelf, sub("EDID", z("FCCityVolume")) +
+                                 sub("FNAM", b"s") + sub("FLTV", bytes(4))))
+    books = volumes(pieces, slots, prefix, groups)
     cats = {cat: prefix | (0x800+i) for i, cat in enumerate(CATEGORIES)}
     for cat, fid in cats.items():
         edid = "FCCityCat" + re.sub("[^A-Za-z]", "", cat)
         groups["RCCT"].append(record("RCCT", fid, sub("EDID", z(edid)) + sub("FULL", z("Construction - " + cat)) + sub("DATA", b"\x01")))
     manifest = []
     for tag, model, cat, bounds, extent in sorted(pieces):
-        stem = PureWindowsPath(model).stem
         slot = slots[tag + ":" + model.casefold()]
         ident = f"{slot:06X}"
         plan, prop, recipe = prefix | slot, prefix | (0x400000 + slot), prefix | (0x800000 + slot)
         # Local model paths still point at the player's installed archives. No source scripts,
         # ownership, item lists or respawn state from world containers are copied.
-        label = re.sub(r"(?<=[a-z])(?=[A-Z0-9])", " ", stem).replace("_", " ").strip()
-        # Use the original path casing when available in a display name. Normalized paths
-        # still disambiguate same-named pieces from different architectural kits.
-        label = f"{PureWindowsPath(model).parent.name} / {label}"
+        label = plan_label(model)
         shape = sub("EDID", z("FCCityPiece" + ident)) + sub("OBND", bounds)
         if tag == "CONT":
             shape += sub("FULL", z(label))
@@ -255,13 +289,16 @@ def build(profile, mods, game, dest, ledger):
         groups["MISC"].append(record("MISC", plan, item))
         cost = construction_cost(cat, bounds)
         body = sub("EDID", z("FCCityMake" + ident)) + sub("FULL", z(label))
-        # GetGlobalValue(FCCityPlansEnabled) == 1, evaluated by the normal recipe menu.
+        # AND, with the inexpensive volume rejection first. The material,
+        # station, output, recipe ID and Forts registration are unchanged.
+        body += sub("CTDA", struct.pack("<If5I", 0, books[slot], 74, shelf, 0, 0, 0))
         body += sub("CTDA", struct.pack("<If5I", 0, 1.0, 74, gate, 0, 0, 0))
         body += sub("DATA", struct.pack("<4I", repair, 0, nv | 0x13b2c1, cats[cat]))
         body += sub("RCIL", U32(material)) + sub("RCQY", U32(cost))
         body += sub("RCOD", U32(plan)) + sub("RCQY", U32(1))
         groups["RCPE"].append(record("RCPE", recipe, body))
-        manifest.append(dict(plan=ident, model=model, category=cat, scrap=cost, type=tag,extent=extent))
+        manifest.append(dict(plan=ident, model=model, category=cat, scrap=cost, type=tag,extent=extent,
+                             volume=books[slot]))
     add_free_catalog(groups, prefix, list(CATEGORIES), manifest, record, sub)
     count = sum(map(len, groups.values())) + len(groups)
     next_id = max(r["plan"] for r in manifest)
@@ -277,9 +314,26 @@ def build(profile, mods, game, dest, ledger):
     candidate.write_bytes(payload)
     actual = {i: (tag, dict(fields(d))) for tag, i, _, d in records(candidate, set(groups)) if tag != "TES4"}
     quantities={i:[v for k,v in fields(d) if k==b"RCQY"] for tag,i,_,d in records(candidate,{"RCPE"}) if tag=="RCPE"}
+    conditions = {i:[v for k,v in fields(d) if k==b"CTDA"]
+                  for tag,i,_,d in records(candidate,{"RCPE"}) if tag=="RCPE"}
+    index = {}
+    for tag, fid, _, data in records(candidate, {"FLST"}):
+        if tag != "FLST" or not 0x910 <= (fid & 0xffffff) < 0x920:
+            continue
+        category = (fid & 0xffffff) - 0x910
+        for j, item in enumerate(v for k,v in fields(data) if k==b"LNAM"):
+            plan_id = struct.unpack("<I", item)[0]
+            if plan_id in index:
+                raise ValueError("Duplicate plan in workbench index")
+            index[plan_id] = 256 * category + 1 + j // VOLUME_SIZE
+    if len(index)!=len(pieces) or max(Counter(index.values()).values())>VOLUME_SIZE:
+        raise ValueError("Incomplete or overloaded blueprint index")
     for row in manifest:
         i = prefix | int(row["plan"], 16)
         recipe = actual[i+0x800000][1]
+        if conditions[i+0x800000] != [struct.pack("<If5I",0,index[i],74,shelf,0,0,0),
+                                      struct.pack("<If5I",0,1,74,gate,0,0,0)]:
+            raise ValueError(f"Wrong blueprint shelf {i:08X}")
         if recipe[b"RCIL"]!=U32(material) or quantities[i+0x800000]!=[U32(row["scrap"]),U32(1)]:
             raise ValueError(f"Incorrect recipe cost {i:08X}")
         if actual[i][0] != "MISC" or recipe[b"RCOD"] != U32(i) or recipe[b"CTDA"][12:16] != U32(gate):
@@ -289,7 +343,7 @@ def build(profile, mods, game, dest, ledger):
         if row["type"] == "CONT" and actual[i+0x400000][1][b"DATA"] != bytes(5):
             raise ValueError("Container may respawn")
     palettes = [struct.unpack("<I", v)[0] for kind, fid, _, data in records(candidate, {"FLST"})
-                if kind == "FLST" and fid != (prefix | 0xa10) for tag, v in fields(data) if tag == b"LNAM"]
+                if kind == "FLST" and 0xa00 <= (fid & 0xffffff) < 0xa10 for tag, v in fields(data) if tag == b"LNAM"]
     expected = {prefix | (0x400000 + int(row["plan"], 16)) for row in manifest}
     if len(palettes) != len(expected) or set(palettes) != expected:
         raise ValueError("Free catalog must list each constructed model exactly once")

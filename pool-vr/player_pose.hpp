@@ -138,19 +138,23 @@ inline GripLine clearCloth(GripLine g,const Context& c,int mode,float scale){
  if(c.table.scale<=.01f||scale<=.01f)return g;
  const float toTip=(strokeGripY-cueTipY)*scale;
  const float cs=std::cos(c.tableYaw),sn=std::sin(c.tableYaw);
- auto overTable=[&](scene::Vec p){
+ auto toTable=[&](scene::Vec p){
   const auto loc=(p-c.table.p)*(1.f/c.table.scale);
-  const float tx=loc.x*cs-loc.y*sn,ty=loc.x*sn+loc.y*cs;
-  return poolcue::aboveCloth(tx,ty);
+  return scene::Vec{loc.x*cs-loc.y*sn,loc.x*sn+loc.y*cs,loc.z};
  };
  // Table coordinates describe the ball centers. Cloth is one radius lower.
  const float feltZ=c.table.p.z+(27.566667f-2.666667f)*c.table.scale;
  const float railTopZ=feltZ+3.2f*c.table.scale;
- const auto tip=g.rear+g.axis*toTip;
  float liftZ=0.f;
- if(overTable(tip)&&tip.z<feltZ+0.8f*c.table.scale)liftZ=std::max(liftZ,(feltZ+0.8f*c.table.scale)-tip.z);
- const auto mid=g.rear+g.axis*(toTip*0.5f);
- if(overTable(mid)&&mid.z<railTopZ)liftZ=std::max(liftZ,(railTopZ-mid.z)*2.f);
+ // Sample 5 stations along the shaft so neither tip nor mid-shaft can clip the felt OR outer wooden rails.
+ for(float frac:{0.25f,0.45f,0.65f,0.85f,1.0f}){
+  const auto pt=g.rear+g.axis*(toTip*frac);
+  const auto loc=toTable(pt);
+  if(!poolcue::overTableFrame(loc.x,loc.y))continue;
+  const bool onFelt=poolcue::aboveCloth(loc.x,loc.y);
+  const float minZ=(frac>=0.95f&&onFelt)?(feltZ+0.8f*c.table.scale):railTopZ;
+  if(pt.z<minZ)liftZ=std::max(liftZ,(minZ-pt.z)/std::max(0.25f,frac));
+ }
  if(liftZ<=0.f)return g;
  // Gently pitch the cue up above the felt/rails so the stick can never pass through the pool table.
  const float z=std::clamp(g.axis.z+liftZ/std::max(1.f,toTip),-1.f,1.f);
@@ -179,13 +183,13 @@ inline void save(void* node){scene::retain(node);saved[savedCount++]={node,scene
 inline void before(){if(pool_equipment::onOwnerThread()){restore();contactFrame=true;contactApplied=false;}}
 inline bool fingers(void* wrist,int hand,void** nodes){
  const bool v120=pool_equipment::is120;
- auto table=pool_equipment::module+(hand?(v120?0xC55358u:0xAA9FF0u):(v120?0xC55808u:0xAAA4A0u));
+ auto table=pool_equipment::module+(hand?(ttr_field::is130()?ttr_field::revision(0x823948u,0x829948u,0x853be8u):v120?0xC55358u:0xAA9FF0u):(ttr_field::is130()?ttr_field::revision(0x823DF8u,0x829df8u,0x854098u):v120?0xC55808u:0xAAA4A0u));
  for(int i=0;i<15;i++)if(!(nodes[i]=scene::find(wrist,*reinterpret_cast<const char**>(table+i*80))))return false;
  return true;
 }
 inline void poseFingers(void* wrist,int hand,void** nodes){
  const bool v120=pool_equipment::is120;
- auto table=pool_equipment::module+(hand?(v120?0xC55358u:0xAA9FF0u):(v120?0xC55808u:0xAAA4A0u));
+ auto table=pool_equipment::module+(hand?(ttr_field::is130()?ttr_field::revision(0x823948u,0x829948u,0x853be8u):v120?0xC55358u:0xAA9FF0u):(ttr_field::is130()?ttr_field::revision(0x823DF8u,0x829df8u,0x854098u):v120?0xC55808u:0xAAA4A0u));
  for(int i=0;i<15;i++){
   save(nodes[i]);auto& t=scene::local(nodes[i]);auto base=reinterpret_cast<const scene::Transform*>(table+i*80+4);
   const auto& delta=pool_grip_data::FingerDelta[hand][i];
@@ -211,10 +215,10 @@ inline void after(bool completed){
  finalWrists[0]=lw;finalWrists[1]=rw;
  {
   auto b=pool_equipment::module;const bool v120=pool_equipment::is120;
-  auto manager=reinterpret_cast<void*(__cdecl*)()>(b+(v120?0x17102u:0x141CDu))();
+  auto manager=reinterpret_cast<void*(__cdecl*)()>(b+(v120?ttr_field::get().manager:0x141CDu))();
   for(int kind=0;kind<2;kind++)for(int hand=0;hand<2;hand++){
    auto& t=gripTargets[kind][hand];t={};t.scale=1;
-   gripValid[kind][hand]=manager&&reinterpret_cast<bool(__thiscall*)(void*,bool,bool,scene::Vec*,float*)>(b+(kind?(v120?0x89FF40u:0x70ACB0u):(v120?0x8A0240u:0x70AFC0u)))(manager,hand!=0,false,&t.p,&t.r[0][0]);
+   gripValid[kind][hand]=manager&&reinterpret_cast<bool(__thiscall*)(void*,bool,bool,scene::Vec*,float*)>(b+(kind?(v120?ttr_field::get().grip:0x70ACB0u):(v120?ttr_field::get().rawGrip:0x70AFC0u)))(manager,hand!=0,false,&t.p,&t.r[0][0]);
   }
  }
  if(!pool_equipment::validPose(rw)||!pool_equipment::validPose(lw)||!pool_equipment::validPose(oldLeaf)){leaveStance();return;}
@@ -309,8 +313,8 @@ using ContactPoints=void(__cdecl*)(const scene::Vec*);
 inline ContactPoints originalPoints=nullptr;
 inline unsigned char* activeObjectSlot(unsigned char* b){
  const bool v120=pool_equipment::is120;
- int slot=scene::field<int>(b,v120?0x15F3808u:0x12FFEB0u);
- return slot>=0&&slot<=1?b+(v120?0x15E7C90u:0x12F4348u)+slot*(v120?0x5708u:0x5700u):nullptr;
+ int slot=scene::field<int>(b,ttr_field::is130()?ttr_field::revision(0x14DA9F8u,0x14e04b8u,0x17aab68u):v120?0x15F3808u:0x12FFEB0u);
+ return slot>=0&&slot<=1?b+(ttr_field::is130()?ttr_field::revision(0x14CEE48u,0x14d4908u,0x179efb8u):v120?0x15E7C90u:0x12F4348u)+slot*(ttr_field::is130()?0x5710u:v120?0x5708u:0x5700u):nullptr;
 }
 inline bool contactPose(void*& root,scene::Transform& wanted){
  if(!contactFrame||!pool_equipment::onOwnerThread()||!calibratedAt||GetTickCount64()-calibratedAt>150)return false;
@@ -319,17 +323,17 @@ inline bool contactPose(void*& root,scene::Transform& wanted){
  auto leaf=scene::find(rig,"PoolCue:0");if(!leaf||leaf!=calibratedLeaf)return false;
  for(auto n=leaf;n;n=scene::parent(n))if(scene::field<unsigned>(n,0x30)&1)return false;
  auto b=pool_equipment::module;const bool v120=pool_equipment::is120;
- if(scene::field<int>(b,v120?0x15F3808u:0x12FFEB0u)!=0||(!v120&&scene::field<int>(b,0x1035984)!=1))return false;
+ if(scene::field<int>(b,ttr_field::is130()?ttr_field::revision(0x14DA9F8u,0x14e04b8u,0x17aab68u):v120?0x15F3808u:0x12FFEB0u)!=0||(!v120&&scene::field<int>(b,0x1035984)!=1))return false;
  auto slot=activeObjectSlot(b);if(!slot)return false;
  root=scene::field<void*>(slot,0);
  // Cached point cloud must belong to this exact cue subtree, never the actor.
  bool ancestor=false;for(auto n=leaf;n&&n!=rig;n=scene::parent(n))if(n==root){ancestor=true;break;}
  if(!ancestor||!pool_equipment::readable(root,0x9C))return false;
- auto manager=reinterpret_cast<void*(__cdecl*)()>(b+(v120?0x17102u:0x141CDu))();if(!manager)return false;
+ auto manager=reinterpret_cast<void*(__cdecl*)()>(b+(v120?ttr_field::get().manager:0x141CDu))();if(!manager)return false;
  scene::Transform w[2]{};
  for(int h=0;h<2;h++){
   scene::Transform g{};g.scale=1;
-  if(!reinterpret_cast<bool(__thiscall*)(void*,bool,bool,scene::Vec*,float*)>(b+(v120?0x8A0240u:0x70AFC0u))(manager,h!=0,false,&g.p,&g.r[0][0])||!pool_equipment::validPose(g))return false;
+  if(!reinterpret_cast<bool(__thiscall*)(void*,bool,bool,scene::Vec*,float*)>(b+(v120?ttr_field::get().rawGrip:0x70AFC0u))(manager,h!=0,false,&g.p,&g.r[0][0])||!pool_equipment::validPose(g))return false;
   w[h]=trackedWrist(g,h);
  }
  auto raw=freeLine(w[1],w[0]);
@@ -392,7 +396,7 @@ inline unsigned yieldBall(void* actor,bool right,BallFlag* savedFlags){
  }
  if(!validBalls)return 0;
  const bool v120=pool_equipment::is120;
- auto begin=scene::field<void**>(b,v120?0x15F2AA0u:0x12FF148u),end=scene::field<void**>(b,v120?0x15F2AA4u:0x12FF14Cu);
+ auto begin=scene::field<void**>(b,ttr_field::is130()?ttr_field::revision(0x14D9C68u,0x14df728u,0x17a9dd8u):v120?0x15F2AA0u:0x12FF148u),end=scene::field<void**>(b,ttr_field::is130()?ttr_field::revision(0x14D9C6Cu,0x14df72cu,0x17a9ddcu):v120?0x15F2AA4u:0x12FF14Cu);
  const auto first=reinterpret_cast<uintptr_t>(begin),last=reinterpret_cast<uintptr_t>(end);
  if(last<first||(last-first)%sizeof(void*)||(last-first)/sizeof(void*)>4096||!pool_equipment::readable(begin,last-first))return 0;
  unsigned count=0;
@@ -429,15 +433,56 @@ inline float __fastcall steadyPoolHeightOffset(void* manager,void*){
  const float scOffset=seatedHeight?seatedHeight(0.f):0.f;
  if(scOffset>0.25f)return 0.22f;
  auto b=pool_equipment::module;
- auto settings=reinterpret_cast<unsigned char*(__cdecl*)()>(b+(pool_equipment::is120?0xAC870u:0xA0B70u))();
+ auto settings=reinterpret_cast<unsigned char*(__cdecl*)()>(b+(pool_equipment::is120?ttr_field::get().settings:0xA0B70u))();
  if(!settings)return originalHeightOffset(manager);
- const float calibratedHead=scene::field<float>(settings,0xB0);
+ // Both field INI loaders and both native height getters use +C0.
+ const float calibratedHead=scene::field<float>(settings,pool_equipment::is120?0xC0:0xB0);
  if(calibratedHead<=0.30f)return 0.f;
  return std::max(0.f,1.42f-calibratedHead);
+}
+inline bool installContact130(unsigned char* b){
+ // The two contact callbacks remain cdecl (one and five arguments).
+ // The height query lost its import thunk. Redirect only the three
+ // checked body callers, preserving its original ECX receiver and ST0.
+ const unsigned point=ttr_field::revision(0xcef5b,0xcefab,0xd04cb),solver=ttr_field::revision(0xcf3c8,0xcf418,0xd0938),height=ttr_field::revision(0x5e7e10,0x5ecee0,0x614b20);
+ const unsigned pointTarget=ttr_field::revision(0xcff80,0xcffd0,0xd1500),solveTarget=ttr_field::revision(0xc43e0,0xc4430,0xc5900);
+ const unsigned char stride[]={0x69,0xce,0x10,0x57,0,0,0x83,0xc4,4,0x81,0xc1};
+ const unsigned char clean[]={0x8b,0x4c,0x24,0x54,0x83,0xc4,0x14};
+ const unsigned char prologue[]={0x83,0xec,0x0c,0x53,0x56,0x8b,0xf1};
+ const unsigned char sample[]={0xf3,0x0f,0x10,0x80,0xc0,0,0,0};
+ if(memcmp(b+point+5,stride,sizeof stride)||memcmp(b+solver+5,clean,sizeof clean)||
+    *reinterpret_cast<unsigned char**>(b+point+16)!=b+ttr_field::revision(0x14cee48,0x14d4908,0x179efb8)||
+    *reinterpret_cast<unsigned char**>(b+pointTarget+14)!=b+ttr_field::revision(0x14da9f8,0x14e04b8,0x17aab68)||
+    memcmp(b+height+5,prologue,sizeof prologue)||memcmp(b+height+25,sample,sizeof sample))return false;
+ struct Site{unsigned rva,original;void* handler;DWORD old=0;};
+ Site sites[]={{point,pointTarget,reinterpret_cast<void*>(&points)},
+               {solver,solveTarget,reinterpret_cast<void*>(&solve)},
+               {ttr_field::revision(0x291da,0x2920a,0x2944a),height,reinterpret_cast<void*>(&steadyPoolHeightOffset)},
+               {ttr_field::revision(0x2b3bf,0x2b3df,0x2b61f),height,reinterpret_cast<void*>(&steadyPoolHeightOffset)},
+               {ttr_field::revision(0x2b5de,0x2b5fe,0x2b83e),height,reinterpret_cast<void*>(&steadyPoolHeightOffset)}};
+ for(auto& s:sites)if(b[s.rva]!=0xe8||b+s.rva+5+*reinterpret_cast<int*>(b+s.rva+1)!=b+s.original)return false;
+ unsigned ready=0;
+ for(auto& s:sites){
+  if(!VirtualProtect(b+s.rva,5,PAGE_EXECUTE_READWRITE,&s.old))break;
+  ++ready;
+ }
+ const bool all=ready==sizeof(sites)/sizeof(sites[0]);
+ if(all){
+  originalPoints=reinterpret_cast<ContactPoints>(b+pointTarget);
+  originalSolve=reinterpret_cast<Solve>(b+solveTarget);
+  originalHeightOffset=reinterpret_cast<HeightOffsetFn>(b+height);
+  for(auto& s:sites){
+   const int d=int(static_cast<unsigned char*>(s.handler)-(b+s.rva+5));
+   memcpy(b+s.rva+1,&d,4);FlushInstructionCache(GetCurrentProcess(),b+s.rva,5);
+  }
+ }
+ while(ready){auto& s=sites[--ready];DWORD ignored;VirtualProtect(b+s.rva,5,s.old,&ignored);}
+ return all;
 }
 inline bool installContact(){
  if(originalPoints&&originalSolve&&originalHeightOffset)return true;auto b=pool_equipment::module;if(!b)return false;
  const bool v120=pool_equipment::is120;
+ if(ttr_field::is130())return installContact130(b);
  const unsigned pointRva=v120?0x17DC57u:0x16A356u,solveRva=v120?0x17E001u:0x16A701u,solveTailRva=v120?0x17E00Cu:0x16A70Cu;
  const unsigned heightThunkRva=v120?0x1834Au:0x1516Du,heightEntryRva=v120?0x894380u:0x702A60u;
  const unsigned pointTarget=v120?0x17F4B0u:0x16BB50u,solveTarget=v120?0x172910u:0x15F2A0u;
@@ -470,7 +515,7 @@ inline bool install(Query fn){
   if(!finger)sprintf_s(expected,"Bip01 %c Thumb1%s",h?'R':'L',joint==0?"":joint==1?"1":"2");
   else if(joint)sprintf_s(expected,"Bip01 %c Finger%d%d",h?'R':'L',finger,joint);
   else sprintf_s(expected,"Bip01 %c Finger%d",h?'R':'L',finger);
-  auto row=b+(h?(v120?0xC55358u:0xAA9FF0u):(v120?0xC55808u:0xAAA4A0u))+i*80;
+  auto row=b+(h?(ttr_field::is130()?ttr_field::revision(0x823948u,0x829948u,0x853be8u):v120?0xC55358u:0xAA9FF0u):(ttr_field::is130()?ttr_field::revision(0x823DF8u,0x829df8u,0x854098u):v120?0xC55808u:0xAAA4A0u))+i*80;
   if(strcmp(*reinterpret_cast<const char**>(row),expected)||*reinterpret_cast<int*>(row+72)!=finger||*reinterpret_cast<int*>(row+76)!=joint)return false;
  }
  if(!installContact())return false;

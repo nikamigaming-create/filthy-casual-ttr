@@ -20,7 +20,16 @@ BOXES=[
 TEX="FilthyCasualPool/Equipment"
 def texture(mod,name,base,noise=5,size=(128,128)):
     rng=np.random.default_rng(sum(map(ord,name)))
-    pixels=np.fromiter(base,dtype=float)[None,None,:]+rng.normal(0,noise,(size[1],size[0],1))
+    w,h=size
+    pixels=np.fromiter(base,dtype=float)[None,None,:]+rng.normal(0,noise,(h,w,1))
+    # Weathered Fallout slate: corner grime vignette + faint chalk dust smears
+    yy,xx=np.mgrid[0:h,0:w]
+    edge=np.maximum(np.abs(xx/max(w-1,1)-.5),np.abs(yy/max(h-1,1)-.5))*2.
+    pixels*=(1.-.26*np.clip((edge-.55)/.45,0,1)**1.6)[:,:,None]
+    if w>=256:
+        smear=rng.normal(0,1,(h//8,w//8))
+        smear_im=np.array(Image.fromarray(np.clip(128+smear*42,0,255).astype(np.uint8)).resize((w,h),Image.Resampling.BILINEAR),dtype=float)-128.
+        pixels+=smear_im[:,:,None]*0.22
     im=Image.fromarray(np.clip(pixels,0,255).astype(np.uint8),"RGB")
     path=mod/"textures"/TEX/(name+".dds");path.parent.mkdir(parents=True,exist_ok=True)
     return im,path
@@ -65,13 +74,18 @@ def board(api,wood_raw,hull_raw,mod):
     N=api.N
     data,meta=cue_storage.create(api,wood_raw,hull_raw,boxes_override=BOXES)
     root=data.roots[0];root.name=b"FCSaloonChalkboard"
-    slate,path=texture(mod,"slate",(40,49,41),3,(1024,576))
+    slate,path=texture(mod,"slate",(38,44,37),5,(1024,576))
     d=ImageDraw.Draw(slate)
-    d.line((512,113,512,534),fill=(111,115,95),width=3)
-    d.line((43,170,976,170),fill=(99,104,87),width=3)
+    d.line((512,113,512,534),fill=(102,104,88),width=3)
+    d.line((43,170,976,170),fill=(92,96,80),width=3)
     font=ImageFont.truetype("C:/Windows/Fonts/arialbd.ttf",45)
-    d.text((512,42),"PROSPECTOR SALOON",anchor="mm",font=font,fill=(217,212,181),stroke_width=0)
-    d.text((512,92),"R A C K S",anchor="mm",font=ImageFont.truetype("C:/Windows/Fonts/arial.ttf",26),fill=(182,183,157))
+    d.text((512,42),"PROSPECTOR SALOON",anchor="mm",font=font,fill=(196,190,162),stroke_width=0)
+    d.text((512,92),"R A C K S",anchor="mm",font=ImageFont.truetype("C:/Windows/Fonts/arial.ttf",26),fill=(164,162,139))
+    # Faint chalk-eraser streaks and scratches on the worn saloon board
+    rng=np.random.default_rng(4207)
+    for _ in range(18):
+        x0,y0=int(rng.integers(55,960)),int(rng.integers(180,530))
+        d.line((x0,y0,x0+int(rng.integers(-50,50)),y0+int(rng.integers(-14,14))),fill=(64,69,59),width=2)
     slate.save(path)
     root.add_child(panel(api,"Slate",-57,57,-34.3,34,1.56,"slate"))
     for tag,label,c in [("You","YOU",-1),("Sunny","SUNNY",1),("P1","PLAYER 1",-1),("P2","PLAYER 2",1)]:

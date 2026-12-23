@@ -53,7 +53,7 @@ inline bool install(){
  if(installed)return true;
  auto b=build_adapter::inventory120?build_adapter::inventory120:build_adapter::heldModule();if(!b)return false;
  auto entry=reinterpret_cast<unsigned char*>(0x494390);
- auto target=b+(build_adapter::inventory120?0x2822F0u:0x249BC0u);
+ auto target=b+(build_adapter::inventory120?ttr_field::get().motion:0x249BC0u);
  const unsigned char head[]={0x55,0x8B,0xEC,0x6A,0xFE,0x68};
  const unsigned char caller[]={0x8B,0x45,0x04,0x3D,0x1B,0x9F,0x9E,0x00};
  const unsigned char clock[]={0x55,0x8B,0xEC,0x51,0x89,0x4D,0xFC,0x8B,0x45,0xFC,0xD9,0x40,0x0C};

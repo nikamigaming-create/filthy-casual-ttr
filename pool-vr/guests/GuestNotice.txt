@@ -1,26 +1,26 @@
 int code
 begin function {code}
     if eval code == 1
-        MessageEx "Nine-ball: Easy Pete is coming to the table. B cancels."
+        MessageEx "Easy Pete is heading to the table."
     elseif eval code == 2
-        MessageEx "Nine-ball: Chet is coming to the table. B cancels."
+        MessageEx "Chet is stepping up to the table."
     elseif eval code == 3
-        MessageEx "Nine-ball: Easy Pete vs Sunny Smiles. Watch from the rail. B cancels."
+        MessageEx "Easy Pete vs. Sunny Smiles. Give 'em room."
     elseif eval code == 4
-        MessageEx "Nine-ball: Sunny Smiles wins!"
+        MessageEx "Sunny Smiles takes the rack."
     elseif eval code == 5
-        MessageEx "Nine-ball: Easy Pete wins!"
+        MessageEx "Easy Pete takes the rack."
     elseif eval code == 6
-        MessageEx "Nine-ball: Chet wins!"
+        MessageEx "Chet takes the rack."
     elseif eval code == 7
-        MessageEx "Nine-ball: You win!"
+        MessageEx "You take the rack."
     elseif eval code == 8
-        MessageEx "Nine-ball: Your shot."
+        MessageEx "Your shot."
     elseif eval code == 9
-        MessageEx "Nine-ball: Your opponent is busy. Try again when the saloon is quiet."
+        MessageEx "They're tied up right now."
     elseif eval code == 11
-        MessageEx "Look back toward the shooter to resume the rack. B cancels."
+        MessageEx "Turn toward the shooter to keep the rack going."
     elseif eval code == 10
-        MessageEx "Nine-ball: No way to the table. Clear the rail and try again."
+        MessageEx "Clear the rail so they can line up."
     endif
 end

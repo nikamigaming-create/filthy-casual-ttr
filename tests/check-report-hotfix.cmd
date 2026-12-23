@@ -1,5 +1,5 @@
 @echo off
-call msvc32.cmd
+call .\msvc32.cmd
 if errorlevel 1 exit /b 1
 cl /nologo /std:c++17 /EHsc /W4 /O2 /I. tests\height-sample-unit.cpp /Fo:build\height-sample-unit.obj /Fe:build\height-sample-unit.exe
 if errorlevel 1 exit /b 1

@@ -19,6 +19,8 @@
 #include "xrsim_internal.h"
 
 #include <cstring>
+#include <algorithm>
+#include <array>
 #include <chrono>
 #include <thread>
 
@@ -153,17 +155,27 @@ static std::mutex gapMutex;
 static std::chrono::steady_clock::time_point lastSubmission;
 static unsigned gapCount;
 static double gapSumMs, gapMaxMs;
+// Eight minutes at 120 Hz. Reject an overlong sample rather than silently
+// losing the worst stalls. Sort only when the control thread stops the run.
+static std::array<float,65536> gapSamples;
+static unsigned gapOver22, gapOver50;
 
 void measure_submission_gaps(bool start) {
     std::lock_guard<std::mutex> lock(gapMutex);
     measuringGaps.store(start);
     if (start) {
         lastSubmission = {};
-        gapCount = 0;
+        gapCount = gapOver22 = gapOver50 = 0;
         gapSumMs = gapMaxMs = 0;
     } else {
-        XRSIM_LOG("submission gaps count=%u mean_ms=%.2f max_ms=%.2f", gapCount,
-                  gapCount ? gapSumMs/gapCount : 0, gapMaxMs);
+        const bool valid = gapCount && gapCount <= gapSamples.size();
+        if (valid) std::sort(gapSamples.begin(),gapSamples.begin()+gapCount);
+        auto percentile=[valid](unsigned p){
+            return valid ? gapSamples[(gapCount*p+99)/100-1] : -1.f;
+        };
+        XRSIM_LOG("submission gaps count=%u mean_ms=%.2f max_ms=%.2f p50_ms=%.2f p95_ms=%.2f p99_ms=%.2f over22=%u over50=%u",
+                  gapCount, gapCount ? gapSumMs/gapCount : 0, gapMaxMs,
+                  percentile(50),percentile(95),percentile(99),gapOver22,gapOver50);
     }
 }
 
@@ -174,6 +186,9 @@ static void note_submission() {
     const auto now = std::chrono::steady_clock::now();
     if (lastSubmission.time_since_epoch().count()) {
         const double ms = std::chrono::duration<double,std::milli>(now-lastSubmission).count();
+        if (gapCount < gapSamples.size()) gapSamples[gapCount] = float(ms);
+        if (ms>22.222222) ++gapOver22;
+        if (ms>50) ++gapOver50;
         ++gapCount;
         gapSumMs += ms;
         if (ms > gapMaxMs) gapMaxMs = ms;

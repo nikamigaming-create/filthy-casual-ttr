@@ -406,8 +406,8 @@ inline void* dropAmmo(void* player,void* ammo,unsigned count){
 inline unsigned stackCount(void* ref){if(!ref)return 0;auto p=scene::field<void*>(ref,0x48);unsigned guard=0;while(p&&guard++<256){if(scene::field<unsigned char>(p,4)==0x24)return unsigned(std::max(0,int(scene::field<short>(p,0xC))));p=scene::field<void*>(p,8);}return 1;}
 inline bool trackingToWorld120(scene::Vec tracking,scene::Vec& world){
  auto b=build_adapter::inventory120;if(!b)return false;
- auto manager=reinterpret_cast<void*(__cdecl*)()>(b+0x17102u)();if(!manager)return false;
- reinterpret_cast<scene::Vec*(__thiscall*)(void*,scene::Vec*,const scene::Vec*)>(b+0x8A5970u)(manager,&world,&tracking);
+ auto manager=reinterpret_cast<void*(__cdecl*)()>(b+ttr_field::get().manager)();if(!manager)return false;
+ reinterpret_cast<scene::Vec*(__thiscall*)(void*,scene::Vec*,const scene::Vec*)>(b+ttr_field::get().worldPoint)(manager,&world,&tracking);
  return std::isfinite(world.x)&&std::isfinite(world.y)&&std::isfinite(world.z);
 }
 inline scene::Vec trackingPoint(scene::Vec point){
@@ -444,8 +444,8 @@ inline scene::Vec gripPoint(int hand){
  auto b=build_adapter::inventory120?build_adapter::inventory120:build_adapter::heldModule();scene::Vec point{};float rotation[9]{};
  if(b){
   const bool v120=build_adapter::inventory120!=nullptr;
-  auto manager=reinterpret_cast<void*(__cdecl*)()>(b+(v120?0x17102u:0x141CDu))();
-  if(manager)reinterpret_cast<bool(__thiscall*)(void*,bool,bool,scene::Vec*,float*)>(b+(v120?0x89FF40u:0x70ACB0u))(manager,hand!=0,false,&point,rotation);
+  auto manager=reinterpret_cast<void*(__cdecl*)()>(b+(v120?ttr_field::get().manager:0x141CDu))();
+  if(manager)reinterpret_cast<bool(__thiscall*)(void*,bool,bool,scene::Vec*,float*)>(b+(v120?ttr_field::get().grip:0x70ACB0u))(manager,hand!=0,false,&point,rotation);
  }
  return point;
 }

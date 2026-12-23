@@ -1,16 +1,54 @@
-# Giddyup Buttercup | private TTWVR 1.2 add-on
+# Giddyup Buttercup | TTWVR 1.3.1
 
-The animated shell supplies the seat position each frame. The saddle follows the shell at a four-unit rear offset and 31 units up in the level riding frame. The view, body and grips share that frame. Lean and reach are still tracked. The torso pivots at the seated spine base and each foot has a separate leg solve. The camera stays level through the gait so the horse cannot force your head to roll.
+Use **Play FC Core Plus 1.3.cmd** and load **FC_Stocked** for a fresh
+test. The installed local profile already contains the horse, its
+movement files, the WORLD page and both controls modules. Use a new
+slot when saving. Ordinary Buttercup toys in Zeta are unchanged.
 
-The mechanical horse is optional. Use the local MO2 overlay with the matching Filthy Casual 1.2 candidate, its creature riding module, the WORLD menu, TTW and Mothership Zeta. Install the overlay after the base package and enable Filthy Casual Buttercup.esp. Leave the overlay disabled to keep the previous menu. Keep a pre-install save. Dismount before saving and retain the same load order when resuming.
+## Assemble once
 
-## Call and ride
+Find the head, body, legs and drive. Each successful first assembly
+uses one of each. To try it quickly in a test save, choose **FILTHY >
+WORLD > Sandbox supply**. This also grants other gear. **Sandbox
+override** bypasses assembly if you prefer. Neither option is needed
+for normal play.
 
-1. Stand outdoors on level, open ground. Open the Pip-Boy and choose FILTHY, WORLD, Giddyup Buttercup, CALL. Close the menu. A second call recalls the horse associated with this save.
-2. Approach the body from the side. With hands free, hold both grips near the shell to board. This mechanical mount needs no taming challenge.
-3. Use the left stick for speed and the right stick to steer. Center the sticks to stop. Press B to dismount.
+## Call, ride and put away
 
-The mount has one rider. CALL does not transport followers. No passenger saddle, inventory, network replication or recall across saves has been certified. The horse uses a new creature record. Ordinary Buttercup toys in Zeta remain unchanged.
+1. Stand outdoors on foot and face clear, fairly level ground.
+   Open **FILTHY > WORLD > Giddyup Buttercup > CALL**. Close the
+   Pip-Boy and look down. The horse starts at 16% size, rests briefly
+   and grows to full height over about two seconds. The row reads
+   **GROWING** until she is ready. Repeated presses cannot order more
+   horses. A blocked landing or a missing part leaves your parts alone.
+2. Reach to either side of her body with empty hands. Squeeze both grips
+   together at full size. There is no bucking challenge. Use the left
+   stick to move and right stick to steer. Stop and press **B** to get off.
+3. Aim at her nearby and press **A** or **X**. Choose **Collapse** to
+   put her away or **Leave her here** to cancel. From the Pip-Boy use
+   **COLLAPSE** in the same WORLD row. Close the device and let the
+   **FOLDING** animation finish. The horse shrinks to toy size and
+   disappears. **CALL** returns on the same row.
+4. Call her again without spending any parts. The save remembers the
+   same horse. Pocketing disables that reference until the next call.
+   There is no extra inventory item and no follower transport.
+
+## How the fit works
+
+The saddle follows the animated shell while the eye stays level. Lean
+and reach remain tracked. Each leg has its own pose solve. CALL tests
+the line of sight, floor, four foot positions and clearance on several
+forward bearings. It tries straight ahead first. The native collision
+capsule stays full-size. Only the body linkage scales from its hoof
+origin. Keep clear as it grows. Menus pause the animation and boarding
+is blocked during both transitions.
+
+The isolated **pocket-restart** test uses a disposable local save,
+checks the four part counts and both controls, and recalls the same
+horse from a second process. It also checks the original saved pair
+has not changed. The two game exits are reported independently of
+these checks. Use the [headset sheet](../outputs/Filthy-Casuals-1.3-Checklist.html#core-plus)
+to check comfort, visibility, controller reach and sound.
 
 ## Local build
 
@@ -29,6 +67,11 @@ At a walk, a hind hoof lands before the forehoof on the same side. At a trot the
 Travel and turning advance the gait. Each supporting hoof keeps a horizontal world target while the two rigid links bend in opposing directions at the front and rear. The ankle counter-rotates during stance and rolls through the swing. A short corrective step brings an extended leg back under the horse at rest. The head, ears and tail continue to move independently while idle.
 
 The QA fixture compares the updated world transform of each hoof pivot with its anchor after the scene update. The threshold is 1 cm horizontally. The test requires repeated contacts on all four legs and a transition into trot during the ride. It measures points sampled by the native module. It cannot certify terrain clearance, contact between samples, sole rotation or headset appearance.
+
+## Earlier 1.2 test recipes and observations
+
+These earlier recipes use different call behavior. Use the steps above
+for the current Core Plus build.
 
 For the QA prefix see TEST-CURRENT.md. Append --ride-film --herd --buttercup for composed-eye video, or add --qa-only for telemetry. The private launcher stages the plugin and model only while that session is active. The broadside movement is a scripted native velocity pass. The mounted trail uses simulated XR input in the running game.
 

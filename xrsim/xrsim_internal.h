@@ -117,12 +117,16 @@ struct Globals {
     uint32_t focusThrottleMs = 0;
 
     std::atomic<uint32_t> hapticPulses{0};
+    std::atomic<uint32_t> handPulses[2]{};
+    std::atomic<uint32_t> lastVibration[2]{}; // high bytes ms, low byte amplitude / 255
     std::atomic<uint32_t> stateWriteHz{20};
 
     // Capture request, consumed by xrEndFrame.
     std::atomic<uint32_t> captureCountdown{0};
     std::atomic<uint32_t> captureEvery{0};
     std::atomic<bool> videoCapture{false};
+    std::atomic<float> filmTanH{0}, filmTanV{0}; // film: record only the filled middle of the game's view
+    std::atomic<bool> videoMono{false}; // film: publish only the complete right eye
     std::atomic<uint32_t> captureSeq{0};
     std::atomic<bool> captureLayers{true};
     std::atomic<bool> composeAlways{false};

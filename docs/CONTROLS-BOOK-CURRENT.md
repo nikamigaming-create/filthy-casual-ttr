@@ -1,3 +1,7 @@
+## December 19 | First draw on the headset candidate
+
+The reader follows the completed hand motion even if weapon tutorials have never opened. Moving your free hand along an edge can tip the book slightly around your grip. The cover and turning page should stay clear of your fingers. Check both eyes while turning forward and back. The private simulator checks both hands against the page surfaces. Actual readability, reach and comfort still need a headset check.
+
 ## December 14 | 1.2 headset candidate
 
 Start in [the private headset profile](HEADSET-CANDIDATE.md). Keep both hands clear of the hip slots at reading height when equipping the book. The reader follows the hand chosen by the game. A real grip takes over from the seated hold. Right trigger turns forward and left trigger turns back. Press B to stow the book before changing saves.

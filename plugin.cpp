@@ -27,11 +27,14 @@
 #include <algorithm>
 #include "nvse_function.hpp"
 #include "build_adapter.hpp"
+#include "stim_grab_adapter.hpp"
+#include "biped_model_adapter.hpp"
 #include "reload_adapter.hpp"
 #include "native_worldmag_recovery.hpp"
 #include "reload_trace_adapter.hpp"
 #include "scene_adapter.hpp"
 #include "controls_book_visual.hpp"
+#include "wheel_preview.hpp"
 #include "field_rig_debug.hpp"
 #include "kill_camera_head_adapter.hpp"
 #include "physical_reload_adapter.hpp"
@@ -40,6 +43,7 @@
 #include "glass_decal_adapter.hpp"
 #include "glass_variation.hpp"
 #include "wrist_controls.hpp"
+#include "robot_power.hpp"
 #include "finger_adapter.hpp"
 #include "hold_controls.hpp"
 #include "reload_tutorial.hpp"
@@ -60,6 +64,9 @@
 #include "settlement-vr/base_manifest.hpp"
 #include "presentation_adapter.hpp"
 #include "layer_discovery.hpp"
+#ifdef FC_ARCHERY
+#include "archery/adapter.hpp"
+#endif
 namespace {
  Scripts* scripts=nullptr;Arrays* arrays=nullptr;Console* consoleApi=nullptr;std::string gameDirectory;
  InventoryRef*(__cdecl* inventoryRef)(u32)=nullptr;
@@ -69,8 +76,12 @@ namespace {
  Form* bookForm=nullptr;Script* bookGive=nullptr;Script* bookWarm=nullptr;bool bookWarmed=false;Script* bookFind[4]{};bool bookFindDone[4]{};u32 bookFindRefs[4]{};ULONGLONG bookFindAt=0;Script *bookPlace=nullptr,*bookPlaced=nullptr;bool bookGiven=false,bookRouted=false;
  unsigned bookWorldRef=0;bool bookDropPending=false;ULONGLONG bookDropDeadline=0;int bookDropHand=0;
  std::atomic<bool> bookActive{false};controls_book::State bookState;bool bookVisible=false;
+ std::atomic<unsigned> bookNativeFrames{0};
  ULONGLONG bookCloseUntil=0;
  void initBook();void tickBook(const struct Input&,const struct Input&,bool,ULONGLONG);void publishBook(bool);
+#ifdef FC_ARCHERY
+ namespace bowplay { extern bool live, aimArc; bool setAimArc(bool); bool grantSupply(); }
+#endif
  std::atomic<uint32_t> featureMask{fc_features::allowedMask};uint32_t addonSessionMask=0;
  std::mutex featureMutex;fc_features::View featureView;fc_features::Selection featureSelection;
  std::atomic<bool> featureMenu{false};std::atomic<int> featureEvent{-1},featureHover{-1};
@@ -154,7 +165,7 @@ namespace {
  std::atomic<bool> controlsActive{false};
  std::atomic<int> pendingControl{-1};
  int crashStrength=0,throwMode=0;
- bool bringCompanions=false;
+ bool bringCompanions=false,sandboxOverride=false,sandboxSynced=false;
  bool throwHard=false;
  std::mutex comfortMutex;fc_comfort::Config comfortConfig;
  std::atomic<ULONGLONG> comfortGameplayAt{0};std::atomic<unsigned> walkRequest{0};
@@ -203,7 +214,7 @@ namespace {
  Vec wheelLocalHead{},wheelLocalRoot{};
  Vec wheelHead, wheelRoot,wheelXRHead;bool wheelXRValid=false;scene::Transform wheelBasis{};void* wheelCell=nullptr;
  ULONGLONG openedAt=0,touchSince=0,chordSince=0,heightStepAt=0;int touchSlot=-1,touchHand=-1;bool chordLatch=false,triggerArmed=false;
- struct Item {Form* form=nullptr;u32 id=0;std::string name,model;int count=0;float scale=.25f;};
+ struct Item {Form* form=nullptr;u32 id=0;std::string name,model;int count=0;float scale=.25f;bool powerCell=false;};
  std::vector<Item> items;Item heldAid;Form* selectedRef=nullptr;std::atomic<bool> aidGripLatch{false};
  sticky_food::MouthGate mouthGate;bool heldFood=false;float mouthDistance=-1;
  Vec foodMouthPoint{};
@@ -274,8 +285,9 @@ namespace {
   settings.capSize=value("CenterCapSizeCm",12,6,16)*.7f;
   crashStrength=std::clamp(int(GetPrivateProfileIntA("Driving","CrashStrength",0,path)),0,2);
   bringCompanions=GetPrivateProfileIntA("Driving","BringCompanions",0,path)!=0;
+  sandboxOverride=GetPrivateProfileIntA("Sandbox","Override",0,path)!=0;
   showSelectorPopups=GetPrivateProfileIntA("UI","ShowSelectorPopups",0,path)!=0;
-  wheelMarkers=GetPrivateProfileIntA("Selector","WheelMarkers",1,path)!=0&&
+  wheelMarkers=GetPrivateProfileIntA("Selector","WheelMarkers",0,path)!=0&&
     GetFileAttributesA((gameDirectory+"Data\\meshes\\FilthyCasual\\wheel-guide.nif").c_str())!=INVALID_FILE_ATTRIBUTES&&
     GetFileAttributesA((gameDirectory+"Data\\textures\\FilthyCasual\\wheel-guide.dds").c_str())!=INVALID_FILE_ATTRIBUTES&&
     GetFileAttributesA((gameDirectory+"Data\\textures\\FilthyCasual\\Book\\flat_n.dds").c_str())!=INVALID_FILE_ATTRIBUTES;
@@ -295,6 +307,7 @@ namespace {
   if(GetPrivateProfileIntA("WristLight","TraceProjection",0,path))
    projected_lighting::contact_trace::log=log;
   wrist_light::config.gloveMount=GetPrivateProfileIntA("WristLight","GloveMount",1,path)!=0;
+  wrist_light::config.headMount=GetPrivateProfileIntA("WristLight","HeadMount",0,path)!=0;
   auto lightValue=[&](const char* key,float fallback,float lo,float hi){char text[40],def[40];sprintf_s(def,"%.3f",fallback);GetPrivateProfileStringA("WristLight",key,def,text,sizeof text,path);float v=float(atof(text));return std::isfinite(v)?std::clamp(v,lo,hi):fallback;};
   wrist_light::config.brightness=lightValue("Brightness",1.3f,0,5);wrist_light::config.angle=lightValue("BeamDegrees",32,10,90);wrist_light::config.range=lightValue("RangeMetres",35,2,50)*69.99125f;
   wrist_light::config.forward=lightValue("ForwardCm",-4.29f,-10,20)*.6999125f;wrist_light::config.above=lightValue("AboveCm",6.0f,0,10)*.6999125f;
@@ -689,7 +702,7 @@ namespace {
 
 
 
- struct FragileBottle {unsigned id=0,base=0;bottle_impact::Sample previous{};};
+ struct FragileBottle {unsigned id=0,base=0;bottle_impact::History history{};};
  std::vector<FragileBottle> fragileBottles;
  unsigned bottleBreaks=0;bool bottleTrace=false;Vec lastGlassPoint{};
  bool emptyBottleBase(unsigned id){return id==0x5B6CE||id==0x5B6CD||id==0x22103||id==0x103b1b;}
@@ -731,7 +744,7 @@ namespace {
  void tickBottleImpacts(bool usable){
   if(!feature(fc_features::Glass)){clearBottleImpacts();return;}
   glass_decal_adapter::inspect([](const char* fmt,auto... args){log(fmt,args...);});
-  if(!usable){for(auto& b:fragileBottles)b.previous={};return;}
+  if(!usable){for(auto& b:fragileBottles)b.history={};return;}
   auto held=static_cast<Form*>(build_adapter::grabbedItem());if(held)trackBottle(held);
   if(fragileBottles.empty())return;
   // Multiple Havok updates can share one GetTickCount64 tick. A real
@@ -741,12 +754,31 @@ namespace {
    // A spawned replacement is being moved into the native grip, not thrown.
    // Ignore spawn/teleport contacts until that handoff completes; otherwise a
    // nearby wall can shatter it during the 3D-loading delay.
-   if(weaponTransition&&pendingAid&&aidDropPending&&selectedRef&&selectedRef->id==i->id){i->previous={};++i;continue;}
+   if(weaponTransition&&pendingAid&&aidDropPending&&selectedRef&&selectedRef->id==i->id){i->history={};++i;continue;}
    auto ref=static_cast<Form*>(physical_reload_adapter::lookup(i->id));auto base=ref?scene::field<Form*>(ref,0x20):nullptr;
    if(!ref||!base||base->id!=i->base||(ref->flags&0x820)||!scene::root(ref)){i=fragileBottles.erase(i);continue;}
-   void* surface=nullptr;auto sample=bottle_impact_adapter::sample(scene::root(ref),held==ref,now,&surface);auto change=sample.velocity-i->previous.velocity;auto speed=bottle_impact::length(change);Vec normal=speed>.001f?Vec{change.x/speed,change.y/speed,change.z/speed}:Vec{0,0,1};auto verdict=bottle_impact::judge(i->previous,sample);if(bottleTrace)log("BOTTLE SAMPLE ref=%08X valid=%d held=%d contact=%d dt=%.6f velocity=%.3f %.3f %.3f surface=%.3f %.3f %.3f closing=%.3f delta=%.3f",i->id,sample.valid,sample.held,sample.contact,sample.seconds-i->previous.seconds,sample.velocity.x,sample.velocity.y,sample.velocity.z,sample.surfaceVelocity.x,sample.surfaceVelocity.y,sample.surfaceVelocity.z,verdict.closingSpeed,verdict.velocityChange);i->previous=sample;
+   void* surface=nullptr;
+   const auto sample=bottle_impact_adapter::sample(scene::root(ref),held==ref,now,&surface);
+   const double dt=sample.seconds-i->history.previous.seconds;
+   bottle_impact::Vec change{};
+   const auto verdict=i->history.update(sample,change);
+   if(bottleTrace)log("BOTTLE SAMPLE ref=%08X valid=%d held=%d contact=%d dt=%.6f velocity=%.3f %.3f %.3f surface=%.3f %.3f %.3f closing=%.3f delta=%.3f",i->id,sample.valid,sample.held,sample.contact,dt,sample.velocity.x,sample.velocity.y,sample.velocity.z,sample.surfaceVelocity.x,sample.surfaceVelocity.y,sample.surfaceVelocity.z,verdict.closingSpeed,verdict.velocityChange);
    if(bottleTrace){auto root=scene::root(ref);auto b=bottle_impact_adapter::body(root);auto wp=scene::world(root).p;auto rp=scene::field<Vec>(ref,0x30);Vec hp{};unsigned mt=0;if(b){hp=scene::field<Vec>(b,0x120);mt=scene::field<unsigned char>(b,0xE8);}log("BOTTLE POSE ref=%08X held=%d root=%.3f %.3f %.3f refpos=%.3f %.3f %.3f body=%p hk=%.3f %.3f %.3f motion=%u nodeflags=%08X collision=%04X local=%.3f %.3f %.3f",i->id,sample.held,wp.x,wp.y,wp.z,rp.x,rp.y,rp.z,b,hp.x,hp.y,hp.z,mt,scene::field<unsigned>(root,0x30),scene::field<void*>(root,0x1C)?scene::field<unsigned short>(scene::field<void*>(root,0x1C),0xC):0,scene::local(root).p.x,scene::local(root).p.y,scene::local(root).p.z);}
-   if(verdict.smash){log("BOTTLE IMPACT ref=%08X contact=%d closing=%.3f deltaV=%.3f",i->id,sample.contact,verdict.closingSpeed,verdict.velocityChange);if(glassAt(scene::world(scene::root(ref)).p,normal,surface,ref,verdict.closingSpeed)){i=fragileBottles.erase(i);continue;}}
+   if(bottleTrace&&sample.held&&build_adapter::inventory120){
+    scene::Transform grip{};
+    if(held_pose_adapter::grip(grip)){
+     const auto at=held_pose_adapter::relative(grip,scene::world(scene::root(ref))).p;
+     auto b=build_adapter::inventory120;Vec target{},origin{};
+     memcpy(&target,b+held_pose_adapter::target120(),sizeof target);memcpy(&origin,b+ttr_field::get().rootPosition,sizeof origin);
+     log("BOTTLE HOLD ref=%08X hand=%.3f %.3f %.3f target=%.3f %.3f %.3f origin=%.3f %.3f %.3f",i->id,at.x,at.y,at.z,target.x,target.y,target.z,origin.x,origin.y,origin.z);
+    }
+   }
+   if(verdict.smash){
+    const float speed=verdict.velocityChange;
+    Vec normal{change.x/speed,change.y/speed,change.z/speed};
+    log("BOTTLE IMPACT ref=%08X contact=%d closing=%.3f deltaV=%.3f delayMs=%.2f",i->id,sample.contact,verdict.closingSpeed,speed,1000*verdict.contactDelay);
+    if(glassAt(scene::world(scene::root(ref)).p,normal,surface,ref,verdict.closingSpeed)){i=fragileBottles.erase(i);continue;}
+   }
    ++i;
   }
  }
@@ -759,7 +791,9 @@ namespace {
  }
  void clearPreviews(){for(auto& p:previews)clearPreview(p);}
  void forgetHeldAid(){held_pose_adapter::pending=false;stickyAidButtons=false;mouthGate.reset();mouthDistance=-1;heldFood=false;aidHand=-1;aidGripLatch=false;aidDropPending=false;selectedRef=nullptr;heldAid={};}
+ namespace robot_repair {void cancel();}
  void clearAid(){
+  robot_repair::cancel();
   if(aidHand>=0){
    if(heldAid.id==0x15169)build_adapter::clearStim(playerForm());
    else if(selectedRef&&build_adapter::grabbedItem()==selectedRef)build_adapter::stowSelectedGrab(playerForm(),selectedRef);
@@ -792,6 +826,17 @@ namespace {
  // replacement physics, persistent hand latch, custom save records or cloning.
  unsigned lastEmptyBottle=0;
  unsigned stagedBottle=0;
+ bool settleForPickup(Form* ref,void* root){
+  if(build_adapter::inventory120){
+   // The magazine momentum helper only accepts 1.1.7. Ask JIP to stop the
+   // newly dropped body before native pickup computes its hand offset.
+   static Script* stop=compile("empty bottle velocity","ref target\nstring_var blockName\nbegin function {target,blockName}\ntarget.SetAngularVelocityEx \"$blockName\" 0 0 0\ntarget.SetLinearVelocity \"$blockName\" 0 0 0\nSetFunctionValue 1\nend");
+   if(!stop||number(stop,ref,"")!=1)return false;
+   const auto body=bottle_impact_adapter::body(root);
+   if(!body||!(bottle_impact::length(bottle_impact_adapter::velocity(body))<.001f))return false;
+  }else physical_reload_adapter::momentum(root,{0,0,0});
+  return true;
+ }
  bool placeEmptyForPickup(Form* ref){
   scene::Transform replacement{};
   if(!held_pose_adapter::target(replacement))return false;
@@ -809,7 +854,7 @@ namespace {
   if(!place||number(place,ref,bits(replacement.p.x),bits(replacement.p.y),bits(replacement.p.z),bits(ax),bits(ay),bits(az))!=1)return false;
   root=scene::root(ref);
   if(!root)return false;
-  physical_reload_adapter::momentum(root,{0,0,0});
+  if(!settleForPickup(ref,root))return false;
   const auto actual=scene::world(root);
   const auto error=scene::distance(actual.p,replacement.p);
   float angular=0;
@@ -822,6 +867,23 @@ namespace {
   stagedBottle=aligned?ref->id:0;
   log("EMPTY BOTTLE placement ref=%08X position error=%.3f rotation=%.4f",ref->id,error,angular);
   return pickupReady;
+ }
+ // A drink dropped at the palm starts to fall, and the native grab keeps
+ // whatever gap it finds. Hold it in the palm and stop it until then, as the
+ // empties already do.
+ bool placeDrinkForPickup(Form* ref){
+  auto root=scene::root(ref);
+  if(!root||!bottle_impact_adapter::body(root))return false;
+  const auto palm=scene::palm(scene::root(playerForm()),1);
+  if(number(moveRef,ref,bits(palm.x),bits(palm.y),bits(palm.z))!=1)return false;
+  root=scene::root(ref);
+  if(!root||!settleForPickup(ref,root))return false;
+  const auto gap=scene::distance(scene::world(root).p,palm);
+  // As with an empty, let the body take one step in place before binding it.
+  const bool aligned=gap<.4f,settled=aligned&&stagedBottle==ref->id;
+  stagedBottle=aligned?ref->id:0;
+  if(settled)log("DRINK placed in palm ref=%08X gap=%.3f",ref->id,gap);
+  return settled;
  }
  void leaveEmptyBottle(Form* base,double inventoryBefore,const scene::Transform* heldPose){
   if(!base||weaponTransition)return;auto player=playerForm();Form* ref=nullptr;
@@ -909,11 +971,16 @@ namespace {
   }
  }
 
+ #include "playable_races.inl"
+ #include "robot_repair.inl"
  void selectItem(int index){
   int hand=1; // The controls book alone belongs in the left hand.
   if(index<0||index>=int(items.size())||!items[index].form)return;Item chosen=items[index];bool weapon=openHand==1;close();
   if(bookForm&&chosen.id==bookForm->id)hand=0;
-  if(number(getCount,chosen.form)<=0){tell("Item no longer in inventory");return;}
+  if(chosen.powerCell){
+   robot_repair::scan();
+   if(!robot_repair::stock.total){robot_repair::sound(3);tell("EMPTY   0 cells. Find energy ammo or a battery.");return;}
+  }else if(number(getCount,chosen.form)<=0){tell("Item no longer in inventory");return;}
   if(build_adapter::inventory120&&((build_adapter::grabbedHand()==1&&build_adapter::grabbedItem()!=selectedRef)||(build_adapter::stimHand()==1&&heldAid.id!=0x15169))){tell("Free your right hand first",true);return;}
   clearAid();selectedWeaponID=0;Element e;u32 equippedID=0;if(call(getEquipped,e)&&e.type==2&&e.value.form)equippedID=e.value.form->id;release(e);
   if(!build_adapter::inventory120)build_adapter::clearStim(playerForm());
@@ -930,13 +997,128 @@ namespace {
   build_adapter::stowGrab(playerForm());
   weaponHand=-1;number(holster);log("TOUCH NEUTRAL: native holster/stow");tell("Hands empty");
  }
- Script* callButtercup=nullptr;
+ Script *callButtercup=nullptr,*buttercupStatus=nullptr,*buttercupParts=nullptr,*seedButtercup=nullptr;
+ using PocketHorse=unsigned(__cdecl*)(unsigned);
+ PocketHorse pocketHorse=nullptr;
+ Script *sandboxFreeBuild=nullptr,*sandboxSupplyScript=nullptr;
  void initButtercup(){
+  sandboxFreeBuild=compile("Sandbox free build",R"FC(int on
+ref g
+begin function {on}
+let g := GetFormFromMod "Filthy City Plans.esp" "000800"
+if eval !g
+ let g := EditorIDToFormID "FCCityFreeBuilding"
+endif
+if eval g
+ SetGlobalValue g on
+ SetFunctionValue 1
+endif
+end)FC");
+  sandboxSupplyScript=compile("Sandbox supply",R"FC(ref piece
+int i
+begin function {}
+let piece := GetFormFromMod "FalloutNV.esm" "031944"
+if eval piece
+ player.AddItem piece 100 1
+endif
+let piece := GetFormFromMod "Filthy Casual Buttercup.esp" "000803"
+if eval piece && player.GetItemCount piece == 0
+ player.AddItem piece 1 1
+endif
+let piece := GetFormFromMod "Filthy Casual Buttercup.esp" "000804"
+if eval piece && player.GetItemCount piece == 0
+ player.AddItem piece 1 1
+endif
+let piece := GetFormFromMod "Filthy Casual Buttercup.esp" "000805"
+if eval piece && player.GetItemCount piece == 0
+ player.AddItem piece 1 1
+endif
+let piece := GetFormFromMod "Filthy Casual Buttercup.esp" "000806"
+if eval piece && player.GetItemCount piece == 0
+ player.AddItem piece 1 1
+endif
+player.AuxVarSetFlt "_FCButtercupBuilt" 1
+SetFunctionValue 1
+end)FC");
   if(!GetModuleHandleW(L"FilthyCasualVehicles.dll"))return;
   auto lookup=compile("Buttercup form","GetFormFromMod \"Filthy Casual Buttercup.esp\" \"000800\"",true);
   Element e;
-  if(call(lookup,e)&&e.type==2&&e.value.form)
-   callButtercup=compile("Call Buttercup","Call (CompileScript \"FCButtercupCall.txt\")",true);
+  if(call(lookup,e)&&e.type==2&&e.value.form){
+   if(ttr_field::h4())pocketHorse=reinterpret_cast<PocketHorse>(GetProcAddress(
+    GetModuleHandleW(L"FilthyCasualVehicles.dll"),"FC_ButtercupCommand"));
+   callButtercup=compile("Call Buttercup","int ov\nbegin function {ov}\nSetFunctionValue (Call (CompileScript \"FCButtercupCall.txt\") ov)\nend");
+   buttercupStatus=compile("Buttercup status","player.AuxVarGetFlt \"_FCButtercupStatus\"",true);
+   buttercupParts=compile("Buttercup parts","player.AuxVarGetFlt \"_FCButtercupParts\"",true);
+   seedButtercup=compile("Seed Buttercup parts",R"FC(ref part
+ref chest
+begin function {}
+if eval player.AuxVarGetFlt "_FCButtercupSeeded" > 0
+ return
+endif
+player.AuxVarSetFlt "_FCButtercupSeeded" 1
+let part := GetFormFromMod "Filthy Casual Buttercup.esp" "000803"
+if eval part
+ let chest := GetFormFromMod "FalloutNV.esm" "104C7A"
+ if eval chest && chest.GetItemCount part == 0
+  chest.AddItem part 1 1
+ endif
+ let chest := GetFormFromMod "FalloutNV.esm" "172678"
+ if eval chest && chest.GetItemCount part == 0
+  chest.AddItem part 1 1
+ endif
+ let chest := GetFormFromMod "Fallout3.esm" "0B4207"
+ if eval chest && chest.GetItemCount part == 0
+  chest.AddItem part 1 1
+ endif
+endif
+let part := GetFormFromMod "Filthy Casual Buttercup.esp" "000804"
+if eval part
+ let chest := GetFormFromMod "FalloutNV.esm" "0A23D6"
+ if eval chest && chest.GetItemCount part == 0
+  chest.AddItem part 1 1
+ endif
+ let chest := GetFormFromMod "FalloutNV.esm" "0FD56D"
+ if eval chest && chest.GetItemCount part == 0
+  chest.AddItem part 1 1
+ endif
+ let chest := GetFormFromMod "Fallout3.esm" "068EB3"
+ if eval chest && chest.GetItemCount part == 0
+  chest.AddItem part 1 1
+ endif
+endif
+let part := GetFormFromMod "Filthy Casual Buttercup.esp" "000805"
+if eval part
+ let chest := GetFormFromMod "FalloutNV.esm" "113216"
+ if eval chest && chest.GetItemCount part == 0
+  chest.AddItem part 1 1
+ endif
+ let chest := GetFormFromMod "FalloutNV.esm" "17B7E8"
+ if eval chest && chest.GetItemCount part == 0
+  chest.AddItem part 1 1
+ endif
+ let chest := GetFormFromMod "Fallout3.esm" "0B4213"
+ if eval chest && chest.GetItemCount part == 0
+  chest.AddItem part 1 1
+ endif
+endif
+let part := GetFormFromMod "Filthy Casual Buttercup.esp" "000806"
+if eval part
+ let chest := GetFormFromMod "FalloutNV.esm" "0ED4CF"
+ if eval chest && chest.GetItemCount part == 0
+  chest.AddItem part 1 1
+ endif
+ let chest := GetFormFromMod "FalloutNV.esm" "0E3415"
+ if eval chest && chest.GetItemCount part == 0
+  chest.AddItem part 1 1
+ endif
+ let chest := GetFormFromMod "Fallout3.esm" "0B4229"
+ if eval chest && chest.GetItemCount part == 0
+  chest.AddItem part 1 1
+ endif
+endif
+SetFunctionValue 1
+end)FC");
+  }
   release(e);
  }
  Form* closedBookForm=nullptr;
@@ -1171,6 +1353,11 @@ namespace {
   auto before=bookState.page;bookState.tick(now,current.h[0].trigger,current.h[1].trigger,current.h[1].x);
   if(before!=bookState.page)log("BOOK page %d -> %d",before,bookState.page);
  }
+ bool atPool(){
+  auto m=GetModuleHandleW(L"FilthyCasualPool.dll");
+  auto fn=m?reinterpret_cast<bool(__cdecl*)()>(GetProcAddress(m,"FC_PoolActive")):nullptr;
+  return fn&&fn();
+ }
  bool mountedVehicle(){
   auto m=GetModuleHandleW(L"FilthyCasualVehicles.dll");
   auto fn=m?reinterpret_cast<bool(__cdecl*)()>(GetProcAddress(m,"FC_VehicleActive")):nullptr;
@@ -1247,10 +1434,16 @@ namespace {
   Item cap;Element e;if(call(getCap,e)&&e.type==2&&e.value.form){cap.form=e.value.form;cap.id=cap.form->id;cap.model=string(getModel,cap.form);}release(e);
   for(int i=0;i<previewCount;i++){
    bool neutral=i==capSlot;int index=page*slots+i;if(!neutral&&index>=int(items.size()))continue;auto& item=neutral?cap:items[index];if(item.model.empty())continue;
-   auto& p=previews[i];p.holder="SeatedPick"+std::to_string(i);p.attachment=p.holder+"|*SC"+std::to_string(i)+"*"+item.model;
+   auto& p=previews[i];p.holder="SeatedPick"+std::to_string(i);
+   // JIP appends *SCn* to every block name. The unique charger reads
+   // its own named lenses and never exists twice, so preserve those names.
+   p.attachment=p.holder+"|"+(item.powerCell?"":"*SC"+std::to_string(i)+"*")+item.model;
    if(p.attachment.size()>=230)continue;p.inserted=number(insert,p.holder.c_str())!=0;if(!p.inserted)continue;
    p.attached=number(attach,p.attachment.c_str())!=0;if(!p.attached)continue;
    auto node=scene::find(root,p.holder.c_str());if(!node)continue;
+   if(item.powerCell&&!robot_repair::display(node,item.count,robot_repair::kind())){
+    log("RACES charge readout unavailable");clearPreview(p);continue;
+   }
    float angle=2*pi*float(i)/slots;auto desired=wheelBasis;
    desired.p=wheelHead+scene::rotate(wheelBasis,{settings.radius*std::sin(angle),forward,0})+Vec{0,0,-settings.below+settings.radius*std::cos(angle)};
    if(neutral){
@@ -1262,11 +1455,12 @@ namespace {
    if(!p.mesh.empty()){
     // Inventory bounds can include invisible helpers. Fit the actual geometry
     // inside its sector and show long models broadside instead of end-on.
-    Vec extent;scene::boxCenter(p.mesh,&extent);
+    Vec extent;
+    if(neutral)scene::boxCenter(p.mesh,&extent);
+    else extent=wheel_preview::extent(p.mesh,desired);
     const float diameter=std::max({extent.x,extent.y,extent.z});
     if(diameter>.001f&&std::isfinite(diameter)){
-     if(!neutral&&openHand==1&&extent.y>extent.x*1.2f&&extent.y>extent.z)
-      for(int r=0;r<3;r++){desired.r[r][0]=-wheelBasis.r[r][1];desired.r[r][1]=wheelBasis.r[r][0];}
+     if(!neutral&&!item.powerCell)wheel_preview::broadside(desired,wheelBasis,extent);
      const float limit=std::min(settings.size,settings.radius*.80f);
      desired.scale*=neutral?settings.capSize/diameter:std::clamp(limit/diameter,.15f,4.f);
      if(!scene::setWorld(node,desired))continue;
@@ -1320,6 +1514,7 @@ namespace {
  #include "equipment_wheels.hpp"
  void open(int hand){
   if(!feature(hand==1?fc_features::Weapons:fc_features::Consumables))return;
+  robot_repair::cancel();
   if(openHand>=0)close();items.clear();auto player=playerForm();auto root=scene::root(player);if(!root)return;
   Vec head;if(!pos("Bip01 Head",1,head))return;wheelHead=head;wheelRoot=scene::world(root).p;wheelBasis=scene::world(root);wheelBasis.scale=1;wheelCell=scene::cell(player);
   {std::lock_guard<std::mutex> lock(inputMutex);wheelXRHead=input.head;wheelXRValid=input.headValid;}
@@ -1333,6 +1528,7 @@ namespace {
    if(!tutorialPublished){wheelCarrier=nullptr;tell("Vehicle selector unavailable");return;}
   }
   if(!wheelEquipment::readWheel(hand,items)){tell("Inventory unavailable");return;}
+  if(!hand)robot_repair::wheel(items);
   openHand=hand;page=0;uiEpoch++;selectorOpen=true;if(!buildPage())close();
  }
  void saveSprint(){
@@ -1346,6 +1542,7 @@ namespace {
  void saveLight(){
   WritePrivateProfileStringA("WristLight","Enabled",wrist_light::config.enabled?"1":"0",settingsPath);
   WritePrivateProfileStringA("WristLight","Projected",wrist_light::config.projected?"1":"0",settingsPath);
+  WritePrivateProfileStringA("WristLight","HeadMount",wrist_light::config.headMount?"1":"0",settingsPath);
   auto write=[&](const char* key,float v){char text[40];sprintf_s(text,"%.3f",v);WritePrivateProfileStringA("WristLight",key,text,settingsPath);};
   auto& c=wrist_light::config;write("Brightness",c.brightness);write("BeamDegrees",c.angle);write("RangeMetres",c.range/69.99125f);write("Red",c.rgb[0]);write("Green",c.rgb[1]);write("Blue",c.rgb[2]);write("ForwardCm",c.forward/.6999125f);write("AboveCm",c.above/.6999125f);
  }
@@ -1390,6 +1587,7 @@ namespace {
    cap.hasFingers=(installedFieldModules&fc_features::bit(fc_features::Fingers))!=0;
    cap.hasBook=(installedFieldModules&fc_features::bit(fc_features::Book))!=0;
    cap.hasButtercup=callButtercup!=nullptr;
+   if(cap.hasButtercup&&pocketHorse)cap.buttercupMode=pocketHorse(0);
    cap.hasDriving=fieldGround&&GetModuleHandleW(L"FilthyCasualVehicles.dll")!=nullptr;
    cap.hasFlight=fieldFlight&&GetModuleHandleW(L"FilthyCasualVehicles.dll")!=nullptr;
    if(cap.hasDriving||cap.hasFlight){
@@ -1400,6 +1598,10 @@ namespace {
    cap.hasTroops=fieldTroops&&GetModuleHandleW(L"FilthyCasualEnclave.dll")!=nullptr;
    cap.hasEyebot=fieldEyebot;
    cap.hasPool=fieldPool;
+#ifdef FC_ARCHERY
+   cap.hasArchery=bowplay::live;
+#endif
+   cap.hasPlayableRaces=playable_races::available&&playable_races::current>=0;
    readFieldComfort(cap.comfort);
    if(cabinSeat(cap.vehicle,sizeof cap.vehicle,1))cap.comfort.hasHeight=false;
    return cap;
@@ -1426,6 +1628,18 @@ namespace {
    val.crashStrength=crashStrength;
    val.bringCompanions=bringCompanions;
    val.baseOverrideAllegiance=(baseManifest.allegiance==fc_base::Allegiance::UnifiedBaseTeam);
+#ifdef FC_ARCHERY
+   val.archeryAimArc=bowplay::aimArc;
+#endif
+   val.sandboxOverride=sandboxOverride;
+   val.playerRace=playable_races::current;
+   val.mutantKitClaimed=playable_races::hasKit;
+   val.mutantSize=playable_races::fullSize;
+   val.chargeCount=robot_repair::stock.total;
+   if(robot_repair::stock.next>=0){
+    const auto& source=robot_power::sources[robot_repair::stock.next];
+    val.chargeHP=source.hp;val.chargeCode=source.code;
+   }
    val.light=wrist_light::config;
    return val;
   };
@@ -1608,6 +1822,12 @@ namespace {
    case R::LightEnabled:
     if(select||direction){lightCfg.enabled=direction?direction>0:!lightCfg.enabled;saveLight();}
     break;
+   case R::LightMount:
+    if(select||direction){
+     lightCfg.headMount=!lightCfg.headMount;wrist_light::cordSwing.ready=false;saveLight();
+     wristSettingsStatus=lightCfg.headMount?"Lamp on your head. Look to aim.":"Lamp on your wrist. Point to aim.";
+    }
+    break;
    case R::LightBrightness:
     if(direction){lightCfg.brightness=std::clamp(lightCfg.brightness+direction*.1f,0.f,5.f);saveLight();}
     break;
@@ -1690,7 +1910,7 @@ namespace {
      presentation_adapter::enabled=next;floating_hud_adapter::enabled=next;
      if(!next)presentation_adapter::setSpeaker(0,{});
      WritePrivateProfileStringA("Presentation","StableWorldPanels",next?"1":"0",settingsPath);
-     log("TTR 1.2 HUD & dialogue toggled=%d",next?1:0);
+     log("TTR %s HUD & dialogue toggled=%d",ttr_field::is130()?"1.3":"1.2",next?1:0);
     }
     break;
    case R::OpenControls:
@@ -1711,7 +1931,7 @@ namespace {
       wristSettingsStatus="Could not save faction settings.";
       break;
      }
-     log("TTR 1.2 NPC allegiance -> %s",fc_base::Manifest::allegianceName(baseManifest.allegiance));
+     log("TTR %s NPC allegiance -> %s",ttr_field::is130()?"1.3":"1.2",fc_base::Manifest::allegianceName(baseManifest.allegiance));
     }
     break;
    case R::OpenEquipment:
@@ -1741,12 +1961,97 @@ namespace {
    case R::CallButtercup:
     if(select&&callButtercup){
      if(mountedVehicle())wristSettingsStatus="Dismount first.";
+     else if(pocketHorse){
+      switch(pocketHorse(sandboxOverride?2u:1u)){
+       case 2:wristSettingsStatus="Close the Pip-Boy to unfold Buttercup.";break;
+       case 3:wristSettingsStatus="Close the Pip-Boy to pocket Buttercup.";break;
+       case 4:{
+        char msg[96];sprintf_s(msg,"Buttercup parts %d/4. Find the head, body, legs and drive.",
+            buttercupParts?int(number(buttercupParts)):0);
+        wristSettingsStatus=msg;break;
+       }
+       case 5:wristSettingsStatus="Call Buttercup outdoors on open, level ground.";break;
+       case 6:wristSettingsStatus="Dismount first.";break;
+       default:wristSettingsStatus="Buttercup is unavailable.";break;
+      }
+     }
      else {
       Element e;
-      const bool ok=call(callButtercup,e)&&e.type==2&&e.value.form;
+      const bool ok=call(callButtercup,e,bits(float(sandboxOverride?1:0)))&&e.type==2&&e.value.form;
       release(e);
-      wristSettingsStatus=ok?"Buttercup is here. Grip both sides.":"Call Buttercup outdoors on foot.";
+      if(ok){wristSettingsStatus="Buttercup is here. Grip both sides.";}
+      else if(buttercupStatus&&int(number(buttercupStatus))==2){
+       const int have=buttercupParts?int(number(buttercupParts)):0;
+       char msg[96];sprintf_s(msg,"Need 4 Buttercup parts (%d/4). Scavenge traders or enable Sandbox override.",have);
+       wristSettingsStatus=msg;
+      }else{
+       wristSettingsStatus="Call Buttercup outdoors on foot.";
+      }
      }
+    }
+    break;
+   case R::ArcheryAimArc:
+#ifdef FC_ARCHERY
+    if(select||direction){
+     const bool next=direction?direction>0:!bowplay::aimArc;
+     bowplay::setAimArc(next);
+     wristSettingsStatus=next?"Archery aim arc ON.":"Archery aim arc OFF.";
+    }
+#endif
+    break;
+   case R::PlayerRace:
+    if(select&&playable_races::available){
+     if(number(playable_races::isChild)||mountedVehicle())
+      wristSettingsStatus="Finish childhood or dismount before changing race.";
+     else{
+      playable_races::openBy=GetTickCount64()+30000;
+      wristSettingsStatus="Close the menu to open the Reflectron.";
+     }
+    }
+    break;
+   case R::RobotRepair:
+    if(select&&robot_repair::active())wristSettingsStatus=robot_repair::repair();
+    break;
+   case R::MutantSize:
+    if((select||direction)&&playable_races::available){
+     playable_races::fullSize=direction?direction>0:!playable_races::fullSize;playable_races::sizeAt=0;
+     WritePrivateProfileStringA("Races","FullSizeMutant",playable_races::fullSize?"1":"0",settingsPath);
+     wristSettingsStatus=playable_races::fullSize?"Close the menu to stand at full mutant height.":"Close the menu to return to human height.";
+    }
+    break;
+   case R::MutantKit:
+    if(select&&playable_races::available&&playable_races::current==2){
+     if(number(playable_races::isChild)||mountedVehicle())
+      wristSettingsStatus="Finish childhood or dismount to take the kit.";
+     else if(number(playable_races::claimed))
+      wristSettingsStatus="Kit claimed. Loot mutants for more armor.";
+     else if(number(playable_races::claim)){
+      playable_races::hasKit=true;
+      wristSettingsStatus="Kit added. Equip it in Items > Apparel.";
+      log("RACES issued mutant kit");
+     }else wristSettingsStatus="Kit unavailable. Check FCPlayableRaces.";
+    }
+    break;
+   case R::SandboxOverride:
+    if(select||direction){
+     const bool next=direction?direction>0:!sandboxOverride;
+     if(WritePrivateProfileStringA("Sandbox","Override",next?"1":"0",settingsPath)){
+      sandboxOverride=next;
+      if(sandboxFreeBuild)number(sandboxFreeBuild,bits(float(next?1:0)));
+      wristSettingsStatus=next?"Sandbox override ON (free build + Buttercup).":"Sandbox override OFF (organic play).";
+      log("SANDBOX override=%d",next?1:0);
+     }else wristSettingsStatus="Could not save sandbox setting.";
+    }
+    break;
+   case R::SandboxSupply:
+    if(select){
+     bool any=false;
+     if(sandboxSupplyScript&&number(sandboxSupplyScript)>0)any=true;
+#ifdef FC_ARCHERY
+     if(bowplay::grantSupply())any=true;
+#endif
+     wristSettingsStatus=any?"Sandbox supply granted (gear, Buttercup, scrap).":"Load a save first.";
+     log("SANDBOX supply granted=%d",any?1:0);
     }
     break;
    case R::BringCompanions:
@@ -2039,10 +2344,19 @@ namespace {
   tutorial_visual::card(reload_tutorial::card(tutorialStep,tutorialMechanism),tutorialAnchor,tutorialAnchorEye);
   scene::update(tutorial_visual::pin.node); // Recompute aggregate bounds after moving children.
  }
+#ifdef FC_ARCHERY
+#include "archery/runtime.inl"
+#endif
  void publishTutorial(bool completed){
   kill_camera_head::publish(completed);
   wrist_light::publish(completed);
-  publishBook(completed);
+#ifdef FC_ARCHERY
+  bowplay::publish(completed);
+#endif
+  if(completed&&bookActive){
+   publishBook(true);
+   if(bookVisible)++bookNativeFrames;
+  }
   if(GetCurrentThreadId()!=tutorialThread)return;
   if(!completed){tutorial_visual::hide();if(wheelCarrier)hideCabinSelector();return;}
   publishSelector();
@@ -2290,6 +2604,8 @@ namespace {
   featureView.restart=fc_features::restartNeeded(featureSelection.pending,addonSessionMask);
  }
  void tickInventory(const Input& current,Form* player,void* root,bool usable,ULONGLONG now){
+  robot_repair::tick(root,now,usable&&!featureMenu&&!controlsEditor.load()&&!heightMenu&&
+                     !bookActive&&!weaponTransition&&!selectorOpen,current);
   if(featureMenu){if(!usable){featureMenu=false;heightMenu=false;std::lock_guard<std::mutex> lock(featureMutex);featureView.visible=0;}else featureTick(current,now);previous=current;return;}
   if(controlsEditor.load()){mouthGate.reset();pendingControl=-1;previous=current;return;}
   int wristAction=-1;
@@ -2307,6 +2623,9 @@ namespace {
    previous=current;return;
   }
   bool manualNow=false;
+#ifdef FC_ARCHERY
+  if(bowplay::inHands&&!weaponTransition&&!selectorOpen&&!heightMenu){mouthGate.reset();previous=current;return;}
+#endif
   if(bookActive){mouthGate.reset();previous=current;return;}
   if(build_adapter::readManualReload(manualNow)){
    bool wantPouch=feature(fc_features::Pouch)&&seatedAmmoPouch&&manualNow;
@@ -2316,19 +2635,38 @@ namespace {
    if(now>=pendingAt){
     if(pendingAid){
      if(pendingStage==1){
-      if(!holdAid(pendingWeapon)){weaponTransition=false;tell("Could not hold "+pendingWeapon.name+". Check your hands.",true);}
+      if(pendingWeapon.powerCell){
+       weaponTransition=false;pendingWeapon={};pendingAid=false;
+       if(!robot_repair::hold(root,1,false))tell("Charger unavailable. Check power supply.",true);
+      }
+      else if(!holdAid(pendingWeapon)){weaponTransition=false;tell("Could not hold "+pendingWeapon.name+". Check your hands.",true);}
       else if(pendingWeapon.id==0x15169){weaponTransition=false;tell("Stimpak ready in right hand");}
-      else {pendingStage=3;pendingAt=now+150;aidDeadline=now+2000;}
+      // The published squeeze can make the game grab the drink by itself. Hold
+      // it at the palm from the first tick, or it is caught wherever it fell to.
+      else {pendingStage=3;pendingAt=now+(build_adapter::inventory120?1:150);aidDeadline=now+2000;}
      }else{
       const bool preservePose=held_pose_adapter::pending;
       Vec head;
       int result=0;
-      if((!preservePose||placeEmptyForPickup(selectedRef))&&pos("Bip01 Head",1,head))
+      // Some items never settle. Take those as they lie rather than drop them.
+      const bool placed=preservePose?placeEmptyForPickup(selectedRef):
+       !build_adapter::inventory120||placeDrinkForPickup(selectedRef)||now+1200>=aidDeadline;
+      if(placed&&pos("Bip01 Head",1,head))
        result=build_adapter::grabSelected(playerForm(),&head.x,selectedRef);
-      if(build_adapter::grabbedItem()==selectedRef&&build_adapter::grabbedHand()==1){aidDropPending=false;weaponTransition=false;held_pose_adapter::pending=false;if(current.h[1].grip>.65f)aidGripLatch=false;stickyAidButtons=aidGripLatch.load();log("NATIVE AID handoff %08X result=%d",heldAid.id,result);tell(heldAid.name+" in right hand");}
+      if(build_adapter::grabbedItem()==selectedRef&&build_adapter::grabbedHand()==1){
+       if(preservePose&&build_adapter::inventory120){
+        Vec change{};
+        const bool ok=held_pose_adapter::align120(selectedRef,change);
+        log("EMPTY BOTTLE adjusted=%d ref=%08X delta=%.3f %.3f %.3f",ok,selectedRef->id,change.x,change.y,change.z);
+       }
+       aidDropPending=false;weaponTransition=false;held_pose_adapter::pending=false;
+       if(current.h[1].grip>.65f)aidGripLatch=false;
+       stickyAidButtons=aidGripLatch.load();
+       log("NATIVE AID handoff %08X result=%d",heldAid.id,result);tell(heldAid.name+" in right hand");
+      }
       else if(now>=aidDeadline){clearAid();weaponTransition=false;tell("Could not hold item. Check your inventory.",true);}
       else if(preservePose){pendingAt=now+1;}
-      else {pendingAt=now+100;auto palm=scene::palm(root,1);number(moveRef,selectedRef,bits(palm.x),bits(palm.y),bits(palm.z));}
+      else {pendingAt=now+(build_adapter::inventory120?1:100);auto palm=scene::palm(root,1);number(moveRef,selectedRef,bits(palm.x),bits(palm.y),bits(palm.z));}
      }
     }else if(pendingStage==1){
      // A holstered copy is already equipped. Do not enqueue a second native
@@ -2426,7 +2764,12 @@ namespace {
   }
   Input current;{std::lock_guard<std::mutex> lock(inputMutex);current=input;}
   applyReloadPreference();
-  auto player=playerForm();auto root=scene::root(player);bool usable=root&&number(getMenu)==0&&now-current.time<500&&current.h[0].active&&current.h[1].active;
+  auto player=playerForm();auto root=scene::root(player);
+  if(player&&!sandboxSynced){
+   sandboxSynced=true;
+   if(seedButtercup)number(seedButtercup);
+   if(sandboxOverride&&sandboxFreeBuild)number(sandboxFreeBuild,bits(1.f));
+  }bool usable=root&&number(getMenu)==0&&now-current.time<500&&current.h[0].active&&current.h[1].active;
   if(beamRig&&beamRig!=root)clearBeam();
   const bool dead=number(playerDead)!=0;
   kill_camera_head::enabled=false;
@@ -2471,6 +2814,9 @@ namespace {
 
  bool querySkeletal(int h,float* curls){if(h<0||h>1||!gestureGameplayAllowed)return false;std::lock_guard<std::mutex> lock(comfortMutex);if(!comfortConfig.fingers||!skeletalAt[h]||GetTickCount64()-skeletalAt[h]>150)return false;memcpy(curls,skeletalCurls[h],sizeof skeletalCurls[h]);return true;}
  bool queryGesture(int hand,float& thumb,float& index,float& lift,float& freeGrip){
+  if(hand==robot_repair::side.load()&&gestureGameplayAllowed){
+   thumb=.67f;index=.56f;lift=.0f;freeGrip=.75f;return true;
+  }
   if(((!feature(fc_features::Fingers)||!fingerGestures)&&!bookActive)||!gestureGameplayAllowed.load())return false;
   std::lock_guard<std::mutex> lock(inputMutex);auto now=GetTickCount64();auto& g=gestures[hand];
   if(!g.active||now-g.time>250){g.blendTime=0;return false;}
@@ -2576,6 +2922,7 @@ namespace {
           <<",\"covered\":"<<covered<<",\"nearestPixels\":"<<(covered?std::sqrt(float(closest)):-1.f)<<"}";continue;
    }
    if(cmd.rfind("sc_light_power ",0)==0){wrist_light::config.brightness=std::clamp(float(atof(cmd.c_str()+15)),0.f,5.f);continue;}
+   if(cmd=="sc_lamp_head"||cmd=="sc_lamp_wrist"){wrist_light::config.headMount=cmd=="sc_lamp_head";wrist_light::cordSwing.ready=false;continue;}
    if(cmd=="sc_projected_on"||cmd=="sc_projected_off"){wrist_light::config.projected=cmd=="sc_projected_on";continue;}
     if(cmd=="sc_light_baseline"||cmd=="sc_light_enhanced"){wrist_light::baselineComparison=cmd=="sc_light_baseline";log("LIGHT A/B baseline=%d",wrist_light::baselineComparison);continue;}
    if(cmd.rfind("sc_target ",0)==0){
@@ -2708,14 +3055,38 @@ namespace {
      std::vector<scene::Box> mesh;scene::boxes(m.visual,mesh);if(mesh.empty())continue;auto c=scene::boxCenter(mesh);
      if(!firstPart)state<<",";firstPart=false;auto bound=scene::field<float*>(root,0x20);auto track=physical_reload_adapter::trackingPoint(bound?Vec{bound[0],bound[1],bound[2]}:c);state<<"{\"ref\":"<<m.refID<<",\"stackCount\":"<<physical_reload_adapter::stackCount(ref)<<",\"center\":["<<c.x<<","<<c.y<<","<<c.z<<"],\"bound\":["<<(bound?bound[0]:0)<<","<<(bound?bound[1]:0)<<","<<(bound?bound[2]:0)<<","<<(bound?bound[3]:0)<<"],\"tracking\":["<<track.x<<","<<track.y<<","<<track.z<<"]";physical_reload_adapter::physicsDiagnostics(state,root);physical_reload_adapter::meshDiagnostics(state,root);state<<"}";
     }state<<"]";
+    if(robot_repair::active()){
+     using namespace robot_repair;
+     state<<",\"repairCount\":"<<stock.total<<",\"repairSource\":"<<(stock.next>=0?forms[stock.next]->id:0)
+          <<",\"repairHeld\":"<<(hand.pin.node?"true":"false")<<",\"repairRange\":"<<range
+          <<",\"repairHand\":"<<side.load()<<",\"repairKicks\":"<<kicks<<",\"repairProgress\":"<<contact.elapsed
+          <<",\"repairCircle\":"<<(circleHold?"true":"false");
+     if(hand.pin.node){
+      const Vec t=physical_reload_adapter::trackingPoint(target),p=physical_reload_adapter::trackingPoint(terminal);
+      state<<",\"repairTarget\":["<<t.x<<","<<t.y<<","<<t.z<<"],\"repairTerminal\":["<<p.x<<","<<p.y<<","<<p.z<<"]";
+     }
+    }
     auto engineGrab=scene::field<Form*>(playerForm(),0x638);state<<",\"engineGrabRef\":"<<(engineGrab?engineGrab->id:0);
     auto grab=static_cast<Form*>(build_adapter::grabbedItem());auto grabRoot=scene::root(grab);
     state<<",\"nativeStimHand\":"<<build_adapter::stimHand()<<",\"nativeGrabHand\":"<<build_adapter::grabbedHand()<<",\"nativeGrabRef\":"<<(grab?grab->id:0)<<",\"nativeGrabBase\":"<<(grab&&scene::field<Form*>(grab,0x20)?scene::field<Form*>(grab,0x20)->id:0)<<",\"nativeGrabScale\":"<<(grabRoot?scene::world(grabRoot).scale:0)<<",\"aidGripLatch\":"<<(aidGripLatch?"true":"false");
-    if(grabRoot&&grab->id==lastEmptyBottle&&lastEmptyBottle){scene::Transform grip{};if(held_pose_adapter::grip(grip)){auto pose=held_pose_adapter::relative(grip,scene::world(grabRoot));float rotationError=0;for(int i=0;i<3;i++)for(int j=0;j<3;j++)rotationError=std::max(rotationError,std::abs(pose.r[i][j]-held_pose_adapter::localPose.r[i][j]));state<<",\"emptyPoseError\":"<<scene::distance(pose.p,held_pose_adapter::localPose.p)<<",\"emptyRotationError\":"<<rotationError;}}
+    if(grabRoot&&(heldFood||(lastEmptyBottle&&grab->id==lastEmptyBottle))){
+     scene::Transform grip{};
+     if(held_pose_adapter::grip(grip)){
+      const auto pose=held_pose_adapter::relative(grip,scene::world(grabRoot));
+      state<<",\"heldLocal\":["<<pose.p.x<<","<<pose.p.y<<","<<pose.p.z<<"]";
+      if(lastEmptyBottle&&grab->id==lastEmptyBottle){
+       float rotationError=0;
+       for(int i=0;i<3;i++)for(int j=0;j<3;j++)
+        rotationError=std::max(rotationError,std::abs(pose.r[i][j]-held_pose_adapter::localPose.r[i][j]));
+       state<<",\"emptyPoseError\":"<<scene::distance(pose.p,held_pose_adapter::localPose.p)<<",\"emptyRotationError\":"<<rotationError;
+      }
+     }
+    }
     state<<",\"bottleBreaks\":"<<bottleBreaks<<",\"glassPending\":"<<glass_decal_adapter::count()<<",\"trackedBottles\":"<<fragileBottles.size()<<",\"emptyBottleRef\":"<<lastEmptyBottle<<",\"heldFood\":"<<(heldFood?"true":"false")<<",\"mouthDistance\":"<<mouthDistance<<",\"mouthArmed\":"<<(mouthGate.armed?"true":"false")<<",\"freePoseWeight\":["<<finger_adapter::freePoseWeight[0].load()<<","<<finger_adapter::freePoseWeight[1].load()<<"]";
     state<<",\"nativeApproachWeight\":["<<finger_adapter::nativeApproachWeight[0].load()<<","<<finger_adapter::nativeApproachWeight[1].load()<<"]";
     const auto& bc=controls_book::contacts;
     state<<",\"bookFit\":{\"frames\":"<<bc.frames.load()<<",\"turns\":"<<bc.turns.load()<<",\"missing\":"<<bc.missing.load()<<",\"lift\":"<<bc.lift.load()
+         <<",\"nativeFrames\":"<<bookNativeFrames.load()
          <<",\"initial\":["<<bc.initial[0].load()<<","<<bc.initial[1].load()<<"],\"overlap\":["<<bc.overlap[0].load()<<","<<bc.overlap[1].load()<<"]}";
     state<<",\"bookGrab\":["<<bookDropHand<<","<<bookGrabAttempts<<","<<bookGrabResult<<","<<bookGripDistance<<","<<bookPalmDistance<<"]";
     state<<",\"bookHoldingHand\":"<<bookState.hand<<",\"nativeWeaponHand\":"<<build_adapter::drawnWeaponHand();
@@ -2777,6 +3148,8 @@ namespace {
         const auto lens = frame.p + scene::rotate(frame,{0,-.12f,0}) * frame.scale;
         state<<",\"lampLens\":["<<lens.x<<","<<lens.y<<","<<lens.z<<"]";
     }
+    state<<",\"headLamp\":{\"on\":"<<(wrist_light::config.headMount?"true":"false")<<",\"found\":"<<(wrist_light::headFound?"true":"false")<<",\"stretch\":"<<wrist_light::cordStretch<<",\"span\":"<<wrist_light::cordSpan<<",\"head\":[";
+    vec(wrist_light::headLast.p);state<<"],\"look\":[";vec(wrist_light::headLast.forward);state<<"],\"from\":[";vec(wrist_light::cordStart);state<<"],\"draws\":"<<wrist_light::draws<<"}";
     state<<",\"wristLight\":{\"installed\":"<<(wrist_light::installed?"true":"false")<<",\"calls\":"<<wrist_light::calls<<",\"projectedDraws\":"<<projected_lighting::draws<<",\"projectedCpuMeanUs\":"<<(projected_lighting::cpuSamples?projected_lighting::cpuTotalUs/projected_lighting::cpuSamples:0)<<",\"projectedCpuMaxUs\":"<<projected_lighting::cpuMaxUs<<",\"projectedGpuSamples\":"<<projected_lighting::gpuSamples<<",\"projectedGpuMeanMs\":"<<(projected_lighting::gpuSamples?projected_lighting::gpuTotalMs/projected_lighting::gpuSamples:0)<<",\"projectedGpuMaxMs\":"<<projected_lighting::gpuMaxMs<<",\"projectedFailures\":"<<projected_lighting::failures<<",\"projectedResult\":"<<projected_lighting::lastResult<<",\"depthSwaps\":"<<projected_depth_adapter::swaps<<",\"temporalEyeCopy\":"<<(wrist_light::temporalCopy?"true":"false")<<",\"fillSupported\":"<<(lamp_lights::supported?"true":"false")<<",\"fillHits\":"<<wrist_light::fillHits<<",\"fillActive\":"<<lamp_lights::activeCount<<",\"fillAllocated\":"<<lamp_lights::allocations<<",\"lightCpuMeanUs\":"<<(wrist_light::lightingSamples?wrist_light::lightingMicros/wrist_light::lightingSamples:0)<<",\"lightCpuMaxUs\":"<<wrist_light::lightingMaxMicros<<",\"lampBound\":"<<(wrist_light::lamp?"true":"false")<<",\"fixedSocket\":"<<(wrist_light::fixedSocket?"true":"false")<<",\"cordNodes\":"<<std::count_if(std::begin(wrist_light::cable),std::end(wrist_light::cable),[](void* n){return n!=nullptr;})<<",\"cordSpan\":"<<scene::distance(wrist_light::cordStart,wrist_light::cordEnd)<<",\"lampScale\":"<<(wrist_light::lamp?scene::world(wrist_light::lamp).scale:0)<<",\"beamBound\":"<<(wrist_light::beamPin.node?"true":"false")<<",\"beamVisible\":"<<((wrist_light::beamPin.node && !(scene::field<unsigned>(wrist_light::beamPin.node,0x30)&1))?"true":"false")<<",\"stockBeamDetached\":"<<(wrist_light::stockBeamShape&&!scene::parent(wrist_light::stockBeamShape)?"true":"false")<<",\"nativeOn\":"<<(wrist_light::nativeLight(playerForm())?"true":"false")<<",\"direction\":["<<wrist_light::lastDirection.x<<","<<wrist_light::lastDirection.y<<","<<wrist_light::lastDirection.z<<"],\"draws\":"<<wrist_light::draws<<",\"fail\":"<<wrist_light::fail<<",\"depthFormat\":"<<wrist_light::depthFormat<<",\"hit\":"<<(wrist_light::hit?"true":"false")<<",\"origin\":["<<wrist_light::lastOrigin.x<<","<<wrist_light::lastOrigin.y<<","<<wrist_light::lastOrigin.z<<"],\"target\":["<<wrist_light::lastHit.x<<","<<wrist_light::lastHit.y<<","<<wrist_light::lastHit.z<<"]}";
     state<<"}";log("TEST STATE captured");
    }
@@ -2789,7 +3162,7 @@ namespace {
    else if(cmd=="sc_settings"){if(selectorOpen)close();openSettings();}
    else if(cmd=="sc_reload")toggleReload();
    else if(cmd.rfind("sc_pick ",0)==0){unsigned id=0;sscanf_s(cmd.c_str()+8,"%x",&id);for(size_t i=0;i<items.size();i++)if(items[i].id==id){selectItem(static_cast<int>(i));break;}}
-   else if(cmd.rfind("expr ",0)==0){auto s=compile("test expression",cmd.c_str()+5,true);Element e;bool ok=call(s,e);log("TEST EXPR %s => ok=%d type=%u number=%g form=%08X",cmd.c_str()+5,ok,e.type,e.type==1?e.value.number:0,e.type==2&&e.value.form?e.value.form->id:0);release(e);}
+   else if(cmd.rfind("expr ",0)==0){auto s=compile("test expression",cmd.c_str()+5,true);Element e;bool ok=call(s,e);log("TEST EXPR %s => ok=%d type=%u number=%g form=%08X text=%.128s",cmd.c_str()+5,ok,e.type,e.type==1?e.value.number:0,e.type==2&&e.value.form?e.value.form->id:0,e.type==3&&e.value.string?e.value.string:"");release(e);}
    else {bool ok=consoleApi&&consoleApi->run(cmd.c_str(),nullptr);log("TEST CMD %s => %d",cmd.c_str(),ok);}
   }
  }
@@ -2827,28 +3200,43 @@ namespace {
   }
  }
  void fieldInventoryMessage(Message* m){
+#ifdef FC_ARCHERY
+  if(!bowplay::installed)
+#endif
   if(!playModules&&!fieldMenu&&!fieldGround&&!fieldFlight&&!fieldHolsters&&!fieldSettlements&&!fieldTroops&&!fieldEyebot&&!fieldPool)return;
   if(m->type==DeferredInit){
    init();
    initButtercup();
+   playable_races::init();
+   playable_races::fullSize=GetPrivateProfileIntA("Races","FullSizeMutant",1,settingsPath)!=0;
+   robot_repair::init();
+#ifdef FC_ARCHERY
+   bowplay::init();
+#endif
    if(feature(fc_features::Book))initBook();
    if(feature(fc_features::Presentation)){
-    log("TTR 1.2 presentation: %s",presentation_adapter::install(true));
+    log("TTR %s presentation: %s",ttr_field::is130()?"1.3":"1.2",presentation_adapter::install(true));
     const bool panels=GetPrivateProfileIntA("Presentation","StableWorldPanels",1,settingsPath)!=0;
     presentation_adapter::enabled=panels;floating_hud_adapter::enabled=panels;
    }
-   if(fieldHolsters)log("TTR 1.2 holster layer %s",holster_layer_120::init(scripts)?"ready":"unavailable");
+   if(fieldHolsters)log("TTR %s holster layer %s",ttr_field::is130()?"1.3":"1.2",holster_layer_120::init(scripts)?"ready":"unavailable");
    if(feature(fc_features::Fingers)){
     finger_adapter::skeletal=querySkeletal;
-    log("TTR 1.2 fingers %s",finger_adapter::install(queryGesture));
+    log("TTR %s fingers %s",ttr_field::is130()?"1.3":"1.2",finger_adapter::install(queryGesture));
    }
   }
+#ifdef FC_ARCHERY
+  if(m->type==PreLoadGame||m->type==ExitMenu||exitToDesktop(m->type)||m->type==NewGame||m->type==PostLoadGame)bowplay::clear();
+#endif
   if(m->type==NewGame||m->type==PostLoadGame)loaded=m->type==NewGame||m->data!=nullptr;
   // Never mutate the retiring character's equipment in PreLoadGame.
   if(m->type==PreLoadGame)bookInterruptedLoad=loaded&&ready&&bookActive&&build_adapter::inventory120;
   if(m->type==NewGame||m->type==ExitMenu||exitToDesktop(m->type)||(m->type==PostLoadGame&&!loaded))
    bookInterruptedLoad=false;
   if(m->type==PreLoadGame||m->type==ExitMenu||exitToDesktop(m->type)||m->type==NewGame){
+   robot_repair::reset(exitToDesktop(m->type));
+   playable_races::reset();
+   sandboxSynced=false;
    enabled=false;gestureGameplayAllowed=false;pendingControl=-1;weaponHand=-1;selectedWeaponID=0;
    weaponTransition=false;pendingWeapon={};forgetHeldAid();heavy_game::reset();clearBottleImpacts();holster_layer_120::clearPreview();clearTutorialVisual();tutorialStep=reload_tutorial::Step::Hidden;tutorialForm=0;tutorialWeapon=nullptr;resetBookForLoad();if(selectorOpen)close();heightMenu=false;wristSettings=false;
    if(m->type!=NewGame)loaded=false;
@@ -2873,9 +3261,15 @@ namespace {
   auto now=GetTickCount64();
   Input current;{std::lock_guard<std::mutex> lock(inputMutex);current=input;}
   auto player=playerForm();auto root=scene::root(player);
+  if(player&&!sandboxSynced){
+   sandboxSynced=true;
+   if(seedButtercup)number(seedButtercup);
+   if(sandboxOverride&&sandboxFreeBuild)number(sandboxFreeBuild,bits(1.f));
+  }
   const bool tracked=root&&now-current.time<500&&current.h[0].active&&current.h[1].active;
   const bool inMenu=root&&number(getMenu)!=0;
   const bool usable=tracked&&!inMenu;
+  if(root)playable_races::tick(now,inMenu,current,tracked,seatContext==0&&!mountedVehicle()&&!atPool());
   // Finish the temporary hold before menu input suspension.
   if(inMenu)putReaderAway();
   // The 1.2 field loop runs independently of the legacy speaker update.
@@ -2916,7 +3310,19 @@ namespace {
   tickBottleImpacts(usable);
   if(fieldHolsters)holster_layer_120::tick(scripts,player,root,usable,now);
   if(feature(fc_features::Tutorial))tickTutorial();
-  if(feature(fc_features::Book)){tickBook(current,bookPrior,usable,now);if(bookActive)publishBook(true);}
+  if(feature(fc_features::Book)){
+   tickBook(current,bookPrior,usable,now);
+   // Input is processed before the native 1.2 hand pose. Use the same
+   // completed pass as the selector, even when tutorials have never run.
+   // A second write here would use the previous frame's hand transforms.
+   if(bookActive&&!tutorialPublished){
+    tutorialPublished=native_pose_dispatch::subscribe(kill_camera_head::restore,publishTutorial);
+    if(!tutorialPublished)publishBook(true);
+   }
+  }
+#ifdef FC_ARCHERY
+  bowplay::tick(current,player,usable,inMenu,now);
+#endif
   finger_adapter::bookContact=feature(fc_features::Book)&&bookActive.load()?bookState.hand:-1;
   auto grabbedBook=static_cast<Form*>(build_adapter::grabbedItem());
   finger_adapter::physicalBookHand=usable&&feature(fc_features::Book)&&bookForm&&grabbedBook&&isBookRef(grabbedBook)?build_adapter::grabbedHand():-1;
@@ -2974,6 +3380,14 @@ namespace {
   }
  }
 }
+#ifdef FC_ARCHERY
+extern "C" __declspec(dllexport) unsigned __cdecl SC_ArcheryPose(int hand,const fc_archery::Axes* pose){
+ return bowplay::track(hand,pose);
+}
+#endif
+extern "C" __declspec(dllexport) unsigned __cdecl SC_RepairPulse(int hand){
+ return unsigned(hand)<2?robot_repair::pulse[hand].exchange(0):0;
+}
 extern "C" __declspec(dllexport) u32 __cdecl SC_Input(const char* name,int hand,int kind,float x,float y){
  if(hand<0||hand>1||!name)return 0;
  static std::atomic<bool> announced{false};if(!announced.exchange(true))log("OpenXR input bridge connected");
@@ -3006,6 +3420,12 @@ extern "C" __declspec(dllexport) u32 __cdecl SC_Input(const char* name,int hand,
  bool locomotion=vehicleMotion||(selectorOpen.load()&&!heightMenu.load()&&hand==0&&control==5);
  bool bookOwned=bookActive&&(control==1||(hand==1&&control==2)||control==4||(hand==1&&control==5));
  bool owned=bookOwned||(modal&&!locomotion)||(stickyAidButtons.load()&&aidGripLatch.load()&&control==1)||(control==4&&native_worldmag_recovery::cycleRequiredHand.load()==hand);
+#ifdef FC_ARCHERY
+ if(bowplay::inHands.load()&&!modal){
+  if(active&&control==3&&hand==bowplay::held.load())return 2;
+  if(control==3||control==4||(control==1&&hand==0)||control==2)owned=true;
+ }
+#endif
  bool suppress=owned;
  {std::lock_guard<std::mutex> lock(inputMutex);auto& drain=controlDrain[hand][control];
   if(vehicleMotion)drain=false;
@@ -3028,7 +3448,7 @@ extern "C" __declspec(dllexport) bool __cdecl NVSEPlugin_Load(const NVSE* nvse){
   const auto ttrBuild=build_adapter::identifyTTWVR(ttr);
   if(const auto* layout=ttr_rt::layout(ttrBuild)){
    readSettings();readFeatures();
-   if(ttrBuild==build_adapter::TtrBuild::V120){
+   if(build_adapter::fieldBuild(ttrBuild)){
     for(int id:{fc_features::Weapons,fc_features::Consumables,fc_features::Fingers,fc_features::Remapping,fc_features::Reload,fc_features::Tutorial,fc_features::Book,fc_features::Presentation}){
      auto marker=gameDirectory+"Data\\NVSE\\Plugins\\FilthyField\\"+fc_features::definitions[id].key+".ini";
      if(GetFileAttributesA(marker.c_str())!=INVALID_FILE_ATTRIBUTES)playModules|=fc_features::bit(id);
@@ -3047,7 +3467,15 @@ extern "C" __declspec(dllexport) bool __cdecl NVSEPlugin_Load(const NVSE* nvse){
                 GetFileAttributesA((gameDirectory+"Data\\RobCo Eyebot.esp").c_str())!=INVALID_FILE_ATTRIBUTES;
     fieldPool=GetFileAttributesA((gameDirectory+"Data\\NVSE\\Plugins\\FilthyField\\Pool.ini").c_str())!=INVALID_FILE_ATTRIBUTES ||
               GetFileAttributesA((gameDirectory+"Data\\Filthy Casual Pool.esp").c_str())!=INVALID_FILE_ATTRIBUTES;
-    if(playModules||fieldMenu||fieldGround||fieldFlight||fieldHolsters||fieldSettlements||fieldTroops||fieldEyebot||fieldPool){
+#ifdef FC_ARCHERY
+    bowplay::installed=GetFileAttributesA((gameDirectory+"Data\\FCArchery.esp").c_str())!=INVALID_FILE_ATTRIBUTES&&archery::adapter::verified(ttr);
+    bowplay::api=static_cast<bowplay::Events*>(nvse->queryInterface(8));
+    log("Archery build gate %d",bowplay::installed);
+    const bool archeryLoaded=bowplay::installed;
+#else
+    constexpr bool archeryLoaded=false;
+#endif
+    if(archeryLoaded||playModules||fieldMenu||fieldGround||fieldFlight||fieldHolsters||fieldSettlements||fieldTroops||fieldEyebot||fieldPool){
      if(!build_adapter::enableInventory120(ttr)||!enableInputLayer())return false;
      const bool lampInstalled=
       GetFileAttributesA((gameDirectory+"Data\\NVSE\\Plugins\\FilthyField\\Flashlight.ini").c_str())!=INVALID_FILE_ATTRIBUTES ||
@@ -3060,7 +3488,7 @@ extern "C" __declspec(dllexport) bool __cdecl NVSEPlugin_Load(const NVSE* nvse){
                       (fieldTroops?fc_features::bit(fc_features::Command):0u)|
                       (fieldPool?fc_features::bit(fc_features::Pool):0u);
      featureMask.fetch_or(addonSessionMask);
-     log("TTR 1.2 field gameplay mask %08X addons %08X",playModules,addonSessionMask);
+     log("TTR %s field gameplay mask %08X addons %08X",ttr_field::is130()?"1.3":"1.2",playModules,addonSessionMask);
     }
    }
    rayTracingLayout=layout;

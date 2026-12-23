@@ -81,6 +81,47 @@ inline bool fits(SeatLayout layout,Kind kind,int humans,bool dog){
  return kind==Kind::Human ? humans<layout.maxHumans : kind==Kind::Doggo && layout.hasDoggo && !dog;
 }
 
+// The native companion packages include the word Follow in the wait order
+// too. Match the installed player-targeted variants, never a partial match
+// on Follow, the AI procedure number, or the identity of the passenger.
+enum class Order { Other, Travel, Wait };
+inline Order passengerOrder(const char* name){
+ if(!name||!*name)return Order::Other;
+ if(!_stricmp(name,"DefaultFollowPlayerClose")||!_stricmp(name,"DefaultFollowPlayerFar")||
+    !_stricmp(name,"TTWFollowersPackageDogmeatFollowPlayerLONG"))return Order::Travel;
+ if(!_stricmp(name,"VFSRexWaitingPackage")||containsCI(name,"FollowPlayerWAIT")||
+    containsCI(name,"FiredWait"))return Order::Wait;
+ const char* prefixes[]={
+    "FollowersBoone","FollowersRaul","FollowersRex","FollowersArcade","FollowersCass",
+    "FollowersLily","FollowersVeronica","FollowersEDE","FollowersJericho","FollowersStarPaladinCross",
+    "FollowersRL3","FollowersClover","FollowersDogmeat","FollowersCharon","FollowersButch",
+    "FollowersFawkes","NVDLC01FollowersDean","NVDLC01FollowersDog","NVDLC01FollowersChristine",
+    "NVDLC02FollowsChalk","NVDLC02WakingCloud","NVDLC02JoshuaGraham","NVDLC04EDE"};
+ for(auto prefix:prefixes){
+  size_t n=std::strlen(prefix);
+  if(_strnicmp(name,prefix,n))continue;
+  auto suffix=name+n;
+  if(!_stricmp(suffix,"FollowPlayerDEFAULT")||!_stricmp(suffix,"FollowPlayerLONG"))return Order::Travel;
+  if(!_stricmp(prefix,"FollowersJericho")&&
+       (!_stricmp(suffix,"FollowPlayerDEFAULTsmoke")||!_stricmp(suffix,"FollowPlayerLONGsmoke")))return Order::Travel;
+ }
+ return Order::Other;
+}
+
+// A disembark marker can be uphill of the parking spot. Bound its grade
+// and test support at the pilot's feet independently of the aircraft.
+inline bool plausibleExit(bool flight,float radius,float dz){
+ return radius>50 && radius<850 &&
+    std::abs(dz)<(flight?std::clamp(radius*.80f+16.f,115.f,325.f):250.f);
+}
+inline bool supportedExit(scene::Vec anchor,Form* pilot,Form* vehicle){
+ scene::Vec from=anchor+scene::Vec{0,0,20},floor=anchor-scene::Vec{0,0,19},normal{};
+ Form* hit{};
+ if(!road_contacts::ray(from,floor,normal,hit,pilot,vehicle)&&
+    !road_contacts::landscape(from,39,floor,normal))return false;
+ return normal.z>.52f && std::abs(floor.z-anchor.z)<18;
+}
+
 struct Rider {
  unsigned refId = 0;
  bool isDoggo = false;
@@ -95,14 +136,31 @@ struct Rider {
 struct Manager {
  Script *sTeammate{}, *sDead{}, *sModel{}, *sActors{}, *sInsert{}, *sRemove{};
  Script *sPosition{}, *sRestrain{}, *sUnrestrain{}, *sDogIdle{}, *sStopIdle{};
- Script *sCollision{}, *sExit{}, *sFlightTransfer{}, *sLandingWorld{};
+ Script *sCollision{}, *sExit{}, *sFlightTransfer{}, *sLandingWorld{}, *sOnGround{};
+ Script *sPackageName{};
  bool ready = false;
  unsigned vehicleId = 0;
  ULONGLONG lastScan = 0,boardingUntil = 0;
  Script* roster{};
  std::vector<Rider> riders;
 
+ Order order(Form* actor){
+  if(!sPackageName)return Order::Other;
+  auto pkg=callOn(sPackageName,actor);
+  if(pkg.type!=3||!pkg.value.string)return Order::Other;
+  Order result=passengerOrder(pkg.value.string);
+  if(!testDir.empty()){
+   char msg[180];
+   sprintf_s(msg,"Passenger order %08X %.92s (%s)",actor->id,pkg.value.string,
+       result==Order::Travel?"follow":result==Order::Wait?"wait":"other");
+   log(msg);
+  }
+  build_adapter::freeGameString(pkg.value.string);
+  return result;
+ }
+
  void init() {
+  sPackageName=compile("GetEditorID (GetCurrentPackage)",true);
   sTeammate = compile("begin function {}\nif eval GetPlayerTeammate && GetDisabled == 0 && (AuxVarGetFlt \"_FCAtFort\") == 0\nif eval (GetCurrentPackage) == DefaultFollowPlayerClose\nSetFunctionValue 2\nelse\nSetFunctionValue 1\nendif\nelse\nSetFunctionValue 0\nendif\nend");
   roster=compile("GetTeammates",true);
   // Player Vertibird stores active followers at its interior marker when
@@ -120,6 +178,15 @@ end)");
  if eval (player.GetParentWorldspace) && (GetParentWorldspace == player.GetParentWorldspace)
   SetFunctionValue 1
  endif
+end)");
+  sOnGround=compile(R"(float x
+float y
+float z
+begin function {x,y,z}
+ SetPosEx x y z
+ SetActorVelocity X 0
+ SetActorVelocity Y 0
+ SetActorVelocity Z 0
 end)");
   sModel = compile("GetSkeletonModel (GetBaseObject)", true);
   sActors = compile("GetActorsByProcessingLevel 0", true);
@@ -170,7 +237,8 @@ end)");
   }
   auto delta=anchor-origin;
   float radius=std::hypot(delta.x,delta.y);
-  if(!(radius>50&&radius<850&&std::abs(delta.z)<(pending.landing?115.f:250.f)))return;
+  if(!plausibleExit(pending.landing,radius,delta.z))return;
+  if(pending.landing&&!supportedExit(anchor,driver,vehicle_adapter::lookup(pending.vehicle)))return;
   ExitCheck check=std::move(pending);
   pending={};
   if(!testDir.empty()&&check.landing){
@@ -180,6 +248,7 @@ end)");
   }
   scene::Vec out{delta.x/radius,delta.y/radius,0},side{-out.y,out.x,0};
   int slot=0;
+  std::vector<scene::Vec> placed;
   for(auto id:check.actors){
    auto actor=vehicle_adapter::lookup(id);
    if(!actor||!scene::root(actor)||vehicle_adapter::restrained(actor)){
@@ -202,7 +271,7 @@ end)");
    if(check.landing){
     // Only a current follower of this flight, still in the same exterior
     // world, can follow us back from the native aircraft transfer.
-    if(!sLandingWorld||tm.value.number!=2){
+    if(!sLandingWorld||(tm.value.number!=2&&order(actor)!=Order::Travel)){
      if(!testDir.empty())log("Landing passenger skipped: follow package or world query unavailable");
      continue;
     }
@@ -212,11 +281,29 @@ end)");
      continue;
     }
    }
-   // Keep the move on the driver's side and reject walls, steep ground
-   // and drops. No further corrections once this exit has been handled.
-   while(slot<6){
-    auto point=anchor+out*(80.f+65.f*(slot/2))+side*((slot%2)?70.f:-70.f);
-    ++slot;
+   // The hill behind a parked aircraft can defeat all six straight-ahead
+   // choices. Search across the contour too. A rejected position must not
+   // consume the other follower's choices on the opposite side of the hill.
+   bool moved=false;
+   for(int i=0;i<(check.landing?36:6)&& (check.landing||slot<6);++i){
+    scene::Vec point;
+    if(check.landing){
+     const float angle=(i%2?1.f:-1.f)*(.72f+float(i%12/2)*.36f);
+     const float reach=i<12?106.f:i<24?76.f:137.f;
+     point=anchor+(out*std::cos(angle)+side*std::sin(angle))*reach;
+     if(scene::distance(point,origin)<std::min(245.f,radius-.5f))continue;
+     auto occupiedBy=[&](scene::Vec p){return std::hypot(point.x-p.x,point.y-p.y)<69&&std::abs(anchor.z-p.z)<75;};
+     if(std::any_of(placed.begin(),placed.end(),occupiedBy))continue;
+     bool occupied=false;
+     for(auto other:check.actors)if(other!=id){
+      auto ref=vehicle_adapter::lookup(other);
+      if(ref&&scene::root(ref)&&occupiedBy(scene::field<scene::Vec>(ref,0x30))){occupied=true;break;}
+     }
+     if(occupied)continue;
+    }else{
+     point=anchor+out*(80.f+65.f*(slot/2))+side*((slot%2)?70.f:-70.f);
+     ++slot;
+    }
     scene::Vec normal{},height{0,0,45},end=point+height;
     Form* hit{};
     if(road_contacts::ray(anchor+height,end,normal,hit,driver,actor))continue;
@@ -224,11 +311,19 @@ end)");
     if(!road_contacts::ray(point+height,end,normal,hit,driver,actor)&&
        !road_contacts::landscape(point+height,90,end,normal))continue;
     if(!(normal.z>.7f&&std::abs(end.z-anchor.z)<36))continue;
+    if(check.landing){
+     auto crown=end+scene::Vec{0,0,78};
+     if(!sOnGround||road_contacts::ray(end+scene::Vec{0,0,6},crown,normal,hit,driver,actor))continue;
+     placed.push_back(end);
+    }
     if(!testDir.empty())log(crowded?"Landing passenger separated from pilot":
         check.landing?"Regrouping separated flight passenger":"Regrouping separated passenger after ground exit");
-    callOn(sExit,actor,floatBits(end.x),floatBits(end.y),floatBits(end.z));
+    if(check.landing)callOn(sOnGround,actor,floatBits(end.x),floatBits(end.y),floatBits(end.z+4.f));
+    else callOn(sExit,actor,floatBits(end.x),floatBits(end.y),floatBits(end.z));
+    moved=true;
     break;
    }
+   if(!moved&&check.landing&&!testDir.empty())log("Landing passenger could not find a clear grounded exit");
   }
  }
 
@@ -387,6 +482,7 @@ end)");
        const float radius=boarding&&tm.value.number==2?1500.f:750.f;
        const bool away=!scene::root(ref)||scene::distance(scene::field<scene::Vec>(ref, 0x30), vehPos)>radius;
        if(away&&!transfer)continue;
+       if(tm.value.number!=2&&order(ref)==Order::Wait)continue;
 
        auto sk = callOn(sModel, ref);
        const char* skPath = (sk.type == 3 && sk.value.string) ? sk.value.string : "";

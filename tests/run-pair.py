@@ -1,6 +1,7 @@
 """Local multiplayer QA. Keep both game and loader originals intact."""
 from pathlib import Path
 from hashlib import sha256
+from datetime import datetime, timezone
 import os
 import json
 import subprocess
@@ -22,11 +23,14 @@ def second_image(data):
 def main():
     from native_network import check
     mode=next((arg.split('=',1)[1] for arg in sys.argv if arg.startswith('--vault=')),'')
-    if mode not in ('probe','coop','pool','tdm','ffa','truck','crew','horse','plane') or set(sys.argv[2:])-{'--film','--match-headset','--vault='+mode}:
+    if mode not in ('probe','coop','pool','tdm','ffa','truck','crew','horse','plane') or set(sys.argv[2:])-{'--film','--match-headset','--start-outside','--vault='+mode}:
         raise ValueError('Choose a Vault-Tec mode')
+    if '--start-outside' in sys.argv and (mode not in ('crew','truck','horse','plane') or '--match-headset' not in sys.argv):
+        raise ValueError('Exterior starts need a matched vehicle or mount check')
+    os.environ['FC_QA_START_OUTSIDE']='1' if '--start-outside' in sys.argv else '0'
     extra=[]
     if '--match-headset' in sys.argv:
-        if '--film' in sys.argv or mode not in ('probe','coop','truck','crew','horse','plane','pool'):
+        if '--film' in sys.argv:
             raise ValueError('Headset comparison is for private gameplay checks only')
         sys.path.insert(0,str(root/'tools'))
         import headset_candidate as slot
@@ -41,6 +45,7 @@ def main():
         check(files)
         for key,value in target.items():
             if key=='build':os.environ['FC_QA_EXPECTED_DLLS']=json.dumps(value)
+            elif key=='plans':os.environ['FC_QA_EXPECTED_PLANS']=json.dumps(value)
             else:os.environ['FC_QA_EXPECTED_'+('XRSIM' if key=='simulator' else key.upper())]=value
         os.environ['FC_QA_PEER_HASHES']=json.dumps({k:slot.digest(p) for k,p in files.items()})
         extra=['--qa-only','--loose-book','--paper-test','--wheel-markers']
@@ -59,6 +64,15 @@ def main():
             created=True
             dst.write(data)
         if other.read_bytes()!=data:raise RuntimeError('Incomplete QA image')
+        if extra and mode!='probe':
+            # A failed launch must not leave a prior successful exchange as
+            # the apparent result of this attempt.
+            out=root/'outputs'/('Candidate-Pair-'+mode+'.json')
+            pending=out.with_suffix('.tmp')
+            pending.write_text(json.dumps(dict(mode=mode,candidate=target,
+                testedUtc=datetime.now(timezone.utc).isoformat(timespec='seconds')),indent=2))
+            pending.replace(out)
+            os.environ['FC_QA_PEER_IDENTITY']=json.dumps(target)
         args='--compact --reduced --raster --sync-test --wrist-candidate --core-candidate --pool-candidate --candidate --two-games'.split()
         return subprocess.call([sys.executable,'-u',str(root/'tests/private-playtest.py'),sys.argv[1],*args,*extra],
             env=dict(os.environ,FC_QA_DISTINCT='1',FC_PAIR_FILM='1' if '--film' in sys.argv else '0',
@@ -67,4 +81,7 @@ def main():
         if created and other.exists() and other.read_bytes()==data:other.unlink()
         if sha256(original.read_bytes()).hexdigest()!=stock:raise RuntimeError('Game changed')
 if __name__=='__main__':
-    sys.exit(main())
+    sys.path.insert(0,str(root/'tools'))
+    import fc_session
+    with fc_session.simulator():
+        sys.exit(main())

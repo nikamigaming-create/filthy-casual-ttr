@@ -1,3 +1,247 @@
+2026-12-21 | TTWVR 1.3h4 and TTW 3.4 | x86 candidate
+FalloutNV.exe 518c87f58a6c4d9826e9ef8fbb7f4213882fa70822675610d45aea2464502a57
+TTWVR.dll 06987f465a103dece6ea6664d0e2888df1818ae4f8ec6a042122d217c132820b
+TTWVR (15).zip 6fe0011c396cf01390b9d834cc7eb9749874fa858b982a79978346bbd3f18074
+PE32 i386 timestamp 0x6b28607c image size 0x0220d000. The versioned 1.3
+selector defaults to the checked h4 provider. Its 802 files are staged
+alongside the earlier h2 provider. A revision is selected by the complete
+DLL digest. Unknown images are refused. The executable hash also gates QA.
+Run python -B tests/check-ttr13-abi.py with both local installs. Re-read
+56 x86 function pairs, 34,236 reachable instructions and matching return
+cleanup. The only normalized operand change is the internal ESI displacement
+in ttr_gameplay_adapter.hpp[10]. No wrapper argument or cleanup change.
+Gameplay, hands, HUD, wrist tabs, holsters, RT, archery, pool and vehicle
+layouts use their revision-specific adapter headers. The simulator checks
+the wide VirtualDesktop.BodyState mapping and FILE_MAP_READ before applying
+its process-local isolation. No system runtime registration is changed.
+
+2026-12-21 | Core Plus rides and pocket controls | same TTWVR 1.3h4 x86 image
+SeatedControls.dll (base) 91fb9df87d55f69e6513d4229ecb90ee53c4c1a2ccc13ec94eb0db551f353aa6
+SeatedControls.dll (Core Plus) 5d6a1e108ab456debf19a553c545e67b043456759417b6d46459c528742ca092
+FilthyCasualVehicles.dll 6761ac7e4c2c81819b866720012ccf740d6d5884d0159fa5142a4ab21fcca17f
+FilthyCasualVehiclesInput.dll 0dd08f6b129d0692c66d806755c7ce3b9f64c8021408a7160099d2751dbd7899
+.fc-combined-release f04ca3c397cbcafcbe7e62489ce2b50526af3f11c2381172324ff5aa909f6610
+
+New addon export unsigned __cdecl FC_ButtercupCommand(unsigned request)
+uses a single 32-bit argument and a 32-bit return. Zero reads the public
+state. One requests a transition and two permits the existing sandbox
+override. Writes require the game thread. The WORLD row resolves the
+export by name. No new game offsets or changes to the host ABI. The h4
+gate, existing pose publication and ground contact adapters are unchanged.
+Rechecked 56 pairs and 34,236 reachable instructions with identical
+return cleanup. The Archery provider wins over the base core in Core Plus.
+The installed override and both vehicle files matched the private simulator
+files. The updater passed 750 base files, 26 active Core Plus mods, 229
+race files and release manifest readback. Eighteen save, settings and
+list files across the two target profiles had identical SHA-256 values
+before and after installation.
+
+The original Fawkes, Lily and Dog/God references were staged as teammates
+in a private profile. Fawkes and the player both used live ammunition
+while driving. Participants stayed friendly after dismount. A separate
+hostile generic actor had temporary teammate status only after the
+challenge. Its release effect preserved health. A fresh process recovered
+a stored horse without another purchase. Another fresh process detached
+a saved wild rider, cleared the teammate flag and restraint and restored
+hostility. Gameplay assertions completed before the existing exit fault.
+No physical headset, organic quest recruitment or multiplayer acceptance.
+
+Earlier Fawkes shoulder percussion pair, superseded by the files above
+FilthyCasualVehicles.dll c74a8f697b55071f3ec620df9a955243d349efb44337dce0f348c8c78218066b
+FilthyCasualVehiclesInput.dll 8810c7d7692e92fda9c8522d1aed3fb5436c010a867d00193c31b30c1f87a1f5
+The private simulator and 750-file local slot have the same pair. No
+additional game address, hook, register contract or change to host memory
+layout. The existing h4 finalizer supplies the current hands, carrier and
+Bip01 Head. A positive teammate result and the Capital shoulder seat at
+mount gate percussion. The glove crosses the animated upper head surface
+in game units. Downward controller speed comes from the tracking-space
+grip in metres, via the existing adapter. Reset on loss of ownership.
+The new addon export unsigned __cdecl FC_TakeBongoPulse(int hand) takes
+left 0 or right 1. The vehicle input layer polls it after xrSyncActions,
+maps subaction paths by name and uses xrApplyHapticFeedback for 35 ms.
+A zero result requests no pulse. Each pending amplitude is consumed once,
+expires after 100 ms, and clears on release of the ride. The existing
+bilateral challenge signal is independent. XAudio2 uses synthesized PCM.
+The isolated third-person take matched 36 contact events, drum sounds and
+same-hand pulses. The rider view matched 31 more notes and pulses,
+including the six strokes while gripping with the other hand.
+At a 78 degree downward view the released tracked wrist can
+require up to 30 game units of correction at sprint onset. The h4
+shoulder rig allows an extended solve within the arm and clavicle
+reach. A pre-contact miss above 6 units invalidates the stroke. During
+the sprint check 522 hand samples stayed within 1.62 units. The simulator cannot
+validate physical sensation.
+
+Earlier Fawkes shoulder ride, x86 Vehicles on the 1.3h4 image above
+FilthyCasualVehicles.dll 03a506404012a24f7b5224febd752515a0f1b401026ec22d587c7a76ce87d718
+FilthyCasualVehiclesInput.dll 364a16690a6dfcc2b3c3f993474116047ea48e1b62d81b3e0e2d99c3e04b3e1c
+No new host entry points. The verified cdecl pose publication at 311220
+uses the existing stack Vec join at 311C17 and the two-argument cdecl
+finalizer at 316600 (call at 312F64, caller cleans 8). The existing
+one-argument cdecl unpin at 309CC0 releases only rider joints before
+the shoulder solve, including each toe. SMSpineBreakerDC selects the
+Capital shoulder fit. The private TTW 3.4 fixture resolves 0602D9CF
+(MQ08FawkesRef, base 0003D34E) through Fallout3.esm.
+The native attached byte is conditional on h4. The store clearing
+manager+E4D at 31192A requires a native transition. The world point
+converter at 5FE940 (thiscall, ret 8) skips walking height with that
+byte set. Release the borrowed flag on the same manager before the
+next native pose or on invalidation. Preserve a preexisting native
+attachment. Repeated mount, turn, run and exit showed a level input
+104.42 to 104.43 units above the filtered floor on foot. This was an
+isolated diagnostic run. No diagnostic reader ships with the build.
+Race selection, wardrobe and age changes use the existing game-thread
+xNVSE dispatch. Horizontal changes use native menu key taps and verify
+real list focus via JIP. No new executable offset for the menu.
+For fitted player armor, biped_model_adapter.hpp requires the exact
+FalloutNV.exe digest above and an already-validated 1.3h2 or 1.3h4
+inventory adapter. No new executable entry point. The xNVSE Scripts
+call is the existing cdecl variadic function, returning a type 2 form.
+The xNVSE and JIP GameForms.h definitions agree for ARMO and ARMA.
+The biped starts at +70, mask +74 and the two worn models +7C/+9C.
+Only the two inline texture list heads at +94/+B4 are temporarily
+cleared during the synchronous player refit. A finally block restores
+the same pointers even when the call fails. No traversal or deallocation.
+The game still owns the world mesh, attachment list and texture records.
+tests/biped-model-test.cpp checks both item types, all three equipment
+slots, rejected masks, the return value and the entire restored prefix.
+The Live-Stim circle uses stim_grab_adapter.hpp on h2 / h4 only.
+Verified both PE32 images by the build_adapter.hpp SHA-256 checks.
+Capstone sees the same accepted-radius jump, EDI player push, ESI grip
+latch, single cdecl int count(PlayerCharacter*) call and four-byte caller
+cleanup. The original helper has ordinary ret at both exits. The adapter
+checks the relocated latch and the branch, call and return instructions
+again before changing only the local call target. It leaves the count
+helper and global inventory alone. Organic grabs tail-call that helper.
+On entry to a robot body, the existing cancelStim routine can stow an
+already-held injector on either side. The ordinary selector still only
+clears the right. The verified ttr_gameplay_adapter.hpp[29] entry uses
+the same cdecl (player, reason) signature on both 1.3 revisions.
+For a committed robot the shim queues the hand and returns zero to keep
+the original syringe out of the hand. All inventory, attachment and HP
+work runs later on the game thread. The original grip and location checks
+still apply. Runtime QA on h4 used no Stimpaks and observed both left and
+right neck grabs, contact, withdrawal and two distinct haptic requests.
+The receiving hand's final pulse was 115 ms at 235/255 and the other
+hand's pulse was 65 ms at 170/255, reversed on the left-handed run.
+These checks do not establish physical-headset acceptance.
+
+2026-12-20 | Optional playable races on TTWVR 1.3h2
+FalloutNV.exe 518c87f58a6c4d9826e9ef8fbb7f4213882fa70822675610d45aea2464502a57
+TTWVR.dll f8d6f2f7be58e604b3332c232acc2d031201dec7a38b6f5466e4bc4f050dcc08
+The field controller uses its existing 1.3 host gate. No original-game
+offset, calling convention or detour changed for playable races. The new
+game-thread scripts run through the existing xNVSE wrappers. Missing ESP
+or missing race and perk records leave the optional controller inactive.
+Resolve all form IDs by mod name at runtime, including child forms.
+
+TTW 3.4 English menu 1036. Page 1 uses the native row labels and the JIP
+sibling order. The returning portrait refresh checks a private tile marker
+and the Age slider range before sending the unchanged integer value through
+the stock arrow handler. No fixed list index is used to select a race.
+Checked both character editors, the simulated full and on-arm Gear routes,
+linked youth forms and return to human on the private 1.3h2 simulator.
+The paired first-person samples and final right-eye footage are simulator
+observations. Physical headset acceptance is outstanding.
+
+2026-12-20 | Optional Coyote Run archery checkpoint
+FalloutNV.exe 518c87f58a6c4d9826e9ef8fbb7f4213882fa70822675610d45aea2464502a57
+TTWVR.dll 8b2cf6a7136ba26999d3de9231f409bf269b7e205d50898417d13b06c0cfc681
+ShowOffNVSE.dll 37cb22c5288fedd0d57196c8c2f6bbaba5a1dafd9ce58f14dac9410dbee7ef3e
+archery/adapter.hpp is gated on these builds and the active call chain.
+The ShowOff OnPreProjectileCreate signature (Demorome/ShowOff-NVSE,
+f45d069d5357968f01246d87bbdcdee4b030dc90) matched the live x86 caller
+and TTWVR's original constructor call. Sixteen cdecl slots, 64 bytes of
+caller cleanup. No new hook. Only add-on arrows and bolts use this path.
+Simulator only. Cold reload reached all four lanes with TestKit off.
+Stopped before the remaining cold checks at user request.
+
+2026-12-20 | TTWVR 1.3 private headset playtest
+FalloutNV.exe x86 SHA-256 518C87F58A6C4D9826E9EF8FBB7F4213882FA70822675610D45AEA2464502A57
+TTWVR.dll x86 SHA-256 8B2CF6A7136BA26999D3DE9231F409BF269B7E205D50898417D13B06C0CFC681
+TTWVR distribution SHA-256 14D3449EBC8E02E5DA3736F988B1E573902456981B0206E717CF1FD4727A6A31
+PE machine 014C timestamp 6B274554 SizeOfImage 02207000. Native protocol 13 build 7C145C98.
+Filthy-Casuals-TTR-1.3-Playtest.zip SHA-256 DE2EF2ABE922039C37098D3B4575D1576761AF9DB65657BB76472ED888CFDC6F
+The host digest selects the release-build adapter. Unknown images remain disabled.
+The x86 native tab sites in eyebot/native_tab_layout.hpp were checked against
+the optimized release. Paint, category and dispatch use cdecl caller cleanup
+of 20, 8 and 24 bytes. Both inlined visibility calls push false and the category
+and clean up 8 bytes. The final visibility block preserves TEST AL,AL. The
+on-arm bridge restores the displaced direction LEA and resumes the native path
+or joins the haptic branch. The live slot entered both Quick pages by grip.
+The other per-host call guards and data layouts are recorded in build_adapter.hpp,
+ttr_gameplay_adapter.hpp, finger_adapter.hpp, ttr_rt_layout.hpp and the pool,
+simulator and vehicle adapter headers. Both known composite shader fixtures
+were exercised on D3D9. GPU fixture results do not certify a physical headset.
+The exact 12 loaded module digests and the installed manifest are in
+outputs/Headset-Smoke-1.3.json. See docs/STATUS.md for gameplay limits.
+
+2026-12-20 | TTWVR 1.2 local playtest
+FalloutNV.exe x86 SHA-256 518C87F58A6C4D9826E9EF8FBB7F4213882FA70822675610D45AEA2464502A57
+TTWVR.dll x86 SHA-256 31625212D1D9E9A70F427D18435BDC1CF38B7F7C6C5079795F9B21B3FDFC6950
+FilthyCasualNativeSettings.dll x86 SHA-256 40FC332C5FA94196B054D2F972DBD941D464A675A238B7480C3629E7E6DB1B9F
+FilthyCasualVehicles.dll x86 SHA-256 1FE4EBB7005A08FDFE4986B82E0BF58F0A65E391A0C5F9CF32DF74288E7F25E2
+SeatedControls.dll x86 SHA-256 92EE3DBA558FB449FAA1A7214DA15A7A5760682D3192DFDE7FFFD374F6474B3C
+FilthyCasualVehiclesInput.dll x86 SHA-256 9357EACEA9BD0E608D5DE18279704F94DB0E23D98629905A1C579FC1E512C01D
+Filthy City Plans.esp SHA-256 33A340D350487DED998CD34B8C77B1E50B107720EB285446D69D3389D9672EDF
+NVSE/user_defined_functions/FilthyCasual/City/Blueprints.txt SHA-256 68813BA396AF8FED8C9880331399C22E3E4DBD336F6A93A2581E4F420EC0FB6C
+FCTheWaste.esp SHA-256 DC4CF659C2453E9FBB25E61503BD1E9214D9A00CE8B3AFE54F5FDE67AC1F9958
+bvr_xrsim32.dll SHA-256 1BAD53B232DE1447B5E10DB56430DA6DC98B8C9040FAA60FD0F4043E77D8A6E5
+
+The volume selector uses the existing NVSE script interface. Its capability
+check requires the City Plans volume global and the matching script. The
+road plugin uses standard master and script references. The simulator and
+headset launcher verify the x86 host before staging. No new retail entry
+point is needed for the expansion or the recipe index. Physical acceptance
+requires a separate test.
+
+2026-12-19 | TTWVR 1.2 selector, native drink handoff and reader pose
+FalloutNV.exe x86 SHA-256 518C87F58A6C4D9826E9EF8FBB7F4213882FA70822675610D45AEA2464502A57
+TTWVR.dll x86 SHA-256 31625212D1D9E9A70F427D18435BDC1CF38B7F7C6C5079795F9B21B3FDFC6950
+SeatedControls.dll x86 SHA-256 99A87BD17C379CA72BA98E44C4372D66DA3009683532ECFB4FA809306BC34F76
+
+WheelMarkers now defaults to 0. No touch geometry or input mapping changed.
+No new game calls. The cdecl required-reference pickup at RVA 204330
+jumps to 3EDFD0 with its four stack arguments (player, head, right, ref).
+The existing manager thunk at 17102 goes to 89A4A0 (no arguments).
+The grip getter at 8A0240 takes ECX plus four arguments and returns with
+ret 10h. Checked the on-disk x86 image and relocated runtime operands.
+The 1.2 inventory adapter requires the exact host digest before use.
+
+Pickup stores a grip-local translation at 182D86C (+4/+8 for Y/Z).
+The pickup adjustment writes that vector again at 3F0767/86/9A.
+The pose consumer at 69CEF3 combines it with the grip axes, then
+uses body rotation 182D570 and the model pivot at 182D88C / 182C9C4.
+Read-only observations confirmed the second displacement when a correctly
+placed empty was picked up. A zero scene error at SetPosEx was insufficient.
+The 1.2 handoff uses JIP SetAngularVelocityEx and SetLinearVelocity on the
+unheld replacement. The full bottle uses its native grip target when that
+matches its displayed position within 0.7 units. Otherwise it uses the
+visible position. After the successful native pickup, held_pose_adapter
+checks the active primary right-hand reference, flags, relocated instructions,
+rotation and distance. It corrects only that translation once, using the new
+body's own pivot. A mismatch leaves the native grab alone. No recurring pose
+writes, collision override, new save data or copied rigid body.
+
+Reader uses the existing native_pose_dispatch callback on the verified 1.2
+host. The no-argument x86 call at RVA 267CED jumps via 24BE0 to 4B1640.
+Verified the caller, prologue, flag load at 4B1C0E and plain ret at 4B4B59.
+No new offset, patch site or calling convention. A first draw with tutorials
+off subscribes to the shared callback. The game-loop fallback is used only
+if subscription fails. The finished pose is checked against the finger
+probes of both hands and the moving page. The correction can tilt the book
+up to 0.16 radians around its grip. It does not move the player's hands.
+
+On this build the reader-view case passed 22 checks with 299 distinct
+stereo samples. The last page sample recorded 991 completed pose callbacks,
+82 during turns, zero missing hands and zero residual contacts. The separate
+reader-paper case passed 29 checks. Both processes faulted at shutdown.
+The installed slot (PID 54064) loaded all ten expected add-on DLLs plus
+the host and simulator. Quick and both three-page wheels were usable with
+markers off. The save pair was unchanged and the pause-menu quit was clean.
+See outputs/Headset-QA.md for additional results and shutdown failures.
+No physical-headset or installer acceptance.
+
 2026-12-17 | Saloon Nine private TTR 1.2 overlay (rebuilt & repackaged)
 FalloutNV.exe x86 SHA-256 518C87F58A6C4D9826E9EF8FBB7F4213882FA70822675610D45AEA2464502A57
 TTWVR.dll x86 SHA-256 31625212D1D9E9A70F427D18435BDC1CF38B7F7C6C5079795F9B21B3FDFC6950
@@ -866,3 +1110,28 @@ with build.cmd has SHA-256
   caches UVs until lamp_shadow_renderer::clearScene().
 - SeatedControls.dll SHA-256 0BC0901983DF16C760D8A3B3E7271D337F9713C2A2B4B0A82CE01B89092F20D1.
   outputs/Filthy-Flashlight-TTR-1.2.zip SHA-256 EB4CD4DD10E20146A6769850DBC2B0C7F6CBC6BA35D3B9C892BF6D7C7164821B.
+
+2026-12-22 TTWVR 1.3.1 adapters (FNV 1.4.0.525)
+- TTWVR.dll SHA-256 08D04824C55BE265F0CC062180D0E3121E2D312826588B35711B3C58DEFF7908.
+  Every 1.3.1 table is selected by this digest only. Other builds are refused.
+- Addresses: ttr_rt_layout.hpp (v131), ttr_gameplay_adapter.hpp,
+  held_pose_adapter.hpp, finger_adapter.hpp, eyebot/native_tab_layout.hpp and
+  eyebot/filthy_native_tabs.hpp. tests/check-ttr13-abi.py compares the entry
+  points and operands with the DLL: 55 entries, 33876 instructions.
+- 1.3.1 replaces two FNV functions with a single E9 jump into TTWVR.dll:
+  4F0180 (quaternion) and A50F60 (spline). The seated animation guard used to
+  require the retail bytes, refused, and left a rider's legs walking. It now
+  accepts the retail bytes or one E9 whose target lies inside TTWVR.dll.
+- 1.3.1 scales the eye line and hand reach from player.SetScale itself. The
+  full mutant size therefore sets the scale (1.2) and adds no view offset.
+- The ps_2_0 composite fallback stays in EBP instead of being reloaded from ESI.
+- 1.3.1 culls nodes named like a hat, helmet, mask or glasses. Only the
+  simulator's detached recording camera restores them.
+- Verified in the simulator so far: rider pose on a bighorner (robot body),
+  mutant scale, eye and reach. Not a physical headset result. Checks still
+  open are listed in docs/STATUS.md.
+- FNV landing sound 0x8391B0 calls TESObjectCELL::IsInterior (0x425FD0,
+  thiscall, no arguments, AL result) at 0x83930F with a null cell while the
+  player leaves a worldspace. vehicle-vr/landing_guard.hpp replaces only that
+  call, after checking its bytes, and answers "interior" for a null cell.
+  Any other bytes leave the game untouched and log the refusal.

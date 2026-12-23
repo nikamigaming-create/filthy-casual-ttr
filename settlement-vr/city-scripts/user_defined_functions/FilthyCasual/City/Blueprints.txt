@@ -1,0 +1,54 @@
+int fcAction
+int fcCategory
+int fcPage
+int fcIndex
+int fcStart
+int fcEnd
+int fcTotal
+ref fcList
+ref fcFirst
+ref fcLast
+begin function {fcAction, fcCategory, fcPage}
+  SetFunctionValue -1
+  if FCCityPlansEnabled == 0
+    return
+  endif
+  if fcAction == 0
+    SetFunctionValue FCCityVolume
+    return
+  endif
+  if fcAction == 4
+    set FCCityVolume to 0
+    SetFunctionValue 0
+    return
+  endif
+  if fcCategory < 0 || fcCategory >= 16
+    return
+  endif
+  let fcIndex := GetModIndex "Filthy City Plans.esp"
+  let fcList := BuildRef fcIndex (2320 + fcCategory)
+  if eval !fcList || !(IsFormValid fcList)
+    return
+  endif
+  let fcTotal := ListGetCount fcList
+  if fcAction == 1
+    SetFunctionValue fcTotal
+    return
+  endif
+  let fcStart := (fcPage - 1) * 128
+  if fcPage < 1 || fcPage > 255 || fcStart >= fcTotal
+    return
+  endif
+  if fcAction == 2
+    let fcEnd := fcStart + 127
+    if fcEnd >= fcTotal
+      let fcEnd := fcTotal - 1
+    endif
+    let fcFirst := ListGetNthForm fcList fcStart
+    let fcLast := ListGetNthForm fcList fcEnd
+    SetFunctionValue (sv_Construct "%n|%n" fcFirst fcLast)
+  elseif fcAction == 3
+    let FCCityVolume := fcCategory * 256 + fcPage
+    SetFunctionValue FCCityVolume
+  endif
+end

@@ -1,4 +1,58 @@
-## December 15 | Private headset candidate
+## TTWVR 1.3.1 | Core Plus ride checks
+
+Use the **FC Private Playtest** runner from the repository root. Each
+gameplay suite uses the local x86 simulator. It verifies the Core Plus
+plugin order and keeps the optional road expansion off. The commands
+below require no movie recording.
+
+```powershell
+.\build.cmd
+.\build.cmd archery dlls
+.\build.cmd easy-pete
+.\vehicle-vr\build.cmd
+.\pool-vr\build.cmd
+.\eyebot\build.cmd
+.\enclave-vr\build.cmd
+.\settlement-vr\build.cmd
+.\tests\run-race-regression.ps1 -Suite fast
+.\tests\run-race-regression.ps1 -Suite access -Looks 4,17,18,3
+.\tests\run-race-regression.ps1 -Suite pocket-restart
+.\tests\run-race-regression.ps1 -Suite vendor
+.\tests\run-race-regression.ps1 -Suite mutant
+.\tests\run-race-regression.ps1 -Suite companions
+.\tests\run-race-regression.ps1 -Suite ride-restart
+.\tests\run-race-regression.ps1 -Suite feature -Feature bottle-handoff -Looks 3
+```
+
+Build every plugin before an install. They share headers, so a plugin left
+from an earlier build can miss a fix. Then close the game and Mod Organizer
+and refresh the installed profiles. Saves and settings are not touched.
+**--keep-road** leaves the installed road files of The Waste alone.
+
+```powershell
+$env:FC_TTR_VERSION='1.3'; $env:FC_TTR_REVISION='1.3.1'
+python -B tools/play_everything.py --with-waste --keep-road --update-races
+```
+
+**access** opens the editor from the wrist and full device, checks the
+Glowing Ghoul, Vault Mutant, Nightkin Scout and Protectron, and returns
+to human after each. It verifies the committed perk, stats and glove.
+
+**pocket-restart** includes the **buttercup** exercise. It tests repeated
+requests, both collapse paths, cancel, part counts and reference identity.
+**vendor** uses native A, checks the dialogue target, independent combat,
+controller pulses and dismount. **mutant** checks a native notice during
+the full bucking challenge with detection and combat enabled. During
+the fight it reports the active target, weapon, rounds and enemy health.
+The mutant must earn kill credit within 20 seconds. Release must preserve
+health, clear the temporary ally flag and restore hostility.
+**companions** stages Lily and Dog/God. **ride-restart** saves while
+an injector is engaged and checks the actor and rider in a fresh process.
+The host can still fail during shutdown. Read the last successful gameplay
+assertion and the separate process result. Never count an exit failure
+as a clean run.
+
+## December 19 | Private headset candidate
 
 Follow [the test card](HEADSET-CANDIDATE.md) for personal testing. Use an independent save. Keep each process exit separate from the in-game result.
 
@@ -14,25 +68,34 @@ python -B tools/reader_paper.py
 python -B tools/wheel_markers.py
 python -B tests/check-standalone.py
 python -B tests/check-stereo-window.py
+python -B tests/check-peer-positions.py
 python -B tests/headset-report-check.py
 python -B tests/headset-handoff-check.py
 python -B tests/filthy-gates.py --inspect
 python -B tests/filthy-candidate.py
 $native = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'My Games/FalloutNV'
-python -u tests/filthy-candidate.py --run --native $native --only field comfort parity wheel-view pages-view markers-off rim-view road-view
+python -u tests/filthy-candidate.py --run --native $native --only field comfort movement save-restart parity wheel-view pages-view pages-daylight markers-on items bottle-view automatic wrist-tour rim-view road-view
 ```
 
-The last command uses the marked private profile and stages the development DLLs, menu, paired reader and two generated guide files. The impact test also stages the glass texture sets. Omit `--only` and all following group names to run the default suite. The launcher has priority between cases. If it requests the slot, the batch stops before another launch. A batch stopped for a handoff returns 2. Never run fixture generation against the headset slot.
+The last command uses the marked private profile and stages the development DLLs, menu, paired reader and two generated guide files. The wheel tests expect plain items by default. Only markers-on requests the slot decorations. The impact test also stages the glass texture sets. Omit `--only` and all following group names to run the default suite. The launcher has priority between cases. If it requests the slot, the batch stops before another launch. A batch stopped for a handoff returns 2. Never run fixture generation against the headset slot.
 
 For an existing headset slot run `python -B tools/headset_candidate.py --refresh` when everything is closed. Use `--stage` only to create a new slot. Then run `python -B tests/headset-candidate-check.py`. Refresh verifies the installed files and uses an explicit list of changes. It can add the guide mesh and texture together and refuses existing unrelated files. Profile settings, user layouts and saves stay outside the update.
 
-For a combined simulator check use `python -u tests/private-playtest.py $native --headset-smoke --qa-only --review`. Check the loaded module paths, plugins, reader, Quick rows, Aid gesture, both paging directions and return to gameplay. Review both eyes in the temporary Quick and Aid sheets in `work/private-playtest`, then retire those sheets and the empty session directory before any further launch. This test compares both stocked save files by hash. It uses the checkout's simulator instead of starting Virtual Desktop. Run `python -B tools/headset_report.py` to regenerate [the local results](../outputs/Headset-QA.md).
+For a combined simulator check use `python -u tests/private-playtest.py $native --headset-smoke --qa-only --review`. Check the loaded module paths, plugins, reader, Quick rows, both wheel gestures, both paging directions, return to gameplay and pause-menu exit. Review both eyes in the temporary Quick, Aid and Weapons sheets in `work/private-playtest`, then retire those sheets and the empty session directory before any further launch. This test compares both stocked save files by hash. It uses the checkout's simulator instead of starting Virtual Desktop. Run `python -B tools/headset_report.py` to regenerate [the local results](../outputs/Headset-QA.md).
 
 `outputs/Candidate-Runs.json` keeps the latest run per group. Compare the build hashes, arguments and start time before combining results. Each `completed` value precedes shutdown. A process failure, forced termination, missing assertion or incomplete run fails that group. The optional `quit-control` and `quit-candidate` checks load no character. They verify the VR host is loaded and the core is present only in the candidate run. The default `quit-pause` and `quit-main` checks exercise native exit menus after loading.
+
+The `movement` group measures character positions in the exterior, heading, jump height, sneak state and action points. The `comfort` group measures the XR values delivered to the game. The `save-restart` group changes a cap count on the private copy in memory and writes a new temporary pair. It checks that both files settle before pause-menu exit, reloads them in another process and checks inventory, cell and Aid cancellation. It also verifies the original pair. A bad shutdown still fails the overall group. Repeated checks carry compact attempt counts while the files, options and eye size match.
+
+Set `$env:FC_REVIEW_SHEETS = "1"` for a run that needs visual inspection. Check the current attempt and timestamp before reviewing any images in `work/eye-review`. These are sampled pairs from the same final-eye stream. Compare `pages-view` in the saloon with `pages-daylight` outdoors at noon. Both use the stocked inventory. The bottle sheet shows the full drink tilted, the handoff and the empty tilted for each drink. The house, vault, guard and flight tests include two-second stereo checks. Buttercup and the mounted challenge sample the ride through the turn and stop. Retire the sheets after review. A screenshot cannot establish frame pacing.
 
 Use the composed stereo feed for simulator review. Historical video links below may have been retired. A local candidate pass gives no installer or physical-headset acceptance.
 
 ## Vault-Tec QA
+
+For the current headset build, with permission to advertise a temporary password-protected session, run `python -u tests/run-pair.py "$native" --match-headset --vault=coop`. Other modes include `pool`, `truck`, `crew`, `horse`, `plane`, `tdm` and `ffa`. Verify the resulting `outputs/Candidate-Pair-coop.json` or corresponding mode with `tests/verify_vault.py`. An attempt that stops before disconnect replaces its previous result with an incomplete record.
+
+The paired state checks use a compact 774 × 828 recommendation per eye to fit two engines on this PC. For an exterior travel failure, `--start-outside` tests the same vehicle after moving both clients outside before connection. Keep that result separate from travel while connected. The private multiplayer pool fixture adds temporary synchronization scripts absent from the normal profile. Its two-turn test requires live cue contact from each client, visible movement on the observing peer and the same settled rack in both games after each shot.
 
 Use python tests/verify_vault.py --gameplay-only outputs/Gameplay-pool.json to review a captured exchange including starting racks, guest movement, matching loaded modules and native disconnect. The default check additionally requires clean exits. Gameplay recordings and full session passes have separate output names. Use --vault=truck for the two-game host-only vehicle fixture. Keep the installed dependencies unchanged.
 

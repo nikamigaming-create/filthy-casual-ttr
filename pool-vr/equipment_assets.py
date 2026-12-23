@@ -518,7 +518,7 @@ def build(game_data, upstream, output):
                        shelf_top-assets["Chalk.nif"]["bounds"][0][2]+.08]
         place(0x911+i, 0x802, "chalk", table_local(chalk_world))
         placements[-1]["migrate_from_world"] = old_world([-90.+8*i,-63.,32.])
-    place(0x914, 0x804, "case", (-75., 112., -14.4))
+    # Keep the floor around the pool table completely clear (no floor toolbox/case clutter).
     place(0x915, 0x805, "return_tray", table_local(tray_world),
           (0.,0.,90.-math.degrees(yaw)))
     place(0x920, 0x810, "ball", (-55., 0., 27.566667))

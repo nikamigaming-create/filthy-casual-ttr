@@ -15,6 +15,7 @@ FC_VehicleHandContact
  FC_VehicleTutorialFrame
 
 FC_RidePulse
+FC_TakeBongoPulse
 
 FC_SeatContext
 
@@ -22,3 +23,4 @@ FC_SeatContext
 
 FC_CabinSeat
 FC_PassengerSeatsReady
+FC_ButtercupCommand

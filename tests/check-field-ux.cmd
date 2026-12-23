@@ -1,7 +1,7 @@
 @echo off
 setlocal
 cd /d "%~dp0.."
-call msvc32.cmd
+call .\msvc32.cmd
 if errorlevel 1 exit /b 1
 if not exist build\showcase mkdir build\showcase
 for %%T in (field-menu-unit settings-navigation heavy-throws-unit) do (

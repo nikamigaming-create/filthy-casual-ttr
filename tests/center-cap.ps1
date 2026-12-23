@@ -8,12 +8,14 @@ Park-Hands
 $script:useTrackingSlots=$privateQA
 function Open-CapWheel([string]$side){
  if(!$privateQA){Send-XR "click $side press 180";return}
- $hold=if($side -eq 'l'){'r'}else{'l'}
- Send-XR "thumbrest $hold on";Start-Sleep -Milliseconds 180
- Send-XR "thumbrest $side on";Start-Sleep -Milliseconds 90
- Send-XR "thumbrest $side off";Start-Sleep -Milliseconds 110
- Send-XR "thumbrest $side on";Start-Sleep -Milliseconds 150
- Send-XR @("thumbrest $side off","thumbrest $hold off")
+ Send-WheelGesture $side
+ $expected=if($side -eq 'l'){0}else{1}
+ for($poll=0;$poll -lt 6;$poll++){
+  $wheel=Get-Addon
+  if($wheel.openHand -eq $expected -and @($wheel.previews|Where-Object slot -eq 6).Count -eq 1){return}
+  Start-Sleep -Milliseconds 80
+ }
+ throw "Thumbrest gesture did not open the $side wheel with its cap (openHand=$($wheel.openHand))"
 }
 Open-CapWheel r
 Start-Sleep -Milliseconds 350
@@ -63,11 +65,15 @@ Assert-Equal (Get-Native "player.GetItemCount $aid") $count 'Center cap returns 
 Park-Hands
 Open-CapWheel l
 Start-Sleep -Milliseconds 350
-$a=Get-Addon
-$dx=$a.previews[1].center[0]-$a.previews[0].center[0];$dy=$a.previews[1].center[1]-$a.previews[0].center[1]
-$length=[Math]::Sqrt($dx*$dx+$dy*$dy);$right=@(($dx/$length),($dy/$length))
+$right=@()
+if(!$privateQA){
+ $a=Get-Addon
+ $dx=$a.previews[1].center[0]-$a.previews[0].center[0];$dy=$a.previews[1].center[1]-$a.previews[0].center[1]
+ $length=[Math]::Sqrt($dx*$dx+$dy*$dy);$right=@(($dx/$length),($dy/$length))
+}
 Send-XR @('btn a press 180')
 Start-Sleep -Milliseconds 350
+if($privateQA){Assert-Equal (Get-Addon).wheelPage 1 'A advances Aid to the second page'}
 Assert-Equal (@((Get-Addon).previews | Where-Object slot -eq 6).Count) 1 'Center cap persists on second page'
 $stimSlot=0
 if($privateQA){

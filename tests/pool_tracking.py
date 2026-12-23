@@ -8,7 +8,7 @@ root=Path(__file__).resolve().parents[1]
 
 class RetryAddress(Exception):pass
 
-def prepare_stroke(match, state, core, xr, ttr, practice, marathon, rally, attempt, print=print, paired=False, easy_release=False):
+def prepare_stroke(match, state, core, xr, ttr, practice, marathon, rally, attempt, print=print, paired=False, easy_release=False, aim_pack=False):
     import numpy as np
     def geometry():
         eq=state('pool-equipment.json')
@@ -66,6 +66,15 @@ def prepare_stroke(match, state, core, xr, ttr, practice, marathon, rally, attem
         options=sorted((r for r in rails if r[0]<=70),key=lambda r:abs(r[0]-46))
         distance,world_axis,dim,sign=options[(attempt-1)%len(options)]
         direction=np.eye(2)[dim]*sign
+    if aim_pack:
+        # Keep the reachable rail, but turn the few degrees that put the white into the pack.
+        target=match['balls'][int(match.get('lowest') or 1)]
+        delta=(np.array(target[:2])-match['balls'][0][:2])*[1,-1]
+        course=delta/np.linalg.norm(delta)
+        if course@direction>.96:
+            direction=course
+            world_axis=direction@table[:2]
+        print('Pack',target[:2],course.tolist(),float(course@direction))
     axis=world_axis.tolist()
     sys.path.insert(0,str(root/'pool-vr'))
     import stroke_path as sunny
@@ -120,10 +129,10 @@ def prepare_stroke(match, state, core, xr, ttr, practice, marathon, rally, attem
     rear=np.array(white['tracking'])-(.12+length)*v
     # Start with the NPC's placement. Slide the bridge back along the
     # shaft for a longer reach, keeping room for the full stroke.
-    pull=28.8/70
-    if not paired:
-        depth=np.dot(np.subtract(white['tracking'],state()['head']['pos']),v)
-        pull=max(pull,min(length-.54,depth-.46))
+    # The guest's rail and the host's rail can be equally far from the ball.
+    # Keep both bridges reachable without changing the contact or arm gates.
+    depth=np.dot(np.subtract(white['tracking'],state()['head']['pos']),v)
+    pull=max(28.8/70,min(length-.54,depth-.46))
     bridge=np.array(white['tracking'])-pull*v
     print('Measured sockets',rear,bridge,'cue',length,'white',white['tracking'],'head',state()['head']['pos'])
     for step in range(24):

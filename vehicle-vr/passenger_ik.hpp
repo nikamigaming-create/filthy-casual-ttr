@@ -25,7 +25,7 @@ inline void solve(void* a,void* b,void* c,Vec goal,Vec pole){
 // The live player has separate spine and pelvis branches. Pin both bases
 // after the animation pass. Preserve the HMD camera and reach back to the
 // hands that were published this frame, including wheel contacts.
-inline void rider(void* rig,const scene::Transform& frame,Vec target,bool saddle,unsigned vehicle){
+inline void rider(void* rig,const scene::Transform& frame,Vec target,bool saddle,unsigned vehicle,bool shoulders=false){
  auto pelvis=scene::find(rig,"Bip01 Pelvis"),spine=scene::find(rig,"Bip01 Spine");
  if(!pelvis||!spine||scene::parent(pelvis)!=scene::parent(spine))return;
  auto h=scene::world(pelvis),s=scene::world(spine);
@@ -39,7 +39,8 @@ inline void rider(void* rig,const scene::Transform& frame,Vec target,bool saddle
  if(!chain[1]||!chain[2])return;
  scene::Transform before[]={s,scene::world(chain[1]),scene::world(chain[2])};
  auto span=before[2].p-s.p;
- auto aim=before[2].p-joint;
+ // Keep the tracked lean independent of the carrier's animated seat travel.
+ auto aim=shoulders?span:before[2].p-joint;
  if(!(scene::distance(span,{})>3.f))return;
  auto swing=mounted_frame::identity();
  if(dot(unit(aim),unit(span))>.1f){
@@ -62,7 +63,8 @@ inline void rider(void* rig,const scene::Transform& frame,Vec target,bool saddle
   if(!scene::setWorld(chain[j],part))return;
  }
  for(int i=0;i<2;i++){
-  saddle_reach::apply(rig,i,palms[i],true,true);
+  // Shoulder riders receive the same-frame grip poses in endPublication.
+  if(!shoulders)saddle_reach::apply(rig,i,palms[i],true,true);
   if(saddle){
    auto thigh=scene::find(rig,i?"Bip01 R Thigh":"Bip01 L Thigh");
    auto calf=scene::find(rig,i?"Bip01 R Calf":"Bip01 L Calf");

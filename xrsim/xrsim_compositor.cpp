@@ -158,8 +158,9 @@ struct VideoHeader {
 static_assert(sizeof(VideoHeader)==64);
 HANDLE videoMap=nullptr;VideoHeader* videoView=nullptr;
 constexpr size_t videoCapacity=32*1024*1024;
-void publish_video(const EncodeJob& job,const SimSubmission& sub) {
-    const size_t bytes=size_t(job.width)*job.height*8;
+void publish_video(const D3D11_MAPPED_SUBRESOURCE (&pair)[2], uint32_t width, uint32_t height, const SimSubmission& sub, bool mono=false) {
+    const unsigned eyes=mono?1:2;
+    const size_t bytes=size_t(width)*height*4*eyes;
     if(bytes+sizeof(VideoHeader)>videoCapacity)return;
     if(!videoMap){
         wchar_t name[96];swprintf_s(name,L"Local\\TTWVR_Seated_FinalEyes_%lu",GetCurrentProcessId());
@@ -169,11 +170,14 @@ void publish_video(const EncodeJob& job,const SimSubmission& sub) {
     if(!videoView)return;
     InterlockedIncrement(&videoView->sequence); // odd: writing
     auto pixels=reinterpret_cast<uint8_t*>(videoView+1);
-    for(uint32_t y=0;y<job.height;y++)for(unsigned eye=0;eye<2;eye++)
-        memcpy(pixels+(size_t(y)*job.width*2+eye*job.width)*4,job.pixels[eye].data()+size_t(y)*job.width*4,job.width*4);
+    for(uint32_t y=0;y<height;y++)for(unsigned eye=0;eye<eyes;eye++){
+        const auto& from=pair[mono?1:eye];
+        const auto* row=static_cast<const uint8_t*>(from.pData)+size_t(y)*from.RowPitch;
+        memcpy(pixels+(size_t(y)*eyes+eye)*width*4,row,width*4);
+    }
     LARGE_INTEGER qpc,freq;QueryPerformanceCounter(&qpc);QueryPerformanceFrequency(&freq);
-    videoView->magic=0x53435631;videoView->version=2;videoView->width=job.width*2;videoView->height=job.height;
-    videoView->stride=job.width*8;videoView->pid=GetCurrentProcessId();videoView->frame=sub.frameIndex;
+    videoView->magic=0x53435631;videoView->version=2;videoView->width=width*eyes;videoView->pad=mono;videoView->height=height;
+    videoView->stride=width*4*eyes;videoView->pid=GetCurrentProcessId();videoView->frame=sub.frameIndex;
     uint32_t projectionViews=0;
     for(uint32_t i=0;i<sub.layerCount;i++)
         if(sub.layers[i].type==XR_TYPE_COMPOSITION_LAYER_PROJECTION)projectionViews+=sub.layers[i].viewCount;
@@ -548,7 +552,10 @@ void compose_eye(int eye, const SimSubmission& sub, std::vector<LayerStat>& stat
     Pose eyeOffset = pose_identity();
     eyeOffset.p.x = (eye == 0 ? -0.5f : 0.5f) * rig.ipdM;
     const Pose eyeWorld = pose_mul(rig.spectator ? rig.spectatorPose : sub.snap.headWorld, eyeOffset);
-    const Fov eyeFov = rig.fov[eye];
+    Fov eyeFov = rig.fov[eye];
+    // The app still sees its own lens. Only the recording is framed tighter.
+    const float filmH = g.filmTanH.load(), filmV = g.filmTanV.load();
+    if (filmH > 0 && filmV > 0) eyeFov = Fov{-atanf(filmH), atanf(filmH), atanf(filmV), -atanf(filmV)};
 
     const float clear[4] = {0.0f, 0.0f, 0.0f, 1.0f};
     g_ctx->ClearRenderTargetView(g_eyeRtv[eye], clear);
@@ -896,6 +903,7 @@ void compositor_on_end_frame(const SimSubmission& sub, bool capture) {
     // without a requested screenshot (TTWVR shares resources across devices).
     if (g_ctx) g_ctx->Flush();
     const bool video=g.videoCapture.load();
+    const bool mono=video&&!capture&&g.videoMono.load();
     const bool mirror=desktop_eye::due();
     if ((!capture&&!video&&!mirror) || !g_ready || g_disabled) return;
     if (!ensure_targets(g.captureWidth.load(), g.captureHeight.load())) {
@@ -908,7 +916,7 @@ void compositor_on_end_frame(const SimSubmission& sub, bool capture) {
     save_state(saved);
 
     std::vector<LayerStat> stats(sub.layerCount);
-    if(capture||video)compose_eye(0,sub,stats);
+    if(capture||(video&&!mono))compose_eye(0,sub,stats);
     compose_eye(1,sub,stats);
 
     restore_state(saved);
@@ -917,26 +925,47 @@ void compositor_on_end_frame(const SimSubmission& sub, bool capture) {
         XRSIM_LOG("Composed desktop preview stopped after a DXGI error");
     if(!capture&&!video)return;
 
-    // Readback happens inline, on a capture frame only. It stalls the pipeline
-    // for a few milliseconds, which is the right trade: a capture that
-    // corresponds exactly to the frame the agent asked for is worth more than a
-    // faster one that does not.
+    if(mono){
+        g_ctx->CopyResource(g_staging[1], g_eyeRt[1]);
+        D3D11_MAPPED_SUBRESOURCE one[2]{};
+        if (FAILED(g_ctx->Map(g_staging[1], 0, D3D11_MAP_READ, 0, &one[1]))) return;
+        publish_video(one, g_rtW, g_rtH, sub, true);
+        g_ctx->Unmap(g_staging[1], 0);
+        return;
+    }
+
+    // Queue both GPU copies before waiting on either eye. Keep both mappings
+    // from this submission alive through publication. A failed second map
+    // must never produce a partial stereo frame or advance its source ID.
+    for (int eye = 0; eye < 2; ++eye)
+        g_ctx->CopyResource(g_staging[eye], g_eyeRt[eye]);
+    D3D11_MAPPED_SUBRESOURCE pair[2]{};
+    if (FAILED(g_ctx->Map(g_staging[0], 0, D3D11_MAP_READ, 0, &pair[0]))) return;
+    if (FAILED(g_ctx->Map(g_staging[1], 0, D3D11_MAP_READ, 0, &pair[1]))) {
+        g_ctx->Unmap(g_staging[0], 0);
+        return;
+    }
+    // Only the still-image encoder needs its own packed buffers. Stream the
+    // common video-only case straight to the recorder's sequence lock.
+    if(video) publish_video(pair, g_rtW, g_rtH, sub);
+    if(!capture) {
+        for (int eye = 0; eye < 2; ++eye) g_ctx->Unmap(g_staging[eye], 0);
+        return;
+    }
     EncodeJob job;
     job.width = g_rtW;
     job.height = g_rtH;
     double meanLuma[2] = {0, 0}, nonBlack[2] = {0, 0};
 
     for (int eye = 0; eye < 2; ++eye) {
-        g_ctx->CopyResource(g_staging[eye], g_eyeRt[eye]);
-        D3D11_MAPPED_SUBRESOURCE m{};
-        if (FAILED(g_ctx->Map(g_staging[eye], 0, D3D11_MAP_READ, 0, &m))) return;
+        const auto& m = pair[eye];
         job.pixels[eye].resize(static_cast<size_t>(g_rtW) * g_rtH * 4);
         const auto* src = static_cast<const uint8_t*>(m.pData);
         uint64_t lumaSum = 0, nonBlackCount = 0;
         for (uint32_t y = 0; y < g_rtH; ++y) {
             const uint8_t* row = src + static_cast<size_t>(y) * m.RowPitch;
             memcpy(&job.pixels[eye][static_cast<size_t>(y) * g_rtW * 4], row, g_rtW * 4);
-            for (uint32_t x = 0; capture&&x < g_rtW; ++x) {
+            for (uint32_t x = 0; x < g_rtW; ++x) {
                 const uint32_t b = row[x * 4 + 0], gg = row[x * 4 + 1], rr = row[x * 4 + 2];
                 const uint32_t l = (rr * 77 + gg * 151 + b * 28) >> 8;
                 lumaSum += l;
@@ -949,8 +978,6 @@ void compositor_on_end_frame(const SimSubmission& sub, bool capture) {
         nonBlack[eye] = 100.0 * nonBlackCount / total;
     }
 
-    if(video)publish_video(job,sub);
-    if(!capture)return;
     char baseName[128];
     if (g.captureTag[0])
         sprintf_s(baseName, "%s", g.captureTag);

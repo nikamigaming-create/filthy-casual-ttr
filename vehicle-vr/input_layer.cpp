@@ -17,12 +17,19 @@ PFN_xrGetActionStateVector2f getVector=nullptr;PFN_xrSyncActions syncActions=nul
 std::mutex mutex; std::unordered_map<XrAction,std::string> names; std::unordered_map<XrSpace,int> spaces;
 uint64_t generation=0;
 PFN_xrApplyHapticFeedback applyHaptic=nullptr;XrAction rideHaptic=XR_NULL_HANDLE;XrPath hapticHands[2]{};unsigned seenRidePulse=0;
+int hand(XrPath p);
 void pulseRide(XrSession session){
  auto module=GetModuleHandleW(L"FilthyCasualVehicles.dll");auto read=module?reinterpret_cast<unsigned(__cdecl*)()>(GetProcAddress(module,"FC_RidePulse")):nullptr;
- if(!read)return;auto serial=read();if(serial==seenRidePulse)return;seenRidePulse=serial;
- if(!applyHaptic||!rideHaptic)return;
+ if(!read||!applyHaptic||!rideHaptic)return;
+ auto serial=read();bool challenge=serial!=seenRidePulse;seenRidePulse=serial;
+ auto take=reinterpret_cast<unsigned(__cdecl*)(int)>(GetProcAddress(module,"FC_TakeBongoPulse"));
+ unsigned taps[]={take?take(0):0u,take?take(1):0u};
+ if(!challenge&&!taps[0]&&!taps[1])return;
  for(auto path:hapticHands){if(!path)continue;XrHapticActionInfo info{XR_TYPE_HAPTIC_ACTION_INFO};info.action=rideHaptic;info.subactionPath=path;
-  XrHapticVibration pulse{XR_TYPE_HAPTIC_VIBRATION};pulse.amplitude=.32f;pulse.duration=150000000;pulse.frequency=XR_FREQUENCY_UNSPECIFIED;
+  int side=hand(path);unsigned strength=side>=0?taps[side]:0;
+  if(!challenge&&!strength)continue;
+  XrHapticVibration pulse{XR_TYPE_HAPTIC_VIBRATION};pulse.amplitude=challenge?.32f:strength/255.f;
+  pulse.duration=challenge?150000000:35000000;pulse.frequency=XR_FREQUENCY_UNSPECIFIED;
   applyHaptic(session,&info,reinterpret_cast<const XrHapticBaseHeader*>(&pulse));
  }
 }
@@ -43,7 +50,7 @@ XrResult XRAPI_CALL boolean(XrSession s,const XrActionStateGetInfo* i,XrActionSt
 XrResult XRAPI_CALL number(XrSession s,const XrActionStateGetInfo* i,XrActionStateFloat* o){auto r=getFloat(s,i,o);auto f=bridge();if(XR_SUCCEEDED(r)&&f){int h=hand(i->subactionPath);auto n=name(i->action);if(h>=0&&f(n.c_str(),h,o->isActive?9:1,o->isActive?o->currentState:0,0)){o->currentState=0;o->changedSinceLastSync=XR_FALSE;}}return r;}
 XrResult XRAPI_CALL vectorState(XrSession s,const XrActionStateGetInfo* i,XrActionStateVector2f* o){auto r=getVector(s,i,o);auto f=bridge();if(XR_SUCCEEDED(r)&&f){int h=hand(i->subactionPath);auto n=name(i->action);if(h>=0&&f(n.c_str(),h,o->isActive?10:2,o->isActive?o->currentState.x:0,o->isActive?o->currentState.y:0)){o->currentState={0,0};o->changedSinceLastSync=XR_FALSE;}}return r;}
 XrResult XRAPI_CALL sync(XrSession s,const XrActionsSyncInfo* i){auto r=syncActions(s,i);if(XR_SUCCEEDED(r)){std::lock_guard<std::mutex> l(mutex);++generation;}if(XR_SUCCEEDED(r))pulseRide(s);return r;}
-XrResult XRAPI_CALL eraseInstance(XrInstance i){auto r=destroyInstance(i);if(XR_SUCCEEDED(r)){std::lock_guard<std::mutex> l(mutex);names.clear();spaces.clear();samples[0].clear();samples[1].clear();instance=XR_NULL_HANDLE;generation=0;}return r;}
+XrResult XRAPI_CALL eraseInstance(XrInstance i){auto r=destroyInstance(i);if(XR_SUCCEEDED(r)){std::lock_guard<std::mutex> l(mutex);names.clear();spaces.clear();samples[0].clear();samples[1].clear();rideHaptic=XR_NULL_HANDLE;seenRidePulse=0;instance=XR_NULL_HANDLE;generation=0;}return r;}
 XrResult XRAPI_CALL gipa(XrInstance i,const char* n,PFN_xrVoidFunction* o){if(!n||!o)return XR_ERROR_VALIDATION_FAILURE;if(!strcmp(n,"xrGetInstanceProcAddr")){*o=(PFN_xrVoidFunction)gipa;return XR_SUCCESS;}if(!next)return XR_ERROR_INITIALIZATION_FAILED;auto r=next(i,n,o);if(XR_FAILED(r))return r;
 #define WRAP(nm,real,fn) if(!strcmp(n,nm)){real=reinterpret_cast<decltype(real)>(*o);*o=(PFN_xrVoidFunction)fn;}
 WRAP("xrCreateAction",createAction,action) WRAP("xrDestroyAction",destroyAction,eraseAction)

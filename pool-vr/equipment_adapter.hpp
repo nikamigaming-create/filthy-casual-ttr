@@ -48,10 +48,11 @@ inline bool initialize(){
  auto absolute=[&](unsigned at,unsigned target){return *reinterpret_cast<void**>(b+at)==b+target;};
  const unsigned char end[]={0xB0,1,0xC3,0x32,0xC0,0xC3};
  if(v120){
-  if(b[0x1FA800]!=0x80||b[0x1FA801]!=0x3D||!absolute(0x1FA802,0x182CA0D)||
-     b[0x1FA809]!=0x80||b[0x1FA80A]!=0x3D||!absolute(0x1FA80B,0x182CADC)||
-     !absolute(0x1FA813,0x182CAE4)||!absolute(0x1FA819,0x182D7E8)||
-     !absolute(0x1FA820,0x182CAE8)||!absolute(0x1FA826,0x182D7EC)||memcmp(b+0x1FA82C,end,sizeof end))return false;
+  const unsigned slots=ttr_field::is130()?ttr_field::revision(0x131E50u,0x131E50u,0x1333b0u):0x1FA800u;
+  if(b[slots+0x00]!=0x80||b[slots+0x01]!=0x3D||!absolute(slots+0x02,ttr_field::get().firstHeld)||
+     b[slots+0x09]!=0x80||b[slots+0x0A]!=0x3D||!absolute(slots+0x0B,ttr_field::get().secondHeld)||
+     !absolute(slots+0x13,ttr_field::get().secondRef)||!absolute(slots+0x19,ttr_field::get().firstRef)||
+     !absolute(slots+0x20,ttr_field::get().secondNode)||!absolute(slots+0x26,ttr_field::get().firstNode)||memcmp(b+slots+0x2C,end,sizeof end))return false;
  }else{
   if(b[0x1CB210]!=0x80||b[0x1CB211]!=0x3D||!absolute(0x1CB212,0x1538805)||
      b[0x1CB219]!=0x80||b[0x1CB21A]!=0x3D||!absolute(0x1CB21B,0x15388D4)||
@@ -81,16 +82,16 @@ inline Reference readReference(void* ref){
 struct GripPoint {bool valid=false;scene::Vec world{};};
 inline GripPoint gripPoint(unsigned hand){
  GripPoint out;if(!onOwnerThread()||hand>1)return out;
- auto manager=reinterpret_cast<void*(__cdecl*)()>(module+(is120?0x17102u:0x141CDu))();if(!manager)return out;
+ auto manager=reinterpret_cast<void*(__cdecl*)()>(module+(is120?ttr_field::get().manager:0x141CDu))();if(!manager)return out;
  float rotation[9]{};
- if(!reinterpret_cast<bool(__thiscall*)(void*,bool,bool,scene::Vec*,float*)>(module+(is120?0x89FF40u:0x70ACB0u))(manager,hand!=0,false,&out.world,rotation))return {};
+ if(!reinterpret_cast<bool(__thiscall*)(void*,bool,bool,scene::Vec*,float*)>(module+(is120?ttr_field::get().grip:0x70ACB0u))(manager,hand!=0,false,&out.world,rotation))return {};
  out.valid=std::isfinite(out.world.x)&&std::isfinite(out.world.y)&&std::isfinite(out.world.z);return out.valid?out:GripPoint{};
 }
 // Read-only native gravity-glove ray, independent of the optional ammo addon.
 struct GloveRay {bool valid=false;scene::Vec origin{},forward{};};
 inline GloveRay gloveRay(unsigned hand){
  GloveRay out;if(!onOwnerThread()||hand>1)return out;
- if(!reinterpret_cast<bool(__cdecl*)(bool,scene::Vec*,scene::Vec*)>(module+(is120?0x1F1040u:0x1C2630u))(hand!=0,&out.origin,&out.forward))return {};
+ if(!reinterpret_cast<bool(__cdecl*)(bool,scene::Vec*,scene::Vec*)>(module+(is120?ttr_field::get().handRay:0x1C2630u))(hand!=0,&out.origin,&out.forward))return {};
  auto finite=[](scene::Vec p){return std::isfinite(p.x)&&std::isfinite(p.y)&&std::isfinite(p.z);};
  float length=scene::distance(out.forward,{});
  out.valid=finite(out.origin)&&finite(out.forward)&&length>.99f&&length<1.01f;
@@ -98,14 +99,14 @@ inline GloveRay gloveRay(unsigned hand){
 }
 inline Candidate prePickupTarget(unsigned hand){
  Candidate out;if(!onOwnerThread()||hand>1)return out;
- if(!reinterpret_cast<bool(__cdecl*)(bool,scene::Vec*,scene::Vec*)>(module+(is120?0x1F1040u:0x1C2630u))(hand!=0,&out.handOrigin,&out.handForward))return out;
+ if(!reinterpret_cast<bool(__cdecl*)(bool,scene::Vec*,scene::Vec*)>(module+(is120?ttr_field::get().handRay:0x1C2630u))(hand!=0,&out.handOrigin,&out.handForward))return out;
  auto finite=[](scene::Vec v){return std::isfinite(v.x)&&std::isfinite(v.y)&&std::isfinite(v.z);};
  float length=scene::distance(out.handForward,{});
  if(!finite(out.handOrigin)||!finite(out.handForward)||length<.99f||length>1.01f)return out;
  float reach=is120?220.f:reinterpret_cast<float(__cdecl*)()>(module+0x1B70D0)();
  if(!std::isfinite(reach)||reach<=0)return out;
  reach=std::min(reach,500.f);
- auto ref=reinterpret_cast<void*(__cdecl*)(scene::Vec*,scene::Vec*,float)>(module+(is120?0x21F660u:0x1B46E0u))(&out.handOrigin,&out.handForward,reach);
+ auto ref=reinterpret_cast<void*(__cdecl*)(scene::Vec*,scene::Vec*,float)>(module+(is120?ttr_field::get().raycast:0x1B46E0u))(&out.handOrigin,&out.handForward,reach);
  auto item=readReference(ref);if(!item.misc||!item.poseValid)return out;
  out.distance=scene::distance(item.pose.p,out.handOrigin);
  auto delta=item.pose.p-out.handOrigin;
@@ -121,7 +122,7 @@ struct PullInspection {
 };
 inline PullInspection inspectPull(unsigned hand){
  PullInspection out;if(!onOwnerThread()||hand>1)return out;
- auto p=module+(is120?0x1328060u:0x1035E70u)+hand*0x88;if(!readable(p,0x88))return out;
+ auto p=module+(is120?ttr_field::get().pull:0x1035E70u)+hand*0x88;if(!readable(p,0x88))return out;
  out.active=p[0]!=0;if(!out.active)return out;
  auto ref=*reinterpret_cast<void**>(p+4);auto root=*reinterpret_cast<void**>(p+8);
  auto item=readReference(ref);out.refID=item.refID;
@@ -152,11 +153,11 @@ inline Snapshot snapshot(){
  Snapshot out;if(!onOwnerThread())return out;auto b=module;
  // Slots swap when native logic needs to process the secondary hand. They are
  // NOT left/right slots. 1035E60 and 15388D8 contain actual 0=left/1=right identity.
- const unsigned flags[]={is120?0x182CA0Du:0x1538805u,is120?0x182CADCu:0x15388D4u};
- const unsigned hands[]={is120?0x1328050u:0x1035E60u,is120?0x182CAE0u:0x15388D8u};
- const unsigned refs[]={is120?0x182D7E8u:0x15395E0u,is120?0x182CAE4u:0x15388DCu};
- const unsigned nodes[]={is120?0x182D7ECu:0x15395E4u,is120?0x182CAE8u:0x15388E0u};
- const unsigned pullBase=is120?0x1328060u:0x1035E70u,candBase=is120?0x182D5B8u:0x15393B0u,rayRva=is120?0x1F1040u:0x1C2630u;
+ const unsigned flags[]={is120?ttr_field::get().firstHeld:0x1538805u,is120?ttr_field::get().secondHeld:0x15388D4u};
+ const unsigned hands[]={is120?ttr_field::get().firstHand:0x1035E60u,is120?ttr_field::get().secondHand:0x15388D8u};
+ const unsigned refs[]={is120?ttr_field::get().firstRef:0x15395E0u,is120?ttr_field::get().secondRef:0x15388DCu};
+ const unsigned nodes[]={is120?ttr_field::get().firstNode:0x15395E4u,is120?ttr_field::get().secondNode:0x15388E0u};
+ const unsigned pullBase=is120?ttr_field::get().pull:0x1035E70u,candBase=is120?ttr_field::get().candidate:0x15393B0u,rayRva=is120?ttr_field::get().handRay:0x1C2630u;
  for(unsigned i=0;i<2;i++){
   auto& s=out.slots[i];s.active=b[flags[i]]!=0;if(!s.active)continue;
   s.hand=*reinterpret_cast<int*>(b+hands[i]);s.reference=*reinterpret_cast<void**>(b+refs[i]);

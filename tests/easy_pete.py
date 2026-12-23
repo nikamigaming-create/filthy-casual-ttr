@@ -11,7 +11,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]/'easy-pete'))
 import installer
 
 def stage(root, profile, mod):
+    from pete_archive import packaged
+    use_package='--pete-packaged' in sys.argv
     if '--saloon' in sys.argv:
+        if use_package:raise ValueError('Standalone Easy Peasy and Saloon Nine use separate archives')
         import saloon_match
         return saloon_match.stage(root,profile,mod)
     modes={'--pete-film','--pete-reload','--pete-stock'} & set(sys.argv)
@@ -20,9 +23,9 @@ def stage(root, profile, mod):
     enabled='--pete-stock' not in modes
     if any((mod/file).exists() for file in installer.FILES):
         raise RuntimeError('Existing Easy Pete slot')
-    with ZipFile(installer.OUTPUT) as archive:
+    with (packaged(installer) if use_package else ZipFile(installer.OUTPUT)) as archive:
         selected=installer.selection(archive,enabled)
-        if enabled and selected!=installer.assets():
+        if enabled and not use_package and selected!=installer.assets():
             raise ValueError('Repackage the current robot before testing')
         files={mod/key:value for key,value in selected.items()}
         for name in ('GameCore/'+installer.CORE,
@@ -30,7 +33,7 @@ def stage(root, profile, mod):
                      'FieldRuntime/NVSE/Plugins/FilthyFieldComfort.dll',
                      'WorldPanels/NVSE/Plugins/FilthyField/WorldPanels.ini'):
             files[mod/name.split('/',1)[1]]=archive.read(name)
-        if files[mod/installer.CORE]!=(root/'build/easy-pete-core/SeatedControls.dll').read_bytes():
+        if not use_package and files[mod/installer.CORE]!=(root/'build/easy-pete-core/SeatedControls.dll').read_bytes():
             raise ValueError('Repackage the matching core')
     for filename in ('plugins.txt','loadorder.txt'):
         path=profile/filename

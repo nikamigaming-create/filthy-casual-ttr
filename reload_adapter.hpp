@@ -22,13 +22,14 @@ inline unsigned char* liveReloadSettings() {
 inline unsigned char* liveReloadSettings120() {
     auto b = inventory120;
     if (!b) return nullptr;
-    auto settings = reinterpret_cast<unsigned char*(__cdecl*)()>(b + 0xAC870)();
-    return settings == b + 0x13DE3B0 ? settings : nullptr;
+    auto settings = reinterpret_cast<unsigned char*(__cdecl*)()>(b + ttr_field::get().settings)();
+    return settings == b + ttr_field::get().settingsData ? settings : nullptr;
 }
 inline unsigned char* manualReloadByte() {
     if (inventory120) {
         auto s = liveReloadSettings120();
-        return s && s[0x4d0] <= 1 && s[0x4d1] <= 1 ? s + 0x4d0 : nullptr;
+        const auto off = ttr_field::get().manualReload;
+        return s && s[off] <= 1 && s[off+1] <= 1 ? s + off : nullptr;
     }
     auto s = liveReloadSettings();
     return s && s[0x4a4] <= 1 ? s + 0x4a4 : nullptr;

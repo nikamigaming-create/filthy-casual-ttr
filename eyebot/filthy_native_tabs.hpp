@@ -184,7 +184,7 @@ inline bool __cdecl switchWornPage(int direction){
         return direction!=0&&selection==Selection::WornFilthy&&wornPipboyActive()&&
             request.compare_exchange_strong(expected,direction>0?changeWornPage:previousWornPage);
     }
-    return reinterpret_cast<bool(__cdecl*)(int)>(ttr+offsets->wornPage)(direction);
+    return offsets->wornPage && reinterpret_cast<bool(__cdecl*)(int)>(ttr+offsets->wornPage)(direction);
 }
 
 inline void __cdecl dispatchWornData(void* screen,void* input,bool activate,bool secondary,bool left,bool right){
@@ -212,10 +212,54 @@ inline void __cdecl drawWornLights(void* model){
     if(selection!=Selection::WornFilthy||!wornPipboyActive()||!model)return;
     // These are the same three scene nodes TTR just published. Use the
     // native recursive cull setter so render flags follow the active tab.
-    auto stock=reinterpret_cast<void**>(ttr+offsets->nodes);
     const auto cull=reinterpret_cast<void(__fastcall*)(void*,void*,bool)>(0x450F90);
-    for(int i=0;i<3;++i)if(stock[i]&&!(scene::field<unsigned>(stock[i],0x30)&1u))
-        cull(stock[i],nullptr,true);
+    if(offsets->nodes){
+        auto stock=reinterpret_cast<void**>(ttr+offsets->nodes);
+        for(int i=0;i<3;++i)if(stock[i]&&!(scene::field<unsigned>(stock[i],0x30)&1u))
+            cull(stock[i],nullptr,true);
+    }else{
+        static constexpr const char* names[3]={"StatsGlow","ItemsGlow","DataGlow"};
+        for(auto name:names)if(auto node=scene::find(model,name);node&&!(scene::field<unsigned>(node,0x30)&1u))
+            cull(node,nullptr,true);
+    }
+}
+
+
+// The release build calls the two-argument game visibility predicate in
+// place. Its second argument is always false (checked in the adapter).
+inline bool __cdecl inlineVisible(int category,bool){
+    return categoryVisible(category);
+}
+inline bool __cdecl inlineLast(){
+    return lastVisiblePipboyCategory(tabs_130::lastCategory);
+}
+inline bool __cdecl consumePage(int direction){
+    if(!wornPipboyActive() || !ownsWornInput())return false;
+    switchWornPage(direction);
+    return true;
+}
+inline unsigned char *nativePage{}, *nativeHaptic{};
+// Restore the direction from SETNE exactly as the displaced LEA did. The
+// stock path stores EAX before reading the clock and testing its category.
+// FILTHY consumes the edge and rejoins the native haptic and input tail.
+__declspec(naked) static void inlinePage(){
+    __asm {
+        lea eax, [eax*2-1]
+        push ecx
+        push edx
+        push eax
+        push eax
+        call consumePage
+        add esp, 4
+        test al, al
+        pop eax
+        pop edx
+        pop ecx
+        jnz handled
+        jmp dword ptr [nativePage]
+    handled:
+        jmp dword ptr [nativeHaptic]
+    }
 }
 
 inline void install(PagePainter painter){
@@ -224,13 +268,27 @@ inline void install(PagePainter painter){
     const auto build=build_adapter::identifyTTWVR(host);
     if(build==build_adapter::TtrBuild::V117)offsets=&tabs117;
     else if(build==build_adapter::TtrBuild::V120)offsets=&tabs120;
+    else if(build==build_adapter::TtrBuild::V130)offsets=&tabs130;
+    else if(build==build_adapter::TtrBuild::V130h4)offsets=&tabs130h4;
+    else if(build==build_adapter::TtrBuild::V131)offsets=&tabs131;
     else return;
     ttr=reinterpret_cast<unsigned char*>(host);
-    struct Patch{unsigned offset,original;uintptr_t replacement;DWORD protection;unsigned char* base=ttr;};
+    const bool inlined=build_adapter::is13(build);
+    const auto sites=offsets==&tabs131?tabs_130::v131:offsets==&tabs130h4?tabs_130::h4:tabs_130::h2;
+    enum class Kind{Call,Immediate,Block,Jump};
+    struct Patch{
+        unsigned offset,original;
+        uintptr_t replacement;
+        DWORD protection;
+        unsigned char* base=ttr;
+        Kind kind=Kind::Call;
+        size_t length=5;
+        unsigned char* site() const{return reinterpret_cast<unsigned char*>(reinterpret_cast<uintptr_t>(base)+offset);}
+    };
     // Stock routes 0 to inventory, 1 to stats and 2 to DATA. Route 3 to
     // our category-aware dispatcher as well. Verify the entire comparison.
     const unsigned char inputBranch[]{0x83,0xf8,0x02,0x75,0x15};
-    if(std::memcmp(ttr+offsets->branch,inputBranch,sizeof(inputBranch)))return;
+    if(inlined ? !tabs_130::verified(ttr,*offsets,sites) : std::memcmp(ttr+offsets->branch,inputBranch,sizeof(inputBranch)))return;
     Patch patches[]{
         {0xA1F188,0x707990,reinterpret_cast<uintptr_t>(&full_page::create),0,nullptr},
         {offsets->visibleCall,offsets->visible,reinterpret_cast<uintptr_t>(&categoryVisible),0},
@@ -244,36 +302,59 @@ inline void install(PagePainter painter){
         {offsets->dispatchCall,offsets->dispatch,reinterpret_cast<uintptr_t>(&dispatchWornData),0},
         {offsets->lightsCall,offsets->lights,reinterpret_cast<uintptr_t>(&drawWornLights),0}
     };
+    if(inlined){
+        // Two MOV EAX,imm32 sites keep their original CALL EAX and cleanup.
+        for(unsigned i : {1u,2u}){
+            patches[i].kind=Kind::Immediate;
+            patches[i].replacement=reinterpret_cast<uintptr_t>(&inlineVisible);
+        }
+        // Replace both pushes, the call and cleanup. Leave TEST AL,AL.
+        patches[3].kind=Kind::Block;
+        patches[3].length=12;
+        patches[3].replacement=reinterpret_cast<uintptr_t>(&inlineLast);
+        patches[8].kind=Kind::Jump;
+        patches[8].length=7;
+        patches[8].replacement=reinterpret_cast<uintptr_t>(&inlinePage);
+        nativePage=ttr+sites.pageResume;
+        nativeHaptic=ttr+sites.haptic;
+    }
     for(const auto& patch:patches){
-        const auto site=reinterpret_cast<unsigned char*>(reinterpret_cast<uintptr_t>(patch.base)+patch.offset);
+        if(patch.kind!=Kind::Call)continue; // Already checked as complete blocks.
+        const auto site=patch.site();
         uint32_t displacement;
         std::memcpy(&displacement,site+1,sizeof(displacement));
         if(*site!=0xE8||patch.offset+5+displacement!=patch.original)return;
     }
     size_t protectedCount=0;
     for(auto& patch:patches){
-        if(!VirtualProtect(reinterpret_cast<unsigned char*>(reinterpret_cast<uintptr_t>(patch.base)+patch.offset),5,PAGE_EXECUTE_READWRITE,&patch.protection))break;
+        if(!VirtualProtect(patch.site(),patch.length,PAGE_EXECUTE_READWRITE,&patch.protection))break;
         ++protectedCount;
     }
     DWORD branchProtection;
-    if(protectedCount==std::size(patches) && VirtualProtect(ttr+(offsets->branch+3),1,PAGE_EXECUTE_READWRITE,&branchProtection)){
+    auto branch=ttr+offsets->branch+(inlined?7:3);
+    if(protectedCount==std::size(patches) && VirtualProtect(branch,1,PAGE_EXECUTE_READWRITE,&branchProtection)){
         paintFilthy=painter;
-        ttr[(offsets->branch+3)]=0x72; // jb: inventory alone takes the lower branch.
-        FlushInstructionCache(GetCurrentProcess(),ttr+(offsets->branch+3),1);
+        *branch=0x72; // jb: inventory alone takes the lower branch.
+        FlushInstructionCache(GetCurrentProcess(),branch,1);
         DWORD ignored;
-        VirtualProtect(ttr+(offsets->branch+3),1,branchProtection,&ignored);
+        VirtualProtect(branch,1,branchProtection,&ignored);
         for(const auto& patch:patches){
-            const auto site=reinterpret_cast<unsigned char*>(reinterpret_cast<uintptr_t>(patch.base)+patch.offset);
-            const auto displacement=uint32_t(patch.replacement-reinterpret_cast<uintptr_t>(site+5));
-            std::memcpy(site+1,&displacement,sizeof(displacement));
-            FlushInstructionCache(GetCurrentProcess(),site,5);
+            const auto site=patch.site();
+            const auto operand=uint32_t(patch.kind==Kind::Immediate ? patch.replacement :
+                                        patch.replacement-reinterpret_cast<uintptr_t>(site+5));
+            if(patch.length>5){
+                site[0]=patch.kind==Kind::Jump?0xE9:0xE8;
+                std::memset(site+5,0x90,patch.length-5);
+            }
+            std::memcpy(site+1,&operand,sizeof(operand));
+            FlushInstructionCache(GetCurrentProcess(),site,patch.length);
         }
         installed=true;
     }
     for(size_t n=protectedCount;n>0;--n){
-        const size_t i=n-1;
+        const auto& patch=patches[n-1];
         DWORD ignored;
-        VirtualProtect(reinterpret_cast<void*>(reinterpret_cast<uintptr_t>(patches[i].base)+patches[i].offset),5,patches[i].protection,&ignored);
+        VirtualProtect(patch.site(),patch.length,patch.protection,&ignored);
     }
 }
 

@@ -181,7 +181,7 @@ extern "C" bool __cdecl NVSEPlugin_Query(const NVSE* nvse,PluginInfo* info){
     *info={1,"FilthyFieldComfort",1};return !nvse->isEditor&&nvse->runtime==0x040020D0&&nvse->version>=6;
 }
 extern "C" bool __cdecl NVSEPlugin_Load(const NVSE* nvse){
-    if(build_adapter::identifyTTWVR(GetModuleHandleW(L"TTWVR.dll"))!=build_adapter::TtrBuild::V120)return false;
+    if(!build_adapter::fieldBuild(build_adapter::identifyTTWVR(GetModuleHandleW(L"TTWVR.dll"))))return false;
     // MO2's virtual Data path composes independently selected option files.
     const auto installed=std::filesystem::path(nvse->runtimeDirectory())/"Data/NVSE/Plugins/FilthyField";
     const auto local=fc_profile::file("FilthyField\\Height.ini");

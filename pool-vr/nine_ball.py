@@ -12,6 +12,22 @@ def generate(output: Path, source: Path):
     physics = physics.replace(mode, 'iTrackShot').replace(entry,
         'int iTrackShot\n' + entry +
         '\n    let iTrackShot := ((aLP["mode"]) == 2 || (aLP["mode"]) == 4 || (aLP["rules"]) > 0)')
+    # Snap pocket-mouth exits cleanly to their nearest pocket (0..5) instead of leaking OOB (6).
+    oob_anchor = '            if eval (aA[0]) < -20 || (aA[0]) > 1020 || (aA[1]) < -30 || (aA[1]) > 530\n                let iPotted := 1\n            endif'
+    if oob_anchor in physics:
+        physics = physics.replace(oob_anchor,
+            '            if eval iPotted == 0 && ((aA[0]) < 0 || (aA[0]) > 1000 || (aA[1]) < 0 || (aA[1]) > 500)\n'
+            '                let iPotted := 1\n'
+            '                let iActualPocket := 0\n'
+            '                if eval (aA[0]) > 750\n'
+            '                    let iActualPocket := 2\n'
+            '                elseif eval (aA[0]) > 250\n'
+            '                    let iActualPocket := 1\n'
+            '                endif\n'
+            '                if eval (aA[1]) > 250\n'
+            '                    let iActualPocket += 3\n'
+            '                endif\n'
+            '            endif')
     (output / "MatchPhysics.txt").write_text(physics, encoding="utf-8")
 
     for name, start, stop, override in (

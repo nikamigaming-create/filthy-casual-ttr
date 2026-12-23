@@ -30,6 +30,7 @@
 #include "equipment_menu.hpp"
 #include "equipment_picture.hpp"
 #include "build_catalog.hpp"
+#include "blueprint_shelves.hpp"
 #include "clip_library.hpp"
 #include "wrist_frame.hpp"
 #include "native_wrist.hpp"
@@ -166,7 +167,8 @@ void rememberPage(const fc_settings::View& root,int row){
 robco_voice::Page voice;
 bool voiceOpen = false, voiceReady = false, settlementOpen = false;
 unsigned settlementRow = 0, crewOffset = 0;
-enum class SettlementView { Home, Roster, Orders, Jobs, Troops, DirectoryIndex, Directory, Faction, CompareList, Comparison, Catalog, Notices, Party, Vault, House };
+enum class SettlementView { Home, Roster, Orders, Jobs, Troops, DirectoryIndex, Directory, Faction, CompareList, Comparison, Catalog, Notices, Party, Vault, House, Blueprints };
+eyebot::blueprints::Shelves shelves;
 Script *partyOrder{},*vaultOrder{},*houseOrder{};
 int pendingOrder=-1,vaultSlot=0,houseSlot=0,vaultChoice=1;
 std::string travelNote;
@@ -1183,7 +1185,9 @@ void showSettlement() {
     auto row=[&](const char* label,const char* value){
         auto& r=view.rows[view.count++];strncpy_s(r.label,label,_TRUNCATE);strncpy_s(r.value,value,_TRUNCATE);
     };
-    if(settlementView==SettlementView::House){
+    if(settlementView==SettlementView::Blueprints){
+        shelves.paint(view);
+    }else if(settlementView==SettlementView::House){
         strcpy_s(view.title,"PRIVATE BUNGALOW");
         const char* furniture[]={"Bed","Locker","Card table"};
         const int location=travelAction(houseOrder,0);
@@ -1192,7 +1196,7 @@ void showSettlement() {
             row(pendingOrder==1?"Connect front door":furniture[houseSlot],"CONFIRM");
         }else if(location==0){
             row("Connect front door","REVIEW");
-            if(travelNote.empty())travelNote="Shelters > Generic / NVBungalow 01. Use full size. Close placement and stand by the house.";
+            if(travelNote.empty())travelNote="Place a bungalow shell outdoors, then stand by its front door to link the interior.";
         }else if(location==2){
             for(int i=0;i<3;++i)row(furniture[i],travelAction(houseOrder,5,i)==1?"BUILD":"INSTALLED");
             if(travelNote.empty())travelNote="Select furniture to install. Activate the front door to leave.";
@@ -1244,7 +1248,7 @@ void showSettlement() {
     }else if(settlementView==SettlementView::DirectoryIndex){
         strcpy_s(view.title,"WHO'S WHO");
         row("Mojave groups","OPEN");row("Capital Wasteland groups","OPEN");row("All factions","OPEN");
-        strcpy_s(view.note,"Regional shortlists or the full installed directory.");
+        strcpy_s(view.note,"Browse factions by region or all groups.");
     }else if(settlementView==SettlementView::Directory || settlementView==SettlementView::CompareList){
         strcpy_s(view.title,settlementView==SettlementView::Directory?"WHO'S WHO":"COMPARE WITH");
         for(unsigned i=0;i<crewPage.count;++i)row(crewPage.rows[i].name,"");
@@ -1277,6 +1281,7 @@ void showSettlement() {
         if(vaultOrder)row("Private vault","OPEN");
         if(auto notices=fortMessages();notices&&notices(fort_messages::Present,0,0,0,0,nullptr,0))
             row("Mod messages",std::to_string(notices(fort_messages::Count,0,0,0,0,nullptr,0)).c_str());
+        if(view.count<fc_settings::MaxRows&&shelves.available())row("Workbench plans",shelves.active().c_str());
         strcpy_s(view.note,"X/Y picks a piece. Hold LT for categories. A reviews. Trigger confirms.");
     }else if(settlementView==SettlementView::Troops){
         strcpy_s(view.title,"TROOP COMMAND");
@@ -1329,6 +1334,7 @@ void browseFactions(SettlementView view){
 }
 void selectFilthyPage(pages::FilthyPage page);
 void backSettlement() {
+    if(settlementView==SettlementView::Blueprints&&shelves.back()){settlementRow=0;showSettlement();return;}
     if((settlementView==SettlementView::Party||settlementView==SettlementView::Vault||settlementView==SettlementView::House)&&pendingOrder>=0){
         pendingOrder=-1;travelNote.clear();settlementRow=0;showSettlement();return;
     }
@@ -1360,6 +1366,10 @@ void enterFieldFromBuild(){
     wrist.nextTabCheck=0;
 }
 void activateSettlement(unsigned row) {
+    if(settlementView==SettlementView::Blueprints){
+        if(shelves.choose(row))settlementRow=0;
+        showSettlement();return;
+    }
     if(settlementView==SettlementView::House){
         if(row>=deviceView.count)return;
         const int location=travelAction(houseOrder,0);
@@ -1487,6 +1497,9 @@ void activateSettlement(unsigned row) {
         else if(row==1)readCrew(SettlementView::Roster);
         else if(row>=2 && row<deviceView.count){
             const std::string label=deviceView.rows[row].label;
+            if(label=="Workbench plans"&&shelves.available()){
+                shelves.start();settlementView=SettlementView::Blueprints;settlementRow=0;showSettlement();return;
+            }
             if(label=="Mod messages"){settlementView=SettlementView::Notices;settlementRow=0;fortTextPage=fortChoicePage=0;showSettlement();return;}
             if(label=="Browse pieces"){
                 if(fieldMode(1)&&buildCatalog.open(*scripts)){
@@ -2310,6 +2323,7 @@ void __cdecl message(Message* incoming) {
             build_adapter::enableInventory120(GetModuleHandleW(L"TTWVR.dll"));
             wristReady = wrist.compile(*scripts, settingsOnly, recorderInstalled);
             getPlayer = scripts->expression("player");
+            shelves.prepare(*scripts);
             if(GetFileAttributesA("Data\\NVSE\\user_defined_functions\\FilthyCasual\\Forts\\Party.txt")!=INVALID_FILE_ATTRIBUTES)
                 partyOrder=fc::nvse::loadFunction(*scripts,"Forts/Party");
             if(GetFileAttributesA("Data\\FC Private Vault.esp")!=INVALID_FILE_ATTRIBUTES)

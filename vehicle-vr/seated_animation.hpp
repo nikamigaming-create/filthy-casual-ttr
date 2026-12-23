@@ -56,27 +56,41 @@ inline bool rotation(const NativeQT& q,mounted_frame::Mat& r){
  // This avoids relying on conflicting SDK row/column quaternion conventions.
  reinterpret_cast<void(__thiscall*)(const float*,mounted_frame::Mat*)>(0x4f0180)(&q.w,&r);return true;
 }
+// TTWVR 1.3.1 swaps the quaternion and spline routines for its own versions
+// with the same calling convention. Accept the retail bytes, or one jump whose
+// target lies inside TTWVR and whose remaining bytes are still the retail ones.
+inline bool native(unsigned address,const unsigned char* bytes,size_t size){
+ auto code=reinterpret_cast<const unsigned char*>(address);
+ if(!memcmp(code,bytes,size))return true;
+ if(code[0]!=0xE9||size<6||memcmp(code+5,bytes+5,size-5))return false;
+ int relative;memcpy(&relative,code+1,sizeof relative);
+ HMODULE owner=nullptr;
+ return GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS|GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+         reinterpret_cast<LPCWSTR>(address+5+relative),&owner)&&owner&&owner==GetModuleHandleW(L"TTWVR.dll");
+}
 inline bool verified(){
  static bool result=[](){const unsigned char getter[]={0x55,0x8B,0xEC,0x51,0x89,0x4D,0xFC,0x8B,0x45,0xFC,0x8B,0x80,0xC0,0x01,0x00,0x00};
  const unsigned char simple[]={0x83,0xEC,0x20,0x53,0x8B,0xD9,0x80,0x7B,0x44,0x00};
  const unsigned char spline[]={0x83,0xEC,0x20,0x53,0x8B,0xD9,0xD9,0x43,0x08};
  const unsigned char quaternion[]={0x55,0x8B,0xEC,0x83,0xEC,0x58};
- return !memcmp(reinterpret_cast<void*>(0x4f0180),quaternion,sizeof quaternion)&&!memcmp(reinterpret_cast<void*>(0x602150),getter,sizeof getter)&&!memcmp(reinterpret_cast<void*>(0xa3fdb0),simple,sizeof simple)&&!memcmp(reinterpret_cast<void*>(0xA50F60),spline,sizeof spline);}();return result;
+ return native(0x4f0180,quaternion,sizeof quaternion)&&!memcmp(reinterpret_cast<void*>(0x602150),getter,sizeof getter)&&!memcmp(reinterpret_cast<void*>(0xa3fdb0),simple,sizeof simple)&&native(0xA50F60,spline,sizeof spline);}();return result;
 }
+// Which check last refused the clip; 0 while it is playing.
+inline int missing=0;
 inline void sample(void* actor,void* root){
- pending={};if(!actor||!root||!verified()||!vehicle_body::verified())return;
- auto process=scene::field<void*>(actor,0x68);if(!process)return;
- auto getter=scene::field<void**>(process,0)[0x1B8/4];if(getter!=reinterpret_cast<void*>(0x602150))return;
+ pending={};if(!actor||!root||!verified()||!vehicle_body::verified()){missing=1;return;}
+ auto process=scene::field<void*>(actor,0x68);if(!process){missing=2;return;}
+ auto getter=scene::field<void**>(process,0)[0x1B8/4];if(getter!=reinterpret_cast<void*>(0x602150)){missing=3;return;}
  auto data=reinterpret_cast<void*(__thiscall*)(void*)>(getter)(process);
- if(!data||scene::field<void*>(data,8)!=root)return;
+ if(!data||scene::field<void*>(data,8)!=root){missing=4;return;}
  if(ownedSequence&&ownedActor!=actor)restore();
  if(ownedSequence&&ownedRoot!=root)ownedRoot=root; // same skeleton names, rebuilt weapon root
  if(!ownedSequence){
-  if(!requestSucceeded||requestedActor!=actor||requestedRoot!=root)return;
-  auto idle=scene::field<void*>(data,0x124);if(!idle)return;
-  auto form=scene::field<void*>(idle,0x2C);if(!form||scene::field<unsigned>(form,0x0C)!=0x24F83)return;
-  auto seq=scene::field<void*>(idle,0x18);if(!seq)return;
-  unsigned state=scene::field<unsigned>(seq,0x44);if(state!=1&&state!=2&&state!=5)return;
+  if(!requestSucceeded||requestedActor!=actor||requestedRoot!=root){missing=5;return;}
+  auto idle=scene::field<void*>(data,0x124);if(!idle){missing=6;return;}
+  auto form=scene::field<void*>(idle,0x2C);if(!form||scene::field<unsigned>(form,0x0C)!=0x24F83){missing=7;return;}
+  auto seq=scene::field<void*>(idle,0x18);if(!seq){missing=8;return;}
+  unsigned state=scene::field<unsigned>(seq,0x44);if(state!=1&&state!=2&&state!=5){missing=9;return;}
   ownedSequence=seq;ownedRoot=root;ownedActor=actor;scene::retain(seq);clipClock=0;
  }
  // The native idle is a one-shot: its text key ends playback even when the
@@ -85,17 +99,17 @@ inline void sample(void* actor,void* root){
  // queued-idle spam, external animation asset, or standing-IK pose reuse.
  auto seq=ownedSequence;unsigned count=scene::field<unsigned>(seq,0x0C);
  float begin=scene::field<float>(seq,0x2C),end=scene::field<float>(seq,0x30),frequency=scene::field<float>(seq,0x28);
- if(!finite(begin)||!finite(end)||end-begin<.1f||!finite(frequency)||frequency<=0||frequency>10||count>256)return;
+ if(!finite(begin)||!finite(end)||end-begin<.1f||!finite(frequency)||frequency<=0||frequency>10||count>256){missing=10;return;}
  float time=begin+float(std::fmod(clipClock*frequency,double(end-begin)));
- auto blocks=scene::field<unsigned char*>(seq,0x14),tags=scene::field<unsigned char*>(seq,0x18);if(!blocks||!tags)return;
+ auto blocks=scene::field<unsigned char*>(seq,0x14),tags=scene::field<unsigned char*>(seq,0x18);if(!blocks||!tags){missing=11;return;}
  Pose result;result.root=root;result.sequence=seq;result.time=time;
  for(unsigned j=0;j<10;j++){
-  auto node=scene::find(root,names[j]);if(!node)return;void* interp=nullptr;
+  auto node=scene::find(root,names[j]);if(!node){missing=12;return;}void* interp=nullptr;
   for(unsigned i=0;i<count;i++){auto name=scene::field<const char*>(tags+i*20,0);if(name&&!strcmp(name,names[j])){interp=scene::field<void*>(blocks+i*16,0);break;}}
-  if(!interp)return;auto update=scene::field<void**>(interp,0)[0x8C/4];
-  if(update!=reinterpret_cast<void*>(0xa3fdb0)&&update!=reinterpret_cast<void*>(0xA50F60))return;
-  NativeQT q{};if(!reinterpret_cast<Update>(update)(interp,time,node,&q))return;
-  mounted_frame::Mat r;if(!rotation(q,r)||!finite(q.translation.x)||!finite(q.translation.y)||!finite(q.translation.z))return;
+  if(!interp){missing=13;return;}auto update=scene::field<void**>(interp,0)[0x8C/4];
+  if(update!=reinterpret_cast<void*>(0xa3fdb0)&&update!=reinterpret_cast<void*>(0xA50F60)){missing=14;return;}
+  NativeQT q{};if(!reinterpret_cast<Update>(update)(interp,time,node,&q)){missing=15;return;}
+  mounted_frame::Mat r;if(!rotation(q,r)||!finite(q.translation.x)||!finite(q.translation.y)||!finite(q.translation.z)){missing=16;return;}
   auto t=scene::local(node);memcpy(t.r,r.a,sizeof t.r);t.p=q.translation;
   if(finite(q.scale)&&q.scale>.01f&&q.scale<10)t.scale=q.scale;
   else if(j){
@@ -110,7 +124,7 @@ inline void sample(void* actor,void* root){
   }
   result.nodes[j]=node;result.local[j]=t;
  }
- pending=result;++samples;sourceTime=time;
+ missing=0;pending=result;++samples;sourceTime=time;
 }
 inline bool apply(void* root,void* body,void* seat,bool creature=false,scene::Vec adjustment={}){
  auto pose=pending;pending={};if(!pose.root||pose.root!=root||!body||!seat)return false;

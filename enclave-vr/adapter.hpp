@@ -7,8 +7,8 @@ inline Vec world(Vec point){
  auto b=build_adapter::inventory120?build_adapter::inventory120:build_adapter::heldModule();
  Vec result{};if(!b)return result;
  const bool v120=build_adapter::inventory120!=nullptr;
- auto manager=reinterpret_cast<void*(__cdecl*)()>(b+(v120?0x17102u:0x141CDu))();
- if(manager)reinterpret_cast<Vec*(__thiscall*)(void*,Vec*,const Vec*)>(b+(v120?0x8A5970u:0x70EC40u))(manager,&result,&point);
+ auto manager=reinterpret_cast<void*(__cdecl*)()>(b+(v120?ttr_field::get().manager:0x141CDu))();
+ if(manager)reinterpret_cast<Vec*(__thiscall*)(void*,Vec*,const Vec*)>(b+(v120?ttr_field::get().worldPoint:0x70EC40u))(manager,&result,&point);
  return result;
 }
 // TES::objRoot at +0C, FNV 1.4.0.525; local JIP nvse/GameData.h.

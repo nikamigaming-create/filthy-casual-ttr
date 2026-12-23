@@ -214,7 +214,7 @@ extern "C" __declspec(dllexport) bool __cdecl NVSEPlugin_Load(const NVSE* n){
  crewArrays=static_cast<Arrays*>(n->queryInterface(5));
  scripts=static_cast<Scripts*>(n->queryInterface(6));table=static_cast<Table*>(n->queryInterface(3));auto messaging=static_cast<Messaging*>(n->queryInterface(2));
  const auto build=build_adapter::identifyTTWVR(GetModuleHandleW(L"TTWVR.dll"));
- if(!scripts||!table||!messaging||(build!=build_adapter::TtrBuild::V117&&build!=build_adapter::TtrBuild::V120))return false;
+ if(!scripts||!table||!messaging||(build!=build_adapter::TtrBuild::V117&&!build_adapter::fieldBuild(build)))return false;
  return messaging->listen(n->getPluginHandle(),"NVSE",message);
 }
 

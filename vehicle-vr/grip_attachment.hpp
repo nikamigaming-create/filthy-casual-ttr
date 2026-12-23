@@ -17,8 +17,8 @@ inline bool install(){
  if(original)return true;
  auto b=build_adapter::inventory120?build_adapter::inventory120:build_adapter::heldModule();if(!b)return false;
  const bool v120=build_adapter::inventory120!=nullptr;
- const unsigned queryRva=v120?0x89FF40u:0x70ACB0u,cookieRva=v120?0x13D4E80u:0x10E1840u;
- const unsigned rawRva=v120?0x8A0240u:0x70AFC0u,retOff=v120?0x83u:0x80u;
+ const unsigned queryRva=v120?ttr_field::get().grip:0x70ACB0u,cookieRva=v120?ttr_field::get().cookie:0x10E1840u;
+ const unsigned rawRva=v120?ttr_field::get().rawGrip:0x70AFC0u,retOff=v120?0x83u:0x80u;
  const unsigned char prefix[]={0x83,0xEC,0x70,0xA1};
  if(memcmp(b+queryRva,prefix,4)||scene::field<unsigned char*>(b,queryRva+4)!=b+cookieRva)return false;
  // The raw query's first bool selects hand, second selects aim/grip. It remains
@@ -34,7 +34,7 @@ inline bool install(){
 }
 inline bool raw(void* manager,int h,scene::Transform& t){
  auto b=build_adapter::inventory120?build_adapter::inventory120:build_adapter::heldModule();
- const unsigned rawRva=build_adapter::inventory120?0x8A0240u:0x70AFC0u;
+ const unsigned rawRva=build_adapter::inventory120?ttr_field::get().rawGrip:0x70AFC0u;
  t.scale=1;return b&&manager&&reinterpret_cast<Query>(b+rawRva)(manager,h!=0,false,&t.p,&t.r[0][0]);
 }
 inline scene::Transform relative(const scene::Transform& frame,const scene::Transform& pose){

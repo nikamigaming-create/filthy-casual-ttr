@@ -40,6 +40,18 @@ struct Table {
 inline Table resolve() {
     if (const auto b = build_adapter::inventory120) {
         const unsigned char entry[]{0x83,0xEC,0x74,0xA1};
+        if (ttr_field::is130()) {
+            // Direct cdecl getters, setter and marker toggle. The native loop
+            // at 18419A indexes eight points and 0x20-byte anchor records.
+            if (std::memcmp(b+ttr_field::revision(0x17e8a0,0x180350,0x181910),entry,sizeof entry) ||
+                *reinterpret_cast<void**>(b+ttr_field::revision(0x18419b,0x185c3b,0x18720b))!=b+ttr_field::revision(0x1741f20,0x17479e0,0x1a12060) ||
+                *reinterpret_cast<void**>(b+ttr_field::revision(0x1841a8,0x185c48,0x187218))!=b+ttr_field::revision(0xfe0e3c,0xfe6e3c,0x12b0e3c) ||
+                *reinterpret_cast<void**>(b+ttr_field::revision(0x185ec2,0x187962,0x188f32))!=b+ttr_field::revision(0x1741f0b,0x17479cb,0x1a1204b) ||
+                *reinterpret_cast<void**>(b+ttr_field::revision(0x185ed0,0x187970,0x188f40))!=b+ttr_field::revision(0x1741fb0,0x1747a70,0x1a120f0))return {};
+            if (!b[ttr_field::revision(0x1741f0b,0x17479cb,0x1a1204b)]) reinterpret_cast<void(__cdecl*)()>(b+ttr_field::revision(0x180b90,0x182640,0x183c00))();
+            if (b[ttr_field::revision(0x1741f0b,0x17479cb,0x1a1204b)]!=1)return {};
+            return {b,ttr_field::revision(0x1741f20,0x17479e0,0x1a12060),ttr_field::revision(0xfe0e20,0xfe6e20,0x12b0e20),0x20,ttr_field::revision(0x1741fa0,0x1747a60,0x1a120e0),ttr_field::revision(0x1741f0b,0x17479cb,0x1a1204b),ttr_field::revision(0x180b90,0x182640,0x183c00),ttr_field::revision(0x182200,0x183ca0,0x185270),ttr_field::revision(0x17e8a0,0x180350,0x181910),ttr_field::revision(0x1741fb0,0x1747a70,0x1a120f0),ttr_field::revision(0x185ec0,0x187960,0x188f30),true};
+        }
         if (!std::memcmp(b+0x259C50,entry,sizeof entry) &&
             *reinterpret_cast<void**>(b+0x2603C7) == b+0x19186D0 &&
             *reinterpret_cast<void**>(b+0x2603CE) == b+0x132B01C) {

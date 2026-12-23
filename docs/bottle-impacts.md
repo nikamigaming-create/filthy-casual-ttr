@@ -13,12 +13,21 @@ After a qualifying impact, the game can decline another projection where several
 ## Decision
 
 `bottle_impact.hpp` requires a live native Havok contact, two samples from the
-same body less than 100 ms apart, no held/caught state in either sample, at least
+same body at most 100 ms apart, no held/caught state at any point, at least
 1.25 m/s velocity change and at least 2.5 m/s relative closing velocity along that
 change. Contact constraint type is checked; grab joints do not qualify. The
 other body's velocity is subtracted, including either constraint ordering.
 These are observed velocity-change estimates, not direct solver impulse values.
 A collision occurring entirely between samples may be missed.
+
+The solver can change the velocity before the live constraint appears. In
+one 1.2 drop the bottle was falling at 7.404 m/s and changed direction.
+Contact arrived two updates later, 35.841 ms after the change. The detector
+now remembers one abrupt change in flight for up to 50 ms. It still needs
+contact within the original 100 ms window. Before that contact, a speed
+or direction change of 0.75 m/s from the rebound, an invalid sample, a
+grab, a body change or a clock discontinuity discards the pending event.
+The current surface velocity and actual impact direction determine the break.
 
 `bottle_impact_adapter.hpp` reads retail FNV 1.4.0.525 layouts documented in
 JIP LN's `internal/havok.h` and `internal/class_vtbls.h`: native hkpRigidBody
@@ -50,11 +59,14 @@ Installed hashes and rollback paths: evidence/bottle-impact-installed.json.
 
 ## Checks
 
-- `tests/build-bottle-impact.cmd`: hard contact passes; fast flight, gentle drop,
-  glancing slide, co-moving surface, held/caught items, stale samples and changed
-  body identity do not break.
-- `tests/bottle-impact-runtime.ps1`: native physics drops, actual collision
-  detection, exactly one break, projected-glass visibility. The film provides the separate timed-fade proof.
+- `tests/build-bottle-impact.cmd` replays immediate and delayed hard contacts
+  and checks flight, gentle drops, glancing slides, co-moving surfaces,
+  held/caught items, stale samples and changed body identity.
+- `tests/bottle-impact-runtime.ps1` loads each test bottle away from the target
+  and starts tracking at release. It checks observed unheld contact for each
+  drop, fast airborne descent for each hard drop, break counts and native
+  feedback requests. Projected glass visibility, fading and audible sound
+  need separate checks.
 - `tests/bottle-handoff.ps1`: whiskey, Scotch, Nuka-Cola and Sunset consumption,
   matching native right-hand empties, preserved grip pose and released hand ownership.
   This older assertion alone did not prove continued world motion.

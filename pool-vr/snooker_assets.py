@@ -1,18 +1,32 @@
 """Prepare the six-red swatches and native per-reference texture swaps."""
 import struct
 
-COLOURS = {"red":(174,12,18),"yellow":(245,199,25),"green":(19,115,64),
-           "brown":(116,62,40),"blue":(28,82,182),"pink":(227,128,148),"black":(22,21,25)}
+# Aged, sun-yellowed saloon snooker resin colors (not factory-new glossy swatches)
+COLOURS = {"red":(146,24,24),"yellow":(204,166,42),"green":(28,94,54),
+           "brown":(102,58,38),"blue":(34,74,142),"pink":(184,114,122),"black":(26,25,24)}
 
 
 def snooker_surfaces(udf):
-    # Authored, uncompressed 4x4 diffuse swatches. Keep each owned ball's stock normal map.
+    # Authored, uncompressed 32x32 scuffed/chalk-dusted diffuse textures. Keep stock normal maps.
     textures = udf.parents[2]/"textures/FilthyCasualPool/Snooker"
     textures.mkdir(parents=True,exist_ok=True)
-    header = struct.pack('<31I',124,0x100f,4,4,16,0,0,*([0]*11),
+    dim = 32
+    header = struct.pack('<31I',124,0x100f,dim,dim,dim*4,0,0,*([0]*11),
                          32,0x41,0,32,0xff0000,0xff00,0xff,0xff000000,0x1000,0,0,0,0)
-    for name,(red,green,blue) in COLOURS.items():
-        (textures/(name+'.dds')).write_bytes(b'DDS '+header+bytes([blue,green,red,255])*16)
+    for idx,(name,(red,green,blue)) in enumerate(COLOURS.items()):
+        buf = bytearray(dim*dim*4)
+        seed = (idx + 1) * 1103515245
+        for i in range(dim*dim):
+            seed = (seed * 1664525 + 1013904223) & 0xFFFFFFFF
+            n = ((seed >> 16) & 255) / 255.0
+            # Subtle phenolic scuffs and pale blue-gray chalk dust specks
+            if n > 0.94:
+                r, g, b = min(255, red + 26), min(255, green + 28), min(255, blue + 24)
+            else:
+                k = 0.88 + 0.20 * n
+                r, g, b = int(red * k), int(green * k), int(blue * k)
+            buf[i*4:i*4+4] = bytes((max(0,min(255,b)), max(0,min(255,g)), max(0,min(255,r)), 255))
+        (textures/(name+'.dds')).write_bytes(b'DDS '+header+bytes(buf))
     script=['ref ballRef','int iBall','int enabled','begin function {ballRef, iBall, enabled}']
     for i in range(1,13):
         block={5:"pool5ball:0",8:"pool8ball:0",10:"pool10ball:0"}.get(i,"pool2ball:0")

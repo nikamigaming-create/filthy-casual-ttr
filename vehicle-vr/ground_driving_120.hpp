@@ -70,12 +70,52 @@ bool passengerSetting(){
 
 // Same publication, after the arm and seated pose solves. Use cabin-local
 // coordinates so a turn cannot be mistaken for movement of a stationary hand.
+// The older mounted-hands recorder reads a different host revision.
+// Use the input already acquired by the verified 1.2 control path.
+struct DriverDiagnostic {
+ scene::Vec grip[2]{};
+ bool valid[2]{};
+ bool enabled(){
+  if(testDir.empty())return false;
+  static const bool road=bool(std::ifstream(testDir+"\\driver-motion.flag"));
+  return flying||road;
+ }
+ void sample(void* rig,const scene::Transform& cabin){
+  static std::ofstream file(testDir+"\\driver-frame.bin",std::ios::binary);
+  static unsigned frames=0;
+  if(!file||frames++>=14000)return;
+  LARGE_INTEGER qpc;QueryPerformanceCounter(&qpc);
+  // Don't format hundreds of floats on the game thread. The QA reader
+  // accepts only complete 227-value rows through the final composed frame.
+  double row[11+18*12]={double(GetCurrentProcessId()),double(publicationCalls.load()),double(qpc.QuadPart)};
+  auto cursor=row+3;
+  for(int i=0;i<2;i++){
+   *cursor++=valid[i];*cursor++=grip[i].x;*cursor++=grip[i].y;*cursor++=grip[i].z;
+  }
+  // Include bone bases. A shoulder plate can flip with a constant wrist
+  // point and no change in measured arm length.
+  for(auto name:{"Bip01 L Hand","Bip01 L Forearm","Bip01 L UpperArm",
+                 "Bip01 R Hand","Bip01 R Forearm","Bip01 R UpperArm",
+                 "Bip01 Spine","Bip01 Spine1","Bip01 Spine2","Bip01 Neck1",
+                 "Bip01 L Clavicle","Bip01 R Clavicle","Bip01 Head","Bip01 Neck",
+                 "Bip01 LUpArmTwistBone","Bip01 L ForeTwist","Bip01 RUpArmTwistBone","Bip01 R ForeTwist"}){
+   auto node=scene::find(rig,name);
+   auto part=node?vehicle_grip::relative(cabin,scene::world(node)):scene::Transform{};
+   *cursor++=part.p.x;*cursor++=part.p.y;*cursor++=part.p.z;
+   for(int k=0;k<9;k++)*cursor++=part.r[k/3][k%3];
+  }
+  file.write(reinterpret_cast<const char*>(row),sizeof row);
+  if(frames%12==0)file.flush();
+ }
+} driverDiagnostic;
+
 void sampleCabin(void* rig,void* vehicleRoot,void* body){
  if(!rig||!vehicleRoot)return;
  static std::ofstream out(testDir+"\\cabin.csv");
  static unsigned count=0;
  if(!out||count++>=100000)return;
  const auto t=scene::world(body);
+ if(driverDiagnostic.enabled())driverDiagnostic.sample(rig,t);
  auto point=[&](scene::Vec p){
   auto v=scene::inverseRotate(t,p-t.p);
   out<<','<<v.x<<','<<v.y<<','<<v.z;
@@ -84,7 +124,7 @@ void sampleCabin(void* rig,void* vehicleRoot,void* body){
  for(int i=0;i<2;i++){
   const auto& target=vehicle_grip::targets[i];
   out<<','<<target.active<<','<<grabbed[i];
-  point(target.pose.p);
+  point(palmSocket(vehicleRoot,i));
   point(scene::palm(rig,i));
   for(auto name:{i?"Bip01 R Forearm":"Bip01 L Forearm",i?"Bip01 R UpperArm":"Bip01 L UpperArm"}){
    auto bone=scene::find(rig,name);
@@ -196,6 +236,13 @@ struct WheelPalm {
  bool calibrated=false;
 };
 WheelPalm wheelPalms[2]{};
+scene::Vec palmSocket(void* vehicleRoot,int side){
+ if(!flying&&!riding&&grabbed[side]&&stockWheel.root==vehicleRoot&&stockWheel.pivot){
+  auto hub=scene::world(stockWheel.pivot);
+  return hub.p+scene::rotate(hub,wheelPalms[side].socket)*hub.scale;
+ }
+ return vehicle_grip::targets[side].pose.p;
+}
 struct ReleaseOffset {
  scene::Vec local{};
  ULONGLONG start{};
@@ -271,7 +318,15 @@ void measureGroundGrip(void* rig,void* vehicleRoot){
  }
 }
 
+// Every car script ends its exit with player.SyncPos SelfRef 0 0 "Null". That
+// leaves JIP holding the car itself, with no owner, for the rest of the session.
+// If the car is deleted later, JIP's next position sync reads freed memory
+// (jip_nvse.dll+A8F6). Hand the attachment to the player once the exit is over.
+Script* releaseSync{};
+unsigned leftCar{};
+ULONGLONG leftAt{};
 void leaveGroundCar() {
+ if(active&&!riding&&!flying&&loaded&&car){leftCar=car->id;leftAt=GetTickCount64();}
  bikeBrake={};brakingNative=false;lowBrake={};
  wheelPalms[0]={};wheelPalms[1]={};wheelRelease[0]={};wheelRelease[1]={};
  cabin_seat::clear();
@@ -319,6 +374,10 @@ void updateFlight120Controls(void* manager){
   auto neutral=vehicle_grip::world(c,local);scene::Transform raw{};
   auto socket=scene::find(control,i?"FCFlightGripR":"FCFlightGripL");
   bool valid=socket&&vehicle_grip::raw(manager,i,raw)&&h[i].valid&&now-h[i].poseAt<450;
+  if(!testDir.empty()){
+   driverDiagnostic.valid[i]=valid;
+   driverDiagnostic.grip[i]=scene::inverseRotate(c,raw.p-c.p)*(1/c.scale);
+  }
   bool nearControl=valid&&scene::distance(raw.p,scene::world(socket).p)<18*c.scale;
   controlNear[i]=nearControl&&!nativeMenu&&!handOccupied[i];
   const bool recent=h[i].rimPressAt&&now>=h[i].rimPressAt&&now-h[i].rimPressAt<=260;
@@ -443,6 +502,10 @@ void updateGround120Wheel(void* manager){
   for(int i=0;i<2;i++){
    bool fresh=!cabin_seat::editing&&hand[i].valid&&now-hand[i].poseAt<450;
    scene::Transform raw{};bool rawOk=vehicle_grip::raw(manager,i,raw);
+   if(driverDiagnostic.enabled()){
+    driverDiagnostic.valid[i]=fresh&&rawOk;
+    driverDiagnostic.grip[i]=scene::inverseRotate(t,raw.p-t.p)*(1.f/t.scale);
+   }
    auto& palm=wheelPalms[i];
    auto d=raw.p+scene::rotate(raw,palm.offset)-center;
    float x=dot(d,right),y=dot(d,up),z=dot(d,axis),rad=std::sqrt(x*x+y*y);
@@ -521,9 +584,36 @@ void updateGround120Wheel(void* manager){
  }
 }
 
+// The car's own script unlocks the driver when they climb out. A car that is
+// disabled or deleted under them never runs it, and TTWVR 1.3.1 keeps the whole
+// body hidden while the controls stay locked. Finish the exit in its place.
+bool carGone(Form* target){return !target||(scene::field<unsigned>(target,8)&0x820);}
+void rescueDriver(Form* vehicle){
+ if(!rescueLost||!loaded||!active||riding||flying)return;
+ if(vehicle&&vehicle==car){variable("Driving",0);variable("PassMode",0);variable("Dismount",0);}
+ call(rescueLost);
+ log("Driver released: the car was removed while they were seated");
+}
+
+// The car still needs its own attachment until its exit sequence has finished.
+void finishCarExit(){
+ if(!leftCar)return;
+ if(active||!loaded||!releaseSync){leftCar=0;return;}
+ if(GetTickCount64()-leftAt<250)return;
+ auto old=static_cast<Form*>(vehicle_adapter::lookup(leftCar));
+ if(!carGone(old)){
+  auto step=callOn(getVar,old,"Dismount"),driving=callOn(getDriving,old);
+  if(step.type!=1||driving.type!=1||step.value.number!=0||driving.value.number!=0)return;
+ }
+ leftCar=0;
+ call(releaseSync);
+ log("Car attachment released after the driver's exit");
+}
+
 void tickGroundCar() {
  vehicle_perf::Scope measure(0,!testDir.empty());
  mainThread=GetCurrentThreadId();
+ finishCarExit();
  if(companionSeats.pending.vehicle){
   if(active)companionSeats.pending={};
   else if(GetTickCount64()>=companionSeats.pending.at){
@@ -540,7 +630,7 @@ void tickGroundCar() {
  vehicle_grip::owner=mainThread;
  if(flightBase&&getFlight&&getPiloting&&(requestedModes.load()&FlightMode)){
   auto flight=call(getFlight),piloting=call(getPiloting);
-  auto bird=flight.type==2?flight.value.form:nullptr;
+  auto bird=vehicle_adapter::stillThere(flight.type==2?flight.value.form:nullptr,vehicle_adapter::seenFlight);
   auto birdRoot=bird?scene::root(bird):nullptr;
   const auto pilotModel=bird?scene::field<Form*>(bird,0x20):nullptr;
   const bool isJean=jeanBase&&pilotModel==jeanBase;
@@ -679,8 +769,6 @@ void tickGroundCar() {
  }
  // FO3 + FNV Creature Riding (Bighorner, Brahmin/Caravan Pack Brahmin, Yao Guai, Nightstalker, Giant Radscorpion, Deathclaw)
  if(rideEnabled&&!flying&&!(active&&!riding)){
-  restoreRideLease();
-  tickRideHostility();
   const unsigned rm=requestedModes.load();
   bighornerEnabled=(rm&BighornerMode)!=0;
   deathclawEnabled=(rm&DeathclawMode)!=0;
@@ -688,9 +776,14 @@ void tickGroundCar() {
  }
  if(!(requestedModes.load()&DrivingMode)){if(active&&!riding)leaveGroundCar();return;}
  auto current=call(getCar);
- auto target=current.type==2?current.value.form:nullptr;
+ auto target=vehicle_adapter::stillThere(current.type==2?current.value.form:nullptr,vehicle_adapter::seenCar);
+ if(active&&carGone(target)){
+  rescueDriver(target);
+  if(!target)car=nullptr; // Freed with its reference; never call on it again.
+  leaveGroundCar();return;
+ }
  auto model=findCarModel(target);
- if(!target||!model){leaveGroundCar();return;}
+ if(!target||!model||carGone(target)){leaveGroundCar();return;}
  auto state=callOn(getDriving,target);
  if(state.type!=1||state.value.number!=3){leaveGroundCar();return;}
  if(target!=car){
@@ -827,6 +920,8 @@ void groundMessage(Message* m) {
   getMenu=compile("MenuMode",true);getWeaponOut=compile("player.IsWeaponOut",true);
   getAttachedScript=compile("GetScript",true);
   getX=compile("GetPos X",true);getY=compile("GetPos Y",true);getZ=compile("GetPos Z",true);getAngleZ=compile("GetAngle Z",true);getDelta=compile("GetSecondsPassed",true);
+  releaseSync=compile("begin function {}\nplayer.SyncPos player 0 0 \"Null\"\nend");
+  rescueLost=compile("begin function {}\nplayer.SyncPos player 0 0 \"Null\"\nEnablePlayerControls\nplayer.SetActorAlpha 1\nend");
   setVerticalVelocity=compile("float velocity\nbegin function {velocity}\nSetActorVelocity Z velocity\nend");
   readFrequency=fc::nvse::loadFunction(*scripts,"Vehicles/ReadFrequency");
   setFrequency=fc::nvse::loadFunction(*scripts,"Vehicles/SetFrequency");
@@ -892,7 +987,16 @@ void groundMessage(Message* m) {
   log(cars?"TTR 1.2 Ground driving ready":"TTR 1.2 Ground driving dependency not loaded");
  }
  if(m->type==NewGame||m->type==PostLoadGame){leaveGroundCar();loaded=m->type==NewGame||m->data!=nullptr;if(loaded&&getPlayer){auto p=call(getPlayer);player=p.type==2?p.value.form:nullptr;}}
- if(m->type==PreLoadGame||m->type==ExitMenu||exitToDesktop(m->type)){leaveGroundCar();loaded=false;player=nullptr;}
+ if(m->type==PreLoadGame||m->type==ExitMenu||exitToDesktop(m->type)){
+  if(riding)stopRide(false);
+  leaveGroundCar();leftCar=0;vehicle_adapter::seenCar=vehicle_adapter::seenFlight={};loaded=false;player=nullptr;
+ }
+ if(m->type==PreLoadGame||m->type==ExitMenu||exitToDesktop(m->type)||m->type==NewGame||m->type==PostLoadGame){
+  rideRestorePending=loaded&&m->type==PostLoadGame&&rideLeaseVersion&&ttr_field::h4();
+  rideHostileRef=0;
+  wild_injector::reset();
+  pocket_horse::clearState(loaded);
+ }
  if(m->type==PreLoadGame||m->type==ExitMenu||exitToDesktop(m->type)||m->type==NewGame||m->type==PostLoadGame)
   companionSeats.pending={};
  if(vehicle_glazing::enabled){
@@ -901,6 +1005,11 @@ void groundMessage(Message* m) {
   if(m->type==MainLoop&&ready&&loaded)vehicle_glazing::tick();
  }
  if(m->type==MainLoop&&ready&&loaded){
+  // A save can contain a borrowed restraint even if rides were since disabled.
+  if(rideRestorePending)restoreRideLease();
+  if(rideHostileRef)tickRideHostility();
+  pocket_horse::tick();
+  wild_injector::tickPop();
   if(requestedModes.load()&(DrivingMode|FlightMode|BighornerMode|DeathclawMode))tickGroundCar();else leaveGroundCar();
  }
 }

@@ -1,4 +1,5 @@
 #include "../vehicle-vr/arcade_drive.hpp"
+#include "../vehicle-vr/rim_pause.hpp"
 #include "../vehicle-vr/fleet_catalog.hpp"
 #include "../vehicle-vr/flight_gimbal.hpp"
 #include "../vehicle-vr/wheel_handoff.hpp"
@@ -6,6 +7,17 @@
 #include <cstdio>
 using namespace arcade_drive;
 int main(int argc,char** argv){Config c;State a,b;
+ static_assert(rim_pause::carried(true,true,false,true,.82f,.54f));
+ static_assert(!rim_pause::carried(false,true,false,true,1,1));
+ static_assert(!rim_pause::carried(true,false,false,true,1,1));
+ static_assert(!rim_pause::carried(true,true,true,true,1,1));
+ static_assert(!rim_pause::carried(true,true,false,false,1,1));
+ static_assert(!rim_pause::carried(true,true,false,true,0,1));
+ static_assert(!rim_pause::carried(true,true,false,true,1,.31f));
+ static_assert(rim_pause::attached(true,true,true,6,1));
+ static_assert(!rim_pause::attached(true,true,true,13,1));
+ static_assert(!rim_pause::attached(true,false,true,0,1));
+ static_assert(!rim_pause::attached(true,true,false,1,1));
  if(argc==2&&!strcmp(argv[1],"--axles")){
   for(const auto& model:vehicle_fleet::models){
    printf("%s|%s|%s",model.form,model.name,model.directory);

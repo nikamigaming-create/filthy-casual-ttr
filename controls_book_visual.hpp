@@ -14,6 +14,29 @@ struct ContactStats {
 };
 inline ContactStats contacts;
 struct Probe { scene::Vec p; float radius; };
+// Corrections are in book space. A small yaw pivots around the grip so the
+// far cover can clear a thumb without pulling the spine out of the palm.
+struct GripFit {
+ float pivot=0,slide=0,lift=0,c=1,s=0,rise=0;
+ scene::Vec local(scene::Vec p)const{
+  float x=p.x-pivot;
+  return {pivot+c*x-s*p.z-slide,p.y-rise,s*x+c*p.z-lift};
+ }
+ void apply(scene::Transform& book)const{
+  auto offset=scene::Vec{pivot+c*(slide-pivot)+s*lift,rise,-s*(slide-pivot)+c*lift};
+  book.p=book.p+scene::rotate(book,offset)*book.scale;
+  for(auto& row:book.r){
+   float x=row[0],z=row[2];
+   row[0]=c*x-s*z;row[2]=s*x+c*z;
+  }
+ }
+};
+struct Pages {
+ float coverC,coverS,leafC,leafS;
+ bool turning;
+ Pages(float opening,float turn,bool moving):coverC(std::cos(opening)),coverS(std::sin(opening)),
+  leafC(std::cos(turn)),leafS(std::sin(turn)),turning(moving){}
+};
 struct HandShape {
  Probe probes[64]{};
  int count=0,joints=0;
@@ -38,29 +61,82 @@ struct HandShape {
    }
   }
  }
- float support()const{
+ float support(const GripFit& fit)const{
   float lift=0;
   for(int i=0;i<count;i++){
    auto [p,r]=probes[i];
+   p=fit.local(p);
    if(std::abs(p.x)>12.5f+r||p.y<-.5f-r||p.y>16.5f+r)continue;
-   lift=std::max(lift,p.z+r+1.27f);
+   lift=std::max(lift,p.z+fit.lift+r+1.27f);
   }
   return lift;
  }
- bool intersects(float lift,float opening,float turn,bool turning)const{
+ bool intersects(const GripFit& fit,const Pages& paper)const{
   for(int i=0;i<count;i++){
-   auto [p,r]=probes[i];p.z-=lift;
-   auto slab=[&](float a,float lo,float hi,float bottom,float top){
-    float c=std::cos(a),s=std::sin(a);
+   auto [p,r]=probes[i];p=fit.local(p);
+   if(p.y<-.5f-r||p.y>16.5f+r)continue;
+   auto slab=[&](float c,float s,float lo,float hi,float bottom,float top){
     float x=c*p.x-s*p.z,z=s*p.x+c*p.z;
     return scene::distance({x,p.y,z},{std::clamp(x,lo,hi),std::clamp(p.y,-.5f,16.5f),std::clamp(z,bottom,top)})<r;
    };
-   if(slab(0,0,12.5f,-1.22f,.05f)||slab(opening,-12.5f,0,-1.22f,.05f)||
-      (turning&&slab(turn,.15f,12.f,.06f,.08f)))return true;
+   if(slab(1,0,0,12.5f,-1.22f,.05f)||slab(paper.coverC,paper.coverS,-12.5f,0,-1.22f,.05f)||
+      (paper.turning&&slab(paper.leafC,paper.leafS,.15f,12.f,.06f,.08f)))return true;
   }
   return false;
  }
 };
+inline GripFit fitBook(const HandShape& grip,const HandShape& freeHand,float pivot,const Pages& paper){
+ // A support height for a flat spread alone cannot certify clearance of
+ // the angled cover or a moving leaf. Check both hands at the final pose.
+ auto clear=[&](GripFit& fit){
+  fit.lift=std::min(7.f,grip.support(fit));
+  if(freeHand.intersects(fit,paper)){
+   float other=freeHand.support(fit);
+   if(other<=fit.lift||other>fit.lift+1.5f||other>7.f)return false;
+   fit.lift=other;
+   if(freeHand.intersects(fit,paper))return false;
+  }
+  return !grip.intersects(fit,paper);
+ };
+ GripFit rest{};
+ if(clear(rest))return rest;
+ // Order by the displacement of the far edge. Keep the grip still when
+ // possible. Never chase an unreachable hand through the middle of a page.
+ for(int step=1;step<=16;step++){
+  float angle=.01f*step;
+  float c=std::cos(angle),s=std::sin(angle);
+  for(float side:{s,-s}){
+   GripFit tilt{pivot,0,0,c,side};
+   if(clear(tilt))return tilt;
+  }
+  GripFit shift{0,std::copysign(.25f*step,pivot)};
+  if(clear(shift))return shift;
+ }
+ // A curling thumb can cross the bottom corner while other fingers straddle
+ // the cover. Keep the palm against the spread and let the edge rise along
+ // the fingers. Search from small corrections outward. Neither axis alone
+ // clears every angled approach, particularly during a turn.
+ for(int step=1;step<=8;step++){
+  float angle=.02f*step;
+  float c=std::cos(angle),s=std::sin(angle);
+  float x=std::copysign(.5f*step,pivot),y=.25f*step;
+  for(float height:{y,0.f,-y}){
+   GripFit corner{pivot,0,0,1,0,height};
+   if(height!=0&&clear(corner))return corner;
+   corner.slide=x;
+   if(height!=0&&clear(corner))return corner;
+   for(float side:{s,-s}){
+    GripFit swivel{pivot,x,0,c,side,height};
+    if(clear(swivel))return swivel;
+    swivel.slide=x*.5f;
+    if(clear(swivel))return swivel;
+    swivel.slide=0;
+    if(height!=0&&clear(swivel))return swivel;
+   }
+  }
+ }
+ return {0,0,std::min(7.f,grip.support({}))};
+}
 inline bool publish(void* root,void* rig,const State& state,uint64_t now){
  auto book=scene::find(root,"FC_ControlsBook");if(!book)return false;
  auto hand=scene::find(rig,state.hand?"Bip01 R Hand":"Bip01 L Hand");if(!hand)return false;
@@ -83,26 +159,15 @@ inline bool publish(void* root,void* rig,const State& state,uint64_t now){
  const float turn=(-3.14159265f+.24f)*(state.direction>0?progress:1-progress);
  HandShape hands[2];
  for(int i=0;i<2;i++)hands[i].build(rig,i,held);
- // Prefer the ordinary palm contact. For a supporting hand meeting a
- // corner, find the smallest clear lateral adjustment within the same grip.
- const float away=state.hand?1.f:-1.f;
- float lift=0,slide=0;
- for(int step=0;step<=16;step++){
-  lift=std::min(7.f,hands[state.hand].support());
-  if(!hands[1-state.hand].intersects(lift,angle,turn,state.direction!=0))break;
-  float other=hands[1-state.hand].support();
-  if(other>lift&&other<=lift+1.5f){lift=other;break;}
-  if(step==16)break;
-  slide+=away*.25f;
-  for(auto& shape:hands)for(int i=0;i<shape.count;i++)shape.probes[i].p.x-=away*.25f;
- }
- held.p=held.p+scene::rotate(held,{slide*h.scale,0,lift*h.scale});
+ const Pages paper(angle,turn,state.direction!=0);
+ const auto fit=fitBook(hands[state.hand],hands[1-state.hand],-across,paper);
+ fit.apply(held);
  if(!scene::setWorld(book,held))return false;
- contacts.lift=lift;
+ contacts.lift=fit.lift;
  for(int i=0;i<2;i++){
   if(hands[i].joints!=15)++contacts.missing;
-  if(hands[i].intersects(0,angle,turn,state.direction!=0))++contacts.initial[i];
-  if(hands[i].intersects(lift,angle,turn,state.direction!=0))++contacts.overlap[i];
+  if(hands[i].intersects({},paper))++contacts.initial[i];
+  if(hands[i].intersects(fit,paper))++contacts.overlap[i];
  }
  ++contacts.frames;if(state.direction)++contacts.turns;
  rotateY(left,angle);

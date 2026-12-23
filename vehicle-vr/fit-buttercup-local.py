@@ -1,6 +1,6 @@
 """Generate only in the owner's local build. Never redistribute derived assets."""
 from pathlib import Path
-import argparse, hashlib, io, struct, sys
+import argparse, hashlib, io, math, struct, sys
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / d) for d in ('pool-vr','settlement-vr','tools')]
 from equipment_assets import BSA, N, np
@@ -114,12 +114,37 @@ def build(ttw, game):
                     if isinstance(prop, N.BSShaderPPLightingProperty):
                         prop.shader_flags.sf_environment_mapping = 0
                         prop.texture_set.textures[4] = b''
-            # The installed TTW diffuse is silver. Bake a yellow enamel tint
-            # into the shell vertices, leaving the bellows, shafts and feet bare.
-            if index==0 and (name in ('Body','Head') or name.endswith('Upper')):
-                for tint in piece.data.vertex_colors:
-                    tint.g *= .68
-                    tint.b *= .055
+            # The installed TTW diffuse is silver. Bake a weathered Fallout yellow
+            # enamel tint into the shell vertices (chipped paint exposing rust/steel,
+            # undercarriage grime, sun-faded upper plates) and dust/patina bare metal.
+            if index==0:
+                verts = piece.data.vertices
+                for vi, tint in enumerate(piece.data.vertex_colors):
+                    vx, vy, vz = (verts[vi].x, verts[vi].y, verts[vi].z) if vi < len(verts) else (0.0, 0.0, 0.0)
+                    # Deterministic spatial noise for worn Fallout paint & grime
+                    h = math.sin(vx * 0.37 + vy * 0.53 + vz * 0.29) * 43758.5453
+                    n = h - math.floor(h)
+                    h2 = math.sin(vx * 0.11 - vy * 0.17 + vz * 0.19) * 19341.13
+                    patch = h2 - math.floor(h2)
+                    grime = max(0.58, min(1.0, 0.84 + vz * 0.0045))
+                    if name in ('Body','Head') or name.endswith('Upper'):
+                        if patch < 0.18:
+                            # Chipped enamel down to rusted/oxidized steel
+                            tint.r *= 0.48 * grime
+                            tint.g *= 0.34 * grime
+                            tint.b *= 0.24 * grime
+                        else:
+                            # Sun-bleached dusty ochre enamel with subtle mottling
+                            fade = 0.84 + 0.14 * n
+                            tint.r *= 0.90 * fade * grime
+                            tint.g *= 0.62 * fade * grime
+                            tint.b *= 0.12 * fade * grime
+                    else:
+                        # Bare steel joints/legs/hooves: oil grime + wasteland dust
+                        patina = 0.68 + 0.18 * n
+                        tint.r *= patina * grime
+                        tint.g *= (patina * 0.95) * grime
+                        tint.b *= (patina * 0.88) * grime
             piece.name = ('FCButter'+name+':'+str(index)).encode()
             piece.translation.x,piece.translation.y,piece.translation.z = map(float,-pivot)
             piece.data.set_strips([list(t) for t in tris])
@@ -183,9 +208,24 @@ def build(ttw, game):
         struct.pack_into('<H',params,8,attenuation)
         parts[b'SNDD']=bytes(params)
         sounds+=rec('SOUN',b''.join(sub(k.decode(),v) for k,v in parts.items()),0x01000800+idx)
-    header = sub('HEDR',struct.pack('<fII',1.34,5,0x803))+sub('CNAM',b'Filthy Casual\0')
+    # Four organic salvage parts so players can scavenge & assemble Buttercup
+    # across both Mojave and Capital Wasteland (or bypass via Sandbox override).
+    misc_templates = {fid:data for tag,fid,_,data in records(game/'FalloutNV.esm',{'MISC'})
+                      if tag=='MISC' and fid in (0x22109,0x31944,0x13b2b1,0x33bc6)}
+    misc_recs = b''
+    for idx,(template,edid,full,val,wt) in enumerate((
+            (0x22109, b'FCButterHead',  b'Buttercup Head Assembly',       120, 4.0),
+            (0x31944, b'FCButterBody',  b'Buttercup Torso Frame',         160, 8.0),
+            (0x13b2b1,b'FCButterLegs',  b'Buttercup Articulated Legs',    140, 6.0),
+            (0x33bc6, b'FCButterDrive', b'Buttercup Micro-Fusion Drive',  180, 5.0)), 3):
+        parts = dict(fields(misc_templates[template]))
+        parts[b'EDID'] = edid + b'\0'
+        parts[b'FULL'] = full + b'\0'
+        parts[b'DATA'] = struct.pack('<If', val, wt)
+        misc_recs += rec('MISC', b''.join(sub(k.decode(), v) for k, v in parts.items()), 0x01000800 + idx)
+    header = sub('HEDR',struct.pack('<fII',1.34,10,0x807))+sub('CNAM',b'Filthy Casual\0')
     header += sub('MAST',b'FalloutNV.esm\0')+sub('DATA',bytes(8))
-    (DEST/ESP).write_bytes(rec('TES4',header)+grp(b'SOUN',0,sounds)+grp(b'CREA',0,rec('CREA',body,0x01000800)))
+    (DEST/ESP).write_bytes(rec('TES4',header)+grp(b'SOUN',0,sounds)+grp(b'MISC',0,misc_recs)+grp(b'CREA',0,rec('CREA',body,0x01000800)))
     print(len(bones),'pivots',count,'triangles',hashlib.sha256(raw).hexdigest(),DEST)
 
 

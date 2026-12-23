@@ -2,14 +2,43 @@
 import time
 
 
+def tap_pipboy(xr):
+    xr('trigger l .99')
+    time.sleep(.15)
+    xr('trigger l 0')
+    time.sleep(1.3)
+
+
+def enter_quick(xr, state, pid, wrist):
+    """Use the controller shortcut, with the wrist raised or the menu open."""
+    xr('trigger r .99')
+    time.sleep(.35)
+    try:
+        for count in range(1,8):
+            xr('grip r 1')
+            time.sleep(.19)
+            xr('grip r 0')
+            time.sleep(.48)
+            p=state('wrist-settings-state.json')
+            if (p.get('pid')==pid and p.get('title')=='FILTHY / QUICK' and
+                    'onArm' in p and bool(p['onArm'])==wrist):
+                return count
+    finally:
+        xr('trigger r 0')
+    raise RuntimeError(('Controller shortcut did not open Quick',wrist,str(p)[:220]))
+
+
+def raise_wrist(xr):
+    xr('head to 0 1.11 0 8 -26 0 1100','hand l to grip -.07 .97 -.45 -12 47 152 1150',
+       'hand r to grip -.045 .96 -.28 0 -15 0 1100')
+    time.sleep(1.5)
+
+
 def close_full(xr, core, ttr):
     """Let the native device close before withdrawing the wrist."""
     before=core()['menu']
     if before:
-        xr('trigger l .99')
-        time.sleep(.15)
-        xr('trigger l 0')
-        time.sleep(1.3)
+        tap_pipboy(xr)
     after=core()['menu']
     if after:
         ttr('TogglePipBoy 1002')
@@ -43,27 +72,16 @@ def check(xr, ttr, state, take, pid, core):
            'hand l grip pose -.23 .75 -.27 0 24 -8','hand r grip pose .2 .78 -.3 0 18 9')
         time.sleep(.9)
         if wrist:
-            xr('head to 0 1.11 0 8 -26 0 1100','hand l to grip -.07 .97 -.45 -12 47 152 1150',
-               'hand r to grip -.045 .96 -.28 0 -15 0 1100')
-            time.sleep(1.5)
+            raise_wrist(xr)
         else:
             ttr('TogglePipBoy 1002')
             time.sleep(1.1)
-        xr('trigger r .99')
-        time.sleep(.35)
-        for _ in range(7):
-            xr('grip r 1')
-            time.sleep(.19)
-            xr('grip r 0')
-            time.sleep(.48)
-            p=state('wrist-settings-state.json')
-            if p.get('title')=='FILTHY / QUICK' and bool(p.get('onArm'))==wrist:break
-        xr('trigger r 0')
+        enter_quick(xr,state,pid,wrist)
         page(wrist,'QUICK',0)
         if wrist:
-            # Bring the display to reading distance with the same native
-            # tracked-arm turn used by the wrist tutorial.
-            xr('head to 0 1.11 0 -3 -27 0 950','hand l to grip .115 1.045 -.267 -137.95 19.6 -167.1 1050',
+            # The display sits up the forearm, closer to the head than the
+            # tracked grip. Leave enough room to see the bezel in both eyes.
+            xr('head to 0 1.11 0 5 -26 0 950','hand l to grip .145 1.035 -.455 -137.95 19.6 -167.1 1050',
                'hand r to grip .32 .72 -.24 5 36 9 950')
             time.sleep(1.35)
         for i,tab in enumerate(tabs):
@@ -78,7 +96,7 @@ def check(xr, ttr, state, take, pid, core):
                 previous[tab]=rows
             if tab=='GEAR':
                 # Continue a natural head turn through the paired frames.
-                xr('head to .02 1.12 -.012 1 -28 0 3500' if wrist else
+                xr('head to .02 1.12 -.012 8 -28 0 3500' if wrist else
                    'head to -.025 1.12 -.012 4 -11 0 3500')
                 take('parity-wrist' if wrist else 'parity-full')
                 page(wrist,tab,0)
@@ -101,6 +119,16 @@ def check(xr, ttr, state, take, pid, core):
                 page(wrist,tab,0)
         device(7150)
         page(wrist,'QUICK',0)
+        if wrist:
+            # Also read Quick with the forearm closer to the face. Leave
+            # the same hand tracking and eye offsets in place throughout.
+            xr('hand l to grip .16 1.045 -.36 -137.95 19.6 -167.1 950',
+               'head to 0 1.11 0 6 -31 0 950')
+            time.sleep(1.2)
+            page(True,'QUICK',0)
+            xr('head to -.012 1.12 .01 3 -28 0 3000')
+            take('parity-reading')
+            page(True,'QUICK',0)
     xr('input clear','hand l to grip -.23 .75 -.27 0 24 -8 800','hand r to grip .2 .78 -.3 0 18 9 800')
     time.sleep(1.1)
     if core().get('menu')!=0:raise RuntimeError('Wrist did not return to gameplay')

@@ -254,13 +254,13 @@ REFS
     let aLP["generation"] := (PlayerRef.AuxVarGetFlt "*_FC_PoolGeneration") + 1
     PlayerRef.AuxVarSetFlt "*_FC_PoolGeneration" (aLP["generation"])
     PlayerRef.AuxVarSetFlt "*_FC_PoolActive" 1
-    MessageEx "POOL MODE: select Pool Cue from Weapons or grab a racked cue. Strike the cue ball. B leaves."
+    MessageEx "Grab a cue and shoot. Press B to step away."
     CallWhile fnTick fnRunning 3 aLP
 end
 '''
 start=start.replace('REFS',equipment_scripts.ball_refs())
 write('Start.txt',start)
-write('StoreCue.txt','ref legacy\nref cue\nint count\nint before\nbegin function {}\n    SetFunctionValue 0\n    let legacy := GetFormFromMod "Filthy Casual Pool Equipment.esp" "000800"\n    let cue := StringToRef "00004346"\n    if eval legacy == 0 || cue == 0\n        return\n    endif\n    let count := player.GetItemCount legacy\n    if eval count <= 0 || count > 1000\n        return\n    endif\n    let before := player.GetItemCount cue\n    player.AddItem cue count 1\n    if eval (player.GetItemCount cue) != before + count\n        return\n    endif\n    player.RemoveItem legacy count 1\n    if eval (player.GetItemCount legacy) > 0\n        player.RemoveItem cue (player.GetItemCount legacy) 1\n        return\n    endif\n    player.EquipItem cue 0 1\n    player.SetWeaponOut 0\n    MessageEx "Pool Cue ready in Weapons. Select it from the wheel or draw it from your back."\n    SetFunctionValue count\nend\n')
+write('StoreCue.txt','ref legacy\nref cue\nint count\nint before\nbegin function {}\n    SetFunctionValue 0\n    let legacy := GetFormFromMod "Filthy Casual Pool Equipment.esp" "000800"\n    let cue := StringToRef "00004346"\n    if eval legacy == 0 || cue == 0\n        return\n    endif\n    let count := player.GetItemCount legacy\n    if eval count <= 0 || count > 1000\n        return\n    endif\n    let before := player.GetItemCount cue\n    player.AddItem cue count 1\n    if eval (player.GetItemCount cue) != before + count\n        return\n    endif\n    player.RemoveItem legacy count 1\n    if eval (player.GetItemCount legacy) > 0\n        player.RemoveItem cue (player.GetItemCount legacy) 1\n        return\n    endif\n    player.EquipItem cue 0 1\n    player.SetWeaponOut 0\n    MessageEx "Pool cue stowed."\n    SetFunctionValue count\nend\n')
 write('Running.txt','''array_var aLP
 begin function {aLP}
     SetFunctionValue ((PlayerRef.AuxVarGetFlt "*_FC_PoolActive") && (aLP["generation"]) == (PlayerRef.AuxVarGetFlt "*_FC_PoolGeneration"))
@@ -275,7 +275,7 @@ int i
 begin function {aLP}
     DispatchEvent "FC:PoolClose" aLP
     PlayerRef.AuxVarSetFlt "*_FC_PoolActive" 0
-    MessageEx "Pool mode ended. Normal controls restored."
+    MessageEx "Stepped away from the table."
     Call (CompileScript "FilthyCasualPool/ReleaseSunny.txt")
     let refs := aLP["ballRefs"]
     let skips := aLP["equipmentSkip"]
@@ -796,8 +796,8 @@ def cond(fn,param):return struct.pack('<B3sfH2sIIII',0,b'\0'*3,1.,fn,b'\0'*2,par
 topic=0x01000800;info=0x01000801;quest=0x01000804
 bank=json.loads((ROOT/'build/pool-vr/pose-bank.json').read_text())
 header=sub('HEDR',struct.pack('<fII',1.34,5+len(bank),0x900+len(bank)))+sub('CNAM',z('Nikami'))+sub('MAST',z('FalloutNV.esm'))+sub('DATA',bytes(8))
-tb=sub('EDID',z('FCPoolSunnyChallenge'))+sub('QSTI',struct.pack('<I',quest))+sub('FULL',z('Care for a game of pool?'))+sub('PNAM',struct.pack('<f',55))+sub('DATA',bytes([0,2]))
-ib=sub('DATA',bytes([0,0,1,0]))+sub('QSTI',struct.pack('<I',quest))+sub('TPIC',struct.pack('<I',topic))+sub('PNAM',bytes(4))+sub('TRDT',struct.pack('<III B3sI B3s',0,50,0,1,bytes(3),0,1,bytes(3)))+sub('NAM1',z("Sure. Let's play."))+sub('NAM2',b'\0')+sub('NAM3',b'\0')+sub('CTDA',cond(72,0x104E84))+sub('CTDA',cond(67,0x106185))+sub('TCLF',struct.pack('<I',0xC8))+sub('SCHR',bytes.fromhex('0000000000000000000000000000000000000100'))+sub('NEXT',b'')+sub('SCHR',bytes.fromhex('0000000000000000000000000000000000000100'))
+tb=sub('EDID',z('FCPoolSunnyChallenge'))+sub('QSTI',struct.pack('<I',quest))+sub('FULL',z('Up for a game of pool?'))+sub('PNAM',struct.pack('<f',55))+sub('DATA',bytes([0,2]))
+ib=sub('DATA',bytes([0,0,1,0]))+sub('QSTI',struct.pack('<I',quest))+sub('TPIC',struct.pack('<I',topic))+sub('PNAM',bytes(4))+sub('TRDT',struct.pack('<III B3sI B3s',0,50,0,1,bytes(3),0,1,bytes(3)))+sub('NAM1',z("Rack 'em up. Hope you brought caps."))+sub('NAM2',b'\0')+sub('NAM3',b'\0')+sub('CTDA',cond(72,0x104E84))+sub('CTDA',cond(67,0x106185))+sub('TCLF',struct.pack('<I',0xC8))+sub('SCHR',bytes.fromhex('0000000000000000000000000000000000000100'))+sub('NEXT',b'')+sub('SCHR',bytes.fromhex('0000000000000000000000000000000000000100'))
 # Own travel package. Native record layout checked against GSSunny travel
 # packages in the user's master. No scripts, conditions or quest edits copied.
 pb=sub('EDID',z('FCPoolSunnyTravel'))+sub('PKDT',struct.pack('<IB3sI',0x00208202,6,bytes(3),0))+sub('PLDT',struct.pack('<III',0,0,0))+sub('PSDT',bytes.fromhex('ffff00ff00000000'))

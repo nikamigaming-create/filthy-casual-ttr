@@ -2,6 +2,8 @@
 import argparse,json,re
 from pathlib import Path
 def analyze(path):
+ # TTWVR 1.3h4 and 1.3.1 both move the drawn model of a loose object on every
+ # second game tick, so half the ticks repeat it. A longer hold is a freeze.
  text=Path(path).read_text(errors='replace')
  result=[]
  for section in text.split('EMPTY BOTTLE staged native pickup')[1:]:
@@ -18,7 +20,7 @@ def analyze(path):
     moving+=1; visible+=dr>.000001
     stall=stall+dt if dr<.000001 else 0;worst=max(worst,stall)
    else:stall=0
-  result.append(dict(base=base,ref=ref,samples=len(rows),renderedPositions=len(set(x[2:5] for x in rows)),physicsPositions=len(set(x[5:8] for x in rows)),movingPhysicsIntervals=moving,visibleMovingIntervals=visible,longestRenderStallMs=worst,passesVisibleFlight=moving>8 and visible/max(moving,1)>.95 and worst<100))
+  result.append(dict(base=base,ref=ref,samples=len(rows),renderedPositions=len(set(x[2:5] for x in rows)),physicsPositions=len(set(x[5:8] for x in rows)),movingPhysicsIntervals=moving,visibleMovingIntervals=visible,longestRenderStallMs=worst,passesVisibleFlight=moving>8 and visible/max(moving,1)>.45 and worst<50))
  return result
 
 if __name__ == '__main__':

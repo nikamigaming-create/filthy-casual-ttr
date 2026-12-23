@@ -1,5 +1,6 @@
 #pragma once
 #include "scene_adapter.hpp"
+#include "ttr_gameplay_adapter.hpp"
 #include <atomic>
 #include <cmath>
 
@@ -63,7 +64,7 @@ inline bool horizontalInput(float x,bool active){
 }
 inline Vec lastWorld[2]{};
 template<int Kind> bool __cdecl target(void* ref,Vec* centre,float* extent){
- bool ok=reinterpret_cast<bool(__cdecl*)(void*,Vec*,float*)>(base+(is120?0x1F7790u:0x1C8650u))(ref,centre,extent);
+ bool ok=reinterpret_cast<bool(__cdecl*)(void*,Vec*,float*)>(base+(is120?ttr_field::get().hudTarget:0x1C8650u))(ref,centre,extent);
  targets[Kind]={};
  if(ok&&ref){targets[Kind]={reinterpret_cast<uintptr_t>(ref),*reinterpret_cast<unsigned*>(static_cast<char*>(ref)+0xC),*centre};}
  return ok;
@@ -72,16 +73,16 @@ template<int Kind> Vec* __fastcall position(void* manager,void*,Vec* out,const V
  auto& a=anchors[Kind];const auto& t=targets[Kind];
  if(enabled&&t.key){
   Vec eye{};
-  reinterpret_cast<Vec*(__thiscall*)(void*,Vec*,const Vec*)>(base+(is120?0x8A5970u:0x70EC40u))(manager,&eye,
+  reinterpret_cast<Vec*(__thiscall*)(void*,Vec*,const Vec*)>(base+(is120?ttr_field::get().worldPoint:0x70EC40u))(manager,&eye,
    reinterpret_cast<const Vec*>(static_cast<unsigned char*>(manager)+(is120?0x60u:0x20u)));
-  auto nativeSettings=reinterpret_cast<unsigned char*(__cdecl*)()>(base+(is120?0xAC870u:0xB235u))();
+  auto nativeSettings=reinterpret_cast<unsigned char*(__cdecl*)()>(base+(is120?ttr_field::get().settings:0xB235u))();
   float units=*reinterpret_cast<float*>(nativeSettings+0x28);
   if(std::isfinite(units)&&units>1.f&&units<1000.f){
    if(a.sample(t.key,t.form,*world,eye,t.centre,units,GetTickCount64()))++relocations[Kind];
    ++samples[Kind];lastWorld[Kind]=a.position;world=&a.position;
   }else a.valid=false;
  }else a.valid=false;
- return reinterpret_cast<Vec*(__thiscall*)(void*,Vec*,const Vec*)>(base+(is120?0x8A7DE0u:0x711040u))(manager,out,world);
+ return reinterpret_cast<Vec*(__thiscall*)(void*,Vec*,const Vec*)>(base+(is120?ttr_field::get().trackingPoint:0x711040u))(manager,out,world);
 }
 template<int Kind> float* __fastcall rotation(void* manager,void*,float* out,const Matrix* world){
  auto& a=anchors[Kind];
@@ -89,7 +90,7 @@ template<int Kind> float* __fastcall rotation(void* manager,void*,float* out,con
   if(!a.rotationValid){a.rotation=*world;a.rotationValid=true;}
   world=&a.rotation;
  }
- return reinterpret_cast<float*(__thiscall*)(void*,float*,const Matrix*)>(base+(is120?0x8A7AD0u:0x710D30u))(manager,out,world);
+ return reinterpret_cast<float*(__thiscall*)(void*,float*,const Matrix*)>(base+(is120?ttr_field::get().trackingRotation:0x710D30u))(manager,out,world);
 }
 struct List {unsigned char* first;unsigned char* end;unsigned char* capacity;};
 inline int __cdecl selection(List* list,unsigned selected,int* remembered){
@@ -138,7 +139,16 @@ inline bool install(unsigned char* module,bool v120=false){
   {0x13ADF2,0x3092C,reinterpret_cast<void*>(&position<1>)},
   {0x12E31E,0x1A28,reinterpret_cast<void*>(&rotation<0>)},
   {0x13AE19,0x1A28,reinterpret_cast<void*>(&rotation<1>)}};
- const Site* sites=v120?sites120:sites117;
+ // Direct calls on 1.3. Validate native bounds (cdecl, 12 bytes),
+ // position and rotation (thiscall, ret 8) before changing any site.
+ Site sites130[]={
+  {ttr_field::revision(0x8dc9f,0x8dcef,0x8f1df),0x12f930,reinterpret_cast<void*>(&target<0>)},
+  {ttr_field::revision(0x99914,0x99954,0x9ae44),0x12f930,reinterpret_cast<void*>(&target<1>)},
+  {ttr_field::revision(0x8e150,0x8e1a0,0x8f690),ttr_field::revision(0x5fa370,0x600450,0x628090),reinterpret_cast<void*>(&position<0>)},
+  {ttr_field::revision(0x99e71,0x99eb1,0x9b3a1),ttr_field::revision(0x5fa370,0x600450,0x628090),reinterpret_cast<void*>(&position<1>)},
+  {ttr_field::revision(0x8e177,0x8e1c7,0x8f6b7),ttr_field::revision(0x5fa100,0x6001e0,0x627e20),reinterpret_cast<void*>(&rotation<0>)},
+  {ttr_field::revision(0x99e9c,0x99edc,0x9b3cc),ttr_field::revision(0x5fa100,0x6001e0,0x627e20),reinterpret_cast<void*>(&rotation<1>)}};
+ const Site* sites=ttr_field::is130()?sites130:v120?sites120:sites117;
  const unsigned count=v120?6u:7u;
  DWORD protections[7]{};unsigned reserved=0;
  for(unsigned i=0;i<count;++i){const auto& s=sites[i];int rel{};memcpy(&rel,module+s.rva+1,4);

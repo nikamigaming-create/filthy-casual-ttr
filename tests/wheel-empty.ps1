@@ -9,12 +9,7 @@ Park-Hands
 $script:useTrackingSlots=$privateQA
 function Open-CapWheel([string]$side){
  if(!$privateQA){Send-XR "click $side press 180";return}
- $hold=if($side -eq 'l'){'r'}else{'l'}
- Send-XR "thumbrest $hold on";Start-Sleep -Milliseconds 180
- Send-XR "thumbrest $side on";Start-Sleep -Milliseconds 90
- Send-XR "thumbrest $side off";Start-Sleep -Milliseconds 110
- Send-XR "thumbrest $side on";Start-Sleep -Milliseconds 150
- Send-XR @("thumbrest $side off","thumbrest $hold off")
+ Send-WheelGesture $side
 }
 Open-CapWheel l
 Start-Sleep -Milliseconds 350

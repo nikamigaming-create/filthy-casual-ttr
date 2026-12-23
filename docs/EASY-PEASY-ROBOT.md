@@ -56,6 +56,8 @@ python -B tests/pete-package.py
 
 Run these separately in the prepared **FC Private Playtest** profile with its local FC_Stocked fixture, checkout simulator built by `xrsim/build.cmd` and game-audio helper. Leave the physical headset profile, saves and system XR selection alone.
 
+The default checks compare the installer with the local build. If the build directory has since been rebuilt, test the recorded December 16 archive with `python -B tests/pete-package.py --packaged`. Append `--pete-packaged` to the stock and reload commands below for the corresponding live tests. This mode requires the recorded SHA-256 of the entire ZIP and both packaged DLLs. It leaves the local build and archive in place. Saloon Nine has its own package.
+
 ```powershell
 $saves = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'My Games\FalloutNV'
 $qa = @('-B','-u','tests/private-playtest.py',$saves,'--easy-pete','--qa-only','--reduced','--raster','--sound')

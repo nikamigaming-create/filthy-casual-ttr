@@ -96,13 +96,20 @@ inline void __cdecl update(void* player) {
     const auto h = scene::world(hand), arm = scene::world(forearm);
     const auto position = h.p;
     const auto a = scene::world(index).p-position, b = scene::world(pinky).p-position;
-    const auto forward = unit(a+b), dorsal = unit(scene::cross(a,b));
+    auto forward = unit(a+b), dorsal = unit(scene::cross(a,b));
     if (scene::distance(forward,{}) < .5f || scene::distance(dorsal,{}) < .5f) return;
     const auto armForward = scene::rotate(arm,{1,0,0}), armUp = scene::rotate(arm,{0,-1,0});
     const auto mountPoint = position + armForward*config.forward + armUp*config.above;
     auto target = scene::world(light);
     target.p = position + forward*4.f + dorsal*4.1f;
     if (!config.gloveMount) target.p = mountPoint + armUp + forward;
+    head_lamp::Frame headPose;
+    wrist_light::wearer = root;
+    wrist_light::headFound = config.headMount && wrist_light::headFrame(root,headPose);
+    if (wrist_light::headFound) {
+        forward = headPose.forward; dorsal = headPose.up;
+        target.p = head_lamp::brow(headPose);
+    }
 
     originalTransform = scene::local(light);
     originalFade = scene::field<float>(light,0xc4);

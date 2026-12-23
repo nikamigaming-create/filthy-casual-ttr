@@ -12,9 +12,14 @@ float result
 float hx
 float hy
 float hz
+string_var blockName
 begin function {refId,op,height,speed,offsetX,offsetY}
+if op == 0 || op == 4
 if op == 0
 let item := player.PlaceAtMe WhiskeyBottle01Empty01 1
+else
+let item := StringToRef "$refId"
+endif
 let x := player.GetPos X
 let y := player.GetPos Y
 let z := player.GetPos Z
@@ -25,6 +30,11 @@ let hz := z - 2000
 let result := GetP2PRayCastRange x y z x y hz 6
 let z := hz + result + height
 item.SetPosEx x y z
+if op == 4
+let blockName := ""
+item.SetAngularVelocityEx "$blockName" 0 0 0
+item.SetLinearVelocity "$blockName" 0 0 0
+endif
 SetFunctionValue item
 elseif op == 3
 let item := player.PlaceAtMe SignStop01 1

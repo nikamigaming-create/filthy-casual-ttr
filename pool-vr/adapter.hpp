@@ -18,8 +18,13 @@ inline const char* ownVisualFailure="not loaded";
 inline void* loadOwnVisual(const char* path){
  const bool v120=build_adapter::inventory120!=nullptr;
  auto b=v120?build_adapter::inventory120:build_adapter::heldModule();auto loader=*reinterpret_cast<void**>(0x11C3B3C);if(!b||!loader){ownVisualFailure="module or loader missing";return nullptr;}
- const unsigned cloneRva=v120?0x3C5E80u:0x3858F0u;
+ const unsigned cloneRva=ttr_field::is130()?ttr_field::revision(0x270310u,0x271ec0u,0x274310u):v120?0x3C5E80u:0x3858F0u;
  const unsigned char entry[]={0x55,0x8B,0xEC,0x6A,0xFE};if(memcmp(b+cloneRva,entry,sizeof entry)){ownVisualFailure="clone guard mismatch";return nullptr;}
+ if(ttr_field::is130()){
+  // Same native, exception-contained one-object clone as the old field host.
+  const unsigned char target[]={0xb8,0x80,0xd6,0xa5,0,0x33,0xd2,0x8b,0x4d,8,0xff,0xd0};
+  if(memcmp(b+cloneRva+0x3a,target,sizeof target)){ownVisualFailure="native clone changed";return nullptr;}
+ }
  auto model=reinterpret_cast<void*(__thiscall*)(void*,const char*,unsigned,bool,unsigned,bool,bool)>(0x447080)(loader,path,0,true,0,false,true);
  if(!model){ownVisualFailure="ModelLoader returned null";return nullptr;}auto clone=reinterpret_cast<void*(__cdecl*)(void*)>(b+cloneRva)(model);ownVisualFailure=clone?"ready":"clone returned null";return clone;
 }
@@ -27,9 +32,9 @@ inline scene::Vec tracking(scene::Vec world){
  const bool v120=build_adapter::inventory120!=nullptr;
  auto b=v120?build_adapter::inventory120:build_adapter::heldModule();if(!b)return {};
  if(!v120){auto nt=reinterpret_cast<IMAGE_NT_HEADERS32*>(b+reinterpret_cast<IMAGE_DOS_HEADER*>(b)->e_lfanew);if(nt->FileHeader.TimeDateStamp!=0x6AFA9B4F)return {};}
- auto manager=reinterpret_cast<void*(__cdecl*)()>(b+(v120?0x17102u:0x141CDu))();if(!manager)return {};
+ auto manager=reinterpret_cast<void*(__cdecl*)()>(b+(v120?ttr_field::get().manager:0x141CDu))();if(!manager)return {};
  scene::Vec out{};
- reinterpret_cast<scene::Vec*(__thiscall*)(void*,scene::Vec*,const scene::Vec*)>(b+(v120?0x8A7DE0u:0x711040u))(manager,&out,&world);
+ reinterpret_cast<scene::Vec*(__thiscall*)(void*,scene::Vec*,const scene::Vec*)>(b+(v120?ttr_field::get().trackingPoint:0x711040u))(manager,&out,&world);
  return out;
 }
 // Agreed xNVSE/JIP prefix; GetAnimTime in kNVSE compares +3C to text keys.

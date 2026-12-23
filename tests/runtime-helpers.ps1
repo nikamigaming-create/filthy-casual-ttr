@@ -10,6 +10,21 @@ $script:GameLog = 'D:\SteamLibrary\steamapps\common\Fallout New Vegas\SeatedCont
 function Send-XR([string[]]$Lines) {
     & "$script:Repo\xrsim\xrsim-cmd.ps1" -Dir $script:Session -Lines $Lines -Quiet | Out-Null
 }
+function Send-WheelGesture([ValidateSet('l','r')][string]$Side) {
+    $hold=if($Side -eq 'l'){'r'}else{'l'}
+    # Each Send-XR waits at least 100 ms for the runtime acknowledgement.
+    # Keep the first tap within the 300 ms limit and the modifier down
+    # until after the second release, including on slower frames.
+    Send-XR "thumbrest $hold on"
+    Start-Sleep -Milliseconds 120
+    Send-XR "thumbrest $Side on"
+    Send-XR "thumbrest $Side off"
+    Start-Sleep -Milliseconds 80
+    Send-XR "thumbrest $Side on"
+    Start-Sleep -Milliseconds 120
+    Send-XR "thumbrest $Side off"
+    Send-XR "thumbrest $hold off"
+}
 function Get-SimulatorState {
     $path = Join-Path $script:Session 'state.json'
     $deadline = [DateTime]::UtcNow.AddSeconds(2)
@@ -81,12 +96,16 @@ function Park-Hands {
 }
 function Touch-Slot([int]$Slot,[int]$Hand=1,[double[]]$Right=@()) {
     $a=Get-Addon
-    if ($a.previews.Count -lt 2 -and $Right.Count -ne 2) { throw 'Touch-Slot needs two items or a previously measured right vector' }
     if($privateQA -and $script:useTrackingSlots){
+        # Tracking-space targets are available even on a cap-only page.
+        # Wait for the requested wheel to open, without sending a second gesture.
+        for($poll=0;$poll -lt 6 -and $a.openHand -lt 0;$poll++){
+            Start-Sleep -Milliseconds 80
+            $a=Get-Addon
+        }
+        if($a.openHand -lt 0){throw "Wheel did not open before touch of slot $Slot"}
         $handName=if($Hand -eq 1){'r'}else{'l'}
         for($try=0;$try -lt 5;$try++){
-            $a=Get-Addon
-            if($a.openHand -lt 0){return $a}
             $item=@($a.previews|Where-Object slot -eq $Slot)[0]
             if(!$item){throw "Missing wheel slot $Slot"}
             $state=Get-SimulatorState
@@ -95,9 +114,16 @@ function Touch-Slot([int]$Slot,[int]$Hand=1,[double[]]$Right=@()) {
             $v=@(foreach($axis in 0..2){$pose[$axis]+$item.tracking[$axis]-$at[$axis]})
             Send-XR ("hand {0} grip pos {1:F5} {2:F5} {3:F5}" -f $handName,$v[0],$v[1],$v[2])
             Start-Sleep -Milliseconds 240
+            $a=Get-Addon
+            if($a.openHand -lt 0){return $a}
         }
-        throw "Could not touch slot $Slot"
+        $state=Get-SimulatorState
+        $target=@($a.previews|Where-Object slot -eq $Slot)[0]
+        $pose=if($Hand -eq 1){$state.handR.pos}else{$state.handL.pos}
+        $trace=[ordered]@{hand=$handName;controller=$pose;palm=$a.selectorPalms[$Hand];item=$target.tracking;form=$target.form;wheel=$a.openHand;selected=$a.selected;page=$a.wheelPage;head=$state.head.pos}
+        throw "Could not touch slot $Slot $(ConvertTo-Json -InputObject $trace -Compress -Depth 4)"
     }
+    if ($a.previews.Count -lt 2 -and $Right.Count -ne 2) { throw 'Touch-Slot needs two items or a previously measured right vector' }
     $target=@($a.previews | Where-Object slot -eq $Slot)[0].center
     if($Right.Count -eq 2){$rx=$Right[0];$ry=$Right[1]}else{
         $dx=$a.previews[1].center[0]-$a.previews[0].center[0]

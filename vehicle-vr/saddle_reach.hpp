@@ -13,7 +13,7 @@ using knee_steering::rotation;
 using knee_steering::unit;
 using knee_steering::dot;
 
-inline bool apply(void* rig,int h,Vec target,bool contact=false,bool boarding=false){
+inline bool apply(void* rig,int h,Vec target,bool contact=false,bool boarding=false,bool shoulderHand=false){
  auto upper=scene::find(rig,h?"Bip01 R UpperArm":"Bip01 L UpperArm");
  auto lower=scene::find(upper,h?"Bip01 R Forearm":"Bip01 L Forearm");
  auto hand=scene::find(lower,h?"Bip01 R Hand":"Bip01 L Hand");
@@ -23,11 +23,21 @@ inline bool apply(void* rig,int h,Vec target,bool contact=false,bool boarding=fa
  auto diff=target-scene::palm(rig,h);
  float miss=scene::distance(diff,{});
  // Allow the natural palm-to-grip offset. Reject stale or unreachable jumps.
- if(!(miss>(contact?.4f:1.65f)&&miss<((contact||boarding)?26.f:18.f)))return false;
+ if(!(miss>(contact?.4f:1.65f))||!std::isfinite(miss))return false;
+ const bool large=miss>=((contact||boarding)?26.f:18.f);
+ if(large&&!shoulderHand)return false;
  auto c=scene::world(collar),a=scene::world(upper),b=scene::world(lower),w=scene::world(hand);
  auto goal=w.p+diff*(contact?1.f:1.f-1.45f/miss);
  float u=scene::distance(a.p,b.p),v=scene::distance(b.p,w.p);
  if(!(u>5&&u<40&&v>5&&v<40))return false;
+ // The rider's chest trails the controller frame for a few poses on
+ // entering a sprint. Include the shoulder swing used by the solver
+ // below in the maximum possible reach. A rotation through 1.05 radians
+ // can displace the upper-arm joint by one clavicle length.
+ if(large){
+  float collarLength=scene::distance(c.p,a.p);
+  if(!(collarLength>1.f&&collarLength<30.f&&scene::distance(a.p,goal)<u+v+collarLength))return false;
+ }
  if(!vehicle_body::verified())return false;
  // Undo only this overextended arm's native world locks. Preserve the
  // current world transforms as local transforms before changing rotations.

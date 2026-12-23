@@ -1,5 +1,7 @@
 . "$PSScriptRoot\runtime-helpers.ps1"
-Send-XR @('capture off','pace free 60','input clear','head height 1.1','btn a press 180')
+$script:useTrackingSlots=$privateQA
+Send-XR @('capture off','pace free 60','input clear','head pose 0 1.1 0 0 -12 0','btn a press 180')
+Park-Hands
 Send-Game @('load SC_QA_fixture')|Out-Null
 Start-Sleep -Seconds 4
 if((Get-Addon).menu){Send-XR @('btn a press 180');Start-Sleep -Milliseconds 400}
@@ -10,8 +12,10 @@ function Pick-Food {
  for($page=0;$page -lt 5;$page++){
   $a=Get-Addon;$food=@($a.previews|Where-Object form -eq 86427)
   if($food.Count){
-   $dx=$a.previews[1].center[0]-$a.previews[0].center[0];$dy=$a.previews[1].center[1]-$a.previews[0].center[1];$len=[Math]::Sqrt($dx*$dx+$dy*$dy)
-   $script:foodBasis=@(($dx/$len),($dy/$len))
+   if(!$privateQA){
+    $dx=$a.previews[1].center[0]-$a.previews[0].center[0];$dy=$a.previews[1].center[1]-$a.previews[0].center[1];$len=[Math]::Sqrt($dx*$dx+$dy*$dy)
+    $script:foodBasis=@(($dx/$len),($dy/$len))
+   }
    Touch-Slot $food[0].slot 1|Out-Null;Start-Sleep -Milliseconds 700
    Assert-Equal (Get-Addon).nativeGrabHand 1 'Selected food uses native right hand';return
   }

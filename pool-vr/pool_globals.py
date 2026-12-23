@@ -15,11 +15,13 @@ def stage(mod):
     group=struct.pack('<4sI4siHHHH',b'GRUP',len(records)+24,b'GLOB',0,0,0,0,0)+records
     files={esp:raw[:34]+struct.pack('<II',5+len(names),0x803+len(names))+raw[42:]+group}
     root=mod/'NVSE/user_defined_functions/FilthyCasualPool'
-    def before(name,marker,addition):
+    def replace(name,marker,replacement):
         p=root/(name+'.txt')
         s=(files.get(p) or p.read_bytes()).replace(b'\r\n',b'\n')
         if s.count(marker.encode())!=1:raise ValueError(name)
-        files[p]=s.replace(marker.encode(),(addition+marker).encode())
+        files[p]=s.replace(marker.encode(),replacement.encode())
+    def before(name,marker,addition):
+        replace(name,marker,addition+marker)
     files[root/'TableVisit.txt']=b'''int localRequest
 ref tbl
 begin function {}
@@ -73,10 +75,21 @@ end
                 let aLP["shots"] += 1
                 let aLP["shotSound"] := 1
 ''')
-    before('Tick','                let cue[2] := (aLP["vrNX"])','''                if eval (aLP["mode"]) == 4 && (aLP["rules"]) == 0 && (aLP["tableRack"]) == FCProspectorTableRack
+    # NVSE arrays can keep more precision than a shared float global.
+    # Both engines must start from exactly the same impulse, including
+    # after the visitor takes the cue. Neither engine sends ball positions.
+    local='''                let cue[2] := (aLP["vrNX"]) * (aLP["vrShot"])
+                let cue[3] := (aLP["vrNY"]) * (aLP["vrShot"])
+'''
+    replace('Tick',local,'''                if eval (aLP["mode"]) == 4 && (aLP["rules"]) == 0 && (aLP["tableRack"]) == FCProspectorTableRack
                     let FCProspectorCueVelocityX := (aLP["vrNX"]) * (aLP["vrShot"])
                     let FCProspectorCueVelocityY := (aLP["vrNY"]) * (aLP["vrShot"])
+                    let cue[2] := FCProspectorCueVelocityX
+                    let cue[3] := FCProspectorCueVelocityY
                     let FCProspectorShotNumber := (aLP["shots"]) + 1
+                else
+                    let cue[2] := (aLP["vrNX"]) * (aLP["vrShot"])
+                    let cue[3] := (aLP["vrNY"]) * (aLP["vrShot"])
                 endif
 ''')
     before('Close','    DispatchEvent "FC:PoolClose" aLP','''    if eval (aLP["mode"]) == 4 && (aLP["rules"]) == 0 && (aLP["tableRack"]) == FCProspectorTableRack

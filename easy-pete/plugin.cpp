@@ -186,7 +186,7 @@ void perform(void* root){
 void __cdecl message(Message* m) {
     if(m->type==DeferredInit){
         auto host=GetModuleHandleW(L"TTWVR.dll");
-        active=build_adapter::identifyTTWVR(host)==build_adapter::TtrBuild::V120;
+        active=build_adapter::fieldBuild(build_adapter::identifyTTWVR(host));
         if(active)load=scripts->compile(R"(ref actor
 begin function {actor}
     SetFunctionValue (AttachModel actor 3 "FilthyCasual\EasyPeasy\Prospector.nif")

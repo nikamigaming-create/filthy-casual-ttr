@@ -36,7 +36,7 @@ inline void install(bool requested){
  projected_lighting::enabled=requested&&installed;if(!requested||attempted)return;
  auto d=device();if(!d)return;
  const auto build=build_adapter::identifyTTWVR(GetModuleHandleW(L"TTWVR.dll"));
- if(build!=build_adapter::TtrBuild::V117&&build!=build_adapter::TtrBuild::V120)return;
+ if(build!=build_adapter::TtrBuild::V117&&!build_adapter::fieldBuild(build))return;
  attempted=true;
  const unsigned char call[]={0x6a,0,0x6a,0,0xe8,0xb3,0xe9,0xff,0xff,0x83,0xc4,8};
  const unsigned char target[]={0x55,0x8b,0xec,0x8a,0x45,8,0xa2};

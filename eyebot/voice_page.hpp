@@ -163,7 +163,7 @@ public:
         v.rows[1].kind = fc_settings::Unavailable;
         strncpy_s(v.rows[1].label, heard.empty() ? "How many stimpaks do I have?" : heard.c_str(), _TRUNCATE);
         strcpy_s(v.rows[1].value, heard.empty() ? "EXAMPLE" : "HEARD");
-        strncpy_s(v.note, answer.empty() ? "Select to use your Windows microphone." : answer.c_str(), _TRUNCATE);
+        strncpy_s(v.note, answer.empty() ? "Select your headset microphone." : answer.c_str(), _TRUNCATE);
         return v;
     }
 

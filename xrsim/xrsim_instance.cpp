@@ -336,8 +336,10 @@ static XrResult impl_EnumerateViewConfigurationViews(XrInstance instance, XrSyst
         const bool specified = GetEnvironmentVariableA("FC_XRSIM_DELIVERY",film,sizeof film)==1;
         const bool delivery = specified && film[0]=='1';
         const bool compact = specified && film[0]=='2';
-        views[i].recommendedImageRectWidth = compact ? 774u : delivery ? 1032u : g.recommendedWidth;
-        views[i].recommendedImageRectHeight = compact ? 828u : delivery ? 1104u : g.recommendedHeight;
+        // Widescreen film eye. Pair it with a matching symmetric `fov eye`.
+        const bool wide = specified && film[0]=='3';
+        views[i].recommendedImageRectWidth = wide ? 1920u : compact ? 774u : delivery ? 1032u : g.recommendedWidth;
+        views[i].recommendedImageRectHeight = wide ? 1080u : compact ? 828u : delivery ? 1104u : g.recommendedHeight;
         views[i].maxImageRectWidth = 16384;
         views[i].maxImageRectHeight = 16384;
         views[i].recommendedSwapchainSampleCount = 1;
@@ -502,9 +504,19 @@ XRAPI_ATTR XrResult XRAPI_CALL xrsim_GetInputSourceLocalizedName(
     if (buffer) buffer[0] = '\0';
     return XR_SUCCESS;
 }
-XRAPI_ATTR XrResult XRAPI_CALL xrsim_ApplyHapticFeedback(XrSession, const XrHapticActionInfo*,
-                                                         const XrHapticBaseHeader*) {
-    ++g.hapticPulses; // counted so a future haptics feature has an oracle already
+XRAPI_ATTR XrResult XRAPI_CALL xrsim_ApplyHapticFeedback(XrSession, const XrHapticActionInfo* info,
+                                                         const XrHapticBaseHeader* data) {
+    ++g.hapticPulses;
+    if (info && data && data->type == XR_TYPE_HAPTIC_VIBRATION) {
+        const auto& pulse = *reinterpret_cast<const XrHapticVibration*>(data);
+        const auto name = path_str(info->subactionPath);
+        const int h = !strcmp(name, "/user/hand/left") ? 0 : !strcmp(name, "/user/hand/right") ? 1 : -1;
+        if (h >= 0 && pulse.amplitude >= 0 && pulse.amplitude <= 1) {
+            const uint32_t ms = pulse.duration > 0 ? uint32_t(pulse.duration/1000000) : 0;
+            g.lastVibration[h] = (ms << 8) | uint32_t(pulse.amplitude*255.f + .5f);
+            ++g.handPulses[h];
+        }
+    }
     return XR_SUCCESS;
 }
 XRAPI_ATTR XrResult XRAPI_CALL xrsim_StopHapticFeedback(XrSession, const XrHapticActionInfo*) {

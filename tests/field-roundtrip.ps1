@@ -7,8 +7,8 @@ function Measure-Field([string]$phase) {
     Start-Sleep -Seconds 6
     Send-Game 'sc_perf_end'|Out-Null
     $sample=Get-Content -LiteralPath $target -Raw|ConvertFrom-Json
-    Assert-Equal ($sample.samples -gt 100 -and $sample.meanMs -gt 0) $true "$phase samples"
     Write-Output "Timing $phase $($sample|ConvertTo-Json -Compress)"
+    Assert-Equal ($sample.samples -gt 100 -and $sample.meanMs -gt 0) $true "$phase samples"
 }
 function Read-Value([string]$label) {
     $p=Page
