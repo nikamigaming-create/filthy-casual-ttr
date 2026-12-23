@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "object-gallery",
+      "runtimeExecutable": "python",
+      "runtimeArgs": ["tools/object-gallery/serve.py"],
+      "port": 8137
+    }
+  ]
+}
