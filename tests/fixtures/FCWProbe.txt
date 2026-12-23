@@ -1,0 +1,16 @@
+int op
+ref fcObj
+begin function {fcObj,op}
+    if op == 1
+        fcObj.Activate player 1
+        SetFunctionValue FCWAction
+    elseif op == 2
+        SetFunctionValue (fcObj.GetLocked)
+    elseif op == 3
+        SetFunctionValue (fcObj.GetDisabled)
+    elseif op == 4
+        SetFunctionValue (fcObj.GetOpenState)
+    else
+        SetFunctionValue fcObj
+    endif
+end

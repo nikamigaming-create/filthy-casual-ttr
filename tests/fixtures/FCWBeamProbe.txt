@@ -1,0 +1,32 @@
+string_var id
+int op
+ref car
+array_var fcBulbs
+array_var fcPoint
+string_var fcLightKey
+float result
+begin function {id,op}
+    let car := StringToRef "$id"
+    if eval !car || !(IsFormValid car)
+        SetFunctionValue -99
+        return
+    endif
+    if eval op == 15 || op == 18
+        let fcBulbs := car.GetChildBlocks "FCWBeamL" 0 1
+    elseif eval op == 16 || op == 19
+        let fcBulbs := car.GetChildBlocks "FCWBeamR" 0 1
+    elseif op == 21
+        let fcBulbs := car.GetChildBlocks "FCWDashGlow" 0 1
+    else
+        let fcBulbs := car.GetChildBlocks "FCWRoadLamps" 0 1
+    endif
+    if eval fcBulbs
+        let result := ar_Size fcBulbs
+        if eval op >= 18 && op <= 20 && result == 1
+            let fcLightKey := fcBulbs[0]
+            let fcPoint := car.GetNifTrans "$fcLightKey" 1
+            let result := fcPoint[1] - (car.GetPos Y)
+        endif
+    endif
+    SetFunctionValue result
+end

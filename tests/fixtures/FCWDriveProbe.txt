@@ -1,0 +1,48 @@
+string_var id
+int op
+ref car
+ref unit
+ref world
+float result
+begin function {id,op}
+    let car := StringToRef "$id"
+    if eval !car || !(IsFormValid car)
+        SetFunctionValue -99
+        return
+    endif
+    if op == 1
+        car.Activate player 1
+    elseif op == 2
+        car.SetVariable "Dismount" 1
+    elseif op == 3
+        let unit := GetFormFromMod "UmDrivingVIIIb.esp" "000AE0"
+        let result := car.GetItemCount unit
+    elseif op == 4
+        let world := car.GetParentWorldspace
+        SetFunctionValue world
+        return
+    elseif op == 5
+        let result := car.GetDistance player
+    elseif op == 6
+        let result := car.GetAngle Z
+    elseif op == 7
+        car.AddItem Stimpak 7 1
+    elseif op == 8
+        let result := car.GetItemCount Stimpak
+    elseif op == 9
+        let result := car.AuxVarGetFlt "_FCWWear"
+    elseif op == 10
+        let result := car.GetVariable "Dismount"
+    elseif op == 11
+        let result := car.GetPos X
+    elseif op == 12
+        let result := car.GetPos Y
+    elseif op == 13
+        let result := car.GetPos Z
+    elseif op == 14
+        let result := car.GetNifBlockScale "FCWRoadLamps"
+    else
+        let result := car.GetVariable "Driving"
+    endif
+    SetFunctionValue result
+end
