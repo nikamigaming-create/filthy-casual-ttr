@@ -102,7 +102,7 @@ def screen(output):
     return panel
 
 
-DEVICE_FUNCTIONS = {'Eyebot': ['AttachCamera', 'AttachOptics', 'BindRemote', 'CheckPath', 'Deploy', 'DetachCamera', 'Move', 'OnInventory', 'ProjectMovie', 'ProjectStill', 'Stow'], 'Voice': ['Equip', 'ItemCount', 'ItemName', 'LightOff', 'LightOn'], 'Wrist': ['BindClick', 'Click', 'ReadSticks', 'ReadTile']}
+DEVICE_FUNCTIONS = {'Classic': ['Rest'], 'Eyebot': ['AttachCamera', 'AttachOptics', 'BindRemote', 'CheckPath', 'Deploy', 'DetachCamera', 'Move', 'OnInventory', 'ProjectMovie', 'ProjectStill', 'Stow'], 'Voice': ['Equip', 'ItemCount', 'ItemName', 'LightOff', 'LightOn'], 'Wrist': ['BindClick', 'Click', 'ReadSticks', 'ReadTile']}
 
 
 def build(output):

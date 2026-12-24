@@ -1,3 +1,26 @@
+## December 23 | T4WVR, work in progress
+
+The Waste now joins optional Fallout 1 and Fallout 2 worlds. See
+[T4WVR.md](T4WVR.md). Not packaged or released. Evidence is
+simulator only, on TTWVR 1.3.1.
+
+* **Built and checked.** Both worlds: 0 dangling references, 0 faults.
+* **Passed.** Fast travel from Junktown to the Hub on the world map. Gates 1 to 4
+  of each world. One car gate twice more after the lost-car guard. The old
+  Pip-Boy pages Status, Automaps, Archives and Alarm, and an hour's rest.
+  Sights and skies that change between trips. Fights with super mutants and
+  geckos.
+* **Walks.** Four of 200 seconds each, about 2.1 km, without a crash.
+* **Open: crashes after test teleports.** Several, in worker threads, just after
+  a script moved the player. Cause unknown.
+* **Open: preview gun crash.** Twice while picking a pistol in a test
+  (`AttachModel` on `SeatedPick`). Cause unknown.
+* **Open: menu stuck once.** The Pip-Boy did not open after a trip through The
+  Waste until VATS was opened. Not reproduced in two repeats.
+* **Crash on quit** happened again at 20:15.
+* **Not checked:** a headset, a full drive through all eight districts, or
+  Junktown's rebuilt arrival street by eye.
+
 ## December 23 | TTWVR 1.3.1 installed
 
 Core Plus, Everything, Headset Test and The Waste 1.3 now use TTWVR 1.3.1 with

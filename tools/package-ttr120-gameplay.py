@@ -91,6 +91,9 @@ def build():
         key = f"{folder}/{dest}"
         if key in payload:
             raise ValueError(f"Duplicate payload {key}")
+        # Fallout 1 and 2 are built on the player's own machine from the player's own copies. Nothing made from them is ever packed.
+        if any(k in f"{key} {src}".lower() for k in ("fcworlds","fcfallout","work/worlds","work\\worlds","build/worlds","build\\worlds")):
+            raise ValueError(f"Made from an old game, never shipped: {key}")
         payload[key] = (root / src).read_bytes()
     add("GameCore", "NVSE/Plugins/SeatedControls.dll", "build/SeatedControls.dll")
     payload["FieldRuntime/NVSE/Plugins/FilthyFieldComfort.dll"] = (root / "build/FilthyFieldComfort.dll").read_bytes()
@@ -111,6 +114,7 @@ def build():
         add("FilthyMenu",f"menus/prefabs/RobCoEyebot/{name}.xml",f"eyebot/{src}.xml")
     for name in ("BindClick", "Click", "ReadSticks", "ReadTile"):
         add("FilthyMenu", f"NVSE/user_defined_functions/FilthyCasual/Wrist/{name}.txt", f"eyebot/scripts/Wrist/{name}.txt")
+    add("FilthyMenu","NVSE/user_defined_functions/FilthyCasual/Classic/Rest.txt","eyebot/scripts/Classic/Rest.txt")
     for asset in (root/"assets/device-art").iterdir():
         if asset.suffix==".lcd" or asset.name in {"general.dds","select.dds","back.dds"}:
             add("FilthyMenu","textures/FilthyCasual/Device/"+asset.name,asset)

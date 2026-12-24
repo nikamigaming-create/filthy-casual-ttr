@@ -74,6 +74,9 @@ def stage_payload(mod,options):
             shutil.copyfile(root/'build/city-qa'/rel,mod/rel)
         shutil.copyfile(root/'build/eyebot/FilthyCasualNativeSettings.dll',mod/'NVSE/Plugins/FilthyCasualNativeSettings.dll')
         shutil.copyfile(root/'eyebot/general_settings.xml',mod/'menus/prefabs/RobCoEyebot/wrist.xml')
+        rest=mod/'NVSE/user_defined_functions/FilthyCasual/Classic/Rest.txt'
+        rest.parent.mkdir(parents=True,exist_ok=True)
+        shutil.copyfile(root/'eyebot/scripts/Classic/Rest.txt',rest)
     if '--pool-candidate' in options:
         source=(root/'pool-vr/prepare.py').read_text(encoding='utf8')
         script=source.split("write('SunnyTick.txt',"+chr(39)*3,1)[1].split(chr(39)*3,1)[0]
@@ -692,7 +695,8 @@ end
                     (session/'vault.mp4').replace(target.with_suffix('.mp4'))
                 (session/'vault.json').replace(target.with_suffix('.json'))
             return
-        for _ in range(300):
+        # Optional worlds add minutes to a cold load. Giving up early strands the staged profile.
+        for _ in range(900 if os.environ.get('FC_WASTE_WORLDS') else 300):
             if state().get('sessionRunning'):
                 live=True
                 break

@@ -1,11 +1,12 @@
 #pragma once
 #include <cstdint>
 #include "../settings_ui.hpp"
+#include "classic_view.hpp"
 
 namespace eyebot::wrist_frame {
 constexpr uint32_t Width = 256, Height = 256;
 constexpr unsigned Visible = 1, Focused = 2;
-enum FilthyPage : uint8_t { NoPage, General, Eyebot, Voice, Pool, Workshop, Equipment };
+enum FilthyPage : uint8_t { NoPage, General, Eyebot, Voice, Pool, Workshop, Equipment, Classic };
 enum PointerTarget : uint8_t {
     PointerMiss, CategoryTab, GeneralTab, EyebotTab, VoiceTab, PoolTab, WorkshopTab, EquipmentTab,
     Row0, Row1, Row2, Row3, Row4, Row5, Row6,
@@ -62,7 +63,7 @@ constexpr PointerTarget fullMenuPointer(float u,float v,uint8_t tabs=0x7e,bool c
 }
 constexpr uint8_t bit(FilthyPage page){return uint8_t(1u<<page);}
 constexpr FilthyPage nextPage(FilthyPage current, uint8_t available, int direction = 1) {
-    constexpr FilthyPage order[]{General, Eyebot, Voice, Pool, Workshop, Equipment};
+    constexpr FilthyPage order[]{Classic, General, Eyebot, Voice, Pool, Workshop, Equipment};
     constexpr unsigned count = sizeof(order) / sizeof(order[0]);
     for (unsigned i = 0; i < count; ++i) {
         if (order[i] != current) continue;
@@ -83,6 +84,7 @@ struct View {
     FilthyPage activeFilthyPage=NoPage;
     uint8_t availableFilthyPages=0;
     fc_settings::View settingsView{};
+    classic::View classicView{};
     char status[44]{};
     char hint[56]{};
     char clip[32]{};

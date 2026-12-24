@@ -72,6 +72,11 @@ def combined(root,profile,mod,files,road):
             without=b''.join(row for row in lines if row.strip()!=ESP.encode())
             if data==without or ESP.encode() in without:raise ValueError('Unexpected race load list')
             data=without
+        if road:
+            from waste_playtest import world_plugins
+            for esp in world_plugins():
+                if (mod/esp) not in files:raise RuntimeError('Optional world is not staged')
+                data=data.rstrip()+b'\r\n'+esp.encode()+b'\r\n'
         files[profile/name]=data
     print('Combined candidate',src.name,'with private settings and fixture',flush=True)
 
@@ -83,7 +88,9 @@ def order_private_plugins(profile,mod,prior):
         raise ValueError('Private fixture only')
     extra=['FCArchery.esp','FCEasyPeasy.esp','FCSaloonNine.esp']
     if '--races-control' not in sys.argv:extra.append(ESP)
-    if '--the-waste' in sys.argv:extra.insert(0,'FCTheWaste.esp')
+    if '--the-waste' in sys.argv:
+        from waste_playtest import world_plugins
+        extra=['FCTheWaste.esp',*extra,*world_plugins()]
     order=(profile/'loadorder.txt').read_text(encoding='utf-8-sig').splitlines()
     if [item for item in order if item in extra]!=extra:raise ValueError('Unexpected candidate load order')
     for i,name in enumerate(extra):

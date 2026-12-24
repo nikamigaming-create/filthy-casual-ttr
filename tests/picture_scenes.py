@@ -9,6 +9,7 @@ import json
 import math
 import time
 from contextlib import contextmanager
+from pathlib import Path
 
 # TTWVR 1.3.1 fills only the middle 73% of the width it is asked for. Ask for a
 # wide eye and record the filled middle: 80 degrees across, open matte 4:3.
@@ -25,6 +26,23 @@ def _ready(q):
     q.silence_ok=True
     q.video_mode='mono'
     q.xr('capture size 1920 1440','capture lens '+FRAME,'fov eye l '+LENS,'fov eye r '+LENS)
+    _shut(q)
+
+
+def _shut(q):
+    """A scene that failed with the Pip-Boy open must not fail the ones after it."""
+    for _ in range(40):
+        try:q.expr('GetActiveMenuMode')
+        except RuntimeError:time.sleep(1)
+        else:break
+    for _ in range(5):
+        if q.expr('GetActiveMenuMode') not in (1002,1003,1023):return
+        # The player's own way out. Closing every menu at once with the map up brings the game down.
+        q.xr('trigger l .99')
+        time.sleep(.3)
+        q.xr('trigger l 0')
+        time.sleep(1.8)
+    raise RuntimeError(('The Pip-Boy will not close',q.expr('GetActiveMenuMode')))
 
 
 @contextmanager
@@ -108,8 +126,9 @@ def _clock(q,hour):
     """Only ever forward, two hours at a time. Setting the clock back makes the game
     catch every character up on a whole day at once. That overflows its fixed task
     queue and it dies at 00877C6D."""
+    q.go('set TimeScale to 1')  # Hold the light still while filming.
     left=(hour-q.expr('GetCurrentTime'))%24
-    if left<.05 or left>21:return  # A few minutes past the mark looks the same.
+    if left<.05 or left>23.7:return  # A few minutes past the mark looks the same.
     while left>.01:
         left-=min(2,left)
         q.go(f'set GameHour to {(hour-left)%24:.3f}')
@@ -2507,3 +2526,731 @@ def waste(q,region='2'):
         q.xr('stick l 0 0')
     try:_shoot(q,f'waste-{r}-eye',3.4,walk)
     finally:q.xr('stick l 0 0')
+
+def _still(q,name,yaw=None,back=9,up=4):
+    """One frame out of a short take. The take itself is not kept."""
+    import subprocess
+    try:_shoot(q,'check-'+name,1,_wait(1),yaw=yaw,back=back,up=up,at=(0,1.2,0),sway=0,sound=False)
+    except RuntimeError as e:
+        print('No picture',name,e,flush=True)
+        return
+    clip=q.root/'work/race-showcase/shots'/f'check-{name}.mp4'
+    out=q.root/'work/eye-review'
+    out.mkdir(exist_ok=True)
+    try:subprocess.run(['ffmpeg','-v','error','-y','-ss','0.5','-i',str(clip),'-frames:v','1','-q:v','3',str(out/f'{name}.jpg')],check=True)
+    finally:
+        for f in clip.parent.glob(clip.stem+'.*'):f.unlink(missing_ok=True)
+    print('Picture',name,flush=True)
+
+
+def world(q,key='FCF1',*stops):
+    """An optional world: `gates` walks the whole way through its four gates, a ref name or x,y looks round there."""
+    _ready(q)
+    q.go('player.SetGhost 1')
+    here=lambda:[q.expr('player.GetInWorldspace '+w) for w in ('FCWR1',key+'Road',key)]
+    for stop in stops:
+        if stop=='gates':
+            q.go(f'player.MoveTo {key}Gate1Home')
+            time.sleep(7)
+            print('In Sandy Valley',here(),flush=True)
+            for n in (1,3,4,2):
+                q.go(f'player.MoveTo {key}Gate{n}Walk 90 0 0')
+                time.sleep(4)
+                before=here()
+                q.go(f'{key}Gate{n}Walk.Activate player 1')
+                for _ in range(40):
+                    time.sleep(.5)
+                    if q.expr('GetActiveMenuMode')==1001:
+                        print('A message at gate',n,flush=True)
+                        q.dismiss()
+                        continue
+                    if here()!=before and not q.expr('GetGlobalValue FCWLock'):break
+                print('Gate',n,before,'to',here(),'trip',q.expr(f'GetGlobalValue {key}Trip'),'slide',q.expr(f'GetGlobalValue {key}Slide'),
+                      'spots',[int(q.expr(f'GetGlobalValue {key}Spot{i}')) for i in range(8)],flush=True)
+            continue
+        name=stop.split('@')[0]
+        turn=float(stop.split('@')[1]) if '@' in stop else 0
+        if ',' in name:
+            x,y,z=name.split(',')
+            _spot(q,float(x),float(y),float(z))
+        else:q.go(f'player.MoveTo {name} 0 0 60')
+        time.sleep(6)
+        q.go(f'player.SetAngle Z {turn}')
+        _clock(q,15.5)
+        time.sleep(1)
+        q.dismiss()
+        where(q)
+        label=(key+'-'+name.replace(key,'').replace(',','_').replace('.','').replace('-','m')).lower().strip('-')
+        _still(q,label+'-eye')
+        _still(q,label+'-air',yaw=turn+150,back=26,up=13)
+
+def stroll(q,mark,hour,*stops):
+    """Walk a few steps in the headset view. Stops are name:x:y:heading beside the town marker."""
+    _ready(q)
+    q.go('player.SetGhost 1')
+    key=mark.split('Mark')[0]
+    for n,stop in enumerate(stops):
+        name,x,y,h=stop.split(':')
+        if not n:
+            if q.expr(f'player.GetDistance {mark}')>20000:
+                q.go(f'player.MoveTo {mark} 0 0 60')
+                time.sleep(5)
+            _clock(q,float(hour))
+        z=q.expr(f'{mark}.GetPos Z')+40
+        _spot(q,float(x),float(y),z)  # A plain jump leaves far towers as their stand-ins.
+        time.sleep(9)  # Towers come in last.
+        q.go(f'player.SetAngle Z {h}')
+        time.sleep(1.5)
+        _face(q,float(h),4)
+        q.dismiss()
+        where(q)
+        def walk():
+            q.xr('stick l 0 .55','head to .02 1.16 0 14 -1 0 2600')
+            time.sleep(2.8)
+            q.xr('head to -.02 1.15 0 -12 1 0 2800')
+            time.sleep(2.7)
+            q.xr('stick l 0 0')
+        try:_shoot(q,f'{key.lower()}-{name}',6,walk)
+        finally:q.xr('stick l 0 0','head to 0 1.15 0 0 0 0 200')
+
+
+def town(q,mark,hour,*stops):
+    """In the headset, hands up and in use. Stops are take:name:x:y:heading[:extra] near a town marker.
+
+    walk   pistol in hand, a few steps through the street
+    wrist  the pistol goes down and the Wrist-Boy comes up, lit, with its pages turning
+    fight  what lives out here comes at the player (extra: its base form)
+    """
+    import field_parity
+    _ready(q)
+    q.go('player.SetGhost 1','player.SetAV Guns 100')
+    key=mark.split('Mark')[0].lower()
+    if not q.expr(f'player.GetInSameCell {mark}'):
+        q.go(f'player.MoveTo {mark} 0 0 60')
+        time.sleep(5)
+    _clock(q,float(hour))
+    for stop in stops:
+        take,name,x,y,h,*extra=stop.split(':')
+        q.neutral()
+        z=q.expr(f'{mark}.GetPos Z')+40
+        if math.hypot(q.expr('player.GetPos X')-float(x),q.expr('player.GetPos Y')-float(y))>6000:_spot(q,float(x),float(y),z)
+        else:
+            q.go(f'player.SetPosEx {x} {y} {z:.0f}')
+            time.sleep(1.5)
+        q.go(f'player.SetAngle Z {h}')
+        time.sleep(1.5)
+        _face(q,float(h),6)
+        q.dismiss()
+        print('Take',take,name,'at',[round(q.expr('player.GetPos '+k)) for k in 'XYZ'],flush=True)
+        clip=f'{key}-{take}-{name}'
+        if take=='wrist':
+            q.go('player.SetWeaponOut 0')
+            time.sleep(1.2)
+            (q.session/'wrist-settings-state.json').unlink(missing_ok=True)
+            field_parity.raise_wrist(q.xr)
+            print('Shortcut',field_parity.enter_quick(q.xr,q.state,q.pid,True),flush=True)
+            q.xr('head to 0 1.13 .02 5 -20 0 950','hand l to grip .145 1.035 -.455 -137.95 19.6 -167.1 1050','hand r to grip .32 .72 -.24 5 36 9 950')
+            time.sleep(1.35)
+            def pages():
+                time.sleep(.8)
+                q.xr('hand l to grip .16 1.045 -.36 -137.95 19.6 -167.1 800','head to 0 1.11 0 6 -29 0 800')
+                for tab in (7151,7153,7155):
+                    q.go(f'DispatchEvent "RobCo:EyebotWrist" (ar_Map "button"::{tab})')
+                    time.sleep(.95)
+                q.xr('head to 0 1.15 .02 0 -8 0 800','hand l to grip .10 .95 -.42 -137.95 19.6 -167.1 900')
+                time.sleep(1)
+            try:_shoot(q,clip,6,pages)
+            finally:
+                q.pose('trigger l .99',delay=.15)
+                q.pose('trigger l 0',delay=.6)
+                if q.expr('GetActiveMenuMode'):q.go('CloseAllMenus')
+                q.neutral()
+            continue
+        if not q.expr('player.GetItemCount 0000434F'):q.go('player.AddItem 0000434F 1 1')
+        q.pistol()
+        q.go('player.SetCurrentAmmoRounds 12')
+        if take=='walk':
+            def walk():
+                q.xr('stick l 0 .5','head to .02 1.16 0 13 -5 0 2300')
+                time.sleep(2.1)
+                q.xr('stick l 0 .18','head to -.02 1.15 0 -11 -4 0 2600','hand r to grip .12 1.03 -.48 -6 40 0 1200')
+                time.sleep(2.7)
+                q.xr('stick l 0 0')
+            try:_shoot(q,clip,6,walk)
+            finally:q.xr('stick l 0 0')
+        elif take=='fight':
+            base=(extra or ['0003A6FC'])[0]
+            refs,shots=[],[]
+            low=float((extra+['','',''])[2] or .55)  # Height to aim for, in metres.
+            try:
+                near=float((extra+['',''])[1] or 900)/900  # Nothing out there can walk to you until the land has paths.
+                refs=_gang(q,((-190*near**.5,900*near),(40,1050*near),(230*near**.5,960*near)),bases=(base,),restrain=True)
+                here=[q.expr('player.GetPos '+k) for k in 'XY']
+                yaw=math.radians(q.expr('player.GetAngle Z'))
+                q.go(*(line for ref in refs for line in (ref+'.SetAV Confidence 4',ref+'.SetAV Aggression 3',ref+'.StartCombat player')))
+                def go():
+                    q.go(*(ref+'.SetRestrained 0' for ref in refs))
+                    end=time.monotonic()+6.3
+                    n=0
+                    while time.monotonic()<end and n<len(refs):
+                        # They run. Look where this one is now, bring the sights over, and fire twice.
+                        dx,dy=[q.expr(GANG.format(n)+'GetPos '+k)-v for k,v in zip('XY',here)]
+                        a=max(-50,min(50,-math.degrees(math.atan2(dx*math.cos(yaw)-dy*math.sin(yaw),dx*math.sin(yaw)+dy*math.cos(yaw)))))
+                        metres=max(1,math.hypot(dx,dy)/70)
+                        down=math.degrees(math.atan((1.07-low)/metres))
+                        q.xr(f'head to 0 1.16 -.02 {a*.7:.1f} {-9-down*.6:.1f} 0 110',f'hand r to grip {.065-math.sin(math.radians(a))*.48:.3f} 1.07 -.49 {a+.6:.1f} {57-down:.1f} 0 90')
+                        time.sleep(.12)
+                        for _ in range(2):
+                            q.xr('trigger r pull 80')
+                            time.sleep(.17)
+                        shots.append((n,round(a),round(metres,1)))
+                        if q.expr(GANG.format(n)+'GetDead'):n+=1
+                _shoot(q,clip,7,go)
+                print('Fight',shots,[(q.expr(GANG.format(i)+'GetDead'),q.expr(GANG.format(i)+'GetAV Health')) for i in range(len(refs))],flush=True)
+            finally:
+                q.xr('trigger r 0')
+                _clear_gang(q,refs)
+        else:raise ValueError(take)
+
+def crossing(q,key='FCF2',gate='1',kind='roadster'):
+    """Drive a real car up to a gate and out the other side, hands on the wheel the whole way."""
+    _ready(q)
+    # One arrives in Sandy Valley on the town's own road; to leave again one has to turn up the gate's road first, so start the car there.
+    lane=gate=='1';back=-1700 if key=='FCF1' else 1700
+    q.go('player.SetGhost 1',f'player.MoveTo {key}Gate1 260 {back} 60' if lane else f'player.MoveTo {key}Gate{gate}Home 260 0 0')
+    time.sleep(6)
+    q.dismiss()
+    _clock(q,14.5)
+    (q.session/'ground-radio.json').unlink(missing_ok=True)
+    heading=q.expr(f'{key}Gate{gate}.GetAngle Z')
+    car=q.expr(f'{key}Gate{gate}{"" if lane else "Home"}.PlaceAtMe (GetFormFromMod "UmDrivingVIIIb.esp" "{CARS[kind]}") 1 {"1700 1" if lane else "0 0"}')
+    if not isinstance(car,str) or not car.startswith('FF'):raise RuntimeError(car)
+    time.sleep(1.5)
+    q.go(car+'.AddItem (GetFormFromMod "UmDrivingVIIIb.esp" "000AE0") 1000','player.AuxVarSetRef "*_FCFilmCar" '+car)
+    turned=lambda:q.expr('(player.AuxVarGetRef "*_FCFilmCar").GetAngle Z')
+    for _ in range(8):
+        q.go(f'{car}.SetAngle Z {heading}')
+        time.sleep(1)
+        if abs((turned()-heading+180)%360-180)<8:break
+    else:raise RuntimeError(('The car never turned to the gate',heading,turned()))
+    q.go('player.AuxVarSetRef "*_FCFilmCar" '+car,car+'.Activate player 1')
+    for _ in range(40):
+        time.sleep(.5)
+        if q.state('ground-radio.json'):break
+    else:raise RuntimeError(('Never took the seat',q.expr('GetActiveMenuMode'),q.expr(f'player.GetDistance {car}'),q.expr('player.GetInWorldspace '+key+'Road')))
+    it='(player.AuxVarGetRef "*_FCFilmCar").'
+    def told(e):
+        # For a moment between two worlds the car is in neither, and there is nobody to ask.
+        for _ in range(12):
+            try:return q.expr(e)
+            except RuntimeError as x:
+                if 'No expression' not in str(x):raise
+                time.sleep(.6)
+        raise RuntimeError(('Nobody answered',e))
+    worlds=('FCWR1','FCF1Road','FCF1','FCF2Road','FCF2')
+    def here():
+        # No answer to any of them means the change is still going on.
+        for _ in range(12):
+            for w in worlds:
+                if told('player.GetInWorldspace '+w):return w
+            time.sleep(.6)
+        return 'nowhere'
+    say=lambda tag:print('Crossing',key,gate,tag,here(),{k:told(e) for k,e in (('driving',it+'GetVariable "Driving"'),('car heading',it+'GetAngle Z'),('car in',it+f'GetInWorldspace {here()}'),
+        ('to gate',it+f'GetDistance {key}Gate{gate}'),('x',it+'GetPos X'),('y',it+'GetPos Y'),('z',it+'GetPos Z'))},flush=True)
+    q.pose('head pose 0 1.17 .03 0 -14 0',delay=6)
+    began='FCWR1' if lane else here()
+    say('seated')
+    try:
+        q.xr('trigger r .75')
+        for n in range(24):
+            time.sleep(.5)
+            if n%4==1:say(f'{n/2:.0f} s')
+            if q.expr('GetActiveMenuMode')==1001:q.dismiss()
+            if here()!=began:break
+        else:raise RuntimeError('The gate never took the car')
+        for _ in range(30):
+            time.sleep(.5)
+            if q.expr('GetActiveMenuMode')==1001:q.dismiss()
+            elif not q.expr('GetGlobalValue FCWLock'):break
+        q.dismiss()
+        time.sleep(1.5)
+        say('across')
+        time.sleep(3)
+        say('and on')
+        if here()!={'1':key+'Road','3':key,'4':key+'Road','2':'FCWR1'}[gate]:raise RuntimeError(('The car ended up somewhere else',here()))
+        q.snap(f'crossing-{key}-{gate}'.lower()) if hasattr(q,'snap') else None
+    finally:
+        q.xr('trigger r 0','trigger l 1')
+        time.sleep(2)
+        q.xr('trigger l 0')
+        q.pose(f'btn b press {q.held(340)}',delay=3.2)
+        say('out')
+        q.go(car+'.Disable',car+'.MarkForDelete')
+
+
+def chart(q,key='FCF2',goal='',label='map'):
+    """Open the real Pip-Boy map of an optional world, see the player on it, and fast travel to a town on it."""
+    import wastes.classic.chart as C
+    _ready(q)
+    get=lambda e:q.expr(e)
+    if not get(f'player.GetInWorldspace {key}'):
+        q.go('player.SetGhost 1',f'player.MoveTo {key}Mark03 0 0 60')
+        time.sleep(8)
+        q.dismiss()
+    def ui(path):return get('GetUIFloat "MapMenu/GLOW_BRANCH/MM_MainRect/'+path+'"')
+    for _ in range(8):
+        now=get('GetActiveMenuMode')
+        print('Page',now,flush=True)
+        if now==1023:break
+        if now==1001:q.dismiss()
+        elif now==0:
+            q.go('TogglePipBoy 1002')
+            # Asked again too soon it only closes what was about to open.
+            for _ in range(6):
+                time.sleep(.5)
+                if get('GetActiveMenuMode'):break
+            else:
+                # A known fault under these tests: it can refuse until something else has been open. See `jam`.
+                print('The Pip-Boy refused',flush=True)
+                q.pose(f'btn b press {q.held(340)}',delay=1.5)
+                q.pose(f'btn b press {q.held(160)}',delay=1.5)
+        else:
+            q.xr('trigger r .99')
+            time.sleep(.3)
+            q.xr('grip r 1')
+            time.sleep(.24)
+            q.xr('grip r 0')
+            time.sleep(.4)
+            q.xr('trigger r 0')
+            time.sleep(.6)
+    else:raise RuntimeError(('No Data page',get('GetActiveMenuMode')))
+    for _ in range(6):
+        if ui('MM_WorldMap_ClipWindow/visible')==1:break
+        q.xr('grip r 1')
+        time.sleep(.27)
+        q.xr('grip r 0')
+        time.sleep(.75)
+    print('Map',ui('visible'),ui('MM_WorldMap_ClipWindow/visible'),[ui('MM_WorldMap_ClipWindow/MM_WorldMap_ParentImage/'+k) for k in ('width','height','x','y')],
+          'cursor',[ui('MM_WorldMap_ClipWindow/MM_WorldMapCursor/_'+k) for k in 'xy'],'player',[get('player.GetPos '+k) for k in 'XY'],flush=True)
+    q.xr('head to 0 1.6 0 0 -14 0 300')
+    time.sleep(.6)
+    from pathlib import Path
+    out=Path(q.root)/'work/eye-review'/(label+'.jpg')
+    if not goal:
+        _still(q,label+'-open')
+        return
+    # Slide the map under its frame with the stick until the town is in it, then travel the way a player does.
+    q.go(f'ShowMap {goal} 1')
+    sheet='MM_WorldMap_ClipWindow/MM_WorldMap_ParentImage/'
+    me=[ui('MM_WorldMap_ClipWindow/MM_WorldMapCursor/_'+k)*1024 for k in 'xy']
+    here=[get('player.GetPos '+k) for k in 'XY']
+    there=[get(f'{goal}.GetPos '+k) for k in 'XY']
+    from wastes.classic.source import Land,PX
+    from wastes.classic.ground import CELL
+    land=Land('fallout-1' if key.startswith('FCF1') else 'fallout-2')
+    class Sheet:hx=math.ceil(land.width*PX/2/CELL)+1;hy=math.ceil(land.height*PX/2/CELL)+1
+    paper=C.paper(Sheet)
+    at,to=([1024*v for v in paper.cursor(*p)] for p in (here,there))
+    print('Player on the map',[round(v) for v in me],'expected',[round(v) for v in at],'going to',[round(v) for v in to],flush=True)
+    if max(abs(a-b) for a,b in zip(me,at))>2:raise RuntimeError('The map is not where the land is')
+    # The stick is quick here. Every time an axis goes past its mark, its next push is half as long.
+    long,was=[.16,.16],[0,0]
+    for n in range(80):
+        off=[(427.5,250.)[i]-to[i]*ui(sheet+'width')/1024-ui(sheet+'xy'[i]) for i in (0,1)]
+        if max(map(abs,off))<9:break
+        i=0 if abs(off[0])>=9 else 1
+        if was[i]*off[i]<0:long[i]=max(.012,long[i]*.5)
+        was[i]=off[i]
+        v=math.copysign(.45,off[i])
+        q.xr(f'stick r {-v:.2f} 0' if i==0 else f'stick r 0 {v:.2f}')
+        time.sleep(long[i])
+        q.xr('stick r 0 0')
+        time.sleep(.12)
+    print('Town in the frame at size',ui(sheet+'width'),'after',n,'pushes, off by',[round(v,1) for v in off],flush=True)
+    _still(q,label+'-town')
+    before,hour=get('GetPCMiscStat "Locations Discovered"') if False else 0,get('GameHour')
+    ways=(('A',f'btn a press {q.held(160)}'),('trigger',f'trigger r pull {q.held(160)}'),('X',f'btn x press {q.held(160)}'),('stick',f'btn rstick press {q.held(160)}'))
+    for name,way in ways:
+        try:q.pose(way,delay=1.4)
+        except Exception as e:
+            print('Cannot press',name,e,flush=True)
+            continue
+        now=get('GetActiveMenuMode')
+        print('Asked with',name,now,'question',ui('../../MapMenu/visible') if False else '',flush=True)
+        if now!=1023:break
+    _still(q,label+'-ask')
+    if get('GetActiveMenuMode')==1001:q.pose(f'btn a press {q.held(160)}',delay=1)
+    for _ in range(60):
+        time.sleep(.5)
+        # The map stays up after arriving. Putting it away is the player's.
+        if get(f'player.GetDistance {goal}')<6000:break
+    else:raise RuntimeError(('Did not travel',get('GetActiveMenuMode'),get(f'player.GetDistance {goal}')))
+    print('Fast travelled to',goal,'distance',round(get(f'player.GetDistance {goal}')),'hours passed',round((get('GameHour')-hour)%24,2),flush=True)
+    time.sleep(3)
+    _shut(q)
+    _still(q,label+'-there')
+
+
+def jam(q):
+    """Which step leaves the Pip-Boy refusing to open? Tries it after each one."""
+    def opens(what):
+        q.go('TogglePipBoy 1002')
+        time.sleep(1.8)
+        mode=q.expr('GetActiveMenuMode')
+        print('Pip-Boy after',what,mode,flush=True)
+        if mode in (1002,1003,1023):_shut(q)
+        return bool(mode)
+    _ready(q)
+    if not opens('nothing'):return
+    here=[q.expr('player.GetPos '+c) for c in 'XYZ']
+    steps=(('ghost and weapon away',lambda:q.go('player.SetGhost 1','player.SetWeaponOut 0')),('hands down',lambda:q.pose('head pose 0 1.62 0 0 5 0','hand l grip pose -.4 .7 0 0 0 0','hand r grip pose .4 .7 0 0 0 0',delay=.8)),
+      ('turn',lambda:_face(q,(q.expr('player.GetAngle Z')+90)%360,4)),('clock',lambda:_clock(q,(q.expr('GetCurrentTime')+1)%24)),('spot',lambda:_spot(q,here[0]+300,here[1],here[2]+100)),('steady',lambda:_steady(q)),
+      ('take',lambda:_still(q,'jam')),('dismiss',q.dismiss),('a mark',lambda:q.go('player.MoveTo FCF1Mark10 0 0 60') or time.sleep(7)),('take there',lambda:_still(q,'jam')))
+    for name,step in steps:
+        step()
+        if not opens(name):return
+
+
+def _spot(q,x,y,z):
+    """Goes to a place through a marker. A plain position change into squares not yet loaded leaves their ground out."""
+    for _ in range(3):
+        spot=q.expr('player.PlaceAtMe 0000003B 1 0 0')
+        q.go('player.AuxVarSetRef "*_FCStand" '+spot,f'{spot}.SetPosEx {x:.0f} {y:.0f} {z:.0f}')
+        time.sleep(.3)
+        q.go(f'player.MoveTo {spot}')
+        time.sleep(5)
+        got=[q.expr('player.GetPos '+k) for k in 'XYZ']
+        q.go(spot+'.Disable')
+        if math.hypot(got[0]-x,got[1]-y)<300:return got
+        print('Moved elsewhere',got,'wanted',x,y,flush=True)
+    raise RuntimeError('The player did not reach the place')
+
+def stand(q,mark,hour,*stops):
+    """Quick looks before filming: name:x:y:heading, one picture each from the eye."""
+    _ready(q)
+    q.go('player.SetGhost 1')
+    if not q.expr(f'player.GetInSameCell {mark}'):
+        q.go(f'player.MoveTo {mark} 0 0 60')
+        time.sleep(5)
+    _clock(q,float(hour))
+    for stop in stops:
+        name,x,y,h,*up=stop.split(':')  # up: that many units higher, to come down on a roof
+        z=q.expr(f'{mark}.GetPos Z')+float((up or [40])[0])
+        _spot(q,float(x),float(y),z)
+        q.go(f'player.SetAngle Z {h}')
+        time.sleep(1.8)
+        _face(q,float(h),6)
+        q.dismiss()
+        _still(q,name)
+
+def classic(q,mark,hour='15'):
+    """The old Pip-Boy pages on the wrist: turn through them by grip, open an automap, rest an hour, and read each back."""
+    import field_parity
+    _ready(q)
+    q.go('player.SetGhost 1')
+    if not q.expr(f'player.GetInSameCell {mark}'):
+        q.go(f'player.MoveTo {mark} 0 0 60')
+        time.sleep(6)
+    _clock(q,float(hour))
+    q.dismiss()
+    q.go('player.SetWeaponOut 0')
+    path=q.session/'classic-pip.txt'
+    path.unlink(missing_ok=True)
+    def page():
+        time.sleep(.9)
+        got=path.read_text(encoding='latin1').strip().split('|') if path.is_file() else None
+        print('Pip-Boy',got,flush=True)
+        return got
+    (q.session/'wrist-settings-state.json').unlink(missing_ok=True)
+    field_parity.raise_wrist(q.xr)
+    print('Shortcut',field_parity.enter_quick(q.xr,q.state,q.pid,True),flush=True)
+    q.xr('head to 0 1.11 0 6 -29 0 700','hand l to grip .16 1.045 -.36 -137.95 19.6 -167.1 700','hand r to grip .34 .80 -.20 5 36 9 700')
+    label=mark.split('Mark')[0].lower()+'-pip'
+    first=page()
+    _still(q,label+'-status')
+    def press(what,settle=.5):
+        # The other hand comes to the wrist to work it, and leaves the screen clear for the picture.
+        q.xr('hand r to grip -.045 .96 -.28 0 -15 0 260')
+        time.sleep(.42)
+        q.xr(*what)
+        time.sleep(.16)
+        q.xr('grip r 0','stick r 0 0')
+        time.sleep(.2)
+        q.xr('hand r to grip .34 .80 -.20 5 36 9 260')
+        time.sleep(settle)
+    press(('grip r .95',))
+    second=page()
+    _still(q,label+'-automap')
+    press(('btn a press 160',))
+    page()
+    press(('grip r .95',))
+    third=page()
+    press(('grip r .95',))
+    fourth=page()
+    for _ in range(2):press(('stick r 0 -.9',),.6)
+    before=q.expr('GameDaysPassed')
+    print('Chosen',page(),'day',before,flush=True)
+    press(('btn a press 160',),2.6)
+    after=q.expr('GameDaysPassed')
+    print('Rested',round((after-before)*24,2),'hours',page(),flush=True)
+    _still(q,label+'-alarm')
+    q.xr('trigger l .99')
+    time.sleep(.2)
+    q.xr('trigger l 0')
+    time.sleep(1)
+    q.neutral()
+    if not (first and [p[0] for p in (first,second,third,fourth)]==['0','1','2','3'] and .9<(after-before)*24<1.3):raise RuntimeError('The old pages did not all answer')
+    print('Old pages passed',flush=True)
+
+def lineup(q,name,*bases):
+    """People side by side, a step away, to compare how they are put together. plugin.esp/00ID or a plain id."""
+    _ready(q)
+    ids=[q.expr(f'GetFormFromMod "{b.split("/")[0]}" "{b.split("/")[1]}"') if '/' in b else b for b in bases]
+    print('Lineup',ids,flush=True)
+    refs=[]
+    try:
+        refs=_gang(q,[(-150+300*i/max(1,len(ids)-1),260) for i in range(len(ids))],bases=ids,restrain=True)
+        yaw=q.expr('player.GetAngle Z')
+        q.go(*(f'{r}.SetAngle Z {(yaw+70)%360:.0f}' for r in refs))
+        time.sleep(1.5)
+        for i in range(len(refs)):print('Wears',i,[q.expr(GANG.format(i)+f'GetEquippedObject {n}') for n in (0,1,2,10)],flush=True)
+        _still(q,name)
+    finally:_clear_gang(q,refs)
+
+
+def _named(world):
+    """Who stands in an optional world, by name: the reference's own number in its plugin."""
+    import struct
+    from wastes.crosscountry import records as R
+    file=f'FCFallout{world}.esp';raw=(Path(__file__).resolve().parents[1]/f'build/worlds/fallout-{world}/Data'/file).read_bytes();said={};found={}
+    for t,i,fl,p,n,path in R.records(raw):
+        t=t if isinstance(t,bytes) else t.encode()
+        if t not in (b'NPC_',b'CREA',b'ACHR',b'ACRE'):continue
+        d=raw[p:p+n]
+        if t in (b'NPC_',b'CREA'):
+            q=d.find(b'FULL')
+            if q>=0:said[i]=d[q+6:q+6+struct.unpack_from('<H',d,q+4)[0]-1].decode('cp1252')
+        else:found.setdefault(said.get(struct.unpack_from('<I',d,d.index(b'NAME')+6)[0]),(file,f'{i&0xffffff:06X}'))
+    return found
+
+
+def portrait(q,world,hour,*who):
+    """Face to face with somebody known. name[:metres[:seconds]], underscores for spaces; seconds makes it a take, not a still."""
+    _ready(q)
+    q.go('player.SetGhost 1','player.SetWeaponOut 0')
+    people=_named(world) if world in '12' else {}
+    for one in who:
+        name,far,seconds=(one.split(':')+['1.5','0'])[:3] if one.count(':')<2 else one.split(':')
+        far=float(far or 1.5)*70;name=name.replace('_',' ');clip='face-'+''.join(c for c in name.lower() if c.isalnum())
+        if world in '12':
+            if name not in people:print('Nobody called',name,flush=True);continue
+            base='(GetFormFromMod "%s" "%s")'%people[name]
+        else:
+            # Somebody from the two games underneath: clip=EditorID.
+            clip,base=one.split(':')[0].split('=');clip='face-'+clip
+            base,_,near=base.partition('@')
+            if near:
+                # Only there once the room around it is.
+                q.go(f'player.MoveTo {near} 0 0 10')
+                time.sleep(7)
+                q.dismiss()
+            if '/' in base:base='(GetFormFromMod "%s" "%s")'%tuple(base.split('/'))
+        it='(player.AuxVarGetRef "*_FCFace").'
+        q.go('player.AuxVarSetRef "*_FCFace" '+base,f'player.MoveTo (player.AuxVarGetRef "*_FCFace") 90 90 10')
+        time.sleep(6)
+        q.dismiss()
+        _clock(q,float(hour))
+        if q.expr(it+'GetDead') or q.expr(it+'GetDisabled'):print('Not to be seen',name,flush=True);continue
+        q.expr(it+'SetRestrained 1')
+        x,y,z,a=[q.expr(it+e) for e in ('GetPos X','GetPos Y','GetPos Z','GetAngle Z')]
+        r=math.radians(a);h=(a+180)%360
+        q.go(f'player.SetPosEx {x+math.sin(r)*far:.0f} {y+math.cos(r)*far:.0f} {z+6:.0f}')
+        time.sleep(1)
+        q.go(f'player.SetAngle Z {h:.0f}')
+        q.pose('head pose 0 1.62 0 0 -3 0','hand l grip pose -.4 .7 0 0 0 0','hand r grip pose .4 .7 0 0 0 0',delay=.5)
+        _face(q,h,4)
+        q.dismiss()
+        try:
+            if float(seconds):_shoot(q,clip,float(seconds),lambda:q.xr(f'head to .05 1.60 -.16 -4 -2 0 {int(float(seconds)*1000)}'))
+            else:_still(q,clip)
+        finally:q.expr(it+'SetRestrained 0')
+
+
+def meet(q,world,mark,hour,spot,*who):
+    """A known face with their own town behind them. spot is x:y:heading, looking at the town; each one is name[:metres[:seconds[:pitch]]]."""
+    _ready(q)
+    x,y,h=map(float,spot.split(':'))
+    q.go('player.SetGhost 1','player.SetWeaponOut 0')
+    if q.expr(f'player.GetDistance {mark}')>20000:
+        q.go(f'player.MoveTo {mark} 0 0 60')
+        time.sleep(6)
+    q.dismiss()
+    _clock(q,float(hour))
+    _spot(q,x,y,q.expr('player.GetPos Z')+300)
+    q.go(f'player.SetAngle Z {h:.0f}')
+    _face(q,h,3)
+    people=_named(world);r=math.radians(h);it='(player.AuxVarGetRef "*_FCFace").'
+    for one in who:
+        name,far,seconds=(one+':1.5:0').split(':')[:3] if ':' not in one else (one+':0').split(':')[:3]
+        down=float((one.split(':')+['']*4)[3] or -3)
+        name=name.replace('_',' ');far=float(far)*70;clip='face-'+''.join(c for c in name.lower() if c.isalnum())
+        if name not in people:print('Nobody called',name,flush=True);continue
+        q.go('player.AuxVarSetRef "*_FCFace" (GetFormFromMod "%s" "%s")'%people[name])
+        if q.expr(it+'GetDead') or q.expr(it+'GetDisabled'):print('Not to be seen',name,flush=True);continue
+        for e in (it+'SetRestrained 1',it+f'MoveTo player {math.sin(r)*far+math.cos(r)*5:.0f} {math.cos(r)*far-math.sin(r)*5:.0f} 4'):q.expr(e)
+        time.sleep(2)
+        q.expr(it+f'SetAngle Z {(h+180)%360:.0f}')
+        q.pose(f'head pose 0 1.62 0 0 {down} 0','hand l grip pose -.4 .7 0 0 0 0','hand r grip pose .4 .7 0 0 0 0',delay=1.4)
+        print('Met',name,'turned',[round(v) for v in (q.expr(it+'GetAngle Z'),(h+180)%360)],'at',round(q.expr(it+'GetDistance player')),flush=True)
+        q.dismiss()
+        q.expr(it+'Look player')  # Heads otherwise follow whoever walks by.
+        time.sleep(1.2)
+        try:
+            if float(seconds):_shoot(q,clip,float(seconds),lambda:q.xr(f'head to .04 1.60 -.14 -3 {down+1} 0 {int(float(seconds)*1000)}'))
+            else:_still(q,clip)
+        except RuntimeError as e:print('No picture',clip,e,flush=True)
+        q.expr(it+'StopLook player')
+        # Out of the next one's way.
+        for e in (it+'SetRestrained 0',it+f'MoveTo player {-math.sin(r)*900:.0f} {-math.cos(r)*900:.0f} 40'):q.expr(e)
+        time.sleep(.5)
+
+
+def deals(q,region='1',count='3',site='',hour='11'):
+    """Deal the same district again and again and look at the same piece of ground each time."""
+    import json
+    from wastes.crosscountry.records import WORK
+    _ready(q)
+    k='FCWR'+region;got=next(r['sights'] for r in json.loads((WORK/'roads.json').read_text())['roads'] if r['world']==k)
+    q.go('player.SetGhost 1','player.SetWeaponOut 0')
+    where=[int(c) for c in site] if site else range(4)
+    last=None
+    if not q.expr(f'player.GetInWorldspace {k}'):
+        q.go(f'player.MoveTo {k}StaffHome0 0 0 60')
+        time.sleep(8)
+        q.dismiss()
+    for n in range(int(count)):
+        q.go('set FCWActive to 1','set FCWTrip to FCWTrip + 1','set FCWHour to -1')
+        for _ in range(90):
+            time.sleep(.5)
+            now=q.expr(f'GetGlobalValue {k}Sights')
+            if q.expr(f'GetGlobalValue {k}Crossed')==q.expr('GetGlobalValue FCWTrip') and now!=last:break
+        up=[d['name'] for d in got if not q.expr(f"{k}Sight{d['site']}{d['deal']}.GetDisabled")]
+        print('Deal',n,'code',now,'sky',q.expr(f'GetGlobalValue {k}Skies'),'standing',up,'same as last' if now==last else '',flush=True)
+        if len(up)!=4:raise RuntimeError(('Not one sight per site',up))
+        last=now
+        for s in where:
+            d=next(d for d in got if d['site']==s and d['name'] in up);x,y=d['point'];a=math.radians(d['face']);h=(d['face']+180)%360
+            _spot(q,x+math.sin(a)*2350,y+math.cos(a)*2350,q.expr('player.GetPos Z')+500)
+            _clock(q,float(hour))
+            q.go(f'player.SetAngle Z {h:.0f}')
+            _face(q,h,4)
+            q.pose('head pose 0 1.62 0 0 5 0','hand l grip pose -.4 .7 0 0 0 0','hand r grip pose .4 .7 0 0 0 0',delay=.8)
+            _still(q,f'deal-{region}-{s}-{n}')
+
+
+def rolling(q,clip,region,want,hour,back='50',side='1',seconds='4',kind='roadster',high='1.62'):
+    """At the wheel past one of the big roadside sights. The road is dealt again until that sight comes up by itself."""
+    import json
+    from wastes.crosscountry.records import WORK
+    _ready(q)
+    k='FCWR'+region;got=[d for r in json.loads((WORK/'roads.json').read_text())['roads'] if r['world']==k for d in r['sights']]
+    d=next(d for d in got if d['name']==want);side=int(side)
+    q.go('player.SetGhost 1','player.SetWeaponOut 0')
+    if not q.expr(f'player.GetInWorldspace {k}'):
+        q.go(f'player.MoveTo {k}StaffHome0 0 0 60')
+        time.sleep(8)
+        q.dismiss()
+    for n in range(24):
+        if q.expr('GetActiveMenuMode')==1001:q.dismiss()
+        if not q.expr(f"{k}Sight{d['site']}{d['deal']}.GetDisabled"):break
+        last=q.expr(f'GetGlobalValue {k}Sights')
+        q.go('set FCWActive to 1','set FCWTrip to FCWTrip + 1','set FCWHour to -1')
+        for _ in range(12):
+            time.sleep(.4)
+            if q.expr('GetActiveMenuMode')==1001:q.dismiss()
+            if q.expr(f'GetGlobalValue {k}Sights')!=last:break
+    else:raise RuntimeError(('Never dealt',want))
+    print('Dealt',want,'after',n,'sky',q.expr(f'GetGlobalValue {k}Skies'),flush=True)
+    (x,y),f=d['point'],math.radians(d['face']);h=(d['face']+90*side)%360;t=math.radians(h);far=float(back)*70
+    # The road runs across the way the sight faces, 27 metres in front of it.
+    x+=math.sin(f)*1890-math.sin(t)*far;y+=math.cos(f)*1890-math.cos(t)*far
+    _spot(q,x,y,q.expr('player.GetPos Z')+500)
+    _clock(q,float(hour))
+    q.go(f'player.SetAngle Z {h:.0f}')
+    _face(q,h,4)
+    (q.session/'ground-radio.json').unlink(missing_ok=True)
+    car=q.expr(f'player.PlaceAtMe (GetFormFromMod "UmDrivingVIIIb.esp" "{CARS[kind]}") 1 200 1')
+    if not isinstance(car,str) or not car.startswith('FF'):raise RuntimeError(car)
+    time.sleep(1.5)
+    q.go(car+'.AddItem (GetFormFromMod "UmDrivingVIIIb.esp" "000AE0") 1000','player.AuxVarSetRef "*_FCFilmCar" '+car)
+    it='(player.AuxVarGetRef "*_FCFilmCar").'
+    for _ in range(8):
+        q.go(f'{car}.SetAngle Z {h:.0f}')
+        time.sleep(1)
+        if abs((q.expr(it+'GetAngle Z')-h+180)%360-180)<8:break
+    q.dismiss()
+    q.go(car+'.Activate player 1')
+    for n in range(30):
+        time.sleep(.5)
+        if n in (10,20):
+            print('Not seated',q.expr('GetActiveMenuMode'),round(q.expr(it+'GetDistance player')),q.expr(it+'GetVariable "Driving"'),flush=True)
+            q.dismiss()
+            q.go(car+'.Activate player 1')
+        if q.state('ground-radio.json'):break
+    else:raise RuntimeError('Never took the seat')
+    q.pose('head pose 0 {} .03 0 -10 0'.format(high),delay=6)
+    was=[q.expr(it+'GetPos '+c) for c in 'XY'];look=-26*side
+    def go():
+        q.xr('trigger r .7',f'head to 0 {high} .02 {look*.4:.0f} -6 0 900')
+        time.sleep(1)
+        q.xr(f'head to 0 {high} .02 {look:.0f} 0 0 {int(float(seconds)*1000-1000)}')
+    try:
+        _shoot(q,clip,float(seconds),go)
+        print('Rolled',clip,round(math.dist(was,[q.expr(it+'GetPos '+c) for c in 'XY'])),flush=True)
+    finally:
+        q.xr('trigger r 0','trigger l 1')
+        time.sleep(2)
+        q.xr('trigger l 0')
+        q.pose(f'btn b press {q.held(340)}',delay=3.2)
+        q.go(car+'.Disable',car+'.MarkForDelete')
+
+
+def landmark(q,name,ref,dx,dy,dz,heading,hour,seconds='0',pitch='4'):
+    """A place of the two games this is built on: so many units from a reference, facing a heading."""
+    _ready(q)
+    q.go('player.SetGhost 1','player.SetWeaponOut 0',f'player.MoveTo {ref} {dx} {dy} {dz}')
+    time.sleep(8)
+    q.dismiss()
+    _clock(q,float(hour))
+    q.go(f'player.SetAngle Z {heading}')
+    time.sleep(1)
+    _face(q,float(heading),4)
+    q.dismiss()
+    q.pose(f'head pose 0 1.62 0 0 {pitch} 0','hand l grip pose -.4 .7 0 0 0 0','hand r grip pose .4 .7 0 0 0 0',delay=.6)
+    if float(seconds):_shoot(q,name,float(seconds),lambda:q.xr(f'head to .10 1.62 -.25 -5 {pitch} 0 {int(float(seconds)*1000)}'))
+    else:_still(q,name)
+
+
+def soak(q,mark,seconds='200',seed='1'):
+    """Walk a town the way a player does, stick only and no jumps, to see that it stands up to being lived in."""
+    import random
+    rng=random.Random(int(seed));_ready(q)
+    q.go('player.SetGhost 1')
+    if not q.expr(f'player.GetInSameCell {mark}'):
+        q.go(f'player.MoveTo {mark} 0 0 60')
+        time.sleep(8)
+    q.dismiss()
+    get=lambda:[q.expr('player.GetPos '+c) for c in 'XYZ']
+    last=start=get();gone=0;stuck=0;end=time.monotonic()+float(seconds);far=0
+    try:
+        while time.monotonic()<end:
+            if q.expr('GetActiveMenuMode'):q.dismiss()
+            q.xr('stick l 0 1')
+            time.sleep(3)
+            now=get();step=math.dist(now[:2],last[:2]);gone+=step;far=max(far,math.dist(now[:2],start[:2]));last=now
+            if step<120:stuck+=1
+            q.xr(f'stick r {rng.choice((-1,1))} 0')
+            time.sleep((.9 if step<120 else .3)*rng.uniform(.6,1.4))
+            q.xr('stick r 0 0')
+    finally:q.xr('stick l 0 0','stick r 0 0')
+    print('Walked',mark,round(gone/70),'m, furthest',round(far/70),'m, blocked',stuck,'times; fell',round(start[2]-last[2]),flush=True)

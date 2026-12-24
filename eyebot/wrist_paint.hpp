@@ -8,6 +8,7 @@
 #include "camera_menu.hpp"
 #include "native_wrist_theme.hpp"
 #include "device_art.hpp"
+#include "classic_paint.hpp"
 
 namespace eyebot::wrist_paint {
 using wrist_frame::View;
@@ -109,7 +110,7 @@ inline void filthyTabs(HDC dc,const View& view,COLORREF text,COLORREF quiet){
     using namespace wrist_frame;
     constexpr FilthyPage pages[]{General,Eyebot,Voice,Pool,Workshop,Equipment};
     constexpr const char* labels[]{"GENERAL","EYEBOT","VOICE","POOL","BUILD","EQUIP"};
-    if(!view.availableFilthyPages || view.availableFilthyPages == bit(General))return;
+    if(!(view.availableFilthyPages&~(bit(General)|bit(Classic))))return;
     unsigned count=0,slot=0;
     for(auto page:pages)if(view.availableFilthyPages&bit(page))++count;
     const int width=440/int(count);
@@ -271,6 +272,7 @@ inline void settingsPage(HDC dc,const fc_settings::View& settings,COLORREF text,
 }
 
 inline void page(HDC dc, const View& view, const unsigned char* photograph) {
+    if (view.activeFilthyPage == wrist_frame::Classic) { classic::page(dc, view.classicView, Width, Height); return; }
     const auto text = native_theme::installed().colour();
     const auto quiet = RGB(GetRValue(text)*4/5, GetGValue(text)*4/5, GetBValue(text)*4/5);
     const auto ground = RGB(0, 0, 0);

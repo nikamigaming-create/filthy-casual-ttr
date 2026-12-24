@@ -19,6 +19,14 @@ NO_ROAD=CASE in ('off','club','trailkit','lastcall','baselinecraft','quietcraft'
                  'bookcraft','workshop','workhelp')
 
 def digest(p):return hashlib.sha256(p.read_bytes()).hexdigest()
+def mapped(path):
+    """A world is close to a gigabyte. Let Windows page it instead of holding it all."""
+    import mmap
+    if not path.stat().st_size:return b''
+    with path.open('rb') as f:return mmap.mmap(f.fileno(),0,access=mmap.ACCESS_READ)
+def world_plugins():
+    names={'fallout-1':'FCFallout1.esp','fallout-2':'FCFallout2.esp'}
+    return [names[w] for w in os.environ.get('FC_WASTE_WORLDS','').split(',') if w]
 def stage(root,profile,mod,existing=None):
     if root!=ROOT or profile!=MO/'profiles'/PROFILE or mod!=MO/'mods'/PROFILE:
         raise RuntimeError('The Waste fixture requires the private QA profile')
@@ -65,6 +73,24 @@ def stage(root,profile,mod,existing=None):
             data=existing[path] if existing and path in existing else path.read_bytes()
             if ESP.lower().encode() in data.lower():raise RuntimeError('Preserving private plugin list')
             files[path]=data.rstrip()+b'\r\n'+ESP.encode()+b'\r\n'
+        worlds=[w for w in os.environ.get('FC_WASTE_WORLDS','').split(',') if w]
+        if worlds:
+            from wastes.classic.build import payload as world_files
+            for world in worlds:
+                plugin,made=world_files(world)
+                without=os.environ.get('FC_WORLD_WITHOUT')  # Leaves some built files out, to find which ones cause a fault.
+                if without:made={r:f for r,f in made.items() if without not in r.as_posix()}
+                base=mod.resolve()
+                folders={}
+                for rel,path in made.items():
+                    if '..' in rel.parts:raise RuntimeError(f'Occupied QA slot {rel}')
+                    dest=base/rel
+                    # Thousands of files in a few folders: list each folder once instead of asking for every file.
+                    if rel.parent not in folders:folders[rel.parent]={n.lower() for n in os.listdir(dest.parent)} if dest.parent.is_dir() else set()
+                    if dest.name.lower() in folders[rel.parent] or dest in files:raise RuntimeError(f'Occupied QA slot {dest}')
+                    files[dest]=mapped(path)
+                for filename in ('plugins.txt','loadorder.txt'):files[profile/filename]+=plugin.encode()+b'\r\n'
+                print('Staging optional world',world,len(made),'files',flush=True)
     if CASE in ('drive','passenger','recovery','preview','trailer','journey','cockpit','loop','flyover','belt','east','viaduct','split','checkpoint','nightshift','relay','coast','bypass','beams','layover','loaded','junctions'):
         files[mod/'NVSE/user_defined_functions/FCWDriveProbe.txt']=(root/'tests/fixtures/FCWDriveProbe.txt').read_bytes()
         if CASE=='beams':

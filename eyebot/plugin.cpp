@@ -38,6 +38,7 @@
 #include "filthy_wrist_hardware.hpp"
 #include "filthy_native_tabs.hpp"
 #include "voice_page.hpp"
+#include "classic_page.hpp"
 #include "../settlement-vr/crew.hpp"
 #include "../enclave-vr/fort_messages.hpp"
 #include "../settlement-vr/ui.hpp"
@@ -165,6 +166,9 @@ void rememberPage(const fc_settings::View& root,int row){
     returnLabel=root.rows[row].label;
 }
 robco_voice::Page voice;
+// Shown on the arm in the Fallout 1 and 2 worlds, ahead of the ordinary pages.
+classic::Pip classicPip;
+bool classicOpen=false, classicReady=false;
 bool voiceOpen = false, voiceReady = false, settlementOpen = false;
 unsigned settlementRow = 0, crewOffset = 0;
 enum class SettlementView { Home, Roster, Orders, Jobs, Troops, DirectoryIndex, Directory, Faction, CompareList, Comparison, Catalog, Notices, Party, Vault, House, Blueprints };
@@ -787,7 +791,7 @@ void closeWrist(bool restoreCategory) {
     fullFilthyPageState=0;
     fullPageGripArmed=0;pointedButton=0;visibleButtons=0;activeSubTabCount=0;compactSettings=false;
     closeDeviceSettings();
-    voiceOpen = settlementOpen = false;
+    voiceOpen = settlementOpen = classicOpen = false;
     voice.cancel();
     wrist.close(*gameConsole);
     if(wrist.independent())eyebot::full_page::close();
@@ -809,6 +813,7 @@ namespace pages = eyebot::wrist_frame;
 uint8_t filthyPages(){
     if(!settingsOnly)return 0;
     uint8_t mask=pages::bit(pages::General);
+    if(onArm&&classicReady&&classicPip.present(GetTickCount64()))mask|=pages::bit(pages::Classic);
     if(recorderInstalled)mask|=pages::bit(pages::Eyebot);
     if(equipment.present())mask|=pages::bit(pages::Equipment);
     if(auto pool=poolSettingsProvider();pool&&pool(fc_settings::DeviceRead,0,0,nullptr,0))mask|=pages::bit(pages::Pool);
@@ -816,7 +821,7 @@ uint8_t filthyPages(){
 }
 
 pages::FilthyPage activeFilthyPage(){
-    return settlementOpen?pages::Workshop:equipmentOpen?pages::Equipment:poolPageOpen?pages::Pool:voiceOpen?pages::Voice:deviceSettings?pages::General:pages::Eyebot;
+    return classicOpen?pages::Classic:settlementOpen?pages::Workshop:equipmentOpen?pages::Equipment:poolPageOpen?pages::Pool:voiceOpen?pages::Voice:deviceSettings?pages::General:pages::Eyebot;
 }
 
 void updateFullFilthyTabs(){
@@ -829,7 +834,7 @@ void updateFullFilthyTabs(){
 }
 
 void publishWristImage(const char* status, const char* help, const char* clip) {
-    if (!onArm||deviceSettings||voiceOpen||settlementOpen) return;
+    if (!onArm||deviceSettings||voiceOpen||settlementOpen||classicOpen) return;
     std::lock_guard<std::mutex> lock(wristImageMutex);
     wristImage.selection = wristSelection;
     wristImage.count = static_cast<uint32_t>(library.size());
@@ -1177,6 +1182,24 @@ bool showVoiceTab() {
     showSettings(voice.view(), true);
     updateFullFilthyTabs();
     return true;
+}
+
+void showClassic() {
+    const auto player=form(call(getPlayer));
+    if(!player||!onArm)return;
+    const auto at=scene::field<scene::Vec>(player,0x30);
+    const auto view=classicPip.refresh(at.x,at.y,scene::field<scene::Vec>(player,0x24).z);
+    std::lock_guard<std::mutex> lock(wristImageMutex);
+    if(wristImage.activeFilthyPage==pages::Classic&&!std::memcmp(&wristImage.classicView,&view,sizeof(view)))return;
+    std::memcpy(&wristImage.classicView,&view,sizeof(view));
+    wristImage.settings=false;
+    wristImage.hasStill=wristImage.piloting=0;
+    wristImage.activeFilthyPage=pages::Classic;
+    wristImage.availableFilthyPages=filthyPages();
+    wristImage.nextFilthyPage=pages::General;
+    ++wristImage.generation;
+    if(!qaDirectory.empty())
+        std::ofstream(qaDirectory+"\\classic-pip.txt")<<view.page<<'|'<<view.title<<'|'<<view.place<<'|'<<view.date<<'|'<<view.clock<<'|'<<view.selected<<'|'<<view.tileX<<'|'<<view.tileY<<'|'<<view.note<<'\n';
 }
 
 void showSettlement() {
@@ -1559,9 +1582,15 @@ void selectFilthyPage(pages::FilthyPage page){
     if(settlementOpen&&settlementView==SettlementView::Troops)fieldMode(6);
     settlementOpen=false;
     voiceOpen=false;
+    classicOpen=false;
     pilotActive=false;
     wrist.showLibrary(*gameConsole,false);
-    if(page==pages::Workshop){
+    if(page==pages::Classic){
+        classicOpen=true;
+        wristSettingsInput=eyebot::native_tabs::wornNavigationActive();
+        deviceNavigation={};settingsAt=0;
+        showClassic();
+    }else if(page==pages::Workshop){
         if(!openSettlement())openDeviceSettings();
         updateFullFilthyTabs();
     }else if(page==pages::Voice){
@@ -1589,7 +1618,9 @@ void cycleWristTabs(int direction=1){
             deviceAction(fc_settings::DeviceTab, -1, direction);
             return;
         }
+        if(classicOpen&&classicPip.turn(direction)){showClassic();return;}
         const auto next = pages::nextPage(activeFilthyPage(), filthyPages(),direction);
+        if(next==pages::Classic)classicPip.open(direction<0?classic::Rest:classic::Status);
         if (next != pages::NoPage) selectFilthyPage(next);
         return;
     }
@@ -1781,7 +1812,7 @@ void tickWrist() {
         if(settingsOnly&&onArm&&wrist.open&&!menu){
             const bool navigating = live && eyebot::native_tabs::wornNavigationActive();
             if (wristInputOpen.exchange(navigating) != navigating) {
-                wristSettingsInput = navigating && (deviceSettings||settlementOpen) && !deviceEditor;
+                wristSettingsInput = navigating && (deviceSettings||settlementOpen||classicOpen) && !deviceEditor;
                 if(deviceSettings)settingsCommand(fc_settings::DevicePresent,0,navigating?1:0);
                 if(!navigating){deviceNavigation={};wristInputEdges=0;settingsAt=0;settingsStickDrain=false;}
             }
@@ -1883,6 +1914,18 @@ void tickWrist() {
     if (wrist.available && (wristBound || onArm || settingsOnly)) {
         if ((edges & 8) && wrist.open && !deviceEditor && !pilotActive && !wrist.library && (!settingsOnly || !onArm || (deviceSettings && deviceView.tabCount > 1))) {
             cycleWristTabs();
+        } else if (classicOpen && wrist.open) {
+            if(!classicPip.present(now)){selectFilthyPage(pages::General);return;}
+            int adjust=0;
+            const int move=browseDirection(now,adjust);
+            if(edges&4)classicPip.back();
+            else if(edges&2)classicPip.choose();
+            else if(edges&8){if(!classicPip.turn(1))classicPip.open(classic::Status);}
+            else if(adjust){if(!classicPip.turn(adjust))classicPip.open(adjust>0?classic::Status:classic::Rest);}
+            else if(move)classicPip.move(move);
+            classicPip.tick(now);
+            static uint64_t nextClassic=0;
+            if(edges||move||adjust||now>=nextClassic){nextClassic=now+200;showClassic();}
         } else if (settlementOpen && wrist.open) {
             if(workshopReadout()){
                 // Placement owns the buttons. No clicks on hidden settlement rows.
@@ -1960,7 +2003,7 @@ void tickWrist() {
             if (wrist.open&&!deviceSettings) refreshWrist();
         }
     }
-    const bool move = wrist.open && !deviceSettings && !voiceOpen && !settlementOpen && !wrist.library && replay.state() == eyebot::State::Placed && positioned;
+    const bool move = wrist.open && !deviceSettings && !voiceOpen && !settlementOpen && !classicOpen && !wrist.library && replay.state() == eyebot::State::Placed && positioned;
     pilotActive = move;
     if (move && wrist.lastTick) {
         const float seconds = std::min(float(now - wrist.lastTick) * .001f, .06f);
@@ -2026,7 +2069,7 @@ void dispatchWrist(eyebot::WristPage::Button command) {
             }else if(returnToBuild){
                 returnToBuild=false;
                 openSettlement();
-            }
+            }else if(filthyPages()&pages::bit(pages::Classic))selectFilthyPage(pages::Classic);
             if(settingsOnly && !onArm && !qaDirectory.empty()){
                 const auto ms=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-start).count();
                 std::ofstream(qaDirectory+"/filthy-tab-latency.txt",std::ios::app)<<prepared<<" "<<ms<<"\n";
@@ -2034,7 +2077,7 @@ void dispatchWrist(eyebot::WristPage::Button command) {
         }
         return;
     }
-    if (!wrist.open || (settingsOnly && !controlsBound && !deviceSettings && !deviceEditor && !voiceOpen && !settlementOpen && !poolPageOpen)) return;
+    if (!wrist.open || (settingsOnly && !controlsBound && !deviceSettings && !deviceEditor && !voiceOpen && !settlementOpen && !poolPageOpen && !classicOpen)) return;
     if(settingsOnly&&command>=B::GeneralSubtab&&command<=B::EquipmentSubtab){
         selectFilthyPage(static_cast<pages::FilthyPage>(pages::General+command-B::GeneralSubtab));
         return;
@@ -2336,6 +2379,7 @@ void __cdecl message(Message* incoming) {
                 eyebot::native_tabs::install(paintNativeWrist);
                 if(eyebot::native_tabs::installed)wristHardware.initialize(*scripts);
             }
+            classicReady=settingsOnly&&wristReady&&classicPip.compile(*scripts);
             voiceReady=!settingsOnly&&wristReady&&robco_voice::Capture::available()&&voice.compile(*scripts,*arrays);
             if(!recorderInstalled)break;
             controlScripts = controls.compile(*scripts);
