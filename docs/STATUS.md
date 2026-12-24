@@ -1,3 +1,22 @@
+## December 24 | One shared cast for OpenNV and T4WVR, work in progress
+
+Clothes, named people and made voices now come from one core in the OpenNV
+repository (see `docs/T4WVR.md`). This mod's own tables are gone.
+
+* **Offline checks pass on the rebuilt Fallout 1 world.** 451 people in 34 kinds
+  of clothes, 16 of 16 named people found, 0 faults. 709 topics, 3,168 responses,
+  0 dead ends, 0 dangling references.
+* **Faces.** Killian, Gizmo, Tandi, Aradesh, Nicole, Butch and Jain have heads
+  fitted to their original portraits. Seen only as offline drawings.
+* **Bugs the new check found, fixed.** Four people had no hair, and a Follower
+  scholar was named Nicole.
+* **Voices.** 118 lines are original recordings and 622 are quick stand-ins with
+  the shared casting. No studio recordings yet: the PC had too little free memory.
+* **Not done.** OpenNV does not read the named people yet, and the new file there
+  is not committed. The Fallout 2 world has not been rebuilt. Weapons are still
+  New Vegas ones. Gizmo's body is taller but not fat.
+* **Not checked:** the game, the simulator or a headset with this build.
+
 ## December 24 | Junktown talks and plays, work in progress
 
 Fallout 1's Junktown has its conversations, voices, quest, shop and law, built
