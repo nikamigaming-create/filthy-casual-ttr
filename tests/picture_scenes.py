@@ -18,14 +18,15 @@ FRAME='40 32.18'
 GOODSPRINGS='WastelandNV -18 0'
 
 
-def _ready(q):
+LIGHT='1280 960'  # For checks. Film-size eyes leave a big world too little of the game's 4 GB.
+def _ready(q,size='1920 1440'):
     if q.session.resolve()!=q.root.resolve()/'work/private-playtest':
         raise ValueError('Requires the private simulator')
     q.encoder='h264_nvenc'
     q.kbps=28000
     q.silence_ok=True
     q.video_mode='mono'
-    q.xr('capture size 1920 1440','capture lens '+FRAME,'fov eye l '+LENS,'fov eye r '+LENS)
+    q.xr('capture size '+size,'capture lens '+FRAME,'fov eye l '+LENS,'fov eye r '+LENS)
     _shut(q)
 
 
@@ -3254,3 +3255,221 @@ def soak(q,mark,seconds='200',seed='1'):
             q.xr('stick r 0 0')
     finally:q.xr('stick l 0 0','stick r 0 0')
     print('Walked',mark,round(gone/70),'m, furthest',round(far/70),'m, blocked',stuck,'times; fell',round(start[2]-last[2]),flush=True)
+
+
+TALK='DialogMenu/NOGLOW_BRANCH/'
+def _junktown():
+    """The finished plugin's conversations, kept between scenes. The game does not hand out the text of its reply rows."""
+    import sys,importlib.util
+    from wastes.classic.build import payload
+    esp,files=payload('fallout-1');stamp=next(p for r,p in files.items() if r.name==esp).stat().st_mtime;was=sys.modules.get('fc_junktown')
+    if was is None or was.stamp!=stamp:
+        spec=importlib.util.spec_from_file_location('fc_junktown',Path(__file__).parent/'check-junktown-talk.py' if '__file__' in globals() else 'tests/check-junktown-talk.py');was=importlib.util.module_from_spec(spec);spec.loader.exec_module(was);was.town=was.Town();was.stamp=stamp;sys.modules['fc_junktown']=was
+    return was.town
+def _now(q,town,infos):
+    """Bring every switch these responses ask about up to date from the running game."""
+    names={v:n for n,v in town.named.items()}
+    for g in {c[3] for i in infos for c in i['when'] if c[2]==74}:town.g[g]=float(q.expr('GetGlobalValue '+names[g]))
+    for g in {c[3] for i in infos for c in i['when'] if c[2]==47}:town.items[g]=float(q.expr('player.GetItemCount '+names[g])) if g in names else 0
+    for a in {c[3] for i in infos for c in i['when'] if c[2]==14}:town.av[a]=float(q.expr('player.GetAV '+{5:'Strength',6:'Perception',7:'Endurance',8:'Charisma',9:'Intelligence',10:'Agility',11:'Luck',43:'Speech',32:'Barter'}[a])) if a in (5,6,7,8,9,10,11,43,32) else 0
+def _press(q,n):
+    for _ in range(n):
+        q.xr('stick l 0 -.92');time.sleep(.1);q.xr('stick l 0 0');time.sleep(.45)
+    q.xr('btn a press 170');time.sleep(1.4)
+def _heard(q,found,wanted):
+    """Which of these responses came, by what is on the screen. A slow moment can carry the stick one row too far."""
+    _quiet(q)
+    if q.expr('GetActiveMenuMode')!=1009:return wanted
+    said=str(q.expr(f'GetUIString "{TALK}DM_SpeakerText/string"') or '').strip()[:100];fits=lambda i:bool(i['said']) and i['said'][-1].startswith(said)
+    got=wanted if fits(wanted) else next((i for i in found if fits(i)),wanted)
+    if got is not wanted:print('  the stick went to another row',flush=True)
+    return got
+def _quiet(q):
+    for _ in range(90):
+        if q.expr('GetActiveMenuMode')!=1009 or q.expr(f'GetUIFloat "{TALK}DM_TopicList/visible"')==1:return
+        time.sleep(.5)
+def _farewell(q,town,who,info=None):
+    """Talk the way out of a conversation, as a player has to: by the shortest line of replies that ends it."""
+    for _ in range(8):
+        _quiet(q)
+        if q.expr('GetActiveMenuMode')!=1009:return True
+        said=str(q.expr(f'GetUIString "{TALK}DM_SpeakerText/string"') or '').strip()
+        if info is None:info=next((i for l in town.infos.values() for i in l if i['said'] and i['said'][-1].startswith(said[:100]) and i['to']),None)
+        if info is None:print('Lost in talk at',said[:80],flush=True);return False
+        def ways(info):
+            _now(q,town,[i for t in info['to'] for i in town.infos[t]]);return [n for t in info['to'] if (n:=town.first(t,who))]
+        first=ways(info)
+        if not first:print('Nothing left to say after',said[:80],flush=True);return False
+        best=next((n for n,i in enumerate(first) if i['bye']),None)
+        if best is None:
+            best=min(range(len(first)),key=lambda n:0 if any((x:=town.first(t,who)) and x['bye'] for t in first[n]['to']) else 1)
+        print('  leaving by row',best,flush=True);_press(q,best);info=_heard(q,first,first[best])
+    return q.expr('GetActiveMenuMode')!=1009
+def chat(q,who,*picks):
+    """Walk up to somebody and talk. Each pick is a piece of the reply to choose, _ for spaces; 'still' takes a picture, 'list' only reads, 'leave' walks off."""
+    _ready(q,LIGHT);q.go('SetNumericGameSetting iXPBase 90000')  # A level-up screen would stop the test.
+    ref='FCF1Who_'+who;town=_junktown();mode=lambda:q.expr('GetActiveMenuMode')
+    if mode()==1009:
+        _farewell(q,town,who)
+    q.go('player.SetGhost 1','player.SetWeaponOut 0')
+    if float(q.expr(f'player.GetDistance {ref}'))>400:
+        q.go(f'player.MoveTo {ref} 0 0 8');time.sleep(6)
+    q.dismiss();print('Near',who,'dead',q.expr(ref+'.GetDead'),'at',round(q.expr(f'{ref}.GetDistance player')),'loaded',q.expr(ref+'.HasLoaded3D'),flush=True)
+    yaw=q.expr(ref+'.GetAngle Z');r=math.radians(yaw);q.go(f'player.MoveTo {ref} {math.sin(r)*95:.0f} {math.cos(r)*95:.0f} 4');time.sleep(2);_face(q,(yaw+180)%360,2)
+    q.pose('head pose 0 1.62 0 0 -4 0',delay=.6);q.dismiss()
+    from wastes.classic.build import MASTERS
+    member=town.named['FCF1Is_'+who];hello=[i for i in town.infos[0xc8] if any(c[2]==71 and c[3]==member for c in i['when'])];_now(q,town,hello);info=town.first(0xc8,who)
+    q.expr(ref+'.Activate player')
+    for _ in range(24):
+        time.sleep(.25)
+        if mode()==1009:break
+    for pick in (*picks,None):
+        for _ in range(90):
+            if mode()!=1009 or q.expr(f'GetUIFloat "{TALK}DM_TopicList/visible"')==1:break
+            time.sleep(.5)
+        if mode()!=1009:print('Talk screen is closed, mode',mode(),flush=True);return True
+        said=str(q.expr(f'GetUIString "{TALK}DM_SpeakerText/string"') or '');print('SAYS',said[:160],'as expected' if info and info['said'][-1].startswith(said.strip()[:100]) else ('NOT AS EXPECTED',info and info['said'][-1][:90]),flush=True)
+        _now(q,town,[i for t in info['to'] for i in town.infos[t]]);rows=[(town.dials[t][1],n) for t in info['to'] if (n:=town.first(t,who))]
+        for n,(t,_) in enumerate(rows):print('   ',n,t[:110],flush=True)
+        if pick is None:return _farewell(q,town,who,info)
+        if pick=='list':continue
+        if pick=='still':_still(q,'chat-'+who);continue
+        if pick=='leave':return _farewell(q,town,who,info)
+        got=next((n for n,(t,_) in enumerate(rows) if pick.lower() in t.lower() or pick.replace('_',' ').lower() in t.lower()),None)
+        if got is None:print('No such reply',pick,flush=True);_farewell(q,town,who,info);return False
+        print('PICK',got,rows[got][0][:110],flush=True);_press(q,got);info=_heard(q,[i for _,i in rows],rows[got][1])
+        if info is not rows[got][1]:print('Wrong row',flush=True);return False
+    time.sleep(1);return True
+
+def persuade(q,who,name,value):
+    """Talk somebody into something: work the replies out from how things stand in the running game, then give them on the talk screen."""
+    import sys
+    town=_junktown();keep=(dict(town.g),dict(town.items));names=[n for n,v in town.named.items() if v in town.g and n.startswith('FCF1')]
+    for n in names:town.g[town.named[n]]=float(q.expr('GetGlobalValue '+n))
+    for n in ('Bug','Recorder','DogTags'):town.items[town.named['FCF1'+n]]=float(q.expr('player.GetItemCount FCF1'+n))
+    for a,n in {5:'Strength',6:'Perception',7:'Endurance',8:'Charisma',9:'Intelligence',10:'Agility',11:'Luck',43:'Speech',32:'Barter'}.items():town.av[a]=float(q.expr('player.GetAV '+n))
+    try:path=sys.modules['fc_junktown'].reach(town,who,name,value)
+    except AssertionError as e:print('NO WAY',str(e)[:160],flush=True);return False
+    finally:town.g.clear();town.g.update(keep[0]);town.items.clear();town.items.update(keep[1])
+    print('PLAN',who,name,value,[r[:34] for r in path],flush=True);chat(q,who,*[r[:60] for r in path]);got=q.expr('player.GetItemCount FCF1'+name) if name in ('Bug','Recorder','DogTags') else q.expr('GetGlobalValue FCF1'+name)
+    print('RESULT',name,got,'OK' if got==value else 'WRONG',flush=True);return got==value
+
+def junkquest(q,side='killian'):
+    """Play the Junktown quest through live: every conversation on the real talk screen, every fight left to the people in it."""
+    _ready(q,LIGHT);var=lambda n:q.expr(f'GetGlobalValue FCF1{n}');dead=lambda n:q.expr(f'FCF1Who_{n}.GetDead')
+    show=lambda t:print('QUEST',t,{n:round(var(n)) for n in ('M_junkkill_5','M_junkkill_2','KenjiStage','G36','G37','G38','G39','G41','G42','G104','G247','Raid')},'caps',q.expr('player.GetItemCount Caps001'),flush=True)
+    def until(t,what,seconds=60):
+        for _ in range(int(seconds*2)):
+            if q.expr('GetActiveMenuMode')==1001:q.dismiss()
+            if what():print('  reached',t,flush=True);return True
+            time.sleep(.5)
+        print('  NEVER',t,flush=True);show(t);return False
+    q.go('player.SetGhost 1');show('start')
+    if side=='killian':
+        if var('M_junkkill_2')!=1:chat(q,'killian')
+        until('Kenji comes',lambda:var('KenjiStage')>=2,20);_still(q,'kenji')
+        until('fight over',lambda:var('KenjiStage')>=3,70)
+        if var('KenjiStage')<3:q.go('FCF1Who_kenji.KillActor player');until('fight ended by the test',lambda:var('KenjiStage')>=3,10)
+        show('after the fight');persuade(q,'killian','G36',1)
+        print('Bug and recorder',q.expr('player.GetItemCount FCF1Bug'),q.expr('player.GetItemCount FCF1Recorder'),flush=True)
+        q.go('player.RemoveItem FCF1Bug 1','FCF1Who_gizmo.AddItem FCF1Bug 1');until('bug planted',lambda:var('G41')==1,15);show('bug')
+        chat(q,'killian','list')
+    else:
+        persuade(q,'gizmo','G39',1);show('hired')
+        q.go('FCF1Who_killian.KillActor player');until('Killian is dead',lambda:var('G37')==1,15);show('dead')
+        q.go('FCF1Who_killian.RemoveItem FCF1DogTags 1','player.AddItem FCF1DogTags 1');persuade(q,'gizmo','G39',2)
+        until('paid',lambda:var('G39')==2,15);show('paid')
+
+def junkshop(q):
+    """Buy from Killian on the real trade screen."""
+    print('Money before',q.expr('player.GetItemCount Caps001'),flush=True)
+    chat(q,'killian','I_want_to_buy','[More]');time.sleep(3);print('TRADE mode',q.expr('GetActiveMenuMode'),flush=True);_still(q,'shop')
+    for _ in range(5):
+        if not q.expr('GetActiveMenuMode'):break
+        q.xr('btn b press 170');time.sleep(1.2)
+    print('After trade mode',q.expr('GetActiveMenuMode'),flush=True)
+
+def junkraid(q):
+    """The end of Killian's side: the proof is in, Lars and his men go for Gizmo."""
+    _ready(q,LIGHT);var=lambda n:q.expr(f'GetGlobalValue FCF1{n}');persuade(q,'killian','G104',1) if var('G104')!=1 else None
+    print('RAID agreed',var('G104'),flush=True)
+    if var('G104')!=1:return
+    persuade(q,'lars','S_lars_5',1)
+    for _ in range(30):
+        if var('Raid')>=1:break
+        time.sleep(.5)
+    print('RAID started',var('Raid'),flush=True);q.go('player.SetGhost 1','player.MoveTo FCF1Raid1 0 0 8');time.sleep(5);q.dismiss()
+    for n in range(100):
+        r=var('Raid')
+        if n==8:_still(q,'raid')
+        if r>=5:break
+        if n%12==3:print('  raid',r,{w:(round(q.expr(f'FCF1Who_{w}.GetDistance FCF1Who_gizmo')),q.expr(f'FCF1Who_{w}.IsInCombat'),q.expr(f'FCF1Who_{w}.GetDead'),round(q.expr(f'FCF1Who_{w}.GetHealthPercentage'),2)) for w in ('lars','jtgengrd6','jtgengrd7','jtgengrd8','gizmo','izo','gizguard','gizguard2')},flush=True)
+        if n==16:q.go('player.MoveTo FCF1Who_gizguard 90 -90 8');print('The player leads them in',flush=True)
+        if n==26:q.go('player.MoveTo FCF1Who_gizmo 120 -120 8')
+        if n==90:q.go('FCF1Who_gizmo.KillActor player');print('Gizmo ended by the test',flush=True)
+        time.sleep(1)
+    print('RAID end',var('Raid'),'Gizmo dead',q.expr('FCF1Who_gizmo.GetDead'),'Lars dead',q.expr('FCF1Who_lars.GetDead'),'quest done',q.expr('GetQuestCompleted FCF1Junktown'),'caps',q.expr('player.GetItemCount Caps001'),'town angry',var('G247'),flush=True)
+def junkcrime(q):
+    """Hit a guard: the town turns. The others only see it because the town's law says so."""
+    _ready(q,LIGHT);var=lambda n:q.expr(f'GetGlobalValue FCF1{n}');q.go('player.SetGhost 0','player.SetAV DamageResist 95','player.MoveTo FCF1Who_jtgengrd 60 60 8');time.sleep(5);q.dismiss()
+    who=[f'FCF1Who_jtgengrd{n or ""}' for n in (0,2,3,4,5)];count=lambda:sum(bool(q.expr(f'({w}.GetCombatTarget) == player')) for w in who if q.expr(f'IsFormValid {w}'))
+    print('CRIME before',var('G247'),count(),flush=True);q.go('FCF1Who_jtgengrd.StartCombat player')
+    for _ in range(20):
+        time.sleep(1)
+        if var('G247')==1 and count()>1:break
+    print('CRIME after',var('G247'),'guards after the player',count(),flush=True);_still(q,'law');q.go('player.SetGhost 1')
+
+def junkreset(q,*sets):
+    """Everybody in the quest alive again and every switch where a test wants it, name:value."""
+    _ready(q,LIGHT)
+    for n in ('gizmo','killian','lars','izo'):
+        if q.expr(f'FCF1Who_{n}.GetDead'):q.go(f'FCF1Who_{n}.ResurrectActor');time.sleep(1)
+        q.go(f'FCF1Who_{n}.StopCombat')
+    for n in ('G36','G37','G38','G39','G41','G42','G104','G247','G347','G348','Raid','Thefts','S_lars_5','M_junkkill_6','X_Gizmo_is_angry','M_junkkill_2',*(n[4:] for n in _junktown().named if n[4:].startswith(('L_gizmo','L_killian','L_lars','S_killian','S_gizmo','S_lars')))):q.go(f'set FCF1{n} to 0')
+    q.go('set FCF1L_gizmo_7 to 1000')
+    q.go('player.SetGhost 1','player.StopCombatAlarmOnActor',*(f'FCF1Who_{w}.StopCombat' for w in ('jtgengrd','jtgengrd2','jtgengrd3','jtgengrd4','jtgengrd5','jtgengrd6','jtgengrd7','jtgengrd8','killian')),'player.StopCombat')
+    for one in sets:n,v=one.split(':');q.go(f'set FCF1{n} to {v}')
+    print('RESET',{n:q.expr(f'FCF1Who_{n}.GetDead') for n in ('gizmo','killian','lars')},flush=True)
+
+def junkbuy(q,row='0'):
+    """Really buy something: down the shelf, take it, agree the price."""
+    chat(q,'killian','I_want_to_buy','[More]');time.sleep(3);goods=lambda:(q.expr('player.GetItemCount Caps001'),q.expr('player.GetNumItems'),q.expr('player.GetInventoryWeight'),q.expr('FCF1KillianChest.GetItemCount Caps001'))
+    print('BUY mode',q.expr('GetActiveMenuMode'),goods(),flush=True)
+    for press in ('btn a press 170','btn a press 170','btn x press 170','btn a press 170'):
+        q.xr(press);time.sleep(1.6);print('  after',press,q.expr('GetActiveMenuMode'),goods(),flush=True)
+    _still(q,'shop')
+    for _ in range(5):
+        if not q.expr('GetActiveMenuMode'):break
+        q.xr('btn b press 170');time.sleep(1.2)
+    junkout(q)
+    print('BOUGHT',goods(),flush=True)
+def junksteal(q):
+    """Take ammunition off Killian's counter with him standing beside it, by looking at it and pressing the button."""
+    _ready(q,LIGHT);see=lambda t:print('STEAL',t,'thefts',q.expr('GetGlobalValue FCF1Thefts'),'angry',q.expr('GetGlobalValue FCF1G247'),{w:(q.expr(f'FCF1Who_{w}.GetCombatTarget'),round(q.expr(f'FCF1Who_{w}.GetDistance player')),q.expr(f'player.GetDetected FCF1Who_{w}'),q.expr(f'FCF1Who_{w}.IsInCombat')) for w in ('killian','jtgengrd')},'rounds',q.expr('player.GetItemCount Ammo308'),'karma',q.expr('player.GetAV Karma'),flush=True)
+    q.go('player.SetGhost 0','player.SetAV DamageResist 95','player.MoveTo FCF1Who_killian 60 60 8');time.sleep(4);q.dismiss()
+    q.go('player.SetPos X 45760','player.SetPos Y 61490','player.SetPos Z 150');time.sleep(1.5);_face(q,0,6)
+    for down in (-18,-24,-30,-36,-42):
+        q.xr(f'head pose 0 1.12 0 0 {down} 0');time.sleep(1);at=q.expr('GetCrosshairRef');print('  looking',down,at,flush=True)
+        if str(at).upper().endswith('042083'):break
+    _still(q,'steal');q.xr(f'head pose 0 1.12 0 0 {down} 0');time.sleep(1);see('before')
+    kinds='Ammo308','Ammo10mm','Ammo12Ga','Ammo44Magnum';have=lambda:sum(q.expr(f'player.GetItemCount {k}') for k in kinds);n=have()
+    for press in ('a press 250','x press 250','a press 400','x press 400','x press 900'):  # The hand that points has the button.
+        q.xr(f'head pose 0 1.12 0 0 {down} 0');time.sleep(.6);print('AIM',q.expr('GetCrosshairRef'),flush=True);q.xr(f'btn {press}');time.sleep(2);print('  opens',q.expr('GetActiveMenuMode'),flush=True)
+        for _ in range(4):  # Opened instead: take the row, agree the number, and out again.
+            mode=q.expr('GetActiveMenuMode')
+            if not mode:break
+            q.xr('btn a press 170' if have()==n else 'btn b press 170');time.sleep(1.4)
+            print('  then',mode,have()-n,flush=True)
+        for _ in range(4):
+            if not q.expr('GetActiveMenuMode'):break
+            q.xr('btn b press 170');time.sleep(1.2)
+        print('TOOK',press,have()-n,flush=True)
+        if have()!=n:break
+    for _ in range(3):time.sleep(3);see('after')
+    q.go('player.SetGhost 1')
+def junkout(q):
+    """Out of a talk by taking the first answer until it is over, as anybody would."""
+    for n in range(14):
+        if q.expr('GetActiveMenuMode') not in (1001,1009):break
+        q.xr('btn a press 170');time.sleep(1.5)
+    print('OUT after',n,'presses, mode',q.expr('GetActiveMenuMode'),flush=True)

@@ -1,3 +1,34 @@
+## December 24 | Junktown talks and plays, work in progress
+
+Fallout 1's Junktown has its conversations, voices, quest, shop and law, built
+on the player's PC from the player's own Fallout 1. Nothing from the old game is
+in Git. Not packaged or released. Evidence is simulator only, on TTWVR 1.3.1.
+
+* **Offline checks pass.** 709 topics, 3,168 responses, 0 dead ends. Both sides
+  of the quest and the shop can be reached by replies. 0 dangling references,
+  0 faults. 8,036 voiced responses: 118 lines are the old game's own recordings,
+  631 use our own voices.
+* **Killian's side, in the simulator.** Greeting, Kenji's attack, the job, the
+  bug, the proof, Lars, and the raid. Lars and his men beat the door guards,
+  followed the player in and killed Gizmo without help from the test. 500 caps
+  paid, and the town stayed friendly. The test moves the player from place to
+  place and plants the bug.
+* **Gizmo's side, in the simulator.** Hired, shown the proof, 1,000 caps paid.
+  The test killed Killian.
+* **Shop.** Bought on the real trade screen. 352 caps changed hands.
+* **Law.** Attacking a guard turned 4 guards on the player. A theft Killian saw
+  gave a warning, and the second made him attack.
+* **Raid cause found.** Everybody shared one faction that never fights its own,
+  so orders to fight were dropped. The casino now leaves it when the raid starts.
+* **Open: memory.** The game ran out of its 4 GB address space and crashed once
+  after about 16 minutes, with film-size test pictures on. Later runs with
+  smaller pictures did not crash. Untested with a headset.
+* **Not done.** The Skulz side quest's events, slot machines, the crash house
+  room, and every town after Junktown.
+* **Not checked:** a headset, the voices by ear, selling, companions joining, or
+  walking the quest on foot from start to end.
+* **Crash on quit** still happens at the end of test sessions.
+
 ## December 23 | T4WVR, work in progress
 
 The Waste now joins optional Fallout 1 and Fallout 2 worlds. See
