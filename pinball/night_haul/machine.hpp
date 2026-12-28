@@ -1,12 +1,12 @@
 // Night Haul as one machine: the game, and the smoke and fireworks over its road.
 #pragma once
-#include "../machine.hpp"
+#include "../pinball_machine.hpp"
 #include "talk.hpp"
 #include "view.hpp"
 
 namespace pinball::night_haul {
 
-class Machine final : public pinball::Machine {
+class Machine final : public PinballMachine {
     Game rules;
     View model;
     Talk voice;
@@ -37,9 +37,9 @@ public:
     Game& game() override { return rules; }
     TableView& view() override { return model; }
     Talk& talk() override { return voice; }
-    std::vector<std::string> missing() const override { return model.missing; }
 
-    bool show(Speaker& speaker, Form* here, scene::Vec eye, float pulled, float passed, double now) override {
+    bool show(Speaker& speaker, Form* here, scene::Vec eye, float passed, double now) override {
+        hearBalls(speaker, here, now);
         smoke(now), celebrate(speaker, here);
         effects.tick(passed);
         model.TableView::show(effects, eye);

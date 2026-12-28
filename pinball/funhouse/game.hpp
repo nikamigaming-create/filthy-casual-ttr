@@ -468,7 +468,7 @@ private:
         }
     }
 
-    std::string status() const override {
+    std::string words() const override {
         if (final) return "DAM " + figures(jackpot);
         if (launched) return "JACKPOT " + figures(jackpot);
         if (mode != Mode::None) return std::to_string(wanted(mode) - modeHits) + " MORE   " + std::to_string(int(modeLeft())) + " S";

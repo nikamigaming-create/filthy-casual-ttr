@@ -1,7 +1,7 @@
-// When New Vegas's voices speak at a table: one at a time. Which of them answers what is the table's own choice.
+// When New Vegas's voices speak at a machine: one at a time. Which of them answers what is the machine's own choice.
 #pragma once
+#include "arcade.hpp"
 #include "forms.hpp"
-#include "game.hpp"
 #include <vector>
 
 namespace pinball {
@@ -26,7 +26,7 @@ public:
     // The story's lines wait for each other, but not for long.
     void later(Voice line, double length, double now) { waiting.push_back({line, length, now + 9}); }
 
-    void listen(const Game& game, double now) {
+    void listen(const Arcade& game, double now) {
         for (const Sound heard : game.sounds) ++turn, answer(heard, game, now);
         if (waiting.empty() || now <= silentAt + .15) return;
         const auto next = waiting.front();
@@ -40,6 +40,6 @@ protected:
     template<std::size_t N> static Voice oneOf(const Voice (&lines)[N], int turn) { return lines[std::size_t(turn) % N]; }
 
 private:
-    virtual void answer(Sound heard, const Game& game, double now) = 0;
+    virtual void answer(Sound heard, const Arcade& game, double now) = 0;
 };
 }

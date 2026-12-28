@@ -1,6 +1,6 @@
 """The sounds of the machine itself, made here from waves and noise, and the game's own voices, named by their files.
 
-SOUNDS has one entry for each value of ``Sound`` in game.hpp, in the same order.
+SOUNDS has one entry for each value of ``Sound`` in arcade.hpp, in the same order.
 """
 import io
 import wave
@@ -103,6 +103,20 @@ def engine(seconds):
     return shape * (.7 * fires + hiss(seconds, 99, .35, 60, 700, 50) * (1 + .6 * np.sin(beat)))
 
 
+def boing(seconds):
+    """A long spring that has lost what it held."""
+    t = np.arange(int(RATE * seconds)) / RATE
+    swing = 2 * np.pi * 170 * t + 5 * np.sin(2 * np.pi * 9 * t) * np.exp(-t / .6)
+    return .7 * (np.sin(swing) + .4 * np.sin(2.7 * swing)) * np.exp(-t / .45) * np.minimum(1, t / .003)
+
+
+def whistle(seconds):
+    """A kettle that boils."""
+    t = np.arange(int(RATE * seconds)) / RATE
+    path = 2 * np.pi * (1500 * t + 330 * t * t - 60 * t ** 3) + .6 * np.sin(2 * np.pi * 17 * t)
+    return .35 * np.sin(path) * np.minimum(1, t / .35) * np.minimum(1, (seconds - t) / .2)
+
+
 C, D, E, F, G, A, B = 523.25, 587.33, 659.26, 698.46, 783.99, 880.0, 987.77
 SOUNDS = [
     ('Coin', lambda: mix((0, tone(2100, .4, .07, .5, BELL)), (.07, tone(2650, .5, .09, .5, BELL)), (.2, thunk(140, .6)))),
@@ -146,6 +160,16 @@ SOUNDS = [
     ('Engine', lambda: engine(2.6)),
     ('Fuel', lambda: mix(*((.16 * k, tone(1500 + 60 * k, .3, .05, .5, BELL)) for k in range(7)), (0, hiss(1.3, .8, .25, 300, 1800, 48)))),
     ('Brakes', lambda: mix((0, hiss(1.2, .35, .9, 900, 7000, 49)), (.05, tone(1150, .5, .20, .20, bend=-.25)))),
+    ('Bell', lambda: mix(*((.23 * k, tone(930, 1.4, .32, .7, BELL)) for k in range(2)))),
+    ('Swing', lambda: mix((0, tone(300, .12, .03, .35, BELL, bend=.5)), (.01, hiss(.16, .05, .45, 500, 3500, 51)))),
+    ('Clank', lambda: mix((0, thunk(150, 1.0, 52)), (0, tone(610, .5, .09, .5, BELL)), (.004, hiss(.12, .015, .6, 1200, 9000, 53)))),
+    ('Clunk', lambda: mix((0, thunk(120, .9, 54)), (0, tone(260, .25, .04, .4, BELL)))),
+    ('Parry', lambda: mix((0, tone(1240, .8, .20, .5, BELL)), (0, thunk(210, .7, 55)), (.05, tone(1860, .7, .16, .3, BELL)))),
+    ('Neck', lambda: ratchet(4, .035, 700)),
+    ('HeadOff', lambda: mix((0, thunk(95, 1.0, 56)), (.02, boing(1.6)), (1.0, tone(520, .5, .10, .5, BELL)), (1.28, tone(560, .4, .08, .35, BELL)), (1.46, tone(590, .4, .07, .25, BELL)))),
+    ('Steam', lambda: mix((0, hiss(1.5, .8, .6, 1500, 9000, 57)), (0, whistle(1.4)))),
+    ('Toast', lambda: mix((0, thunk(240, .9, 58)), (.01, tone(980, .4, .07, .5, BELL)), (.05, tone(2300, .9, .25, .35, CHIME)))),
+    ('Riser', lambda: mix((0, hiss(1.7, 9, .25, 120, 900, 59)), (0, ratchet(17, .09, 330)), (1.65, thunk(100, .9, 60)))),
     # Not told by the game's rules: the view plays these itself.
     ('Roll1', lambda: hiss(.34, 9, .30, 140, 900, 41) * np.hanning(int(RATE * .34))),
     ('Roll2', lambda: hiss(.34, 9, .55, 160, 1500, 42) * np.hanning(int(RATE * .34))),

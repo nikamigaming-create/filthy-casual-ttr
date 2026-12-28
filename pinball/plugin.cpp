@@ -10,16 +10,15 @@
 #include <sstream>
 #include "../layer_discovery.hpp"
 #include "funhouse/machine.hpp"
-#include "headset.hpp"
 #include "night_haul/machine.hpp"
-#include "self_player.hpp"
+#include "scrap_boxers/machine.hpp"
 #include "trial.hpp"
 
 namespace {
 using namespace flat;
-using pinball::Game;
-using pinball::Voice;
-using Phase = Game::Phase;
+using pinball::Arcade;
+using pinball::Buttons;
+using Phase = Arcade::Phase;
 
 std::string settingsFile;
 pinball::Speaker speaker;
@@ -34,8 +33,6 @@ struct Calls {
     Script *menu, *pauseMenu, *form, *watch, *asked, *look, *found, *hands, *sit, *sitWorn, *stand, *tell, *pay, *caps, *playerName, *zoom, *joinMcm, *lampAt, *lamp, *glow, *quiet, *inviting;
 } calls{};
 Script* mcmPage = nullptr;
-
-enum Button { FlipLeft, FlipRight, Plunge, Start, Leave, ShoveUp, ShoveLeft, ShoveRight };
 
 void compileCalls() {
     calls.menu = compile("menu", "MenuMode", true);
@@ -79,7 +76,7 @@ begin function {}
  SetFunctionValue many
 end)FC");
     calls.found = compile("found", "int which\nbegin function {which}\nSetFunctionValue (player.AuxVarGetRef \"*_FCPinballHere\" which)\nend");
-    // One number with a bit for each thing the hands can do, from keys, mouse and gamepad.
+    // One number with a bit for each thing the hands can do, from keys, mouse and gamepad, in the order of Button.
     calls.hands = compile("hands", R"FC(int all
 begin function {}
  let all := 0
@@ -229,6 +226,7 @@ struct Kind {
 constexpr Kind Kinds[] = {
     {pinball::forms::Funhouse, "Astr0's Funhouse", "_FCPinball", make<pinball::funhouse::Machine>},
     {pinball::forms::NightHaul, "Night Haul", "_FCPinballHaul", make<pinball::night_haul::Machine>},
+    {pinball::forms::ScrapBoxers, "Scrap Boxers", "_FCPinballBox", make<pinball::scrap_boxers::Machine>},
 };
 
 struct Place { scene::Vec at; float yaw; };
@@ -270,10 +268,8 @@ std::vector<Standing> here;
 Standing* inUse = nullptr;                      // the one that the player plays; ``here`` keeps its places while somebody plays
 
 bool loaded = false, leaveHeld = true;
-float pulled = 0;
-std::unique_ptr<pinball::Player> selfPlayer;    // plays by itself when a test asks for it
+bool byItself = false;                          // plays alone, because a test asked for it
 int before = 0;
-double shoveAt = 0;
 
 bool worn = false;                              // the game runs in a headset
 std::string headsetSettings;
@@ -303,46 +299,42 @@ double seconds() {
     return double(now.QuadPart) / double(every.QuadPart);
 }
 
-constexpr float CloserView = 64;                // degrees at 4:3; wider screens add to the sides. Holds the table from its front rail to the score
 constexpr unsigned PlayerView = 0x65C;          // where the player's body keeps the usual one
 float usualView = 75;                           // as the player has set it
 
-pinball::headset::Hands wornHands;
-bool arrived = false;                           // whoever steps back from the table afterwards leaves it
+bool arrived = false;                           // whoever steps back from the machine afterwards leaves it
 
-struct Stance {
+struct Stand {
     float x, y, z, yaw, pitch;
 };
-Stance playersPlace(Form* table) {
-    constexpr float Down = 29;                      // degrees below level: the middle between the front rail and the score
-    const float back = worn ? 30.f : 43.f;          // units in front of the table: in a headset an arm must reach the plunger
-    const auto [at, yaw] = placeOf(table);
-    return {at.x - back * std::sin(yaw), at.y - back * std::cos(yaw), at.z, yaw / pinball::Radians, Down};
+Stand playersPlace(Form* reference, const pinball::Stance& stance) {
+    const float back = worn ? 30.f : stance.back;   // in a headset an arm must reach the machine
+    const auto [at, yaw] = placeOf(reference);
+    return {at.x - back * std::sin(yaw), at.y - back * std::cos(yaw), at.z, yaw / pinball::Radians, stance.down};
 }
 
 pinball::Records readRecords(const Kind& kind);
 
-void sit(Standing& one, Form* table) {
-    selfPlayer.reset();
-    inUse = &one;
-    const auto place = playersPlace(table);
+void sit(Standing& one, Form* reference) {
+    inUse = &one, byItself = false;
+    const auto stance = one.machine->stance();
+    const auto place = playersPlace(reference, stance);
     if (worn) {
         number(calls.sitWorn, bits(place.x), bits(place.y), bits(place.z));
         number(calls.quiet);
-        wornHands.begin(), arrived = false;
+        arrived = false;
         pinball::headset::atTable = true;
     } else {
-        if (settings.closer) usualView = scene::field<float>(*reinterpret_cast<void**>(0x11DEA3C), PlayerView), number(calls.zoom, bits(CloserView));
+        if (settings.closer) usualView = scene::field<float>(*reinterpret_cast<void**>(0x11DEA3C), PlayerView), number(calls.zoom, bits(stance.wide));
         number(calls.sit, bits(place.x), bits(place.y), bits(place.z), bits(place.yaw), bits(place.pitch));
     }
-    leaveHeld = true, pulled = 0;
-    Game& game = one.machine->game();
+    leaveHeld = true;
+    one.machine->sit(settings.fiveBalls);
+    Arcade& game = one.machine->game();
     game.records = readRecords(*one.kind);                   // somebody may have played another machine of this kind
     game.player = string(calls.playerName);
     if (game.player.empty() || game.player == "<no name>") game.player = "COURIER";
-    game.ballsPerGame = settings.fiveBalls ? 5 : 3;
-    number(calls.tell, worn ? "Triggers flip. Take the plunger with your right hand, pull and let go. Push the cabinet to shove it. A starts, B leaves."
-                            : "A and D flip. Hold and let go Space for the plunger. W, Q and R shove. E leaves.");
+    number(calls.tell, one.machine->hint(worn));
     one.lamps.change(seconds());
     log("At %s.", one.kind->name);
 }
@@ -356,25 +348,17 @@ void stand() {
     inUse = nullptr;
 }
 
-pinball::Controls readHands(const Game& game, float passed, double now) {
-    const auto test = pinball::trial::keys();
-    const int all = test ? *test : int(number(calls.hands)), pressed = all & ~before;
-    const auto down = [&](Button what) { return (all >> what & 1) != 0; };
-    const auto fresh = [&](Button what) { return (pressed >> what & 1) != 0; };
-    pinball::Controls hands;
-    hands.left = down(FlipLeft), hands.right = down(FlipRight);
-    const bool idle = game.phase == Phase::Attract || game.phase == Phase::Over;
-    if (idle) hands.start = fresh(Start) && !leaveHeld;
-    if (!idle && down(Plunge) && game.table.ballWaits() && !leaveHeld) pulled = std::min(1.f, pulled + passed / 1.1f);
-    else if (pulled > 0) hands.letGo = true, hands.pulled = pulled, pulled = 0;
-    if (now > shoveAt && (fresh(ShoveUp) || fresh(ShoveLeft) || fresh(ShoveRight))) {
-        hands.nudge = {fresh(ShoveLeft) ? -.22f : fresh(ShoveRight) ? .22f : 0.f, fresh(ShoveUp) ? .26f : .06f};
-        shoveAt = now + .15;
-    }
-    if (!down(Leave) && !down(Start)) leaveHeld = false;
-    if (fresh(Leave) && !leaveHeld) stand();
-    before = all;
-    return hands;
+Buttons readButtons() {
+    using namespace pinball;
+    const auto test = trial::keys();
+    Buttons buttons;
+    buttons.all = test ? *test : int(number(calls.hands));
+    buttons.pressed = buttons.all & ~before;
+    before = buttons.all;
+    if (!buttons.down(Leave) && !buttons.down(Start)) leaveHeld = false;
+    constexpr int FirstLetGo = 1 << Leave | 1 << Start | 1 << Plunge;       // the key that sat down here does nothing yet
+    if (leaveHeld) buttons.all &= ~FirstLetGo, buttons.pressed &= ~FirstLetGo;
+    return buttons;
 }
 
 // ---------------------------------------------------------------- money, records, settings
@@ -384,7 +368,7 @@ void payForGame() {
 }
 
 // The game's scripts take the name of a list and a player's name only as they stand in the script, so each list has its own.
-void keepRecords(const Kind& kind, const Game& game) {
+void keepRecords(const Kind& kind, const Arcade& game) {
     std::ostringstream lines;
     lines << "begin function {}\n";
     for (int k = 0; k < pinball::RecordCount; ++k) {
@@ -495,8 +479,8 @@ void end() {
     here.clear();
 }
 
-// Where the player looks from, in metres on the table.
-scene::Vec eye(const pinball::TableView& view) {
+// Where the player looks from, in metres on the machine's field.
+scene::Vec eye(const pinball::ModelView& view) {
     const auto field = scene::world(view.field());
     const auto graph = *reinterpret_cast<void**>(0x11DEB7C);           // the game's main scene, with its camera
     void* const camera = graph ? scene::field<void*>(graph, 0xAC) : nullptr;
@@ -504,18 +488,12 @@ scene::Vec eye(const pinball::TableView& view) {
     return scene::inverseRotate(field, scene::world(camera).p - field.p) * (1 / (field.scale * pinball::Units));
 }
 
-pinball::Controls readWorn(pinball::Machine& machine, float passed) {
-    const auto field = scene::world(machine.view().field());
+pinball::Palms readPalms(const pinball::ModelView& view) {
+    const auto field = scene::world(view.field());
     void* const body = scene::root(*reinterpret_cast<Form**>(0x11DEA3C));           // the player
-    std::array<scene::Vec, 2> palms;
+    pinball::Palms palms;
     for (int hand = 0; hand < 2; ++hand) palms[std::size_t(hand)] = scene::inverseRotate(field, scene::palm(body, hand) - field.p) * (1 / (field.scale * pinball::Units));
-    const auto controls = wornHands.read(palms, machine.game(), passed);
-    pulled = wornHands.pulled;
-    const auto head = eye(machine.view());
-    const bool atHand = head.y > -1.6f && head.y < 2.8f && std::abs(head.x - .375f) < 1.7f;
-    if (atHand) arrived = true;                       // the game takes a moment to bring the player here
-    if (wornHands.wantsToLeave() || (arrived && !atHand)) stand();
-    return controls;
+    return palms;
 }
 
 // Hangs the game's own miniatures into a machine whose model has just been built, and lets go of one that is gone.
@@ -532,25 +510,36 @@ void meet(Standing& one, void* model, double now) {
     if (view.ready() && view.lostItsLight()) lightUp(one, now), log("The room was built anew. %s has its light back.", one.kind->name);
 }
 
-pinball::Controls handsAt(Standing& one, float passed, double now) {
-    Game& game = one.machine->game();
-    const auto hands = worn ? readWorn(*one.machine, passed) : readHands(game, passed, now);
-    if (!selfPlayer) selfPlayer = pinball::trial::self();
-    return selfPlayer ? selfPlayer->play(game, now) : hands;
+// The player's hands at the machine in use, for one frame. They may leave it.
+void useHands(pinball::Machine& machine, float passed, double now) {
+    if (!byItself) byItself = pinball::trial::byItself();
+    if (worn) {
+        const bool atHand = machine.within(eye(machine.view()));
+        if (atHand) arrived = true;                   // the game takes a moment to bring the player here
+        if (byItself) machine.byItself(passed, now);
+        else machine.worn(readPalms(machine.view()), passed);
+        if (pinball::headset::wantsToLeave() || (arrived && !atHand)) stand();
+    } else {
+        const Buttons buttons = readButtons();
+        if (byItself) machine.byItself(passed, now);
+        else machine.flat(buttons, passed, now);
+        if (buttons.fresh(pinball::Leave)) stand();
+    }
 }
 
 void play(Standing& one, Form* reference, float passed, double now) {
-    Game& game = one.machine->game();
+    Arcade& game = one.machine->game();
     const auto was = game.phase;
-    const bool used = &one == inUse;
-    game.tick(used ? handsAt(one, passed, now) : pinball::Controls{}, passed);
-    if (was != Phase::Playing && game.phase == Phase::Playing && game.ballNumber == 1) payForGame();
+    const int begun = game.gamesBegun;
+    if (&one == inUse) useHands(*one.machine, passed, now);
+    else one.machine->idle(passed);
+    if (game.gamesBegun != begun) payForGame();
     if (was != Phase::Over && game.phase == Phase::Over) {
         keepRecords(*one.kind, game), listHighScores();
         if (game.capsWon > 0) number(calls.pay, game.capsWon);
         log("%s: game over with %.0f points, %d caps won.", one.kind->name, game.score, game.capsWon);
     }
-    if (one.machine->show(speaker, reference, eye(one.machine->view()), used ? pulled : 0, passed, now)) one.lamps.change(now);
+    if (one.machine->show(speaker, reference, eye(one.machine->view()), passed, now)) one.lamps.change(now);
     one.lamps.tick(now);
     speaker.play(reference, game, one.machine->talk(), settings.voices, now);
 }

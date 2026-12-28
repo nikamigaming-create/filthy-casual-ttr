@@ -17,7 +17,7 @@ class Speaker {
     static constexpr unsigned MiniNuke = 0x01BD5F, BigNuke = 0x0224EB;
     Script *playAt = nullptr, *hush = nullptr;
     int lastVoice = -1;
-    double rollAt = 0, wireAt = 0;
+    double rollAt = 0, wireAt = 0;               // when a ball is heard next
 
     void sound(Form* table, int which) {
         trial::heard("sound", which);
@@ -32,17 +32,6 @@ class Speaker {
 
     void explode(Form* table, unsigned number) {
         if (Form* const what = workshop_native::lookup(number)) flat::number(playAt, table, what);
-    }
-
-    void hearBalls(Form* table, const Game& game, double now) {
-        float fastest = 0;
-        bool wire = false;
-        for (const auto& ball : game.table.balls) {
-            if (ball.where == Where::Wood) fastest = std::max(fastest, length(ball.speed));
-            if (ball.where == Where::Rail) wire = true;
-        }
-        if (fastest > .25f && now > rollAt) sound(table, fastest > 1.f ? Roll2 : Roll1), rollAt = now + .17;
-        if (wire && now > wireAt) sound(table, Wire), wireAt = now + .15;
     }
 
 public:
@@ -61,13 +50,18 @@ public:
     void miniNuke(Form* table) { explode(table, MiniNuke); }
     void bigNuke(Form* table) { explode(table, BigNuke); }
 
-    void play(Form* table, Game& game, Talk& talk, bool voicesOn, double now) {
+    // ``fastest``: of the balls on the wood, in metres a second. ``onRail``: whether one of them rolls on steel.
+    void balls(Form* table, float fastest, bool onRail, double now) {
+        if (fastest > .25f && now > rollAt) sound(table, fastest > 1.f ? Roll2 : Roll1), rollAt = now + .17;
+        if (onRail && now > wireAt) sound(table, Wire), wireAt = now + .15;
+    }
+
+    void play(Form* table, Arcade& game, Talk& talk, bool voicesOn, double now) {
         talk.on = voicesOn;
         for (const Sound heard : game.sounds) sound(table, int(heard));
         talk.listen(game, now);
         for (const Voice line : talk.said) speak(table, line);
         game.sounds.clear(), talk.said.clear();
-        hearBalls(table, game, now);
     }
 };
 }

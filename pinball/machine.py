@@ -28,6 +28,16 @@ class Table:
     def patch(self, name):
         return self.pictures.SHEET.patches[name]
 
+    def parts(self):
+        return [Part('Cabinet', shapes=cabinet(self) + head()), *bulbs(), display(), field_part(self)]
+
+    def body(self):
+        return body()
+
+    # The corners of the whole machine, in metres.
+    @property
+    def bounds(self):
+        return (-OUT, FRONT, 0), (OUT, HEAD_BACK, HEAD_HIGH)
 
 
 # ------------------------------------------------------------------ the playfield and what stands on it
@@ -323,31 +333,31 @@ def head():
     return out
 
 
-def bulbs():
-    """Two chains of small lamps around the glass, that take turns."""
-    x, places = OUT - .003, []
-    for k in range(26):
-        places.append((-x + 2 * x * k / 25, HEAD_HIGH - .015))
-        places.append((-x + 2 * x * k / 25, HEAD_LOW + .180))
-    for k in range(1, 15):
-        z = HEAD_LOW + .180 + (HEAD_HIGH - HEAD_LOW - .195) * k / 15
-        places += [(-x, z), (x, z)]
+def bulbs_at(row, column, front):
+    """Two chains of small lamps that take turns, and the same lamps dark. ``row`` and ``column``: places as x and height, two
+    by two."""
     dome = [(.0062, 0), (.0058, .003), (.0035, .0056), (0, .0066)]
     parts = []
     for turn in range(2):
-        shapes = [moved(lathe(Look(bright=True), dome, (1, .78, .36), 8), (px, HEAD_FRONT - .008, pz), lean=90) for k, (px, pz) in enumerate(places) if (k // 2 if k < 52 else k // 2 + 1) % 2 == turn]
-        parts.append(Part(f'Bulbs{turn + 1}', shapes=shapes))
-    dark = [moved(lathe(PAINT, dome, (.45, .30, .16), 8), (px, HEAD_FRONT - .0075, pz), lean=90) for px, pz in places]
+        lit = [p for k, p in enumerate(row) if k // 2 % 2 == turn] + [p for k, p in enumerate(column) if (k // 2 + 1) % 2 == turn]
+        parts.append(Part(f'Bulbs{turn + 1}', shapes=[moved(lathe(Look(bright=True), dome, (1, .78, .36), 8), (x, front, z), lean=90) for x, z in lit]))
+    dark = [moved(lathe(PAINT, dome, (.45, .30, .16), 8), (x, front + .0005, z), lean=90) for x, z in (*row, *column)]
     return [Part('BulbsOff', shapes=dark), *parts]
+
+
+def bulbs():
+    """Around the glass."""
+    x = OUT - .003
+    row = [(-x + 2 * x * k / 25, z) for k in range(26) for z in (HEAD_HIGH - .015, HEAD_LOW + .180)]
+    column = [(side * x, HEAD_LOW + .180 + (HEAD_HIGH - HEAD_LOW - .195) * k / 15) for k in range(1, 15) for side in (-1, 1)]
+    return bulbs_at(row, column, HEAD_FRONT - .008)
 
 
 CELLS, DIGITS = 16, 12
 
 
-def display():
-    """Two rows of small lamps: every place holds every letter, and the plugin shows one of them."""
-    wide, front = .560, HEAD_FRONT + .008
-    base = HEAD_LOW + .026
+def display(front=HEAD_FRONT + .008, base=HEAD_LOW + .026, wide=.560):
+    """Two rows of small lamps: every place holds every letter, and the plugin shows one of them. ``base`` is the height of its foot."""
 
     def row(name, count, low, share):
         cell = wide / count
@@ -380,7 +390,3 @@ def body():
     whole = merged(blocks)[0]
     return whole.v * U, whole.t
 
-
-def parts(table):
-    """All parts of the machine."""
-    return [Part('Cabinet', shapes=cabinet(table) + head()), *bulbs(), display(), field_part(table)]

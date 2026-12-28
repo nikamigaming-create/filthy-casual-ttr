@@ -373,7 +373,7 @@ private:
         if (now < railLitUntil) set(Lamp::Overpass, fast());
     }
 
-    std::string status() const override {
+    std::string words() const override {
         if (multiball()) return "JACKPOT " + figures(jackpot);
         if (onTheRoad) return std::to_string(int(Towns[town].miles - miles) + 1) + " MI  FUEL " + std::to_string(int(fuel * 100)) + "%";
         if (dockLit) return "PARK AT THE DOCK";

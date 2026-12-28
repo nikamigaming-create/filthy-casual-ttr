@@ -2,7 +2,8 @@
 // the cabinet shoves it. The headset's buttons come in on another thread, so only plain numbers are shared with it.
 #pragma once
 #include "../interaction_provider.hpp"
-#include "table_view.hpp"
+#include "game.hpp"
+#include "model_view.hpp"
 #include <array>
 #include <atomic>
 #include <cstring>
@@ -29,6 +30,7 @@ inline std::uint32_t __cdecl input(const char* name, int hand, int kind, float x
 }
 
 inline bool pressed(Hand hand, Held what) { return held[hand][what] > .4f; }
+inline bool wantsToLeave() { return pressed(Right, HighButton) || pressed(Left, HighButton); }
 
 // What both hands do at the table, once a frame.
 class Hands {
@@ -84,6 +86,5 @@ public:
         }
         return controls;
     }
-    bool wantsToLeave() const { return pressed(Right, HighButton) || pressed(Left, HighButton); }
 };
 }

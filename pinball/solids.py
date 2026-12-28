@@ -71,6 +71,15 @@ class Part:
     parts: list = field(default_factory=list)
     hidden: bool = False
     keeps: bool = False               # an empty place for something the plugin hangs there
+    turned: np.ndarray = None         # a whole turn, instead of the lean
+    size: float = 1.0                 # how many times as large as it was built
+
+    @property
+    def turn(self):
+        if self.turned is not None:
+            return self.turned
+        a = radians(self.lean)
+        return np.array([[1, 0, 0], [0, cos(a), -sin(a)], [0, sin(a), cos(a)]])
 
 
 def shape(look, v, n, uv, colour, t):
@@ -365,11 +374,10 @@ def write_shape(file, folder, name, s, hidden):
 def write_part(file, folder, part):
     """A part with one shape and no place of its own is that shape; others are nodes."""
     shapes = [piece for s in merged(part.shapes) for piece in halves(s)]
-    if len(shapes) == 1 and not part.keeps and not part.parts and part.at == (0, 0, 0) and not part.lean:
+    if len(shapes) == 1 and not part.keeps and not part.parts and part.at == (0, 0, 0) and not part.lean and part.turned is None:
         return write_shape(file, folder, part.name, shapes[0], part.hidden)
     own = [write_shape(file, folder, f'{part.name}:{k}', s, False) for k, s in enumerate(shapes)] + [write_part(file, folder, p) for p in part.parts]
-    a = radians(part.lean)
-    place = P('<12ff', *(U * v for v in part.at), 1, 0, 0, 0, cos(a), -sin(a), 0, sin(a), cos(a), 1)
+    place = P('<12ff', *(U * v for v in part.at), *part.turn.ravel(), part.size)
     return file.add('NiNode', P('<iIiHH', file.text(part.name), 0, -1, 15 if part.hidden else 14, 8) + place + P('<Ii', 0, -1) + P('<I', len(own)) + b''.join(P('<i', k) for k in own) + P('<I', 0))
 
 

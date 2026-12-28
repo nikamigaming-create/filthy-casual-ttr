@@ -1,24 +1,10 @@
-// What every pinball machine of the Funhouse does: coins to game over, serving, bonus, tilt, records, the top lanes, the
-// kickback, combos, words and lamps. A table's own rules derive from it and add what its middle does.
-// It knows the machine, not New Vegas. Whoever shows it reads the public fields after each tick.
+// What every pinball machine of the Funhouse does: serving, bonus, tilt, the top lanes, the kickback, combos and lamps.
+// A table's own rules derive from it and add what its middle does.
 #pragma once
+#include "arcade.hpp"
 #include "table.hpp"
-#include <cstdio>
-#include <string>
 
 namespace pinball {
-
-// All machines together, in the order of sounds.py.
-enum class Sound { Coin, Start, Plunge, FlipperUp, FlipperDown, Bumper, Sling, Target, TargetsReset, Lane, Spinner, Rail, Chain, OverTheTop, CoasterEnd, DinkyBite, DinkyPrize,
-                   VaultOpen, VaultLock, VaultClang, Countdown, Launch, Jackpot, SuperJackpot, ModeStart, ModeDone, Combo, Kickback, BallSaved, Drain, Warning, Tilt, Bonus, ExtraBall, GameOver, Record, Nudge,
-                   Horn, Engine, Fuel, Brakes, Count };
-
-struct Record {
-    std::string name;
-    double score = 0;
-};
-constexpr int RecordCount = 5;
-using Records = std::array<Record, RecordCount>;
 
 struct Controls {
     bool left = false, right = false;
@@ -31,24 +17,11 @@ struct Controls {
 // A place on a flipper that makes a certain shot, and the lamp that asks for it: for the machine that plays itself.
 struct Aim { float at; int lamp; };
 
-class Game {
+class Game : public Arcade {
 public:
-    enum class Phase { Attract, Playing, Bonus, Over };
-
     Table table;
-    Phase phase = Phase::Attract;
-    double score = 0;
     int ballNumber = 0, bonusTimes = 1, extraBalls = 0, warnings = 0;
     bool tilted = false;
-    std::vector<float> lamps;                 // 0 dark, 1 bright
-    std::vector<Sound> sounds;                // since they were last read
-    static constexpr std::size_t LineLetters = 16;
-    std::string line;                         // no longer than LineLetters, above the large figure
-    double largeFigure = 0;                   // the score, or one of the high scores while nobody plays
-    int picture = 0;                          // one of the table's own pictures, 0 for none
-    Records records;
-    std::string player = "COURIER";
-    int capsWon = 0;                          // in this game, for whoever pays them out
     int ballsPerGame = 3;
 
     // The moving things that every table has, for the models.
@@ -61,8 +34,6 @@ public:
         int games = 0, balls = 0, rides = 0, rolledBack = 0, jackpots = 0, supers = 0, skillShots = 0, combos = 0, loops = 0, kickbacks = 0, saves = 0, tilts = 0, extras = 0, searches = 0, spins = 0, lanesDone = 0;
     } tally;
 
-    virtual ~Game() = default;
-
     void tick(const Controls& controls, float seconds) {
         now += seconds;
         press(controls);
@@ -74,7 +45,7 @@ public:
         }
         progress(seconds);
         light();
-        speak();
+        speak(int(Picture::Title));
     }
 
     virtual bool multiball() const = 0;
@@ -83,7 +54,7 @@ public:
 protected:
     struct Manners { const char *easy, *kickback; };      // how the machine warns, and what it says when it saves a ball
 
-    Game(const data::Layout& layout, Manners manners) : table(layout), lamps(std::size_t(layout.lamps)), manners(manners) {}
+    Game(const data::Layout& layout, Manners manners) : Arcade(layout.lamps), table(layout), manners(manners) {}
 
     // ================================================================ what a table's own rules answer
 
@@ -102,11 +73,11 @@ protected:
     virtual void run(float seconds) = 0;                           // the table's own moving things and clocks, always
     virtual void whilePlaying() = 0;                               // what only goes on while a ball is played
     virtual void lightOwn() = 0;
-    virtual std::string status() const = 0;                        // the words above the score when there is nothing to say
+    virtual std::string words() const = 0;                         // the words above the score when there is nothing to say
 
     // ================================================================ what they can use
 
-    double now = 0, bonus = 0, savedUntil = 0, doubledUntil = 0, railLitUntil = 0, comboUntil = 0;
+    double bonus = 0, savedUntil = 0, doubledUntil = 0, railLitUntil = 0, comboUntil = 0;
     int toServe = 0, combo = 0, extraBallsLit = 0;
     bool serveByItself = false, ballStarted = false, skillOpen = false, kickbackLit = true;
     double serveAt = 0;
@@ -118,23 +89,7 @@ protected:
         double until = 0;
     };
     std::vector<int> locked;                  // kept for a multiball
-    int pick(int count) {
-        chance ^= chance << 13, chance ^= chance >> 17, chance ^= chance << 5;
-        return int(chance % unsigned(count));
-    }
-    void play(Sound sound) { sounds.push_back(sound); }
-    void say(const std::string& words, double seconds = 1.8, int shown = 0) {
-        said = words, saidUntil = now + seconds;
-        picture = shown, pictureUntil = now + seconds;
-    }
-    template<class Name> void say(const std::string& words, double seconds, Name shown) { say(words, seconds, int(shown)); }
-    static std::string figures(double value) {
-        char plain[32];
-        snprintf(plain, sizeof plain, "%.0f", value);
-        std::string text = plain;
-        for (int k = int(text.size()) - 3; k > 0; k -= 3) text.insert(k, ",");
-        return text;
-    }
+
     void award(double points) {
         if (!tilted && phase == Phase::Playing) score += points * (now < doubledUntil ? 2 : 1);
     }
@@ -181,19 +136,15 @@ protected:
         }
     }
 
-    float slow() const { return std::fmod(now, .7) < .35 ? 1.f : .12f; }
-    float fast() const { return std::fmod(now, .24) < .12 ? 1.f : .10f; }
-    template<class Name> void set(Name lamp, float how) { lamps[std::size_t(lamp)] = std::max(lamps[std::size_t(lamp)], how); }
-
 private:
     const Manners manners;
     float spare = 0, shake = 0;
-    std::string said;
-    double saidUntil = 0, pictureUntil = 0, phaseUntil = 0, plungeAt = 0;
+    double phaseUntil = 0, plungeAt = 0;
     int skillLane = 0;
     std::array<bool, 3> topLanes{};
     double lastLoop[2] = {-9, -9};
-    std::uint32_t chance = 88172645u;
+
+    std::string status() const override { return table.ballWaits() ? "PULL THE PLUNGER" : words(); }
 
     // ================================================================ hands
 
@@ -208,7 +159,7 @@ private:
             }
             flipper.pressed = wanted;
         }
-        if (controls.start && (phase == Phase::Attract || phase == Phase::Over)) begin();
+        if (controls.start && idle()) begin();
         if (controls.letGo && phase == Phase::Playing && table.ballWaits()) {
             table.plunge(controls.pulled);
             play(Sound::Plunge);
@@ -245,15 +196,14 @@ private:
 
     void begin() {
         for (auto& ball : table.balls) ball = {};
-        phase = Phase::Playing;
-        score = 0, ballNumber = 0, extraBalls = 0, capsWon = 0, extraBallsLit = 0;
+        beginGame();
+        ballNumber = 0, extraBalls = 0, extraBallsLit = 0;
         locked.clear();
         jackpot = 50000;
         topLanes = {};
         bonusTimes = 1;
         newGame();
         ++tally.games;
-        play(Sound::Start);
         nextBall();
     }
 
@@ -329,22 +279,9 @@ private:
     }
 
     void finish() {
-        phase = Phase::Over;
-        phaseUntil = now + 8;
         for (auto& ball : table.balls) ball = {};
         locked.clear();
-        capsWon = int(std::min(score / 100000, 200.0));
-        const auto place = std::find_if(records.begin(), records.end(), [this](const Record& r) { return score > r.score; });
-        if (place == records.end() || score <= 0) {
-            say("GAME OVER", 4);
-            play(Sound::GameOver);
-            return;
-        }
-        const int rank = int(place - records.begin()) + 1;
-        std::move_backward(place, records.end() - 1, records.end());
-        *place = {player, score};
-        say(rank == 1 ? "NEW CHAMPION" : "HIGH SCORE NO " + std::to_string(rank), 6);
-        play(Sound::Record);
+        finishGame(int(std::min(score / 100000, 200.0)));
     }
 
     // ================================================================ what the table tells
@@ -464,7 +401,7 @@ private:
         run(seconds);
 
         if (phase == Phase::Bonus && now > phaseUntil) afterBonus();
-        if (phase == Phase::Over && now > phaseUntil) phase = Phase::Attract;
+        rest();
         if (phase != Phase::Playing) return;
         serve();
         if (plungeAt > 0 && now > plungeAt) {
@@ -475,14 +412,11 @@ private:
         whilePlaying();
     }
 
-    // ================================================================ lamps and words
+    // ================================================================ lamps
 
     void light() {
         std::fill(lamps.begin(), lamps.end(), 0.f);
-        if (phase == Phase::Attract || phase == Phase::Over) {
-            for (std::size_t k = 0; k < lamps.size(); ++k) lamps[k] = std::fmod(now * 1.4 + double(k) * .071, 1.0) < .35 ? 1.f : .08f;
-            return;
-        }
+        if (idle()) return lampsAtRest();
         if (tilted) return;
         for (int k = 0; k < 3; ++k) set(int(Lamp::TopLane1) + k, topLanes[std::size_t(k)] ? 1.f : skillOpen && k == skillLane ? fast() : 0.f);
         for (int k = 2; k <= bonusTimes; ++k) set(int(Lamp::Bonus2) + k - 2, 1);
@@ -493,29 +427,6 @@ private:
         if (now < savedUntil || !ballStarted) set(Lamp::ShootAgain, slow());
         else if (extraBalls > 0) set(Lamp::ShootAgain, 1);
         lightOwn();
-    }
-
-    void speak() {
-        largeFigure = score;
-        if (now > pictureUntil) picture = phase == Phase::Attract && std::fmod(now, 12.0) < 4 ? int(Picture::Title) : 0;
-        if (now < saidUntil) {
-            line = said;
-            return;
-        }
-        if (phase == Phase::Attract) attract();
-        else if (phase == Phase::Over) line = "GAME OVER";
-        else if (table.ballWaits()) line = "PULL THE PLUNGER";
-        else line = status();
-    }
-
-    void attract() {
-        const int turn = int(std::fmod(now, 4.0 + 2.0 * RecordCount) / 2);
-        if (turn < 2 || records[std::size_t(turn - 2)].score <= 0) line = "PRESS START";
-        else {
-            const Record& record = records[std::size_t(turn - 2)];
-            line = (std::to_string(turn - 1) + " " + record.name).substr(0, LineLetters);
-            largeFigure = record.score;
-        }
     }
 };
 }

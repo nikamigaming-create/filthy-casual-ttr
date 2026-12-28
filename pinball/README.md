@@ -1,13 +1,16 @@
 # Astr0's Funhouse
 
-Pinball for Fallout: New Vegas, flat and in VR. There are two tables so far, and `MACHINES.md` lists the games that will fill the room below the Long Haul's roadside stop.
+Arcade machines for Fallout: New Vegas, flat and in VR. There are two pinball tables and a boxing ring so far, and `MACHINES.md` lists the games that will fill the room below the Long Haul's roadside stop.
 
 - **Astr0's Funhouse:** the Mojave in miniature, with a roller coaster above it. It stands in the Prospector Saloon in Goodsprings.
 - **Night Haul:** loads from the Mojave to the Capital on a tank that runs dry. It is in the mod, but stands nowhere until the room for it is built.
+- **Scrap Boxers:** two small robots in a ring, a lever for each fist, until a head pops off its spring. It waits for the same room.
 
 **State: playable, not released.** See "What has been seen in the game" below for what is proven and what is not.
 
 ## Playing
+
+The pinball tables:
 
 | | Keyboard and mouse | Gamepad | Headset |
 |---|---|---|---|
@@ -15,6 +18,15 @@ Pinball for Fallout: New Vegas, flat and in VR. There are two tables so far, and
 | Plunger | Hold Space, S or the down arrow, then let go | Hold A, then let go | Take the knob with your right hand, pull and let go |
 | Start a game | Space, Enter or A | A | A or X |
 | Shove the cabinet | W, Q and R | D-pad up, left and right | Push against its side or front |
+| Leave | E | B | B or Y, or walk away |
+
+Scrap Boxers:
+
+| | Keyboard and mouse | Gamepad | Headset |
+|---|---|---|---|
+| Left and right fist | A and D, both Shift keys, left and right arrows, or the mouse buttons | Triggers or bumpers | Take the lever's knob (grip or trigger) and push it away |
+| Guard with both arms | Hold Space, S or the down arrow | Hold A | Pull a lever back: that arm guards |
+| Start a game | Space, Enter or A | A | A or X |
 | Leave | E | B | B or Y, or walk away |
 
 A game takes one bottle cap, or nothing if you have none. The prizes are paid out in caps.
@@ -38,6 +50,14 @@ A game takes one bottle cap, or nothing if you have none. The prizes are paid ou
 
 Shove any table too often and it tilts.
 
+## How to win at Scrap Boxers
+
+- **Wait for the spring.** A fist that has just come back is soft. After a bit more than half a second it hits with all it has.
+- **Hit while the other one swings.** That counts more, and it breaks off the blow.
+- **Guard late.** An arm that goes up at the last moment stops the blow and leaves the other one open. Held up for long, it tires.
+- **Mind the temper.** The lamps on the right show it. When a rival boils over, nothing stops its fists: guard until it is out of breath, then hit it.
+- **Three rivals:** Mannerly Mort, Sgt. Kettle and the Auditor. Your neck is mended between fights. One, two or three beaten pay 1, 3 or 8 caps.
+
 ## Installing
 
 1. In Mod Organizer 2 choose *Install a new mod from an archive* and take `build/Astr0sFunhouse.zip`.
@@ -55,25 +75,28 @@ It works with New Vegas alone and with Tale of Two Wastelands. The headset part 
     build/table-test.exe story 25 1  the same with the small people
     build/table-test.exe talk        which voice speaks when
     build/night-haul-test.exe 100 1  plays 100 games of Night Haul
+    build/scrap-boxers-test.exe 1500 1  plays 1500 games of Scrap Boxers, badly, fairly and well
     build/hands-test.exe             the hands of a headset
-    python preview.py night_haul picture.png player     draws a table without the game
+    python preview.py night_haul picture.png player     draws a machine without the game
 
 A test inside the game can steer the table through environment variables. They are listed in `trial.hpp` and `funhouse/film.hpp`. `reel/` makes the films: `reel/build.cmd` and Blender for the one from our own models, `reel/cut.py` for sound and cutting.
 
-Each table has a folder: `funhouse/` and `night_haul/`. Its `layout.py` holds every place on it, and the models, the physics and the pictures all read that. The cabinets, the playfields, the ball and the rails are our own models. Everything else is New Vegas's own: the plugin names those models and voices and the game reads them from the player's files. None of them is in this folder or in the mod.
+Each machine has a folder: `funhouse/`, `night_haul/` and `scrap_boxers/`. Its `layout.py` holds every place on it, and the models, the physics and the pictures all read that. The cabinets, the playfields, the ball, the rails, the ring, and the boxers' posts, springs, arms and eyes are our own models. Everything else is New Vegas's own: the plugin names those models and voices and the game reads them from the player's files. None of them is in this folder or in the mod.
 
 | File | |
 |---|---|
 | `kit.py`, `solids.py`, `machine.py`, `paint.py` | What all tables share: measures, shapes, the cabinet, painting |
 | `table.hpp` | The ball, flippers, walls and rails |
-| `game.hpp` | Coins, balls, bonus, tilt, points and high scores |
-| `table_view.hpp`, `native_model.hpp`, `speaker.hpp`, `talk.hpp`, `effects.hpp` | Shows and sounds all of that in the game |
+| `arcade.hpp`, `model_view.hpp` | What all machines share: coins, points, high scores, lamps and display |
+| `game.hpp`, `table_view.hpp`, `pinball_machine.hpp` | What the pinball tables add: balls, bonus, tilt, plunger, shoves |
+| `native_model.hpp`, `speaker.hpp`, `talk.hpp`, `effects.hpp` | Shows and sounds all of that in the game |
 | `machine.hpp` | What the plugin asks of every machine |
 | `headset.hpp`, `input_layer.cpp` | Hands in a headset |
 | `plugin.cpp` | Finding the machines, using one and leaving it, light, saved scores, the menu page |
 | `trial.hpp`, `self_player.hpp` | What tests may ask for, and the player that plays by itself |
 | `<table>/game.hpp`, `view.hpp`, `talk.hpp`, `machine.hpp` | The table's own rules, moving things and voices |
 | `<table>/layout.py`, `pictures.py`, `models.py` | Its places, its paint and what stands in its middle |
+| `scrap_boxers/boxer.hpp`, `rival.hpp`, `hands.hpp`, `self_player.hpp` | How a boxer moves, what the rivals think, the two levers, and the player that boxes by itself |
 | `funhouse/story.hpp`, `figure.hpp`, `funhouse/people.hpp` | The small people and how they move |
 
 Needs xNVSE, JIP LN NVSE and JohnnyGuitar NVSE. The menu page needs The Mod Configuration Menu.

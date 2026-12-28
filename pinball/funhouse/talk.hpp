@@ -5,9 +5,9 @@
 namespace pinball::funhouse {
 
 class Talk final : public pinball::Talk {
-    void answer(Sound heard, const pinball::Game& game, double now) override {
+    void answer(Sound heard, const Arcade& game, double now) override {
         switch (heard) {
-        case Sound::Start: say(oneOf({Voice::Welcome3, Voice::Welcome1, Voice::Welcome2}, game.tally.games), now, true, 5); break;
+        case Sound::Start: say(oneOf({Voice::Welcome3, Voice::Welcome1, Voice::Welcome2}, game.gamesBegun), now, true, 5); break;
         case Sound::Chain: case Sound::OverTheTop: say(Voice::Yeehaw, now, false, 1.5); break;
         case Sound::DinkyBite: say(Voice::Roar, now, false, 2); break;
         case Sound::VaultLock: say(Voice::VaultLock, now, false, 2.5); break;

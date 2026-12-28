@@ -1,8 +1,7 @@
-"""Looks at a table without New Vegas: our models, with the game's own miniatures read from the installed game.
+"""Looks at a machine without New Vegas: our models, with the game's own miniatures read from the installed game.
 
-python preview.py <table's folder> <picture> <view>...      views: player, above, left, strip, cabinet, bottom
+python preview.py <machine's folder> <picture> <view>...      views: player, above, left, strip, cabinet, bottom, ring, faces
 """
-import importlib
 import sys
 from math import cos, radians, sin
 from pathlib import Path
@@ -12,43 +11,40 @@ from PIL import Image
 
 import game_models
 import kit
-import machine as M
+import models
 import paint
 
 VIEWS = {  # eye, what it looks at (metres, standing upright: x right, y away, z up), how wide in degrees
     'player': ((0, -.62, 1.70), (0, .68, .93), 62), 'above': ((0, .55, 2.75), (0, .7601, .88), 46), 'left': ((-.75, .25, 1.55), (-.05, .95, 1.0), 55),
     'strip': ((.10, .62, 1.42), (-.02, 1.45, 1.08), 52), 'cabinet': ((-1.75, -1.35, 1.55), (0, .75, 1.05), 50), 'bottom': ((0, -.12, 1.32), (0, .30, .82), 60),
-    'islands': ((0, .42, 1.22), (0, 1.0, .95), 50)}
+    'islands': ((0, .42, 1.22), (0, 1.0, .95), 50), 'ring': ((0, -.62, 1.70), (0, .43, 1.05), 45), 'faces': ((-.42, -.05, 1.30), (0, .43, .98), 40)}
 SIZE = (1200, 900)
 
 
-def placed(part, turn=np.eye(3), at=np.zeros(3), shown=()):
-    """Every visible shape of a part and all below it, in upright metres."""
+def placed(part, junk, shown=(), turn=np.eye(3), at=np.zeros(3)):
+    """Every visible shape of a part and all below it, in upright metres. ``junk``: the game's own models, for their places."""
     if part.hidden and part.name not in shown:
         return
-    a = radians(part.lean)
     at = at + turn @ np.array(part.at, 'f8')
-    turn = turn @ np.array([[1, 0, 0], [0, cos(a), -sin(a)], [0, sin(a), cos(a)]])
+    turn = turn @ part.turn * part.size              # grown parts keep their turn: only its length changes
+    if part.keeps:
+        yield from miniature(junk[int(part.name[-2:])], turn, at)
     for s in part.shapes:
-        yield s.v @ turn.T + at, s.n @ turn.T, s.uv, s.c, s.t, s.look
+        yield s.v @ turn.T + at, s.n @ turn.T / np.linalg.norm(turn[0]), s.uv, s.c, s.t, s.look
     for p in part.parts:
-        yield from placed(p, turn, at, shown)
+        yield from placed(p, junk, shown, turn, at)
 
 
-def miniatures(layout):
-    lean = radians(kit.SLOPE)
-    turn = np.array([[1, 0, 0], [0, cos(lean), -sin(lean)], [0, sin(lean), cos(lean)]])
-    at = np.array((-kit.WIDTH / 2, 0, M.FIELD_HIGH))
-    for m in layout.MINIATURES:
-        a = radians(m.turn)
-        own = np.array([[cos(a), -sin(a), 0], [sin(a), cos(a), 0], [0, 0, 1]])
-        for v, t, uv, tint, picture, bright in game_models.shapes(m.model):
-            w = ((v * m.scale / kit.UNITS) @ own.T + m.place) @ turn.T + at
-            n = np.zeros_like(w)
-            face = np.cross(w[t[:, 1]] - w[t[:, 0]], w[t[:, 2]] - w[t[:, 0]])
-            for k in range(3):
-                np.add.at(n, t[:, k], face)
-            yield w, n / np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-12), uv, np.ones((len(v), 3)) if tint is None else tint[:, :3], t, (picture, bright)
+def miniature(m, turn, at):
+    a = radians(m.turn)
+    own = np.array([[cos(a), -sin(a), 0], [sin(a), cos(a), 0], [0, 0, 1]])
+    for v, t, uv, tint, picture, bright in game_models.shapes(m.model):
+        w = ((v * m.scale / kit.UNITS) @ own.T + m.place) @ turn.T + at
+        n = np.zeros_like(w)
+        face = np.cross(w[t[:, 1]] - w[t[:, 0]], w[t[:, 2]] - w[t[:, 0]])
+        for k in range(3):
+            np.add.at(n, t[:, k], face)
+        yield w, n / np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-12), uv, np.ones((len(v), 3)) if tint is None else tint[:, :3], t, (picture, bright)
 
 
 def sheet(look, own):
@@ -114,10 +110,10 @@ def draw(view, things, sheets):
 
 
 def main():
-    table = importlib.import_module(f'{sys.argv[1]}.models').TABLE
-    own = {**paint.shared(), **table.pictures.everything()}
-    shown = {f'Lamp{k:02d}' for k in range(0, len(table.layout.LAMPS), 2)}
-    things = [t for part in M.parts(table) for t in placed(part, shown=shown)] + list(miniatures(table.layout))
+    made = models.machine_in(sys.argv[1])
+    own = {**paint.shared(), **made.pictures.everything()}
+    shown = {f'Lamp{k:02d}' for k in range(0, len(made.layout.LAMPS), 2)}
+    things = [t for part in made.parts() for t in placed(part, made.layout.MINIATURES, shown)]
     sheets = {t[5]: sheet(t[5], own) for t in things}
     for view in sys.argv[3:]:
         file = Path(sys.argv[2])

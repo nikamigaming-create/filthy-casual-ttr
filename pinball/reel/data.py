@@ -20,7 +20,7 @@ import game_models
 import machine as M
 import paint
 from funhouse import layout as L
-from funhouse.models import TABLE as FUNHOUSE
+from funhouse.models import MACHINE as FUNHOUSE
 from equipment_assets import N, read_nif
 from wastes.plugin_records import body, fields, records
 
@@ -171,7 +171,7 @@ def main():
         picture.save(OUT / 'textures' / f'own_{name}.png')
     miniatures = [dict(model=model(m.model), at=m.place, turn=radians(m.turn), scale=m.scale / L.UNITS, mover=m.mover) for m in L.MINIATURES]
     things, lights = saloon()
-    scene = dict(table=[own(p) for p in M.parts(FUNHOUSE)], miniatures=miniatures, saloon=things, lights=lights, people=people(), models=read,
+    scene = dict(table=[own(p) for p in FUNHOUSE.parts()], miniatures=miniatures, saloon=things, lights=lights, people=people(), models=read,
                  letters=paint.LETTERS, slope=radians(L.SLOPE), size=(L.WIDTH, L.LENGTH), field=(-L.WIDTH / 2, 0, M.FIELD_HIGH), head=(M.HEAD_FRONT, M.HEAD_LOW, M.HEAD_HIGH, M.OUT),
                  shooter=L.SHOOTER, pivots=(L.FLIPPER_PIVOT, L.mirror(L.FLIPPER_PIVOT)))
     (OUT / 'scene.pkl').write_bytes(pickle.dumps(scene))

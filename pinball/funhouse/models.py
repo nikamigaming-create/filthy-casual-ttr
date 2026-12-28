@@ -61,7 +61,7 @@ def islands():
     flat = lambda seed, much: (lambda x, y: L.ROOF + bumpy(seed, much)(x, y))
     ground, rock = patch('ground'), patch('rock')
     out = land(NOVAC_LAND, flat(2, .0022), ground, rock) + land(REPCON_LAND, flat(3, .0018), ground, rock) + land(VAULT_LAND, vault_height, rock, rock, .0065, mouth=VAULT_MOUTH)
-    out += horizon(TABLE) + vault_way()
+    out += horizon(MACHINE) + vault_way()
     # A launch pad for the rocket.
     out.append(lathe(PAINT, [(.026, .044), (.026, .050), (.023, .051), (0, .051)], (.62, .60, .58), 24, (.5775, .900, 0)))
     out.append(tube(METAL, [(.602, .905, .046), (.602, .905, .150), (.590, .904, .150)], .0016))
@@ -125,4 +125,4 @@ def moves():
     return [spinner(L.MILL, patch('mill')), vault_disc(), *(Part(f'Person{k}', hidden=True, keeps=True) for k in range(8))]
 
 
-TABLE = Table('funhouse', 'Funhouse', L, pictures, stands, moves)
+MACHINE = Table('funhouse', 'Funhouse', L, pictures, stands, moves)

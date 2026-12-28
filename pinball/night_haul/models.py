@@ -72,11 +72,11 @@ def overpass():
 
 
 def stands():
-    return islands() + horizon(TABLE) + dock() + road() + overpass()
+    return islands() + horizon(MACHINE) + dock() + road() + overpass()
 
 
 def moves():
     return [spinner(L.ODOMETER, patch('odometer'))]
 
 
-TABLE = Table('night_haul', 'NightHaul', L, pictures, stands, moves)
+MACHINE = Table('night_haul', 'NightHaul', L, pictures, stands, moves)

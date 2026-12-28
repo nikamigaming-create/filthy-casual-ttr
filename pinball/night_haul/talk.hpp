@@ -5,9 +5,9 @@
 namespace pinball::night_haul {
 
 class Talk final : public pinball::Talk {
-    void answer(Sound heard, const pinball::Game& game, double now) override {
+    void answer(Sound heard, const Arcade& game, double now) override {
         switch (heard) {
-        case Sound::Start: say(oneOf({Voice::MojaveProblems, Voice::Dangerous}, game.tally.games), now, true, 4); break;
+        case Sound::Start: say(oneOf({Voice::MojaveProblems, Voice::Dangerous}, game.gamesBegun), now, true, 4); break;
         case Sound::Engine: say(oneOf({Voice::Haul1, Voice::Haul2, Voice::Haul3}, turn), now, true, 2.5); break;
         case Sound::Brakes: say(Voice::OffTheRoad, now, false, 3); break;
         case Sound::ModeDone: say(Voice::Delivered, now, true, 4); break;

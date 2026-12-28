@@ -55,6 +55,12 @@ public:
         smoke.speedX = random(-.03f, 0), smoke.speedZ = random(.03f, .05f), smoke.width = .010f, smoke.growth = .022f, smoke.life = random(.8f, 1.2f);
         add(smoke);
     }
+    // Steam that shoots up out of something hot.
+    void steam(float x, float y, float z) {
+        Puff cloud{Puff::Smoke, x, y, z};
+        cloud.speedX = random(-.06f, .06f), cloud.speedZ = random(.10f, .18f), cloud.width = .024f, cloud.growth = .085f, cloud.life = random(.5f, .8f);
+        add(cloud);
+    }
     // A stick of dynamite, a rocket, a barrel.
     void burst(float x, float y, float z, float wide = .06f) {
         Puff flash{Puff::Flash, x, y, z + wide * .3f};
