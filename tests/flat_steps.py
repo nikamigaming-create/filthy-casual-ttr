@@ -1,11 +1,17 @@
 """Slow scripts for flat tests: steps that the game takes by itself, each at its own moment, with a picture after them."""
 import re
+import subprocess
 import time
 from dataclasses import dataclass, field
+from PIL import Image
 import flat_game as flat
 
+AWAY = (('iLocation X', 8000),)               # beside every screen, so that nobody clicks into the test
 LIST = 'RaceSexMenu/NOGLOW_BRANCH/RSM_Background'
 BOX = 'MessageMenu/NOGLOW_BRANCH/MM_MainRect/MM_ButtonList/MM_Button'
+WISH = 'FCTestPicture.txt'                   # where the test asks the picture plugin for a picture
+KEYS = 'FCTestKeys.txt'                      # where a script writes the key it holds
+CAMERA = flat.ROOT/'build/test-picture'
 RACE_KEY = 65                                # F7, the race part's own default
 MENU, JOURNEY, MOMENT = 24, 24, 4            # steps until the main menu, a new place, and a change are ready
 
@@ -43,13 +49,23 @@ class Script:
     def finish(self):
         self.end(f'WriteStringToFile "{flat.REPORT}" 1 "{flat.DONE}"', 'Console "qqq"')
 
-    def text(self):
+    def functions(self):
+        """The function that counts, and one for each step: a line that does not compile then spoils its own step only,
+        and the game names it at the start."""
         count = f'*FC{self.name}'
-        rows = ['float fcStep', 'float fcNumber', 'ref fcThing', 'ref fcFriend', 'begin function {}',
+        rows = ['float fcStep', 'begin function {}',
                 f'let fcStep := 1 + player.AuxVarGetFlt "{count}"', f'player.AuxVarSetFlt "{count}" fcStep']
+        steps = {}
         for at, lines in self.steps:
-            rows += [f'if fcStep == {at}', *(f' {line}' for line in lines), 'endif']
-        return '\n'.join([*rows, 'end', ''])
+            name = f'{self.name}Step{at:04}'
+            rows += [f'if fcStep == {at}', f' Call ({function(name)})', 'endif']
+            steps[name] = '\n'.join(['float fcNumber', 'string_var fcText', 'ref fcThing', 'ref fcFriend', 'begin function {}', *lines, 'end', ''])
+        return {self.name: '\n'.join([*rows, 'end', '']), **steps}
+
+
+def written(scripts):
+    """Every function that these scripts need, by name."""
+    return {name: text for script in scripts for name, text in script.functions().items()} | FUNCTIONS
 
 
 SAY = f'''string_var fcName
@@ -73,17 +89,20 @@ begin function {{fcName,fcValue}}
  WriteStringToFile "{flat.REPORT}" 1 "= %z %g" fcName fcValue
 end
 '''
-# Presses the row or button that carries this text, wherever the game put it in its list.
+# Presses the row or button that carries this text, wherever the game put it in its list. The game puts a
+# variable into a string only when the variable is all of it.
 PRESS = f'''string_var fcList
 string_var fcLabel
 int fcRow
 int fcDone
 string_var fcTile
+string_var fcText
 string_var fcSaid
 begin function {{fcList,fcLabel}}
  while fcRow < 200 && fcDone == 0
   let fcTile := fcList + ":" + $fcRow
-  let fcSaid := GetUIString "$fcTile/string"
+  let fcText := fcTile + "/string"
+  let fcSaid := GetUIString "$fcText"
   if eval fcSaid == fcLabel
    let fcDone := 1 + ClickMenuButton "$fcTile" 1
   endif
@@ -95,6 +114,11 @@ begin function {{fcList,fcLabel}}
 end
 '''
 FUNCTIONS = {'Say': SAY, 'Number': NUMBER, 'Press': PRESS}
+
+
+def hold(key):
+    """Holds one key of the keyboard, by its scan code. 0 lets go."""
+    return f'WriteStringToFile "{KEYS}" 0 "{key}"'
 
 
 def press(place, label):
@@ -123,6 +147,52 @@ def both_views(script, name):
     script.shot(name+', third person')
 
 
+def compile_cpp(name, work, sources, *options):
+    """One program or plugin with the project's own compiler settings."""
+    command = ['cl', '/nologo', '/std:c++17', '/EHsc', '/W4', '/O2', '/MD', '/I.', '/Ithird_party/openxr/include/openxr',
+               *sources, f'/Fo:{work/name}.obj', *options]
+    run = subprocess.run(f'call "{flat.ROOT/"msvc32.cmd"}" && {subprocess.list2cmdline(map(str, command))}',
+                         shell=True, cwd=flat.ROOT, capture_output=True, text=True, errors='replace')
+    if run.returncode:
+        print(f'{name}:\n{run.stdout}{run.stderr}')
+    return run.returncode == 0
+
+
+def camera():
+    """The mod with the plugin that takes the pictures, built when its source is newer."""
+    source, plugin = flat.ROOT/'tests/flat-picture.cpp', CAMERA/'NVSE/Plugins/FCTestPicture.dll'
+    if not plugin.is_file() or plugin.stat().st_mtime < source.stat().st_mtime:
+        work = CAMERA.with_name(CAMERA.name+'-obj')
+        plugin.parent.mkdir(parents=True, exist_ok=True)
+        work.mkdir(exist_ok=True)
+        if not compile_cpp('flat-picture', work, [source], '/LD', f'/Fe:{plugin}', '/link', f'/IMPLIB:{work/"flat-picture.lib"}', 'dinput8.lib', 'dxguid.lib', 'user32.lib'):
+            raise SystemExit('The picture plugin does not build')
+    return CAMERA
+
+
+def picture(path):
+    """What the game itself has drawn, as a .png. What Windows shows of its window can be black."""
+    wish, drawn = flat.GAME/WISH, path.with_suffix('.bmp')
+    wish.write_text(str(drawn))
+    end = time.time()+3
+    while wish.exists() and time.time() < end:
+        time.sleep(.05)
+    wish.unlink(missing_ok=True)
+    if not drawn.is_file():
+        return False
+    with Image.open(drawn) as shown:
+        shown.convert('RGB').save(path)
+    drawn.unlink()
+    return True
+
+
+def uncompiled():
+    """The test's own functions that the game refused, with their text."""
+    refused = re.findall(rf'Failed to precompile script file at .*{flat.HERE}.(\w+)\.txt', (flat.GAME/'nvse.log').read_text(errors='replace'))
+    folder = flat.HOME/f'mods/Test/NVSE/user_defined_functions/{flat.HERE}'
+    return [f'{name} does not compile: {(folder/name).with_suffix(".txt").read_text()}' for name in refused]
+
+
 def watch(target, title, minutes, **environment):
     """One start of the game in a folder that is ready. Returns the numbers it reported and what went wrong."""
     numbers, faults = {}, []
@@ -135,11 +205,13 @@ def watch(target, title, minutes, **environment):
             name, value = line[2:].rsplit(' ', 1)
             numbers[name] = float(value)
         else:
-            flat.picture(flat.HOME/f'shots/{title}-{count:02}.png')
+            if not picture(flat.HOME/f'shots/{title}-{count:02}.png'):
+                faults.append(f'no picture {count:02}')
             if race := re.search(r'\| race (\w+) ', line):
                 numbers['race'] = int(race[1], 16)
     if flat.DONE not in flat.play(target, minutes, told, **environment):
         faults.append('the game did not get to the end')
+    faults += uncompiled()
     return numbers, faults
 
 
@@ -147,6 +219,8 @@ def beginning(target, script):
     """What sets the first script going, as functions and starts. The plain game cannot leave its main menu with coc: it
     travels into the Mojave first."""
     if target == 'new-vegas':
+        # That beginning goes on closing every box, also the ones the script waits for. So its next turn never comes.
+        script.steps.insert(0, (1, ['player.AuxVarSetFlt "*FCBeginEvery" 1000000']))
         return flat.beginning(script.name, flat.TICKS)
     return {}, {'gr_test': flat.clock(script.name, flat.TICKS)}
 
@@ -155,12 +229,14 @@ def play(target, mods, plugins, scripts, minutes, keep, logs=(), starts=None):
     """One game with these mods and scripts, and what ``watch`` saw. The first script begins by itself, the others by
     ``starts``. ``logs``: files of the game's folder to show."""
     begin, first = beginning(target, scripts[0])
-    functions = {**{s.name: s.text() for s in scripts}, **FUNCTIONS, **begin}
+    functions = {**written(scripts), **begin}
     try:
-        flat.organizer(target, mods, plugins, functions, {**first, **(starts or {})})
+        flat.organizer(target, {**mods, 'Picture': camera()}, plugins, functions, {**first, **(starts or {})}, wishes=AWAY)
         (flat.HOME/'shots').mkdir()
+        for name in (*logs, 'FCTestPicture.log'):
+            (flat.GAME/name).unlink(missing_ok=True)     # what an earlier game wrote there says nothing about this one
         seen = watch(target, target, minutes)
-        for name in logs:
+        for name in (*logs, 'FCTestPicture.log'):
             path = flat.GAME/name
             print(f'--- {name}\n' + (path.read_text(errors='replace')[-3000:] if path.is_file() else 'absent'))
         return seen

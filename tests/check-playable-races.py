@@ -24,7 +24,7 @@ def require(ok, *context):
 
 def interfaces(payload):
     """Both editors and the runtime have to agree with the built plugin."""
-    for script in (data.LOOT,data.INTERLOCK):
+    for script in (data.LOOT,data.INTERLOCK,data.MCM_PAGE):
         source = ROOT/'native-scripts'/Path(*script.parts[2:])
         require(payload[script] == source.read_bytes(), 'stale race handler',script)
     xml = payload[data.UI].decode('latin1')
@@ -87,8 +87,8 @@ def forms(raw):
         require(fid >> 24 == 1 and fid not in decoded, 'conflicting id', hex(fid))
         decoded[fid] = list(fields(body(raw, flags, pos, length)))
         counts[typ] += 1
-    require(counts == {b'RACE':36, b'SPEL':4, b'PERK':4, b'NPC_':136, b'HAIR':6,b'ARMO':9}, counts)
-    require(struct.unpack_from('<II',raw,34)==(sum(counts.values())+len(counts),0xa09),'record count')
+    require(counts == {b'RACE':36, b'SPEL':4, b'PERK':4, b'NPC_':136, b'HAIR':6,b'ARMO':9,b'MISC':1}, counts)
+    require(struct.unpack_from('<II',raw,34)==(sum(counts.values())+len(counts),data.MCM_ITEM+1),'record count')
     for i,p in enumerate(race_armor.ARMOR):
         fields_ = dict(decoded[0x1000A00+i])
         require(num(fields_[b'BMDT'])==1<<p.slot and p.slot in (2,18,19), 'slot',p.name)

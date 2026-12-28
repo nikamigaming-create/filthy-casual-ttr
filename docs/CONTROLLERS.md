@@ -29,50 +29,46 @@ use the Reflectron. Choose **Male** or **Female**, then **Next**.
 
 All 18 looks absorb new rads. Glow Getter restores half a hit point per
 rad that gets past resistance. Earlier exposure stays on your character.
-Switching to a stock human removes the special perk. Vault 101 scales your
-body as you grow. Look down during free movement to see your arms and torso.
+Vault 101 scales your body as you grow. Look down during free movement to see your arms and torso.
 
 **Vault Mutant** has a torn Vault shirt and deep green skin. **Nightkin
 Scout** wears a sun hat and goggles. Both are full player bodies. The
 companions remain available for their own stories.
 
-### Change later
+### Your race is for keeps
 
-As an adult on foot, raise the Wrist-Boy or open the full Pip-Boy. Hold
-**right Trigger**, tap **right Grip**, then release Trigger. Choose
-**FILTHY > Gear > page two > Player race**. On the full device, tap
-**left Trigger** to close it within 30 seconds. On the wrist, lower your
-arm. Continue in the Reflectron. Doc Mitchell's Laser Grafter is for
-face edits only when arriving from Vault 101.
+You choose once, at the start of a game. A character in an older save
+keeps the race it has. When the same menu comes up again, at the Vault
+door or on the way out of Goodsprings, it passes over the **Race** page:
+you can change your face and hair, not your race or look.
 
 ### Full mutant size
 
 An adult super mutant or Nightkin stands a fifth taller than a human,
 with a mutant's chest, shoulders and arms. Your view and reach rise with
 the body. Your saved seat and ground heights stay as they are. You
-return to human size on a mount, at the wheel, at the pool table and
-when you change to another body. **FILTHY > Quick > Mutant size** switches
+return to human size on a mount, at the wheel and at the pool table. **FILTHY > Quick > Mutant size** switches
 between **FULL** and **HUMAN**. Close the menu to see the change.
 
 ### Get mutant armor
 
-As an adult mutant or Nightkin, take **Mutant kit** on the same Gear
-page once per save. Open **Items > Apparel** and equip the Scout Harness,
+As an adult on foot, raise the Wrist-Boy or open the full Pip-Boy. Hold
+**right Trigger**, tap **right Grip**, then release Trigger. As a mutant
+or Nightkin, take **Mutant kit** at **FILTHY > Gear > page two** once per
+save. Open **Items > Apparel** and equip the Scout Harness,
 Arm Wrap and Trail Boots individually for 7 DT at full condition. Each
 piece can be replaced independently.
 
 Search freshly killed super mutants in either wasteland for one piece.
 Light enemies carry a starter piece. Medium enemies carry a Patrol Rig.
 Heavy enemies can carry Overlord Plate, a Steel Bracer or Siege Greaves.
-Nightkin can carry a Road Sign or Nightkin Boots. Switching away from
-the mutant family takes off these pieces and leaves them in inventory.
+Nightkin can carry a Road Sign or Nightkin Boots. Only a mutant can
+wear these pieces.
 
 Ordinary outfits keep their game effects on mutants. They fit the
 full mutant body, with a different appearance for light, medium and
 heavy armor. A single scripted costume covering the head, hands and
 torso keeps its own appearance. Ghouls wear regular clothing.
-Changing back to human keeps an outfit that covers the left hand.
-The Pip-Boy glove returns when that slot is free at the change.
 
 ### Repair a robot
 
@@ -205,7 +201,7 @@ hold grip on a stack for three seconds to take the whole stack. Check both
 ammo counts on the pouch and expect a short tap when entering a holster.
 The latter host changes still need physical confirmation.
 
-## The Waste | optional road trip
+## The Long Haul | optional road trip
 
 Point and press **A** to use the dispatch radio on foot, register a car
 at the cabinet or hire a roadster from the mailbox. Board with **A**.
@@ -213,7 +209,7 @@ Grip the wheel to steer. Release both grips for left-stick steering.
 Right trigger accelerates and left trigger brakes. Release the brake,
 then squeeze again for reverse. Stop and press **B** to step out.
 When a road tutorial appears, close the prompt before resuming.
-See the [road guide](wastes/The-Waste.txt).
+See the [road guide](wastes/The-Long-Haul.txt).
 
 ## Workbench plans | City Plans
 

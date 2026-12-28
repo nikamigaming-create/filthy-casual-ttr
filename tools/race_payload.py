@@ -38,6 +38,9 @@ COATS = ('Light','Medium','Heavy')
 LIMBS = ('Wrap','Sign','Bracer','Boots','Greaves','Tracks')
 LOOT = Path('NVSE/user_defined_functions/FilthyCasual/Races/MutantLoot.txt')
 INTERLOCK = LOOT.with_name('RobotInventory.txt')
+MCM_PAGE = LOOT.with_name('McmPage.txt')
+FLAT = Path('NVSE/Plugins/FCPlayableRaces.dll')     # the flat game's part; races/build.cmd makes it
+MCM_ITEM = 0xA09                                   # an item that only carries the name for MCM's list
 
 
 def skin_name(part, female):
@@ -69,7 +72,7 @@ FILES = (
     *(MESH / f'{look}{coat}.nif' for look in MUTANTS for coat in COATS),
     *(MESH / f'Mutant{limb}.nif' for limb in LIMBS),
     MESH / 'PowerCell.nif', SKINS / 'PowerCell.dds',
-    LOOT, INTERLOCK,
+    LOOT, INTERLOCK, MCM_PAGE, FLAT,
 )
 
 

@@ -123,14 +123,13 @@ int main() {
         assert(ga.rowIds[10] == RowId::ControlsBook);
 
         cap.hasPlayableRaces = true;
-        const char* labels[] = {"HUMAN", "GHOUL", "SUPER MUTANT", "ROBOT"};
         for (int i = 0; i < 4; ++i) {
             val.playerRace = i;
             auto race = build(cap, val, fc_settings::TabGear);
-            assert(race.view.count == 12);
-            assert(race.rowIds[10] == RowId::PlayerRace);
-            assert(race.view.rows[10].kind == fc_settings::Action);
-            assert(strcmp(race.view.rows[10].value, labels[i]) == 0);
+            // A race is chosen once. Gear only has what a mutant or a robot can do.
+            assert(race.view.count == (i<2 ? 11u : 12u));
+            for(unsigned row=0;row<race.view.count;++row)assert(strcmp(race.view.rows[row].label,"Player race")!=0);
+            assert(race.rowIds[race.view.count-1]==RowId::ControlsBook);
             {
                 // Every body keeps the same Quick page; only a mutant adds a size.
                 auto quick=build(cap,val,fc_settings::TabQuick);
@@ -139,33 +138,33 @@ int main() {
                 assert(size==(i==2)&&quick.view.count<=fc_settings::MaxRows);
             }
             if (i==2) {
-                assert(race.rowIds[11]==RowId::MutantKit);
-                assert(strcmp(race.view.rows[11].value,"TAKE")==0);
+                assert(race.rowIds[10]==RowId::MutantKit);
+                assert(strcmp(race.view.rows[10].value,"TAKE")==0);
                 val.mutantKitClaimed=true;
                 auto issued=build(cap,val,fc_settings::TabGear);
-                assert(strcmp(issued.view.rows[11].value,"CLAIMED")==0);
+                assert(strcmp(issued.view.rows[10].value,"CLAIMED")==0);
             }
             if (i==3) {
-                assert(race.rowIds[11]==RowId::RobotRepair);
-                assert(strcmp(race.view.rows[11].value,"0 EMPTY")==0);
+                assert(race.rowIds[10]==RowId::RobotRepair);
+                assert(strcmp(race.view.rows[10].value,"0 EMPTY")==0);
                 val.chargeCount=23;val.chargeHP=18;val.chargeCode="MFC";
                 auto ready=build(cap,val,fc_settings::TabGear);
-                assert(strcmp(ready.view.rows[11].value,"23 READY")==0);
-                assert(strstr(ready.view.rows[11].detail,"18 HP with one MFC"));
+                assert(strcmp(ready.view.rows[10].value,"23 READY")==0);
+                assert(strstr(ready.view.rows[10].detail,"18 HP with one MFC"));
             }
-            if (i<2) assert(race.rowIds[11] == RowId::ControlsBook);
             auto controls=build(cap,val,fc_settings::TabControls);
             assert(controls.rowIds[controls.view.count-1]==RowId::ControlsBook);
         }
         cap = {};
         cap.hasPlayableRaces = true;
-        // Without the other Gear features, only a robot keeps a second row.
+        // Without the other Gear features, only a robot has a row.
         assert(val.playerRace == 3);
         auto robot = build(cap, val, fc_settings::TabGear);
-        assert(robot.view.count == 2 && robot.rowIds[0] == RowId::PlayerRace && robot.rowIds[1] == RowId::RobotRepair);
+        assert(robot.view.count == 1 && robot.rowIds[0] == RowId::RobotRepair);
         val.playerRace = 0;
         auto gear = build(cap, val, fc_settings::TabGear);
-        assert(gear.view.count == 1 && gear.rowIds[0] == RowId::PlayerRace);
+        // A human has nothing on Gear then, so there is no such tab.
+        for (unsigned tab = 0; tab < gear.view.tabCount; ++tab) assert(gear.view.tabs[tab].page != fc_settings::TabGear);
     }
 
     {

@@ -971,6 +971,13 @@ namespace {
   }
  }
 
+ // Races in the headset: only on the known builds of the headset program.
+ namespace race_host {
+  constexpr bool headset=true;
+  bool present(){return ttr_field::is130();}
+  bool supported(){return biped_model::supported();}
+  Form* lookup(unsigned id){return static_cast<Form*>(physical_reload_adapter::lookup(id));}
+ }
  #include "playable_races.inl"
  #include "robot_repair.inl"
  void selectItem(int index){
@@ -1998,16 +2005,6 @@ end)FC");
      wristSettingsStatus=next?"Archery aim arc ON.":"Archery aim arc OFF.";
     }
 #endif
-    break;
-   case R::PlayerRace:
-    if(select&&playable_races::available){
-     if(number(playable_races::isChild)||mountedVehicle())
-      wristSettingsStatus="Finish childhood or dismount before changing race.";
-     else{
-      playable_races::openBy=GetTickCount64()+30000;
-      wristSettingsStatus="Close the menu to open the Reflectron.";
-     }
-    }
     break;
    case R::RobotRepair:
     if(select&&robot_repair::active())wristSettingsStatus=robot_repair::repair();

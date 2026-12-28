@@ -1,3 +1,25 @@
+## December 28 | Playable races in the flat game
+
+A race is chosen once, at the start of a game: at the Reflectron, or at the Gene Projector on Tale of Two Wastelands. When
+the same menu comes up later it passes over the race page, flat and in the headset. **Change race** is gone from FILTHY.
+
+`FCPlayableRaces.dll` runs the rules of `playable_races.inl` without the VR mod and stays off with it. F7 opens a box for
+what a body can do: a super mutant's height and starter armor, a robot's repair. With MCM there is a page for the same.
+
+* **As the races were before, flat, seen.** `tests/check-flat-races.py` has no faults with a ghoul, a super mutant and a
+  Protectron on Tale of Two Wastelands, and with the last two on plain New Vegas. It covers the menu, first and third person,
+  fists, pistol, rifle, two armors, sitting, talking, dying, saving and loading. Without the rules a mutant is as tall as a
+  human, the menu says nothing about what a race is good at, and there is no kit and no repair.
+* **The rules, flat, seen on Tale of Two Wastelands.** `tests/check-flat-race-rules.py ttw` has no faults: the mutant
+  stands 1.2 times as tall and back, takes the starter armor, keeps the race when the menu comes again, and a power cell
+  repairs a robot by 12 from the key and from the MCM page.
+* **Plain New Vegas.** The mutant's height and the race that stays are measured there. The box behind F7 did not
+  open in that run. It is fixed and seen on Tale of Two Wastelands only.
+* **Rough edges.** A chair in first person shows the back of the player's own head. The third person camera is very close
+  to a mutant indoors. Only the game's own window was watched, by scripts: nobody has played it.
+* **Not seen yet.** A race that goes to the headset simulator and back, and the headset race suites after this change.
+* The models are made on this PC from the game's own files, so the races are in no package.
+
 ## December 28 | Astr0's Funhouse, a pinball table (`pinball/`)
 
 Playable, not released. A table in the Prospector Saloon in Goodsprings, flat and in VR, as a mod of its own

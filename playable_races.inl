@@ -1,4 +1,7 @@
-// Included in the field inventory plugin. All NVSE calls run on the game thread.
+// The rules of the races, for the field inventory plugin and for the flat one.
+// All NVSE calls run on the game thread. race_host says where it runs:
+// supported() accepts the game and its headset program, headset tells whether
+// there are tracked hands and a camera inside the head.
 namespace playable_races {
 constexpr const char* labels[]={"Human","Wasteland Ghoul","Super Mutant","Protectron",
  "Glowing Ghoul","Nightkin","Army Bot","Ash Ghoul","Iron Mutant","Rust Bucket",
@@ -25,12 +28,17 @@ int family(int look){return look>=0&&look<=count?families[look]:-1;}
 int perkForLook(int look){return look==5||look==18?4:family(look);}
 constexpr const char* path="RaceSexMenu/NOGLOW_BRANCH/RSM_Background/RSM_list_item:";
 Script *race=nullptr,*page=nullptr,*editor=nullptr,*portrait=nullptr,*title=nullptr,*mark=nullptr,
-       *repaint=nullptr,*refresh=nullptr,*rads=nullptr,*absorb=nullptr,*open=nullptr,*isChild=nullptr,*nursery=nullptr;
+       *repaint=nullptr,*refresh=nullptr,*rads=nullptr,*absorb=nullptr,*isChild=nullptr,*nursery=nullptr;
 Script *pick=nullptr,*focus=nullptr,*up=nullptr,*down=nullptr,*chassis=nullptr,*refit=nullptr;
 Script *claim=nullptr,*claimed=nullptr,*checkFit=nullptr,*bindLoot=nullptr,*loot=nullptr;
 Script *unwear=nullptr,*interlock=nullptr,*bindInterlock=nullptr;
 bool hasKit=false,lootRegistered=false;
 Script* resize=nullptr;
+// A race is chosen once, at the start of a game. The save carries the mark.
+Script *chosen=nullptr,*choose=nullptr,*adopt=nullptr,*press=nullptr;
+bool locked=false,adopted=false;
+int pageBefore=-1;
+ULONGLONG passAt=0;
 bool fullSize=true,grown=false;ULONGLONG sizeAt=0;
 unsigned raceIds[2][count]{};
 int rows[count+1]{};
@@ -40,7 +48,7 @@ int current=-1,worn=-1,preview=-1;
 bool released=false;
 int follow=0,lastRow=-1;
 ULONGLONG followBy=0;
-ULONGLONG checkAt=0,perkAt=0,openBy=0,gearAt=0;
+ULONGLONG checkAt=0,perkAt=0,gearAt=0;
 double previousRads=-1;
 
 unsigned formId(Script* read){
@@ -55,8 +63,8 @@ int identify(unsigned id){
 }
 
 void init(){
- if(!ttr_field::is130()||!number(compile("race module","IsModLoaded \"FCPlayableRaces.esp\"",true)))return;
- if(!biped_model::supported()){log("RACES unsupported host or executable");return;}
+ if(!race_host::present()||!number(compile("race module","IsModLoaded \"FCPlayableRaces.esp\"",true)))return;
+ if(!race_host::supported()){log("RACES unsupported host or executable");return;}
  for(int i=0;i<count;i++){
   for(int age=0;age<(i<4?3:2);age++){
    char query[100]{};
@@ -68,12 +76,32 @@ void init(){
   }
  }
  race=compile("live race","player.GetRace",true);
- isChild=compile("child check","player.IsChild || player.GetScale < 0.999 || GetQuestRunning CG03",true);
+ chosen=compile("race chosen","player.AuxVarGetFlt \"_FCRaceChosen\"",true);
+ choose=compile("choose race","begin function {}\nplayer.AuxVarSetFlt \"_FCRaceChosen\" 1\nend");
+ // A save from before this mark keeps its race too, unless its story has
+ // not come to the Reflectron or the Gene Projector yet.
+ // The game forgets most editor names once it has loaded. Forms go by number.
+ adopt=compile("race of an older save",R"FC(begin function {}
+ ref fcReflectron
+ ref fcGeneProjector
+ let fcReflectron := GetFormFromMod "FalloutNV.esm" "104C1C"
+ let fcGeneProjector := GetFormFromMod "FalloutNV.esm" "01F388"
+ if GetStage fcReflectron >= 36 || GetStage fcGeneProjector >= 60 || player.GetLevel > 1
+  player.AuxVarSetFlt "_FCRaceChosen" 1
+ endif
+end)FC");
+ press=compile("press menu button",R"FC(string_var tilePath
+begin function {tilePath}
+ SetFunctionValue (ClickMenuButton "$tilePath" 1)
+end)FC");
+ const bool childhood=number(compile("Vault 101 childhood","IsModLoaded \"Fallout3.esm\"",true))!=0;
+ isChild=compile("child check",childhood?"player.IsChild || player.GetScale < 0.999 || GetQuestRunning CG03":
+                 "player.IsChild || player.GetScale < 0.999",true);
  // CG00 and the Vault exit copy the player's race onto four human story
  // actors. Their FaceGen cannot draw the fixed creature heads. Only repair
  // an exact match to our forms, using the original birth actor as the donor.
  const char* fathers[]={"CG01DadREF","CG02DadREF","CG03DadREF","MQDadREF"};
- for(int i=0;i<4;i++){
+ for(int i=0;i<4&&childhood;i++){
   std::string ref=fathers[i];
   dadRace[i]=compile("father race",(ref+".GetRace").c_str(),true);
   std::string script="begin function {}\n"
@@ -114,7 +142,7 @@ begin function {grow}
 end)FC");
  // TTWVR renders hands alone below 60%. Match only CG01's exact scale
  // in the nursery. The quest still owns the reset to 1 before AgeRace.
- nursery=compile("nursery scale",R"FC(begin function {}
+ if(childhood)nursery=compile("nursery scale",R"FC(begin function {}
  if player.GetInCell Vault101d && GetStage CG01 < 100
   if player.GetScale > 0.399 && player.GetScale < 0.401
    player.SetScale 0.60
@@ -123,7 +151,6 @@ end)FC");
  endif
 end)FC");
  editor=compile("character menu","MenuMode 1036",true);
- open=compile("open Reflectron","ShowRaceMenu",true);
  page=compile("race page","GetUIFloat \"RaceSexMenu/user0\"",true);
  // TTR scales Neck1 down in the third-person tree to keep it out of the
  // first-person camera. RaceSexMenu reuses that tree for its circular mirror.
@@ -219,8 +246,10 @@ end)FC");
 int fcBareHands
 ref ability
 ref leftHandItem
+ref fcPipBoyGlove
 int n
 begin function {species,fcBareHands}
+ let fcPipBoyGlove := GetFormFromMod "FalloutNV.esm" "025B83"
  let n := 1
  while n <= 4
   if n == 1
@@ -242,8 +271,8 @@ begin function {species,fcBareHands}
   let n += 1
  loop
  if fcBareHands
-  if player.GetEquipped PipBoyGlove
-   player.UnequipItem PipBoyGlove 0 1
+  if player.GetEquipped fcPipBoyGlove
+   player.UnequipItem fcPipBoyGlove 0 1
    player.AuxVarSetFlt "_FCGloveWasWorn" 1
   endif
  elseif player.AuxVarGetFlt "_FCGloveWasWorn"
@@ -251,9 +280,9 @@ begin function {species,fcBareHands}
   if eval leftHandItem
    ; Respect a newer choice of handwear, including a suit covering the hand.
    player.AuxVarSetFlt "_FCGloveWasWorn" 0
-  elseif player.GetItemCount PipBoyGlove
-   player.EquipItem PipBoyGlove 0 1
-   if player.GetEquipped PipBoyGlove
+  elseif player.GetItemCount fcPipBoyGlove
+   player.EquipItem fcPipBoyGlove 0 1
+   if player.GetEquipped fcPipBoyGlove
     player.AuxVarSetFlt "_FCGloveWasWorn" 0
    endif
   endif
@@ -452,14 +481,18 @@ end)FC");
  // quest-forced equips. Never destroy, transfer or rewrite the item.
  unwear=compile("sealed robot armor",R"FC(begin function {}
  ref fcGarment
+ ref fcPipBoy
+ ref fcPipBoyGlove
  int fcSlot
  int fcRemoved
+ let fcPipBoy := GetFormFromMod "FalloutNV.esm" "015038"
+ let fcPipBoyGlove := GetFormFromMod "FalloutNV.esm" "025B83"
  let fcSlot := 0
  while fcSlot < 20
   if fcSlot != 6 && fcSlot != 5
    let fcGarment := player.GetEquippedObject fcSlot
-   if eval fcGarment && fcGarment != PipBoy && (GetType fcGarment) == (GetType PipBoyGlove)
-    if eval fcGarment == PipBoyGlove
+   if eval fcGarment && fcGarment != fcPipBoy && (GetType fcGarment) == (GetType fcPipBoyGlove)
+    if eval fcGarment == fcPipBoyGlove
      player.AuxVarSetFlt "_FCGloveWasWorn" 1
     endif
     player.UnequipItem fcGarment 0 1
@@ -503,13 +536,13 @@ begin function {dose,ghoul}
  endif
  SetFunctionValue (player.GetAV RadiationRads)
 end)FC");
- available=race&&isChild&&nursery&&editor&&open&&page&&portrait&&title&&mark&&repaint&&refresh&&rads&&absorb&&pick&&focus&&up&&down&&chassis&&refit&&checkFit&&claim&&claimed;
+ available=race&&isChild&&(nursery||!childhood)&&chosen&&choose&&adopt&&press&&editor&&page&&portrait&&title&&mark&&repaint&&refresh&&rads&&absorb&&pick&&focus&&up&&down&&chassis&&refit&&checkFit&&claim&&claimed;
  available=available&&unwear&&interlock&&bindInterlock;
  log("RACES initialized=%d interlock=%d",available,interlock!=nullptr);
 }
 void reset(){
- current=worn=preview=-1;previousRads=-1;child=editing=decorated=released=hasKit=lootRegistered=false;
- checkAt=perkAt=openBy=gearAt=sizeAt=0;grown=false;
+ current=worn=preview=-1;previousRads=-1;child=editing=decorated=released=hasKit=lootRegistered=locked=adopted=false;
+ checkAt=perkAt=gearAt=sizeAt=passAt=0;grown=false;pageBefore=-1;
  follow=0;
  for(auto& row:rows)row=-1;
 }
@@ -528,7 +561,8 @@ void decorate(){
   }
  }
  decorated=true;
- number(mark,"RaceSexMenu/_fcCycle",int(seen==(1u<<count)-1));
+ // The looks change with a stick of the headset. A mouse picks them in the list.
+ number(mark,"RaceSexMenu/_fcCycle",int(race_host::headset&&seen==(1u<<count)-1));
  log("RACES native buttons=%u",seen);
 }
 void followRow(ULONGLONG now,const Hand& hand,bool tracked){
@@ -586,6 +620,24 @@ void cycle(int activePage,const Hand& hand,bool tracked){
  }
  log("RACES cycle=%d result=%d",next,result);
 }
+void openEditor(){
+ locked=number(chosen)!=0;
+ // The portrait of the flat game is framed for human height. A tall mutant stands up again after the menu.
+ if(!race_host::headset&&grown){
+  number(resize,0);
+  grown=false;
+ }
+}
+void passRacePage(ULONGLONG now){
+ // The same menu may come up later, at a face changer or the Vault door.
+ // Face and hair stay open there. The race list is passed over both ways.
+ if(now<passAt)return;
+ passAt=now+250;
+ const bool back=pageBefore>1;
+ const bool pressed=number(press,back?"RaceSexMenu/NOGLOW_BRANCH/RSM_Background/RSM_back_button":
+                                     "RaceSexMenu/NOGLOW_BRANCH/RSM_Background/RSM_next_button")!=0;
+ log("RACES chosen before, race page passed back=%d pressed=%d",back,pressed);
+}
 void shell(int look,ULONGLONG now){
  if(now<gearAt)return;
  gearAt=now+225;
@@ -613,18 +665,27 @@ void shell(int look,ULONGLONG now){
 }
 void tick(ULONGLONG now,bool inMenu,const Input& xr,bool tracked,bool onFoot){
  if(!available)return;
+ if(!adopted){
+  adopted=true;
+  number(adopt);
+ }
  if(inMenu){
   if(number(editor)){
+   if(!editing)openEditor();
    editing=true;
-   number(portrait);
+   if(race_host::headset)number(portrait);
    const int activePage=int(number(page));
    if(activePage==1){
-    if(!decorated)decorate();
-   }else decorated=false;
+    if(locked)passRacePage(now);
+    else if(!decorated)decorate();
+   }else{
+    decorated=false;
+    pageBefore=activePage;
+   }
    if(activePage<=3){
     const int choice=identify(formId(race));
     if(choice!=preview){
-     if(preview<0&&choice>=0&&(activePage==0||activePage==2)&&
+     if(race_host::headset&&preview<0&&choice>=0&&(activePage==0||activePage==2)&&
         string(title,"RaceSexMenu/NOGLOW_BRANCH/RSM_Background/RSM_slider_option:47/string")=="Age")
       log("RACES refreshed mirror=%d",int(number(repaint)));
      preview=choice;
@@ -633,7 +694,7 @@ void tick(ULONGLONG now,bool inMenu,const Input& xr,bool tracked,bool onFoot){
      number(mark,"RaceSexMenu/_fcPerk",std::max(0,perkForLook(choice)));
      log("RACES preview=%d",choice);
     }
-    cycle(activePage,xr.h[1],tracked);
+    if(!locked)cycle(activePage,xr.h[1],tracked);
     if(activePage==1&&follow){
      if(!followBy)followBy=now+1250;
      followRow(now,xr.h[1],tracked);
@@ -644,13 +705,10 @@ void tick(ULONGLONG now,bool inMenu,const Input& xr,bool tracked,bool onFoot){
   return;
  }
  if(editing){
-  editing=decorated=released=false;preview=-1;follow=0;checkAt=perkAt=gearAt=0;
+  number(choose);
+  pageBefore=-1;passAt=0;
+  editing=locked=decorated=released=false;preview=-1;follow=0;checkAt=perkAt=gearAt=0;
   for(auto& row:rows)row=-1;
- }
- if(openBy){
-  bool pending=now<=openBy;
-  openBy=0;
-  if(pending&&!number(isChild)){number(open);return;}
  }
  if(now<checkAt)return;
  checkAt=now+125;
@@ -690,7 +748,7 @@ void tick(ULONGLONG now,bool inMenu,const Input& xr,bool tracked,bool onFoot){
  // Resist Radiation is capped by the game. Cancel the residual, including
  // scripted doses, without curing old rads on a load or counting them as HP.
  if(index){
-  if(!young&&number(nursery))log("RACES Vault 101 toddler full body at 0.60");
+  if(race_host::headset&&nursery&&!young&&number(nursery))log("RACES Vault 101 toddler full body at 0.60");
   double value=number(rads);
   if(previousRads>=0&&value>previousRads+.001)
    value=number(absorb,bits(float(value-previousRads)),int(index==1));

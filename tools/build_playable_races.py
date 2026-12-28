@@ -669,7 +669,7 @@ def build_meshes():
     race_looks.portraits(OUT,NifFormat,raws[r"meshes\creatures\protectron\cowboyhat.nif"])
     race_armor.fitted(MESH_OUT,NifFormat,raws,sm_w,hum_w,retarget_nif)
     robot_cell.build(OUT, NifFormat, bsa_extract(MESHES_BSA,set(robot_cell.MODELS)))
-    for script in (race_payload.LOOT, race_payload.INTERLOCK):
+    for script in (race_payload.LOOT, race_payload.INTERLOCK, race_payload.MCM_PAGE):
         dest = OUT/script
         dest.parent.mkdir(parents=True,exist_ok=True)
         dest.write_bytes((ROOT/'native-scripts'/Path(*script.parts[2:])).read_bytes())
@@ -847,8 +847,12 @@ def build_records(blob):
     outfits = {fid:list(fields(body(blob,flags,pos,size)))
                for tag,fid,flags,pos,size,parents in records(blob,tops=(b'ARMO',)) if fid in gear}
     armor = race_armor.items(outfits,rec,sub)
-    count = 2*len(specs)+proxy_count+len(cuts)+2*len(TRAITS)+len(race_armor.ARMOR)+6
-    hedr = sub("HEDR", struct.pack("<fII", 1.34, count, 0xa00+len(race_armor.ARMOR)))
+    count = 2*len(specs)+proxy_count+len(cuts)+2*len(TRAITS)+len(race_armor.ARMOR)+8
+    # MCM lists items and shows their names. This one is never handed out.
+    mcm_item = rec("MISC", 0x01000000+race_payload.MCM_ITEM,
+                   sub("EDID", b"FCPlayableRacesMcm\0") + sub("OBND", bytes(12)) + sub("FULL", b"Playable Races\0")
+                   + sub("DATA", struct.pack("<if", 0, 0)))
+    hedr = sub("HEDR", struct.pack("<fII", 1.34, count, race_payload.MCM_ITEM+1))
     hedr += sub("CNAM", b"Filthy Casuals\0")
     hedr += sub("SNAM", b"Real Playable Ghoul, Super Mutant, and Protectron bodies rigged to VR Bip01\0")
     hedr += sub("MAST", b"FalloutNV.esm\0") + sub("DATA", bytes(8))
@@ -856,7 +860,7 @@ def build_records(blob):
     OUT.mkdir(parents=True, exist_ok=True)
     esp = OUT / "FCPlayableRaces.esp"
     esp.write_bytes(rec("TES4", 0, hedr) + grp(b"HAIR",hair_blob) + grp(b"RACE", races_blob)
-                    + grp(b"SPEL", spells) + grp(b"ARMO",armor) + grp(b"NPC_", npc_blob) + grp(b"PERK", perks))
+                    + grp(b"SPEL", spells) + grp(b"ARMO",armor) + grp(b"MISC",mcm_item) + grp(b"NPC_", npc_blob) + grp(b"PERK", perks))
     print(f"Built {esp} ({esp.stat().st_size:,} bytes) + real Super Mutant & Protectron Bip01 NIFs")
 
 

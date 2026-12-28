@@ -51,7 +51,7 @@ enum class RowId : uint8_t {
     CrashStrength,
     DrivingStatus,
     FlightStatus, HeavyThrows, ThrowImpact, BringCompanions, CallButtercup,
-    ArcheryAimArc, SandboxOverride, SandboxSupply, PlayerRace, MutantKit, RobotRepair,
+    ArcheryAimArc, SandboxOverride, SandboxSupply, MutantKit, RobotRepair,
     LightMount, MutantSize
 };
 
@@ -133,7 +133,7 @@ inline const char* lightColourName(const wrist_light::Config& c) {
                           : "WHITE";
 }
 
-inline void populateTabs(fc_settings::View& v, const Capabilities& cap, unsigned activePage) {
+inline void populateTabs(fc_settings::View& v, const Capabilities& cap, const LiveValues& val, unsigned activePage) {
     v.tabCount = 0;
     v.activeTab = 0;
     auto pushTab = [&](const char* label, unsigned page) {
@@ -148,7 +148,7 @@ inline void populateTabs(fc_settings::View& v, const Capabilities& cap, unsigned
     if (cap.comfort.hasHeight || cap.comfort.hasGrip || cap.comfort.hasWalking || cap.hasFingers)
         pushTab("COMFORT", fc_settings::TabComfort);
     if (cap.hasHolsters || cap.hasWeapons || cap.hasConsumables || cap.hasMouth || cap.hasBook ||
-        cap.hasArchery || cap.hasPlayableRaces)
+        cap.hasArchery || (cap.hasPlayableRaces && val.playerRace>=2))   // a mutant's kit, a robot's repair
         pushTab("GEAR", fc_settings::TabGear);
     if (cap.hasRemapping || (cap.hasBook && cap.hasPlayableRaces)) pushTab("CONTROLS", fc_settings::TabControls);
     if (cap.hasButtercup || cap.hasHeavyThrows || cap.hasDriving || cap.hasFlight || cap.hasSettlements || cap.hasTroops || cap.hasEyebot || cap.hasPool) pushTab("WORLD", fc_settings::TabWorld);
@@ -157,7 +157,7 @@ inline void populateTabs(fc_settings::View& v, const Capabilities& cap, unsigned
 inline BuiltPage build(const Capabilities& cap, const LiveValues& val, unsigned page) {
     BuiltPage out{};
     auto& v = out.view;
-    populateTabs(v, cap, page);
+    populateTabs(v, cap, val, page);
     if (v.tabCount == 0) return out;
     // Clamp page to a valid installed tab.
     bool validPage = false;
@@ -323,9 +323,6 @@ inline BuiltPage build(const Capabilities& cap, const LiveValues& val, unsigned 
             add(RowId::ArcheryAimArc, "Archery aim arc", onOff(val.archeryAimArc), fc_settings::Toggle,
                 "Show the flight arc while aiming bows and crossbows. Press Y in hand to toggle too.");
         if (cap.hasPlayableRaces) {
-            static constexpr const char* races[] = {"HUMAN", "GHOUL", "SUPER MUTANT", "ROBOT"};
-            add(RowId::PlayerRace, "Player race", races[std::clamp(val.playerRace, 0, 3)], fc_settings::Action,
-                "Close the Pip-Boy. On Race, flick the right stick left or right for more looks.");
             if (val.playerRace==2)
                 add(RowId::MutantKit, "Mutant kit", val.mutantKitClaimed ? "CLAIMED" : "TAKE", fc_settings::Action,
                     val.mutantKitClaimed ? "Equip in Items > Apparel. Loot mutants for more armor." :
@@ -349,7 +346,7 @@ inline BuiltPage build(const Capabilities& cap, const LiveValues& val, unsigned 
         if (cap.hasRemapping)
             add(RowId::OpenControls, "Controller bindings", "OPEN", fc_settings::Action,
                 "Remap buttons or switch controller profiles.");
-        // The full Gear page uses all twelve shared ABI rows on a mutant.
+        // Archery, aid and a race can fill the Gear page.
         // Keep the book reachable, including on a profile without remapping.
         if (cap.hasBook && cap.hasPlayableRaces)
             add(RowId::ControlsBook, "Controls book", onOff(val.bookEnabled), fc_settings::Toggle,

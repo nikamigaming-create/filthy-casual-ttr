@@ -158,8 +158,13 @@ class Scene:
                 return
         raise RuntimeError('No native row for '+label)
 
+    def newcomer(self):
+        """A race is chosen once. Take the mark off, as if this character had not chosen yet."""
+        self.go('player.AuxVarErase "_FCRaceChosen"')
+
     def enter(self,gene=False,female=None):
         self.neutral()
+        self.newcomer()
         self.go('TTW_ShowGeneProjector' if gene else 'ShowRaceMenu')
         time.sleep(1.55)
         self.page(0)
@@ -189,8 +194,8 @@ class Scene:
         self.expect(checks)
         print('Preview' if menu else 'Equipped',NAMES[i],expected,flush=True)
 
-    def accept(self,i):
-        for n in (2,3,4):
+    def accept(self,i,page=1):
+        for n in range(page+1,5):
             self.click('RSM_next_button')
             if n<4:self.page(n)
         self.check('GetActiveMenuMode',1001)
@@ -205,6 +210,28 @@ class Scene:
         self.enter(gene,female)
         self.select(i)
         self.accept(i)
+
+    def keep(self,i,gene=False):
+        """A face changer later in the game. It opens the same menu, without the race page."""
+        self.verify(i)
+        self.check('player.AuxVarGetFlt "_FCRaceChosen"',1)
+        self.neutral()
+        self.go('TTW_ShowGeneProjector' if gene else 'ShowRaceMenu')
+        time.sleep(1.55)
+        for page,button in ((0,'next'),(2,'back'),(0,'next')):
+            self.page(page)
+            self.click(f'RSM_{button}_button')
+            time.sleep(.4)
+        for page in (2,3):
+            self.page(page)
+            if family(i)>1:
+                self.check('GetUIFloat "RaceSexMenu/_fcCycle"',0)
+                self.pose('stick r 1 0',delay=.18)
+                self.pose('stick r 0 0',delay=.27)
+            self.verify(i,menu=True)
+            if page==2:self.click('RSM_next_button')
+        self.accept(i,page=3)
+        print('Race kept in the later menu',NAMES[i],flush=True)
 
     def stats(self):
         return self.read(*('player.GetAV '+av for av in AV))
@@ -328,23 +355,27 @@ class Scene:
         for wrist in (False,True):
             self.gear(0,wrist)
             self.shot('wrist' if wrist else 'full')
-            self.gear_select()
             self.gear_close(wrist)
-            self.page(0)
-            self.click('RSM_next_button')
-            self.select(0)
-            self.accept(0)
-        print('Both editors, both sexes, all species and both Gear routes verified',flush=True)
+            self.keep(0,gene=wrist)
+        print('Both editors, both sexes, all species and both Gear pages verified',flush=True)
 
     def device(self,button):
         self.go('DispatchEvent "RobCo:EyebotWrist" (ar_Map "button"::'+str(button)+')')
         time.sleep(.42)
 
-    def gear_row(self):
+    def gear_page(self):
         page=self.state('wrist-settings-state.json')
         if page.get('pid')!=self.pid or page.get('title')!='FILTHY / GEAR':
             raise RuntimeError(('No live Gear page',str(page)[:200]))
-        return page,page['labels'].index('Player race')
+        if 'Player race' in page['labels']:raise RuntimeError('Gear offers to change the race')
+        return page
+
+    def body_row(self,page,i):
+        """What Gear offers this body, or its first row for a human or a ghoul."""
+        rows=[page['labels'].index(label) if label in page['labels'] else None for label in ('Mutant kit','Robot repair')]
+        if [row is not None for row in rows]!=[family(i)==2,family(i)==3]:
+            raise RuntimeError(('Gear does not fit the body',NAMES[i],page['labels']))
+        return next((row for row in rows if row is not None),0)
 
     def open_device(self):
         # The device can restore any previously active native tab, including
@@ -380,20 +411,15 @@ class Scene:
                       'hand l to grip .145 1.035 -.455 -137.95 19.6 -167.1 1050',
                       'hand r to grip .32 .72 -.24 5 36 9 950',delay=1.4)
         self.device(7153)
-        page,row=self.gear_row()
-        if bool(page['onArm'])!=wrist or page['values'][row]!=('HUMAN','GHOUL','SUPER MUTANT','ROBOT')[family(i)]:
-            raise RuntimeError(('Gear race mismatch',page['values'][row]))
+        page=self.gear_page()
+        if bool(page['onArm'])!=wrist:raise RuntimeError(('Gear on the wrong device',page['onArm']))
+        row=self.body_row(page,i)
         for _ in range(row//7):self.device(7118)
-        page,row=self.gear_row()
+        page=self.gear_page()
         if page['selected']//7!=row//7:raise RuntimeError(('Wrong page',page))
 
-    def gear_select(self):
-        page,row=self.gear_row()
-        if page['selected']//7!=row//7:raise RuntimeError('Row not visible')
-        self.device((7120,7121,7122,7123,7124,7145,7146)[row%7])
-
     def kit(self,claimed=False):
-        page,row=self.gear_row()
+        page=self.gear_page()
         row=page['labels'].index('Mutant kit')
         if page['selected']//7!=row//7 or page['values'][row]!=('CLAIMED' if claimed else 'TAKE'):
             raise RuntimeError(('Kit row',page))
@@ -401,7 +427,7 @@ class Scene:
         for i in (0,3,6):
             self.check(f'player.GetItemCount (GetFormFromMod "{ESP}" "000A0{i}")',1)
         self.check('player.AuxVarGetFlt "_FCMutantKit"',1)
-        page,_=self.gear_row()
+        page=self.gear_page()
         if page['values'][row]!='CLAIMED':raise RuntimeError('Kit label did not update')
 
     def fitted(self,i,layer):
@@ -462,6 +488,7 @@ class Scene:
         self.go('player.SetAngle Z 180')
         time.sleep(.8)
         self.dismiss()
+        self.newcomer()
         self.go('SetStage CG00 60' if vault else 'SetStage VCG01 36')
         time.sleep(2.5)
         self.page(0)
@@ -483,49 +510,6 @@ class Scene:
             self.confirm_row(i)
             self.xr('head to -.055 1.058 -.755 0 -4 0 3370')
         self.film(name,6,motion,sound=sound)
-
-    def gear_film(self,name,i=0):
-        """Keep one uninterrupted final eye from stock through the Gear handoff."""
-        self.neutral()
-        self.check('GetActiveMenuMode',0)
-        self.open_device()
-        self.pose('head pose 0 1.11 -.068 0 -7 0')
-        def motion():
-            start=time.monotonic()
-            self.pose('head to -.023 1.088 -.274 0 -8 0 1720',delay=.77)
-            self.quick_to_gear(i,False)
-            print('Gear visible',time.monotonic()-start,flush=True)
-            self.pose('head to -.03 1.08 -.425 0 -6 0 1840',delay=1.74)
-            self.gear_select()
-            time.sleep(1.05)
-            self.xr('trigger l .99')
-            time.sleep(.145)
-            self.xr('trigger l 0','head to -.055 1.065 -.689 0 -4 0 2220')
-            time.sleep(1.9)
-            self.page(0)
-            self.click('RSM_next_button')
-            self.page(1)
-            self.verify(i,menu=True)
-            self.xr('head to -.07 1.05 -.863 0 -4 0 1650')
-            if i==0:
-                self.move_row(ORDER.index(NAMES[6]))
-                self.confirm_row(6)
-                self.cycle(3,-1)
-                time.sleep(1.36)
-                print('Race visible',time.monotonic()-start,flush=True)
-                for page in (2,3):
-                    self.click('RSM_next_button')
-                    self.page(page)
-                    time.sleep(.64)
-                self.click('RSM_next_button')
-                self.check('GetActiveMenuMode',1001)
-                self.xr('head to 0 1.14 -.135 0 -4 0 1160')
-                self.pose('stick l 0 -1',delay=.17)
-                self.pose('stick l 0 0',delay=1.05)
-                self.pose(f'btn a press {self.held(115)}',delay=1.62)
-                self.check('GetActiveMenuMode',0)
-                self.verify(3)
-        self.film(name,26 if i==0 else 13,motion)
 
     def kit_film(self,name,i=2):
         """Keep stock to add-on handoff and the first claim in the same take."""

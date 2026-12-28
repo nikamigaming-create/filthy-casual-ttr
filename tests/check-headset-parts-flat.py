@@ -12,6 +12,7 @@ import sys
 from concurrent.futures import ThreadPoolExecutor
 import flat_game as flat
 import flat_steps as steps
+from flat_steps import compile_cpp
 
 PARTS = {'SeatedControls': ('plugin.cpp', 'plugin.def'),
          'FilthyFieldComfort': ('comfort-vr/plugin.cpp', 'comfort-vr/plugin.def'),
@@ -26,20 +27,9 @@ OWNERS_PARTS = 'FC Headset Test 1.3'                 # the settings and assets t
 WRONG = ('Assertion failed', 'Failed to get JIP LN plugin info')
 
 
-def compile_(name, sources, *options):
-    """One program or plugin with the project's own compiler settings."""
-    command = ['cl', '/nologo', '/std:c++17', '/EHsc', '/W4', '/O2', '/MD', '/Ithird_party/openxr/include/openxr',
-               *sources, f'/Fo:{WORK/name}.obj', *options]
-    run = subprocess.run(f'call "{flat.ROOT/"msvc32.cmd"}" && {subprocess.list2cmdline(map(str, command))}',
-                         shell=True, cwd=flat.ROOT, capture_output=True, text=True, errors='replace')
-    if run.returncode:
-        print(f'{name}:\n{run.stdout}{run.stderr}')
-    return run.returncode == 0
-
-
 def plugin(name):
     source, exports = PARTS[name]
-    return compile_(name, [source], '/LD', f'/Fe:{PLUGINS/name}.dll', '/link', f'/DEF:{exports}', f'/IMPLIB:{WORK/name}.lib',
+    return compile_cpp(name, WORK, [source], '/LD', f'/Fe:{PLUGINS/name}.dll', '/link', f'/DEF:{exports}', f'/IMPLIB:{WORK/name}.lib',
                     'gdi32.lib', 'user32.lib')
 
 
@@ -50,8 +40,8 @@ def build():
     unknown.write_text('extern "C" __declspec(dllexport) void host(){}\n')
     with ThreadPoolExecutor(3) as pool:              # a few at a time: other work runs on this PC
         jobs = [pool.submit(plugin, name) for name in PARTS]
-        jobs.append(pool.submit(compile_, 'loader', ['tests/headset-parts-flat.cpp'], f'/Fe:{WORK/"loader.exe"}'))
-        jobs.append(pool.submit(compile_, 'unknown-host', [unknown], '/LD', f'/Fe:{WORK/"TTWVR.dll"}'))
+        jobs.append(pool.submit(compile_cpp, 'loader', WORK, ['tests/headset-parts-flat.cpp'], f'/Fe:{WORK/"loader.exe"}'))
+        jobs.append(pool.submit(compile_cpp, 'unknown-host', WORK, [unknown], '/LD', f'/Fe:{WORK/"TTWVR.dll"}'))
         return all([job.result() for job in jobs])
 
 

@@ -87,18 +87,15 @@ def presets(q,i):
 
 
 def access(q,i):
-    """Enter Gear from each device and commit a change through the actual editor."""
+    """Gear on each device has no way to change a race, and a later face changer leaves it alone."""
     q.verify(0)
-    for old,new,wrist in ((0,i,True),(i,0,False)):
-        q.gear(old,wrist)
-        q.gear_select()
-        q.gear_close(wrist)
-        q.page(0)
-        q.click('RSM_next_button')
-        q.page(1)
-        q.select(new)
-        q.accept(new)
-        q.effect(new)
+    for look in (i,0):
+        q.change(look)
+        for wrist in (True,False):
+            q.gear(look,wrist)
+            q.gear_close(wrist)
+            q.keep(look,gene=wrist)
+            q.effect(look)
 
 
 def pete(q,i):
@@ -366,12 +363,8 @@ def run(q,suite,*rows):
         run(q,'bodies',*(rows or (4,17,18,3)))
         for wrist in (False,True):
             q.gear(0,wrist)
-            q.gear_select()
             q.gear_close(wrist)
-            q.page(0)
-            q.click('RSM_next_button')
-            q.select(0)
-            q.accept(0)
+            q.keep(0,gene=wrist)
         if '--the-waste' in sys.argv:roads(q)
         print('Combined smoke completed',flush=True)
         return

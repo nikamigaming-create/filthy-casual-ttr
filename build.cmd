@@ -68,6 +68,9 @@ build\race-menu-checks.exe
 if errorlevel 1 exit /b 1
 python -B tools\build_playable_races.py
 if errorlevel 1 exit /b 1
+call "%~dp0races\build.cmd"
+if errorlevel 1 exit /b 1
+cd /d "%~dp0"
 python -B tests\check-playable-races.py
 exit /b %errorlevel%
 

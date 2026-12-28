@@ -26,3 +26,32 @@ settlement-vr\build.cmd
 ```
 
 These commands compiled from a clean Git export on December 15. This checks compilation only. Local test launchers assume prepared MO2 profiles, owned game data, dependencies and machine-specific paths. Generated meshes, textures, builds, captures and saves are excluded. To rebuild book art, supply Bangers-Regular.ttf and Kalam-Bold.ttf in assets/controls-book/fonts under the included OFL notices. See [the control guide](TTR-CONTROLS-CURRENT.md) and [test procedure](TEST-CURRENT.md).
+
+## The flat game
+
+Three small plugins play in New Vegas without the VR mod what is not about hands. Each stays off when `TTWVR.dll` is loaded,
+because the headset plugins do the same there. They share the rules, so change a rule once.
+
+| Part | Build | Rules it shares with the headset |
+| --- | --- | --- |
+| `FCPlayableRaces.dll` | `build.cmd races` | `playable_races.inl`, `robot_repair_rules.inl` |
+| `FCBottles.dll` | `bottles\build.cmd` | `empty_drinks.inl`, `fragile_bottles.inl` |
+| `FCPassengers.dll` | `passengers\build.cmd` | `vehicle-vr/companion_seating.hpp`, `vehicle-vr/passenger_ik.hpp` |
+
+`FCEasyPeasy.dll` is one plugin for both games. `flat_script.hpp` holds what the flat parts need from the script engine.
+The saloon recipes are a plugin file alone: `settlement-vr/saloon_recipes.py --output "build/recipes/Filthy Saloon Supplies.esp"`.
+
+The game keeps the editor names of cells, worlds, globals and topics, and forgets the others. Some script plugins bring them back,
+but a flat player may not have those. Write `GetFormFromMod "FalloutNV.esm" "025B83"`, not `PipBoyGlove`.
+
+A plugin for the headset must answer yes when `TTWVR.dll` is absent, and then do nothing: ask `build_adapter::headsetLoaded()`
+first in `NVSEPlugin_Load`. After a refusal xNVSE's plugin numbers are wrong, and JohnnyGuitar stops the flat start with a
+message. `tests/check-headset-parts-flat.py` checks all six.
+
+A function that a plugin compiles has no form number, so it cannot be handed to a script as a `ref`. Write the answer to a
+message box inside the script that opens it.
+
+The `tests/check-flat-*.py` checks start the real game in a folder of its own, with its window beside every screen. Start them
+from an ordinary terminal: from inside another packaged app the game does not find Steam. `tests/flat-picture.cpp` takes the
+pictures, gives the game the keys of the test and keeps the real keyboard and mouse out. `--keep` leaves the pictures in
+`work/flat-<check>-<game>/shots`; `clean` removes them. `check-flat-race-trip.py` takes a race to the headset simulator and back.

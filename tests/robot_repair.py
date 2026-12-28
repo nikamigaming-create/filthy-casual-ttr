@@ -58,7 +58,7 @@ def select(q,snap):
 
 
 def gear(q,amount):
-    page,_=q.gear_row()
+    page=q.gear_page()
     row=page['labels'].index('Robot repair')
     if page['selected']//7!=row//7 or page['values'][row]!=(f'{amount} READY' if amount else '0 EMPTY'):
         raise RuntimeError(('Robot repair row',row,page['values'][row],amount))

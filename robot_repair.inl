@@ -1,18 +1,14 @@
+// Robot repair by hand: the cell in the fingers, the contact and the pulses.
 // Called on the game thread. Only the two short vibration requests cross
 // to the OpenXR thread. No new inventory forms or dropped references.
+#include "robot_repair_rules.inl"
 namespace robot_repair {
-using namespace robot_power;
 constexpr char model[]="FilthyCasual\\Races\\PowerCell.nif";
-Script *transfer=nullptr,*effects=nullptr,*injectorGate=nullptr;
-bool robotMode=false,pausedHere=false;
-Form* forms[sourceCount]{};
-unsigned autoStim=0,autoSuper=0;
+bool robotMode=false;
 std::atomic<unsigned> pulse[2]{};
 unsigned kicks=0;
-Supply stock;
 Contact contact;
 Preview hand;
-ULONGLONG nextRead=0;
 int lastCount=-1,lastKind=-1;
 std::atomic<int> side{-1};
 bool circleHold=false;
@@ -22,77 +18,10 @@ int kind(){
 }
 float range=-1;
 Vec target{},terminal{};
-bool active(){return playable_races::available&&playable_races::current==3;}
-bool stimulant(unsigned id){return id==0x15169||id==0xccef2||id==autoStim||id==autoSuper;}
 void init(){
  if(!playable_races::available)return;
  log("RACES robot grab %s",stim_grab::install());
- for(int i=0;i<sourceCount;i++){
-  auto id=sources[i].id;
-  if(id<0x1000){
-   char q[100]{};
-   sprintf_s(q,"GetFormFromMod \"GunRunnersArsenal.esm\" \"%06X\"",id);
-   id=playable_races::formId(compile("GRA power",q,true));
-  }
-  if(id)forms[i]=static_cast<Form*>(physical_reload_adapter::lookup(id));
- }
- autoStim=playable_races::formId(compile("auto stim","GetFormFromMod \"LonesomeRoad.esm\" \"00917C\"",true));
- autoSuper=playable_races::formId(compile("auto super","GetFormFromMod \"LonesomeRoad.esm\" \"00917D\"",true));
- // The player-only Lonesome Road quest casts its consumables directly,
- // bypassing the inventory hook. The same script handles tourniquets.
- // JIP's temporary flag leaves the quest, its stages and save alone.
- injectorGate=compile("robot auto injector",R"FC(int fcPause
-begin function {fcPause}
- ref fcAutoScript
- let fcAutoScript := GetFormFromMod "LonesomeRoad.esm" "00CDCC"
- if eval fcAutoScript && (GetScriptDisabled fcAutoScript) != fcPause
-  SetScriptDisabled fcAutoScript fcPause
-  SetFunctionValue ((GetScriptDisabled fcAutoScript) == fcPause)
- endif
-end)FC");
- // RestoreAV respects the live maximum, including temporary effects. Do
- // not charge for zero gain, a dead player or a failed inventory change.
- transfer=compile("repair robot",R"FC(ref fcFuel
-int fcUnits
-begin function {fcFuel,fcUnits}
- int fcBefore
- float fcHealth
- float fcGain
- if eval !fcFuel || player.GetDead || !(player.HasPerk (GetFormFromMod "FCPlayableRaces.esp" "000852"))
-  SetFunctionValue -1
-  return
- endif
- let fcBefore := player.GetItemCount fcFuel
- let fcHealth := player.GetAV Health
- if fcBefore < 1 || fcHealth <= 0
-  SetFunctionValue -1
-  return
- endif
- player.RestoreAV Health fcUnits
- let fcGain := (player.GetAV Health) - fcHealth
- if fcGain > 0
-  player.RemoveItem fcFuel 1 1
-  if eval (player.GetItemCount fcFuel) != (fcBefore - 1)
-   player.DamageAV Health fcGain
-   SetFunctionValue -1
-   return
-  endif
- endif
- SetFunctionValue fcGain
-end)FC");
- effects=compile("charger sound",R"FC(int fcTone
-begin function {fcTone}
- if fcTone == 1
-  PlaySound WPNPistolLaserCharge
- elseif fcTone == 2
-  PlaySound OBJSwitchElectricalBoxOn
- elseif fcTone == 3
-  PlaySound WPNRechargerFail
- else
-  PlaySound OBJSwitchElectricalBoxOff
- endif
-end)FC");
- log("RACES charger init transfer=%d sound=%d EC=%d optimized=%d",transfer!=nullptr,effects!=nullptr,forms[0]!=nullptr,forms[12]!=nullptr);
+ initRules();
 }
 void cancel(){
  if(hand.inserted||hand.pin.node)clearPreview(hand);
@@ -103,24 +32,12 @@ void route(bool bot,bool exiting=false){
  robotMode=bot;
  stim_grab::enable(bot);
  if(bot&&build_adapter::inventory120&&ttr_field::is130())build_adapter::clearStim(playerForm(),true);
- // Never enable an injector that was already disabled by another mod.
- if(bot)pausedHere=number(injectorGate,1)>0;
- else{
-  if(pausedHere&&!exiting)number(injectorGate,0);
-  pausedHere=false;
- }
+ pauseInjector(bot,exiting);
  log("RACES robot mode=%d injector paused by us=%d",bot,pausedHere);
 }
 void reset(bool exiting){
  route(false,exiting);cancel();stock={};nextRead=0;kicks=0;
  for(auto& p:pulse)p.store(0);
-}
-void scan(ULONGLONG now=0){
- if(now&&now<nextRead)return;
- stock={};
- if(!active()){nextRead=0;return;}
- nextRead=(now?now:GetTickCount64())+450;
- for(int i=0;i<sourceCount;i++)if(forms[i])stock.add(i,int(number(getCount,forms[i])));
 }
 void sound(int tone){
  number(effects,tone);
@@ -128,23 +45,6 @@ void sound(int tone){
  if(tone==1){pulse[from]=(35<<8)|105;pulse[1-from]=(27<<8)|65;}
  if(tone==2){pulse[from]=(65<<8)|170;pulse[1-from]=(115<<8)|235;kicks++;}
  if(tone==3)pulse[from]=(30<<8)|55;
-}
-std::string repair(int expected=-1){
- if(!active()||!transfer)return "Charger offline";
- scan();
- if(stock.next<0){sound(3);return "EMPTY   0 cells. Find energy ammo or a battery.";}
- // The weapon can fire the last round of a type just before contact
- // finishes. Never debit another stack for the cell in the player's hand.
- if(expected>=0&&expected!=stock.next){sound(0);return "Cell changed. Pull away to rearm.";}
- const auto& source=sources[stock.next];auto fuel=forms[stock.next];
- const auto gain=number(transfer,fuel,source.hp);
- scan();
- log("RACES repair source=%08X gain=%.3f remaining=%d",fuel->id,gain,stock.total);
- if(gain<0){sound(3);return "Repair offline. Check power supply.";}
- if(gain==0){sound(0);return "Chassis at full health. No cell used.";}
- sound(2);
- return std::string(source.code)+"   +"+std::to_string(int(std::ceil(gain)))+" HP   "+
-        (stock.total?std::to_string(stock.total)+" left":"EMPTY   0 left");
 }
 Item wheelCellItem(){
  Item cell;
