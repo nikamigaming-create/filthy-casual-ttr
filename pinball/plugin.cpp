@@ -208,7 +208,7 @@ double seconds() {
     return double(now.QuadPart) / double(every.QuadPart);
 }
 
-constexpr float CloserView = 55;                // degrees
+constexpr float CloserView = 64;                // degrees at 4:3; wider screens add to the sides. Holds the table from its front rail to the score
 constexpr unsigned PlayerView = 0x65C;          // where the player's body keeps the usual one
 float usualView = 75;                           // as the player has set it
 
@@ -219,7 +219,7 @@ struct Standing {
     float x, y, z, yaw, pitch;
 };
 Standing playersPlace(Form* table) {
-    constexpr float Down = 27;                      // degrees below level
+    constexpr float Down = 29;                      // degrees below level: the middle between the front rail and the score
     const float back = worn ? 30.f : 43.f;          // units in front of the table: in a headset an arm must reach the plunger
     const auto at = scene::field<scene::Vec>(table, 0x30);
     const float yaw = scene::field<scene::Vec>(table, 0x24).z;

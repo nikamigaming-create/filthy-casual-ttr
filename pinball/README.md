@@ -64,9 +64,9 @@ Needs xNVSE, JIP LN NVSE and JohnnyGuitar NVSE. The menu page needs The Mod Conf
 
 Seen on December 27 and 28, always by test scripts, never by a person at the controls:
 
-- **New Vegas alone, flat:** stepping up, full games played by the machine, score, the cap a game costs, prizes in caps, a high score that stays, leaving, and the menu page. Also walking up through the saloon, the game's own "E) Play", and a filmed minute with the coaster, several balls and a nuke at 50 to 60 pictures a second most of the time, now and then fewer.
+- **New Vegas alone, flat:** stepping up, full games played by the machine, score, the cap a game costs, prizes in caps, a high score that stays, leaving, and the menu page. Also walking up through the saloon, the game's own "E) Play", and a filmed minute with the coaster, several balls and a nuke at 50 to 60 pictures a second most of the time, now and then fewer. The view while playing holds the whole table, from the front rail to the score, at 1920x1080; its height is the same on every wider screen, and by calculation it also fits 16:10, 21:9 and 4:3. (The filmed minute is older and cuts off the apron.)
 - **Tale of Two Wastelands, flat:** the table, play, score and leaving.
-- **VR in the simulated headset:** with ray tracing, A to start, pulling the plunger with the right hand, the triggers on the flippers and a rally; without it, stepping up from across the room, a rally to 74,300 points and leaving.
+- **VR in the simulated headset:** with ray tracing, A to start, pulling the plunger with the right hand, the triggers on the flippers and a rally; without it, stepping up from across the room, a rally to 74,300 points and leaving; also "Play" shown where the hand points at the playfield, and A and B for stepping up and leaving.
 - **Every scene of the film:** the coaster's loop, the vault door, Dinky, a gunfight, a big nuke, several balls at once.
 
 The rubber on the right side came after the ray-traced film and is not in it. With it the table was seen again in New Vegas alone and in
