@@ -1135,3 +1135,13 @@ with build.cmd has SHA-256
   player leaves a worldspace. vehicle-vr/landing_guard.hpp replaces only that
   call, after checking its bytes, and answers "interior" for a null cell.
   Any other bytes leave the game untouched and log the refusal.
+
+2026-12-28 | Passengers in the flat game | FalloutNV.exe 1.4.0.525, no TTWVR
+- passengers/frame_hook.hpp takes over one call: 0x8721A4 to 0x8706B0, the
+  drawing of the world. The function is thiscall with three stack arguments
+  and cleans them up itself (ret 0Ch).
+- The hook compares 24 bytes from 0x872191 and 16 bytes at 0x8706B0, and the
+  first return of the function, before it writes. Any other byte leaves the
+  game alone, and passengers stay outside.
+- Read in the game's own code, and run in Tale of Two Wastelands on
+  2026-12-28. With TTWVR.dll loaded the plugin installs nothing.

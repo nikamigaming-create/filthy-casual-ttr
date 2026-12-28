@@ -59,8 +59,10 @@ inline bool restrained(void* actor){return actor&&scene::field<unsigned>(actor,0
 
 // Current-runtime TESForm map, same retail contract used by the core's physical
 // item adapter. Never resolve a live ref through a previous save's mod mapping.
+// The flat part sets flatGame: there the game itself is the only host to check.
+inline bool flatGame=false;
 inline Form* lookup(unsigned id){
- if(!id||(!build_adapter::inventory120&&!build_adapter::heldModule()))return nullptr;
+ if(!id||(!flatGame&&!build_adapter::inventory120&&!build_adapter::heldModule()))return nullptr;
  struct Entry{Entry* next;unsigned key;Form* data;};
  struct Map{void* vt;unsigned buckets;Entry** table;unsigned count;};
  auto map=*reinterpret_cast<Map**>(0x11C54C0);

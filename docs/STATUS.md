@@ -1,3 +1,15 @@
+## December 28 | Friends and dogs in cars, in the flat game (WIP)
+
+`FCPassengers.dll` is a mod of its own on top of Uhmatt's Drivable Cars, which stays a separate download. It uses the seating
+rules of `vehicle-vr/`, and stays off when the VR mod is loaded.
+
+* **Seen flat** with `tests/check-flat-passengers.py`, on Tale of Two Wastelands, in the Jeep: Sunny
+  sits beside the driver and Rex in the back, both stay there while the car drives, and both get out with the player.
+* **How.** The game places its people after our plugin has run. One call before the picture is drawn is taken over to bend
+  Sunny into her seat, and only where every byte around it is the known one. `adapter-evidence.txt` has the addresses.
+* **Not seen yet:** plain New Vegas.
+* **Not tried flat:** the other cars, the bikes and aircraft, ED-E and other robots, a crash, and saving while aboard.
+
 ## December 28 | Bottles, glass, saloon recipes and Easy Pete in the flat game (WIP)
 
 Each is a mod of its own and works without the VR mod. In the headset the bottles stay with the core plugin.
