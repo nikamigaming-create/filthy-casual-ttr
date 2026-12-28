@@ -74,22 +74,24 @@ inline void meetTheLamps(void* node) {
 // material of their own for that: copies of a model share theirs with everything else in the game.
 constexpr float MiniatureGlow = .5f;
 // Some models bring a picture of what glows on them, such as windows, and stay black everywhere else. Under the glass
-// their ordinary picture takes its place. The list is made new, since the old one belongs to all copies of the model.
+// their ordinary picture takes its place. Every copy of a model has lists of its own, and the game frees them with it.
 inline bool glowAsPainted(void* shader) {
     constexpr unsigned WithLamps = 0x10AE0D0, Count = 0xA8, Painted = 0xAC, Glowing = 0xB4;
     if (!shader || scene::field<unsigned>(shader, 0) != WithLamps) return false;
     void** const painted = scene::field<void**>(shader, Painted);
-    void**& glowing = scene::field<void**>(shader, Glowing);
-    const unsigned count = scene::field<unsigned short>(shader, Count);
-    if (!painted || !glowing || !count || count > 16 || !painted[0] || !glowing[0]) return false;
-    void** const own = reinterpret_cast<void**(__cdecl*)(std::size_t)>(0xAA13E0)(count * sizeof(void*));       // the game frees it
-    for (unsigned k = 0; k < count; ++k) scene::retain(own[k] = painted[k]);
-    glowing = own;
+    void** const glowing = scene::field<void**>(shader, Glowing);
+    if (!painted || !glowing || !painted[0] || !glowing[0]) return false;
+    for (unsigned k = 0; k < scene::field<unsigned short>(shader, Count); ++k) {
+        scene::retain(painted[k]);
+        scene::release(glowing[k]);
+        glowing[k] = painted[k];
+    }
     return true;
 }
-inline void litByTable(void* shape) {
+// ``glows``: whether its second picture is one of what glows. On skin and clothes it says how the light goes through.
+inline void litByTable(void* shape, bool glows) {
     if (!reinterpret_cast<void*(__thiscall*)(void*)>(scene::field<void**>(shape, 0)[6])(shape)) return;    // not a shape
-    const bool replaced = glowAsPainted(scene::field<void*>(shape, 0xA8));
+    const bool replaced = glows && glowAsPainted(scene::field<void*>(shape, 0xA8));
     auto& material = scene::field<void*>(shape, 0xA4);
     if (!replaced && material && scene::field<float>(material, 0x28) * scene::field<float>(material, 0x40) > MiniatureGlow) return;       // shines by itself
     void* const own = reinterpret_cast<void*(__cdecl*)()>(0xA756D0)();
@@ -191,7 +193,7 @@ class TableView {
             const Transform home = placed({miniature.x, miniature.y, miniature.z}, miniature.turn * Radians, 0, miniature.scale);
             native::move(place, home);
             native::meetTheLamps(place);
-            native::everything(place, native::litByTable);
+            native::everything(place, [](void* shape) { native::litByTable(shape, true); });
             if (*miniature.mover) movers[miniature.mover] = {place, home};
             scene::release(copy);
         }
@@ -314,18 +316,6 @@ public:
         fieldHome = scene::local(node("Field")).p;
         hangMiniatures();
         return true;
-    }
-    void DUMP() const {
-        FILE* f = fopen("pinball-shapes.txt", "w");
-        native::everything(root, [&](void* n) {
-            if (!reinterpret_cast<void*(__thiscall*)(void*)>(scene::field<void**>(n, 0)[6])(n)) return;
-            void *m = scene::field<void*>(n, 0xA4), *p = scene::field<void*>(n, 0xA8);
-            void* up = scene::parent(n);
-            fprintf(f, "%-24s in %-18s %-14s flags %08X | mat %p emis %.2f mult %.2f ext %X alpha %.2f | shader %X lights %d changed %d | ", scene::name(n), up ? scene::name(up) : "", up && scene::parent(up) ? scene::name(scene::parent(up)) : "", scene::field<unsigned>(n, 0x30), m, m ? scene::field<float>(m, 0x28) : -1, m ? scene::field<float>(m, 0x40) : -1, m ? scene::field<unsigned>(m, 0x34) : 0, m ? scene::field<float>(m, 0x3C) : -1, p ? scene::field<unsigned>(p, 0) : 0, p ? scene::field<int>(p, 0x68) : -1, p ? scene::field<unsigned char>(p, 0x74) : 0);
-            if (p && scene::field<unsigned>(p, 0) == 0x10AE0D0) { fprintf(f, "count %d ", scene::field<unsigned short>(p, 0xA8)); for (int t = 0; t < 6; ++t) { void** a = scene::field<void**>(p, 0xAC + 4 * t); fprintf(f, "%p:%p ", a, a ? a[0] : nullptr); } }
-            fprintf(f, "\n");
-        });
-        fclose(f);
     }
     void leave() {
         nodes.clear(), movers.clear(), line.clear(), score.clear(), missing.clear();

@@ -10,8 +10,8 @@
 #include "../layer_discovery.hpp"
 #include "headset.hpp"
 #include "people.hpp"
-#include "self_player.hpp"
 #include "table_view.hpp"
+#include "trial.hpp"
 #include "voice.hpp"
 
 namespace {
@@ -163,7 +163,7 @@ unsigned tableId = 0;
 bool loaded = false, playing = false, leaveHeld = true;
 float pulled = 0;
 std::unique_ptr<pinball::Player> selfPlayer;      // plays by itself when a test asks for it
-bool keysFromTest = false;                        // a test says which keys are down
+pinball::trial::Film film;
 int before = 0;
 double shoveAt = 0;
 
@@ -215,8 +215,7 @@ int bits(float value) {
 }
 
 void sit(Form* table) {
-    selfPlayer = GetEnvironmentVariableA("FC_PINBALL_SELF", nullptr, 0) ? std::make_unique<pinball::Player>(1, .9f) : nullptr;
-    keysFromTest = GetEnvironmentVariableA("FC_PINBALL_KEYS", nullptr, 0) != 0;
+    selfPlayer = pinball::trial::self();
     const auto place = playersPlace(table);
     if (worn) {
         number(calls.sitWorn, bits(place.x), bits(place.y), bits(place.z));
@@ -245,9 +244,8 @@ void stand() {
 }
 
 pinball::Controls readHands(float passed, double now) {
-    char keys[8] = "0";
-    if (keysFromTest) GetEnvironmentVariableA("FC_PINBALL_KEYS", keys, sizeof keys);
-    const int all = keysFromTest ? std::atoi(keys) : int(number(calls.hands)), pressed = all & ~before;
+    const auto test = pinball::trial::keys();
+    const int all = test ? *test : int(number(calls.hands)), pressed = all & ~before;
     const auto down = [&](Button what) { return (all >> what & 1) != 0; };
     const auto fresh = [&](Button what) { return (pressed >> what & 1) != 0; };
     pinball::Controls hands;
@@ -291,20 +289,28 @@ void readRecords() {
     for (int k = 0; k < pinball::RecordCount; ++k) game->records[std::size_t(k)] = {string(calls.readName, k), number(calls.readScore, k)};
 }
 
-void remember(const char* name, bool on) { WritePrivateProfileStringA("Pinball", name, on ? "1" : "0", settingsFile.c_str()); }
+struct Setting {
+    const char* name;
+    bool Settings::*value;
+};
+constexpr Setting Page[] = {{"FiveBalls", &Settings::fiveBalls}, {"Voices", &Settings::voices}, {"Closer", &Settings::closer}};      // as McmPage numbers them, from 1
+constexpr int Defaults = 4;
+
+void remember(const Setting& what, bool on) {
+    settings.*what.value = on;
+    WritePrivateProfileStringA("Pinball", what.name, on ? "1" : "0", settingsFile.c_str());
+}
 void readSettings() {
-    const auto read = [](const char* name, bool usual) { return GetPrivateProfileIntA("Pinball", name, usual, settingsFile.c_str()) != 0; };
-    settings = {read("FiveBalls", false), read("Voices", true), read("Closer", true)};
+    for (const Setting& what : Page) settings.*what.value = GetPrivateProfileIntA("Pinball", what.name, Settings{}.*what.value, settingsFile.c_str()) != 0;
 }
 void readMcm() {
     if (!mcmPage) return;
-    std::string best = "High scores:";
+    std::string best;
     for (const auto& record : game->records) if (record.score > 0) best += "  " + record.name + " " + std::to_string((long long)record.score);
+    best = "High scores:" + (best.empty() ? " none yet" : best);
     const int asked = int(number(mcmPage, int(settings.fiveBalls), int(settings.voices), int(settings.closer), best.c_str()));
-    const bool on = asked % 1000 != 0;
-    if (asked / 1000 == 1) settings.fiveBalls = on, remember("FiveBalls", on);
-    if (asked / 1000 == 2) settings.voices = on, remember("Voices", on);
-    if (asked / 1000 == 3) settings.closer = on, remember("Closer", on);
+    if (asked / 1000 == Defaults) for (const Setting& what : Page) remember(what, Settings{}.*what.value);
+    else if (asked >= 1000) remember(Page[asked / 1000 - 1], asked % 1000 != 0);
 }
 
 // ---------------------------------------------------------------- the game's life
@@ -351,6 +357,12 @@ pinball::Controls readWorn(float passed) {
     return controls;
 }
 
+void showPeople(const pinball::Story& acted, double now) {
+    if (company.show(view, acted)) lamps.change(now);
+    lamps.tick(now);
+    view.show(acted.effects, eye());
+}
+
 void tellStory(Form* table, float passed, double now) {
     story.tick(*game, passed);
     for (const auto& line : story.lines) speaker.later(line.voice, line.length, now);
@@ -360,9 +372,7 @@ void tellStory(Form* table, float passed, double now) {
     if (story.bigNukes) speaker.explode(table, workshop_native::lookup(BigNuke));
     story.lines.clear(), story.shots.clear();
     story.explosions = story.nukes = story.bigNukes = 0;
-    if (company.show(view, story)) lamps.change(now);
-    lamps.tick(now);
-    view.show(story.effects, eye());
+    showPeople(story, now);
 }
 
 void frame() {
@@ -388,6 +398,11 @@ void frame() {
         return;
     }
     if (number(calls.asked) && !playing) sit(table);
+    if (pinball::Take* const take = film.moment()) {
+        showPeople(take->story, now);
+        view.show(take->game, film.pull, passed);
+        return;
+    }
     const auto was = game->phase;
     pinball::Controls hands;
     if (playing) hands = worn ? readWorn(passed) : readHands(passed, now);
@@ -399,14 +414,9 @@ void frame() {
         if (game->capsWon > 0) number(calls.pay, game->capsWon);
         log("Game over with %.0f points, %d caps won.", game->score, game->capsWon);
     }
-    const double played = seconds();
     tellStory(table, passed, now);
-    const double told = seconds();
     speaker.play(table, *game, settings.voices, now);
-    const double spoken = seconds();
     view.show(*game, pulled, passed);
-    if (GetEnvironmentVariableA("FC_DUMP", nullptr, 0)) SetEnvironmentVariableA("FC_DUMP", nullptr), view.DUMP();
-    if (seconds() - now > .003) log("SLOW play %.1f story %.1f voices %.1f show %.1f ms", (played - now) * 1000, (told - played) * 1000, (spoken - told) * 1000, (seconds() - spoken) * 1000);
 }
 
 // Whoever goes from the main menu to a place by the console starts no game that we would hear of.

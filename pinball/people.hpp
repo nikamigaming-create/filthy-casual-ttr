@@ -116,7 +116,7 @@ class Person {
         scene::release(model);
         native::move(model, transform({}));
         native::meetTheLamps(model);
-        native::everything(model, native::litByTable);
+        native::everything(model, [this](void* shape) { native::litByTable(shape, robot); });
         models.push_back(model);
         return model;
     }

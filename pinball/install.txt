@@ -1,0 +1,40 @@
+ASTR0'S FUNHOUSE
+A pinball table for Fallout: New Vegas, by Filthy Casuals
+
+The table stands in the Prospector Saloon in Goodsprings. Walk up to it and press E.
+
+
+YOU NEED
+- Fallout: New Vegas. Tale of Two Wastelands works too, but you do not need it.
+- xNVSE, JIP LN NVSE and JohnnyGuitar NVSE.
+- To change its settings: The Mod Configuration Menu (and UIO, which it needs). The table works without it.
+- To play in a headset: TTWVR. Everything else works on a normal screen.
+
+
+INSTALLING WITH MOD ORGANIZER 2
+1. Click "Install a new mod from an archive" at the top left and choose Astr0sFunhouse.zip.
+2. Click OK, then tick "Astr0sFunhouse" in the list on the left.
+3. Tick FCPinball.esp in the list on the right.
+4. Start the game through Mod Organizer, as always.
+
+To remove it, untick it. Your high scores are in your saved games and do no harm there.
+
+
+PLAYING
+                 Keyboard and mouse              Gamepad            Headset
+Flippers         A and D, or the mouse buttons   Triggers           Triggers
+Plunger          Hold Space, then let go         Hold A, let go     Take the knob, pull, let go
+New game         Space                           A                  A
+Shove the table  W, Q and R                      D-pad              Push it
+Leave            E                               B                  B, or walk away
+
+A game costs one bottle cap. If you have none, it is free. Good games pay caps.
+
+
+SETTINGS
+Pause the game, open Mod Configuration, choose Astr0's Funhouse: five balls instead of three, the voices, and the closer look.
+
+
+OTHER MODS
+It adds one table and its lamps to the Prospector Saloon, and changes nothing else there. If another mod puts something in the
+same corner, the two will stand in each other.

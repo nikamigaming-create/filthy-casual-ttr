@@ -1,13 +1,12 @@
 // Plays a game by itself and writes down what is seen of it, for a film made outside New Vegas.
 //   play.exe list <seed> <seconds>                      when each thing happens
 //   play.exe film <seed> <from> <to> <file>             everything that moves, as rows of numbers; reel_data.py names the columns
-#include "../self_player.hpp"
-#include "../story.hpp"
+#include "../take.hpp"
 #include <cstdlib>
 #include <cstring>
 using namespace pinball;
 
-constexpr int Rate = 240, MostPuffs = 40;
+constexpr int MostPuffs = 40;
 constexpr const char* SoundNames[] = {"Coin", "Start", "Plunge", "FlipperUp", "FlipperDown", "Bumper", "Sling", "Target", "TargetsReset", "Lane", "Mill", "Rail", "Chain", "OverTheTop", "CoasterEnd", "DinkyBite", "DinkyPrize",
                                       "VaultOpen", "VaultLock", "VaultClang", "Countdown", "Launch", "Jackpot", "SuperJackpot", "ModeStart", "ModeDone", "Combo", "Kickback", "BallSaved", "Drain", "Warning", "Tilt", "Bonus", "ExtraBall", "GameOver", "Record", "Nudge"};
 
@@ -56,16 +55,14 @@ int main(int count, char** words) {
     const bool list = !strcmp(words[1], "list");
     const double from = list ? 0 : atof(words[3]), to = atof(words[list ? 3 : 4]);
     FILE* const file = list ? nullptr : fopen(words[5], "wb");
-    Game game;
-    Story story;
-    Player player(unsigned(atoi(words[2])), .95f);
+    Take take(unsigned(atoi(words[2])));
+    const Game& game = take.game;
+    const Story& story = take.story;
     Row row;
-    for (int k = 0; k < int(to * Rate); ++k) {
-        const double now = double(k) / Rate;
-        const Controls hands = player.play(game, now);
+    for (int k = 0; k < int(to * Take::Rate); ++k) {
+        const Controls hands = take.step();
+        const double now = take.now;
         if (hands.letGo) printf("%.3f LetGo %.2f\n", now, hands.pulled);
-        game.tick(hands, 1.f / Rate);
-        story.tick(game, 1.f / Rate);
         int balls = 0;
         for (const Ball& ball : game.table.balls) balls += ball.where != Where::Gone;
         for (const Sound heard : game.sounds) printf("%.3f %s | %s | %.0f | balls %d mode %d\n", now, SoundNames[int(heard)], game.line.c_str(), game.score, balls, int(game.playing()));
@@ -73,8 +70,7 @@ int main(int count, char** words) {
         if (story.explosions) printf("%.3f Boom\n", now);
         if (story.nukes) printf("%.3f MiniNuke\n", now);
         if (story.bigNukes) printf("%.3f BigNuke\n", now);
-        game.sounds.clear(), story.lines.clear(), story.shots.clear();
-        story.explosions = story.nukes = story.bigNukes = 0;
+        take.hush();
         if (now < from || !file) continue;
         row.take(game, story, float(now));
         row.write(file);

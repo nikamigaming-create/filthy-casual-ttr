@@ -3,9 +3,11 @@
 blender -b --factory-startup -P reel/film.py -- stills [shot...]      three small pictures of each shot, in art/reel/stills
 blender -b --factory-startup -P reel/film.py -- pair [shot...]        two full pictures after one another, to judge grain and time
 blender -b --factory-startup -P reel/film.py -- film [shot...]        every picture of those shots, in art/reel/frames; goes on where it stopped
+blender -b --factory-startup -P reel/film.py -- paths                 only where the camera is, in art/reel/paths.json, for the film made in New Vegas
 
 One game, played by the machine, moves everything: play.cpp has recorded the moments named here.
 """
+import json
 import subprocess
 import sys
 import time
@@ -123,7 +125,7 @@ def vault(u, s, played):
 
 
 def fight(u, s, played):
-    return View(between(on_field(.415, .335, .082), on_field(.440, .325, .090), ease(u)), between(on_field(.530, .50, .050), on_field(.520, .52, .045), ease(u)), 30, on_field(.52, .43, .07), 14.)
+    return View(between(on_field(.395, .285, .088), on_field(.420, .275, .096), ease(u)), between(on_field(.525, .50, .062), on_field(.515, .52, .058), ease(u)), 28, on_field(.53, .43, .07), 14.)
 
 
 def glide(u, s, played):
@@ -286,9 +288,24 @@ def shoot(name, machine, camera, wanted, folder, first):
         print(f'{name} {k + 1}/{shot.count}  {time.time() - started:.1f} s, {time.time() - began:.0f} s in all', flush=True)
 
 
+def write_paths(names):
+    """For every picture: the second of the game, how far the plunger is drawn, and the camera in metres from the foot of the cabinet."""
+    found = {}
+    for name in names:
+        shot, played = SHOTS[name], played_for(name)
+        rows = found[name] = []
+        for k in range(shot.count):
+            now = shot.moment(k)
+            view = shot.camera(k / (shot.count - 1), played.at(now), played)
+            rows.append({'now': now, 'pull': drawn(shot, now), 'eye': list(view.eye), 'aim': list(view.aim), 'up': list(view.up), 'lens': view.lens})
+    (STORE / 'paths.json').write_text(json.dumps(found))
+
+
 def main():
     how, *names = sys.argv[sys.argv.index('--') + 1:]
     names = names or list(SHOTS)
+    if how == 'paths':
+        return write_paths(names)
     small = how == 'stills'
     folder = STORE / {'stills': 'stills', 'pair': 'pairs', 'film': 'frames'}[how]
     folder.mkdir(exist_ok=True)

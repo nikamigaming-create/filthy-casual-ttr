@@ -136,8 +136,8 @@ def heard():
 def film(file):
     heard()
     note = caption((1920, 1080), [(NOTE, 'plain', 25, 1040)], 34)
-    end = caption((1920, 1080), [('by Filthy Casuals', 'show', 74, 975)], None)
-    out = video(file, 16, ('-i', str(STORE / 'film.wav'), '-c:a', 'aac', '-b:a', '192k', '-shortest'))
+    end = caption((1920, 1080), [('by Filthy Casuals', 'show', 74, 872)], None)
+    out = video(file, 18, ('-i', str(STORE / 'film.wav'), '-c:a', 'aac', '-b:a', '192k', '-shortest'))
     total, done = sum(map(length, ORDER)), 0
     for name in ORDER:
         clip = cv2.VideoCapture(str(STORE / f'{name}.mp4'))

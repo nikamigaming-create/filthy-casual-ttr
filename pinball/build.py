@@ -1,11 +1,13 @@
 """Makes the mod: models, pictures, sounds, plugin file and the program, as one folder for Mod Organizer 2.
 
 python build.py [folder]        without a folder: build/mod
+python build.py pack            what players get, from build/mod: build/Astr0sFunhouse.zip
 """
 import shutil
 import struct
 import subprocess
 import sys
+import zipfile
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -48,7 +50,7 @@ def plugin():
     side, back, high = round(models.OUT * models.U), round(models.HEAD_BACK * models.U), round(models.HEAD_HIGH * models.U)
     table = rec('ACTI', TABLE, sub('EDID', 'FCPinballTable') + sub('OBND', P('<6h', -side, round(models.FRONT * models.U), 0, side, back, high)) + sub('FULL', NAME)
                 + sub('MODL', f'{models.FOLDER}\\Pinball.nif') + sub('XATO', 'Play'))
-    lamp = rec('LIGH', LAMP, sub('EDID', 'FCPinballGlow') + sub('OBND', bytes(12)) + sub('DATA', P('<iI4BIffIf', -1, 150, 255, 176, 110, 0, 0, 1.0, 90.0, 0, 0.0)) + sub('FNAM', P('<f', 0.75)))
+    lamp = rec('LIGH', LAMP, sub('EDID', 'FCPinballGlow') + sub('OBND', bytes(12)) + sub('DATA', P('<iI4BIffIf', -1, 150, 255, 176, 110, 0, 0, 1.0, 90.0, 0, 0.0)) + sub('FNAM', P('<f', 0.6)))
     # MCM lists the items of a form list of its own. This one only carries the name.
     page = rec('MISC', MCM_LIST, sub('EDID', 'FCPinballMCM') + sub('OBND', bytes(12)) + sub('FULL', NAME) + sub('DATA', P('<if', 0, 0.0)))
     heard = b''.join(sound_record(FIRST_SOUND + k, f'FCPinball{name}', f'fx\\{models.FOLDER}\\{name}.wav', 120, 1500, quiet(name)) for k, (name, _) in enumerate(sounds.SOUNDS))
@@ -82,7 +84,18 @@ def names_header():
     (HERE / 'forms.hpp').write_text('\n'.join(text), encoding='utf-8')
 
 
+def pack():
+    mod, file = HERE / 'build/mod', HERE / 'build/Astr0sFunhouse.zip'
+    with zipfile.ZipFile(file, 'w', zipfile.ZIP_DEFLATED) as out:
+        for part in sorted(p for p in mod.rglob('*') if p.is_file()):
+            out.write(part, part.relative_to(mod).as_posix())
+        out.write(HERE / 'install.txt', "Astr0's Funhouse - read me.txt")
+    print('packed', file, f'{file.stat().st_size / 1e6:.1f} MB')
+
+
 def main():
+    if sys.argv[1:] == ['pack']:
+        return pack()
     folder = Path(sys.argv[1]) if len(sys.argv) > 1 else HERE / 'build/mod'
     folder.mkdir(parents=True, exist_ok=True)
     names_header()

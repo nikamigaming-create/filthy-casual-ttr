@@ -4,10 +4,16 @@ int fcZoom
 string_var fcBest
 begin function {fcBalls,fcVoices,fcZoom,fcBest}
  ; Our page in The Mod Configuration Menu. Called while the pause menu is open.
- ; Returns what the player asked for: 1000 x the option, plus its new value.
+ ; Returns what the player asked for: 1000 x the option, plus its new value. 4000 is the button "Defaults".
  int fcOption
  int fcValue
  if (GetUIFloat "StartMenu/MCM/_ActiveMod") != (GetModIndex "FCPinball.esp")
+  return
+ endif
+ if GetUIFloat "StartMenu/MCM/_Default"
+  SetUIFloat "StartMenu/MCM/_Default" 0
+  SetUIFloat "StartMenu/MCM/_Reset" 1
+  SetFunctionValue 4000
   return
  endif
  if GetUIFloat "StartMenu/MCM/_NewValue"
