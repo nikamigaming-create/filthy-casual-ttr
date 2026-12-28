@@ -1,0 +1,338 @@
+// Astro's Funhouse in New Vegas: use the table, play it, leave it. The rules are in game.hpp, what is seen in table_view.hpp.
+#include "../flat_script.hpp"
+#include "../workshop-native-adapter.hpp"
+#undef near                                    // Windows still has these two words from its first days
+#undef far
+#include "forms.hpp"
+#include <memory>
+#include "people.hpp"
+#include "table_view.hpp"
+#include "voice.hpp"
+
+namespace {
+using namespace flat;
+using pinball::Game;
+using pinball::Voice;
+using Phase = Game::Phase;
+
+std::string settingsFile;
+std::unique_ptr<Game> game = std::make_unique<Game>();
+
+pinball::TableView view;
+pinball::Story story;
+pinball::Company company;
+pinball::Speaker speaker;
+
+struct Settings {
+    bool fiveBalls = false, voices = true, closer = true;
+} settings;
+
+// ---------------------------------------------------------------- what the game's scripts do for us
+
+struct Calls {
+    Script *menu, *pauseMenu, *form, *watch, *asked, *hands, *sit, *stand, *tell, *pay, *caps, *playerName, *shake, *saveRecord, *readScore, *readName, *joinMcm;
+} calls{};
+Script* mcmPage = nullptr;
+
+// The game's own explosions, by their numbers in FalloutNV.esm.
+constexpr unsigned MiniNuke = 0x01BD5F, BigNuke = 0x0224EB;
+
+enum Button { FlipLeft, FlipRight, Plunge, Start, Leave, ShoveUp, ShoveLeft, ShoveRight };
+
+void compileCalls() {
+    calls.menu = compile("menu", "MenuMode", true);
+    calls.pauseMenu = compile("pause menu", "MenuMode 1013", true);
+    calls.form = compile("form", "string_var number\nbegin function {number}\nSetFunctionValue (GetFormFromMod \"FCPinball.esp\" $number)\nend");
+    calls.watch = compile("watch", R"FC(ref thing
+ref handler
+begin function {thing}
+ let handler := (begin function {ref what, ref who}
+  if eval who == player
+   player.AuxVarSetFlt "*_FCPinballUse" 1
+  endif
+ end)
+ SetEventHandler "OnActivate" handler "first"::thing
+end)FC");
+    calls.asked = compile("asked", "begin function {}\nSetFunctionValue (player.AuxVarGetFlt \"*_FCPinballUse\")\nplayer.AuxVarSetFlt \"*_FCPinballUse\" 0\nend");
+    // One number with a bit for each thing the hands can do, from keys, mouse and gamepad.
+    calls.hands = compile("hands", R"FC(int all
+begin function {}
+ let all := 0
+ if (IsKeyPressed 30) || (IsKeyPressed 42) || (IsKeyPressed 203) || (IsKeyPressed 256) || (GetLeftTrigger > 60) || (IsButtonPressed 256)
+  let all += 1
+ endif
+ if (IsKeyPressed 32) || (IsKeyPressed 54) || (IsKeyPressed 205) || (IsKeyPressed 257) || (GetRightTrigger > 60) || (IsButtonPressed 512)
+  let all += 2
+ endif
+ if (IsKeyPressed 57) || (IsKeyPressed 31) || (IsKeyPressed 208) || (IsButtonPressed 4096)
+  let all += 4
+ endif
+ if (IsKeyPressed 57) || (IsKeyPressed 28) || (IsButtonPressed 4096)
+  let all += 8
+ endif
+ if (IsKeyPressed 18) || (IsButtonPressed 8192)
+  let all += 16
+ endif
+ if (IsKeyPressed 17) || (IsKeyPressed 200) || (IsButtonPressed 1)
+  let all += 32
+ endif
+ if (IsKeyPressed 16) || (IsButtonPressed 4)
+  let all += 64
+ endif
+ if (IsKeyPressed 19) || (IsButtonPressed 8)
+  let all += 128
+ endif
+ SetFunctionValue all
+end)FC");
+    calls.sit = compile("sit", R"FC(float x
+float y
+float z
+float yaw
+float pitch
+begin function {x,y,z,yaw,pitch}
+ player.SetWeaponOut 0
+ if IsPC1stPerson == 0
+  ToggleFirstPerson 1
+ endif
+ DisablePlayerControls 1 1 1 1 1 1 1
+ player.SetPos X x
+ player.SetPos Y y
+ player.SetPos Z z
+ player.SetAngle Z yaw
+ player.SetAngle X pitch
+end)FC");
+    calls.stand = compile("stand", "begin function {}\nEnablePlayerControls 1 1 1 1 1 1 1\nend");
+    calls.tell = compile("tell", "string_var text\nbegin function {text}\nMessageExAlt 6 \"%z\" text\nSetFunctionValue 1\nend");
+    calls.caps = compile("caps", "begin function {}\nSetFunctionValue (player.GetItemCount Caps001)\nend");
+    calls.pay = compile("pay", "int count\nbegin function {count}\nif count > 0\nplayer.AddItem Caps001 count\nelse\nlet count := 0 - count\nplayer.RemoveItem Caps001 count\nendif\nend");
+    calls.playerName = compile("name", "begin function {}\nSetFunctionValue (player.GetName)\nend");
+    calls.shake = compile("shake", "float strength\nfloat time\nbegin function {strength,time}\nShakeCamera player strength time\nend");
+    calls.saveRecord = compile("save record", R"FC(int rank
+float score
+string_var name
+begin function {rank,score,name}
+ player.AuxVarSetFlt "_FCPinballScore" score rank
+ player.AuxVarSetStr "_FCPinballName" $name rank
+end)FC");
+    calls.readScore = compile("read score", "int rank\nbegin function {rank}\nSetFunctionValue (player.AuxVarGetFlt \"_FCPinballScore\" rank)\nend");
+    calls.readName = compile("read name", "int rank\nbegin function {rank}\nSetFunctionValue (player.AuxVarGetStr \"_FCPinballName\" rank)\nend");
+    calls.joinMcm = compile("join MCM", R"FC(begin function {}
+ ref mods
+ ref ours
+ if IsModLoaded "The Mod Configuration Menu.esp"
+  let mods := GetFormFromMod "The Mod Configuration Menu.esp" "000AE6"
+  let ours := GetFormFromMod "FCPinball.esp" "000802"
+  if eval mods && ours
+   if (ListGetFormIndex mods ours) < 0
+    ListAddForm mods ours
+   endif
+   SetFunctionValue 1
+  endif
+ endif
+end)FC");
+}
+
+Form* ownForm(unsigned number) {
+    char text[16];
+    snprintf(text, sizeof text, "%06X", number);
+    Element found;
+    return call(calls.form, found, text) && found.type == 2 ? found.value.form : nullptr;
+}
+
+// ---------------------------------------------------------------- standing at the table
+
+unsigned tableId = 0;
+bool loaded = false, playing = false, leaveHeld = true;
+float pulled = 0;
+int before = 0;
+double shoveAt = 0;
+
+double seconds() {
+    static const LARGE_INTEGER every = [] { LARGE_INTEGER f; QueryPerformanceFrequency(&f); return f; }();
+    LARGE_INTEGER now;
+    QueryPerformanceCounter(&now);
+    return double(now.QuadPart) / double(every.QuadPart);
+}
+
+struct Standing {
+    float x, y, z, yaw, pitch;
+};
+Standing playersPlace(Form* table) {
+    constexpr float Back = 43, Down = 27;           // units in front of the table, degrees below level
+    const auto at = scene::field<scene::Vec>(table, 0x30);
+    const float yaw = scene::field<scene::Vec>(table, 0x24).z;
+    return {at.x - Back * std::sin(yaw), at.y - Back * std::cos(yaw), at.z, yaw / pinball::Radians, Down};
+}
+
+void sit(Form* table) {
+    const auto place = playersPlace(table);
+    number(calls.sit, place.x, place.y, place.z, place.yaw, place.pitch);
+    playing = true, leaveHeld = true, pulled = 0;
+    game->player = string(calls.playerName);
+    game->ballsPerGame = settings.fiveBalls ? 5 : 3;
+    number(calls.tell, "A and D flip. Hold and let go Space for the plunger. W, Q and R shove. E leaves.");
+    log("At the table.");
+}
+
+void stand() {
+    if (!playing) return;
+    playing = false;
+    number(calls.stand);
+    log("Left the table with %.0f points.", game->score);
+}
+
+pinball::Controls readHands(float passed, double now) {
+    const int all = int(number(calls.hands)), pressed = all & ~before;
+    const auto down = [&](Button what) { return (all >> what & 1) != 0; };
+    const auto fresh = [&](Button what) { return (pressed >> what & 1) != 0; };
+    pinball::Controls hands;
+    hands.left = down(FlipLeft), hands.right = down(FlipRight);
+    const bool idle = game->phase == Phase::Attract || game->phase == Phase::Over;
+    if (idle) hands.start = fresh(Start) && !leaveHeld;
+    if (!idle && down(Plunge) && game->table.ballWaits() && !leaveHeld) pulled = std::min(1.f, pulled + passed / 1.1f);
+    else if (pulled > 0) hands.letGo = true, hands.pulled = pulled, pulled = 0;
+    if (now > shoveAt && (fresh(ShoveUp) || fresh(ShoveLeft) || fresh(ShoveRight))) {
+        hands.nudge = {fresh(ShoveLeft) ? -.22f : fresh(ShoveRight) ? .22f : 0.f, fresh(ShoveUp) ? .26f : .06f};
+        shoveAt = now + .15;
+    }
+    if (!down(Leave) && !down(Start)) leaveHeld = false;
+    if (fresh(Leave) && !leaveHeld) stand();
+    before = all;
+    return hands;
+}
+
+// ---------------------------------------------------------------- money, records, settings
+
+void payForGame() {
+    if (number(calls.caps) >= 1) number(calls.pay, -1);
+}
+
+void keepRecords() {
+    for (int k = 0; k < pinball::RecordCount; ++k) number(calls.saveRecord, k, float(game->records[std::size_t(k)].score), game->records[std::size_t(k)].name.c_str());
+}
+void readRecords() {
+    for (int k = 0; k < pinball::RecordCount; ++k) game->records[std::size_t(k)] = {string(calls.readName, k), number(calls.readScore, k)};
+}
+
+void remember(const char* name, bool on) { WritePrivateProfileStringA("Pinball", name, on ? "1" : "0", settingsFile.c_str()); }
+void readSettings() {
+    const auto read = [](const char* name, bool usual) { return GetPrivateProfileIntA("Pinball", name, usual, settingsFile.c_str()) != 0; };
+    settings = {read("FiveBalls", false), read("Voices", true), read("Closer", true)};
+}
+void readMcm() {
+    if (!mcmPage) return;
+    std::string best = "High scores:";
+    for (const auto& record : game->records) if (record.score > 0) best += "  " + record.name + " " + std::to_string((long long)record.score);
+    const int asked = int(number(mcmPage, int(settings.fiveBalls), int(settings.voices), int(settings.closer), best.c_str()));
+    const bool on = asked % 1000 != 0;
+    if (asked / 1000 == 1) settings.fiveBalls = on, remember("FiveBalls", on);
+    if (asked / 1000 == 2) settings.voices = on, remember("Voices", on);
+    if (asked / 1000 == 3) settings.closer = on, remember("Closer", on);
+}
+
+// ---------------------------------------------------------------- the game's life
+
+void begin() {
+    loaded = true, playing = false;
+    tableId = 0;
+    if (const auto table = ownForm(pinball::forms::InSaloon)) {
+        tableId = table->id;
+        number(calls.watch, table);
+    }
+    speaker.learn(ownForm);
+    game = std::make_unique<Game>();
+    story = {};
+    readRecords();
+    if (number(calls.joinMcm) && !mcmPage) mcmPage = fc::nvse::loadFunction(*scripts, "Pinball/McmPage");
+    log("Game loaded. Table %08X, MCM page %s.", tableId, mcmPage ? "added" : "absent");
+}
+void end() {
+    loaded = playing = false;
+    company.leave();
+    view.leave();
+}
+
+// Where the player looks from, in metres on the table.
+scene::Vec eye() {
+    const auto field = scene::world(view.field());
+    const auto graph = *reinterpret_cast<void**>(0x11DEB7C);           // the game's main scene, with its camera
+    void* const camera = graph ? scene::field<void*>(graph, 0xAC) : nullptr;
+    if (!camera) return {.35f, -.6f, .9f};
+    return scene::inverseRotate(field, scene::world(camera).p - field.p) * (1 / (field.scale * pinball::Units));
+}
+
+void tellStory(Form* table, float passed, double now) {
+    story.tick(*game, passed);
+    for (const auto& line : story.lines) speaker.later(line.voice, line.length, now);
+    for (const auto& shot : story.shots) speaker.shot(table, shot.laser);
+    if (story.explosions) speaker.boom(table);
+    if (story.nukes) speaker.explode(table, workshop_native::lookup(MiniNuke)), number(calls.shake, .4f, .8f);
+    if (story.bigNukes) speaker.explode(table, workshop_native::lookup(BigNuke)), number(calls.shake, 1.f, 2.5f);
+    story.lines.clear(), story.shots.clear();
+    story.explosions = story.nukes = story.bigNukes = 0;
+    company.show(view, story);
+    view.show(story.effects, eye());
+}
+
+void frame() {
+    static double last = seconds();
+    const double now = seconds();
+    const float passed = float(std::min(now - last, .05));
+    last = now;
+    if (!tableId) return;
+    const auto table = workshop_native::lookup(tableId);
+    void* const model = scene::root(table);
+    if (view.ready() && view.isOther(model)) company.leave();
+    if (view.attach(model)) {
+        while (company.read()) {}
+        log("The table is here. %u models missing, %.0f ms.", unsigned(view.missing.size()), (seconds() - now) * 1000);
+        for (const auto& name : view.missing) log("  missing: %s", name.c_str());
+        for (const auto& name : company.wardrobe.missing) log("  missing: %s", name.c_str());
+        last = seconds();
+    }
+    if (!view.ready()) return;
+    if (number(calls.menu)) {
+        if (number(calls.pauseMenu)) readMcm();
+        return;
+    }
+    if (number(calls.asked) && !playing) sit(table);
+    const auto was = game->phase;
+    game->tick(playing ? readHands(passed, now) : pinball::Controls{}, passed);
+    if (was != Phase::Playing && game->phase == Phase::Playing && game->ballNumber == 1) payForGame();
+    if (was != Phase::Over && game->phase == Phase::Over) {
+        keepRecords();
+        if (game->capsWon > 0) number(calls.pay, game->capsWon);
+        log("Game over with %.0f points, %d caps won.", game->score, game->capsWon);
+    }
+    tellStory(table, passed, now);
+    speaker.play(table, *game, settings.voices, now);
+    view.show(*game, pulled, passed);
+}
+
+void __cdecl heard(Message* message) {
+    static bool headset = false;
+    switch (message->type) {
+    case DeferredInit:
+        headset = headsetLoaded();
+        compileCalls();
+        readSettings();
+        speaker.prepare();
+        log("Ready. %s", headset ? "The headset program is loaded." : "Flat game->");
+        break;
+    case PreLoadGame: case ExitMenu: case ExitGame: case ExitGameConsole: end(); break;
+    case NewGame: begin(); break;
+    case PostLoadGame: if (message->data) begin(); break;
+    case MainLoop: if (loaded) frame(); break;
+    default: break;
+    }
+}
+}
+
+extern "C" bool __cdecl NVSEPlugin_Query(const NVSE* nvse, PluginInfo* info) {
+    info->infoVersion = 1, info->name = "FCPinball", info->version = 1;
+    return knownRuntime(nvse);
+}
+extern "C" bool __cdecl NVSEPlugin_Load(const NVSE* nvse) {
+    settingsFile = std::string(nvse->runtimeDirectory()) + "Data\\NVSE\\Plugins\\FCPinball.ini";
+    return start(nvse, "FCPinball", heard);
+}

@@ -1,10 +1,12 @@
 // Plays the pinball table without New Vegas, over thousands of balls, and says whether it holds together.
 //   pinball-table.exe [games] [seed] [skill 0..1]      a line "FAILED ..." and exit code 1 when something is wrong
+//   pinball-table.exe story <games> <seed>             the little people act along; says whether all of it is seen
 //   pinball-table.exe trace <games> <seed>             writes where the ball was, for a picture
-#include "../pinball/game.hpp"
+#include "../pinball/story.hpp"
 #include <cstdlib>
 #include <cstring>
 #include <random>
+#include <set>
 using namespace pinball;
 
 // A player who sees where the ball is and has the reactions of a person: sometimes early, sometimes late.
@@ -130,6 +132,44 @@ bool insideAnIsland(const Ball& ball) {
     return left || right || (y > .848f && y < .905f && ((x > .150f && x < .186f) || (x > .510f && x < .543f)));
 }
 
+// The little people next to a game that plays itself: nobody may leave the table or come apart, and every play is seen.
+int story(int games, unsigned seed) {
+    Game game;
+    Player player(seed, .9f);
+    Story acted;
+    std::set<int> lines, seen;
+    std::size_t puffs = 0;
+    int shots = 0, explosions = 0, nukes = 0, bigNukes = 0, bowled = 0;
+    double now = 0;
+    while (game.tally.games <= games) {
+        game.tick(player.play(game, now), 1.f / 120), now += 1. / 120;
+        const auto before = acted.actors;
+        acted.tick(game, 1.f / 120);
+        for (std::size_t k = 0; k < before.size(); ++k) {
+            const Actor& a = acted.actors[k];
+            bowled += before[k].alive() && a.doing == Actor::Doing::Flies;
+            if (a.doing == Actor::Doing::Away) continue;
+            seen.insert(int(a.doing));
+            const bool onTheTable = a.at.x > 0 && a.at.x < data::Width && a.at.y > .2f && a.at.y < 1.5f && a.at.z >= 0 && a.at.z < 1;
+            bool whole = true;
+            for (const auto& bone : figure::pose(Story::stance(a)).bones) whole = whole && figure::size(bone.at) < 400;
+            if (onTheTable && whole) continue;
+            printf("FAILED person %d is %s at %.3f %.3f %.3f, doing %d\n", int(k), whole ? "off the table" : "in pieces", a.at.x, a.at.y, a.at.z, int(a.doing));
+            return 1;
+        }
+        for (const auto& line : acted.lines) lines.insert(int(line.voice));
+        shots += int(acted.shots.size()), explosions += acted.explosions, nukes += acted.nukes, bigNukes += acted.bigNukes;
+        puffs = std::max(puffs, acted.effects.all().size());
+        acted.lines.clear(), acted.shots.clear(), game.sounds.clear();
+        acted.explosions = acted.nukes = acted.bigNukes = 0;
+    }
+    printf("%d games, %.1f hours: %d shots, %d thrown down, %d explosions, %d small nukes, %d big ones, %d different lines, %d puffs at most, final won %d\n", games, now / 3600, shots, bowled, explosions, nukes, bigNukes,
+           int(lines.size()), int(puffs), game.tally.finalWins);
+    const bool good = shots && bowled && explosions && nukes && bigNukes && lines.size() >= 18 && seen.size() == 7;
+    printf(good ? "good\n" : "FAILED something is never seen\n");
+    return good ? 0 : 1;
+}
+
 int trace(int games, unsigned seed) {
     Game game;
     Player player(seed, .8f);
@@ -144,6 +184,7 @@ int trace(int games, unsigned seed) {
 
 int main(int count, char** words) {
     if (count > 1 && !strcmp(words[1], "trace")) return trace(count > 2 ? atoi(words[2]) : 1, count > 3 ? unsigned(atoi(words[3])) : 1);
+    if (count > 1 && !strcmp(words[1], "story")) return story(count > 2 ? atoi(words[2]) : 60, count > 3 ? unsigned(atoi(words[3])) : 1);
     if (count > 1 && !strcmp(words[1], "shots")) return shots();
     const int games = count > 1 ? atoi(words[1]) : 300;
     const unsigned seed = count > 2 ? unsigned(atoi(words[2])) : 1;

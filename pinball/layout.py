@@ -280,6 +280,84 @@ LAMPS = [
     Lamp('Combo', (0.510, 0.700), 'round', GREEN, 0.0125, says='COMBO'),
 ]
 
+# ------------------------------------------------------------------ the Mojave in miniature
+
+ROOF = 0.046              # the islands' ground: a ball rolls under it
+
+
+@dataclass
+class Miniature:
+    """One of New Vegas's own models, named here and never copied: the game loads it from the player's own files.
+
+    ``high`` is how tall it stands on the table, ``box`` the model's own low and high corner in game units.
+    ``mover`` names those that the plugin moves."""
+    model: str
+    at: tuple
+    high: float
+    box: tuple
+    turn: float = 0.0        # degrees, seen from above, against the clock
+    mover: str = ''
+    middle: bool = False     # ``at`` is its middle instead of the ground under it
+
+    @property
+    def scale(self):
+        return self.high * UNITS / (self.box[1][2] - self.box[0][2])
+
+    @property
+    def place(self):
+        """Where the model's own zero lies, in metres on the table."""
+        low, high = self.box
+        c, s = cos(radians(self.turn)), sin(radians(self.turn))
+        x, y = (low[0] + high[0]) / 2, (low[1] + high[1]) / 2
+        z = (low[2] + high[2]) / 2 if self.middle else low[2]
+        k = self.scale / UNITS
+        return self.at[0] - (x * c - y * s) * k, self.at[1] - (x * s + y * c) * k, self.at[2] - z * k
+
+
+STRIP, HELIOS, SKY = 'architecture\\Strip\\', 'architecture\\HELIOS_One\\', 0.031
+TOY = ((-7.4, -14.5, -.3), (7.6, 9.3, 20.5))
+WINDMILL = ((-98.1, -129.5, 0), (247.1, 133.6, 605.4))
+YUCCA, PEAR = ((-66.1, -73.2, -2.5), (63, 74.8, 166.7)), ((-39.4, -71.4, -2.4), (37.4, 37.1, 78.1))
+REFLECTOR = ((-103.6, -115, 0), (103.6, 103.3, 187.5))
+MACHINE = ((-45.3, -36, 0), (45.3, 36, 184.8))
+MINIATURES = [
+    # The Strip, behind the arch.
+    Miniature(STRIP + 'Lucky38_WL.NIF', (.345, 1.478, SKY), .225, ((-2308, -2306, 738), (2303, 2307, 9772))),
+    Miniature(STRIP + 'NV_TheTops-WL.NIF', (.225, 1.490, SKY), .100, ((-2744, -2725, 688), (1260, 486, 4992))),
+    Miniature(STRIP + 'UltraLuxHotel_WL.NIF', (.465, 1.488, SKY), .105, ((-2453, -4302, 553), (2482, -145, 5085))),
+    Miniature(STRIP + 'Gamorrah01_WL.NIF', (.555, 1.478, SKY), .075, ((-2048, -1554, 494), (1483, 1554, 3565))),
+    Miniature(STRIP + 'Lucky38Sign.NIF', (.405, 1.462, SKY), .075, ((-829, -60, 0), (829, 60, 3307))),
+    Miniature(STRIP + 'NV_TheTops-Sign.NIF', (.270, 1.462, SKY), .060, ((-507, -117, 0), (507, 117, 2261))),
+    Miniature(STRIP + 'NV_Vault21_Sign.NIF', (.505, 1.455, SKY), .062, ((-375, -95, 0), (379, 95, 2052))),
+    Miniature('clutter\\SignNV\\BSSign.NIF', (.150, 1.462, SKY), .090, ((-235, -42, 0), (204, 40, 1172))),
+    Miniature(STRIP + 'NewVegasSign.nif', (.090, .945, ROOF), .055, ((-97.3, -47.3, 0), (325.7, 77.8, 649)), 10),
+    # Novac on the left island: Dinky over his hole, the motel's sign, the water tower.
+    Miniature('clutter\\dinoToy.nif', (.1165, .905, ROOF), .105, TOY, 180, 'Dinky'),
+    Miniature('architecture\\NoVac\\NoVac_Sign.nif', (.168, .900, ROOF), .052, ((-99, -225, -228), (99, 225, 186)), 90),
+    Miniature('Architecture\\Wasteland\\WaterTower01.NIF', (.178, 1.050, ROOF), .085, ((-597, -618, -1010), (597, 618, 1010))),
+    Miniature('landscape\\trees\\YuccaANV.NIF', (.170, .935, ROOF), .030, YUCCA),
+    Miniature('trees\\prickly_pear_cactus\\NV_pricklypearcactus01.NIF', (.078, .905, ROOF), .020, PEAR),
+    # The vault's door under its mountain, and the Securitrons of the House on top.
+    Miniature('dungeons\\vaultruined\\doors\\vgeardoorr03b.NIF', (.3575, 1.006, .064), .126, ((-150.2, -29.6, -121.3), (156.6, 34.4, 180.9)), 0, 'VaultDoor', True),
+    Miniature('creatures\\Securitron\\Securitron_STATIC.nif', (.366, 1.055, .124), .036, ((-362, -53, -61), (72, 322, 186)), 180),
+    # REPCON and HELIOS One on the right island.
+    Miniature('architecture\\Repcon\\RepRoctoy.nif', (.5775, .900, ROOF), .120, ((-4.6, -4.6, 0), (4.6, 4.6, 31.3)), 0, 'Rocket'),
+    Miniature(HELIOS + 'proxy_SolarTower.NIF', (.577, 1.020, ROOF), .150, ((-1244, -1240, -32), (1806, 1613, 7310))),
+    *(Miniature(HELIOS + 'HeliosOne_SolarReflector.NIF', (.577 + .036 * cos(radians(a)), 1.008 + .036 * sin(radians(a)), ROOF), .020, REFLECTOR, a - 90, f'Mirror{k + 1}')
+      for k, a in enumerate((175, 215, 255, 295, 335))),
+    Miniature('architecture\\Goodsprings\\NV_ProspectorSaloon.nif', (.126, 1.004, ROOF), .029, ((-738.5, -608, -16.6), (1202, 586, 622)), 0),
+    Miniature('clutter\\farm\\windmill_NV.nif', (.524, .955, ROOF), .120, WINDMILL, 0),
+    # Cars, and the machines along the wall.
+    Miniature('architecture\\Primm\\ElDiabloCar.NIF', (.655, 1.485, SKY), .020, ((-20.7, -321.5, -13.1), (117.2, 213.6, 89.7)), 70),
+    Miniature('Vehicles\\Car03.NIF', (.112, 1.032, ROOF), .013, ((-277, -102, -59), (277, 106, 48)), 4),
+    Miniature('Clutter\\QuestItems\\NukaVendingMachineClean01.NIF', (.0, .575, .052), .055, MACHINE, 90),
+    Miniature('Clutter\\QuestItems\\NukaVendingMachineClean01.NIF', (.0, .690, .052), .055, MACHINE, 90),
+    # A bottle cap on each bumper.
+    *(Miniature('Clutter\\Junk\\NukaColaCap.NIF', (*at, .056), .0205, ((-2.2, -2.2, -1.0), (2.2, 2.2, .3))) for at in BUMPERS),
+    # Hoover Dam's towers beside the drain.
+    *(Miniature('architecture\\HooverDam\\NV_HooverDam_Tower.NIF', (x, .100, .012), .075, ((-336, -325, -1225), (336, 325, 1225))) for x in (.055, .635)),
+]
+
 # ------------------------------------------------------------------ the header for the physics
 
 

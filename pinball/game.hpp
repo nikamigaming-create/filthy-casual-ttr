@@ -76,6 +76,18 @@ public:
         speak();
     }
 
+    // For the little people who act out what is played.
+    Mode playing() const { return mode; }
+    Mode nextUp() const { return Mode(nextMode); }
+    int hitsInMode() const { return modeHits; }
+    bool lastStand() const { return final; }
+    int partsHeld() const {
+        int held = 0;
+        for (int k = 0; k < Shots; ++k) held += finalShots >> k & 1;
+        return held;
+    }
+    void bowledOver() { award(3000), bonus += 300; }      // a ball ran down one of the attackers
+
     double modeLeft() const { return mode == Mode::None ? 0 : std::max(0.0, modeUntil - now); }
     bool multiball() const { return launched || final; }
 
@@ -706,8 +718,7 @@ private:
         ++tally.jackpots;
         award(jackpot);
         play(Sound::Jackpot);
-        int held = 0;
-        for (int k = 0; k < Shots; ++k) held += finalShots >> k & 1;
+        const int held = partsHeld();
         if (held < Shots) {
             say(std::to_string(held) + " OF 7 HELD", 1.6, Picture::Dam);
             return;
