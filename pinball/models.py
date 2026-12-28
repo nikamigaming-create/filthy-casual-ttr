@@ -825,8 +825,10 @@ def write(name, parts, solid):
 
 
 def body():
-    """What stops people: the cabinet, its legs' room and the head."""
-    blocks = [box(PAINT, (-OUT, FRONT, 0), (OUT, BACK, FIELD_HIGH - .02)), box(PAINT, (-OUT, HEAD_FRONT, .4), (OUT, HEAD_BACK, HEAD_HIGH))]
+    """What stops people: the cabinet up to its glass, its legs' room and the head. The game offers to play where a look meets this."""
+    cabinet_ = box(PAINT, (-OUT, FRONT, 0), (OUT, BACK, RAIL_FRONT))
+    cabinet_.v[(cabinet_.v[:, 1] == BACK) & (cabinet_.v[:, 2] == RAIL_FRONT), 2] = RAIL_BACK
+    blocks = [cabinet_, box(PAINT, (-OUT, HEAD_FRONT, .4), (OUT, HEAD_BACK, HEAD_HIGH))]
     whole = merged(blocks)[0]
     return whole.v * U, whole.t
 

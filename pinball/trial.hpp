@@ -1,5 +1,5 @@
 // What a test may ask of the table, through the game's surroundings (environment variables). A player never sets them.
-//   FC_PINBALL_SELF=1              the table plays by itself
+//   FC_PINBALL_SELF=1              the table plays by itself, from the moment this is set until the player leaves
 //   FC_PINBALL_KEYS=<number>       these buttons are down, one bit each, in the order of Button
 //   FC_PINBALL_FILM=<seconds> <pull>  shows this moment of the recorded game, with the plunger drawn that far
 //   FC_PINBALL_HEARD=<file>        writes down every sound with its time, for the sound of a film

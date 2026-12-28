@@ -234,7 +234,7 @@ int bits(float value) {
 }
 
 void sit(Form* table) {
-    selfPlayer = pinball::trial::self();
+    selfPlayer.reset();
     const auto place = playersPlace(table);
     if (worn) {
         number(calls.sitWorn, bits(place.x), bits(place.y), bits(place.z));
@@ -430,6 +430,7 @@ void frame() {
     const auto was = game->phase;
     pinball::Controls hands;
     if (playing) hands = worn ? readWorn(passed) : readHands(passed, now);
+    if (playing && !selfPlayer) selfPlayer = pinball::trial::self();
     if (playing && selfPlayer) hands = selfPlayer->play(*game, now);
     game->tick(hands, passed);
     if (was != Phase::Playing && game->phase == Phase::Playing && game->ballNumber == 1) payForGame();
