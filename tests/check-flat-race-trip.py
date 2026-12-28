@@ -4,8 +4,8 @@
 
 The game starts three times in a folder of its own: flat, where the race is chosen and saved; with the VR mod in the headset
 simulator, where that save is loaded and saved again; and flat once more. Each time the player's race, size, health, perks
-and kit are written down, and the three accounts have to agree. Uses the races and the core plugin as built here. Run it
-through the lane of the PC turn.
+and kit are written down, and the three accounts have to agree. Uses the races, the core plugin and the other
+headset plugins as built here (the last by check-headset-parts-flat.py). Run it through the lane of the PC turn.
 """
 import argparse
 import shutil
@@ -18,6 +18,7 @@ from flat_steps import BOX, JOURNEY, MENU, RACE_KEY, Script, change_race, form, 
 RACES, PLUGIN = flat.ROOT/'build/races', 'FCPlayableRaces.esp'
 KIT, VR = 'FC Headset Test 1.3', 'TTWVR 1.3.1'
 CORE = flat.ROOT/'build/easy-pete-core/SeatedControls.dll'
+PARTS = flat.ROOT/'build/headset-parts'              # a kit with older plugins would refuse the flat game and stop its start
 SALOON = 'GSProspectorSaloonInterior'
 SAVES = ('FCTripFlat', 'FCTripHeadset')
 STARTER = '000A00'
@@ -82,7 +83,9 @@ def main():
     try:
         (core/'NVSE/Plugins').mkdir(parents=True)
         shutil.copyfile(CORE, core/'NVSE/Plugins'/CORE.name)
-        profile = flat.organizer('ttw', {'Core': core, 'Races': RACES, KIT: flat.REAL/'mods'/KIT, VR: flat.REAL/'mods'/VR, 'Picture': steps.camera()}, [PLUGIN], {}, {}, wishes=steps.AWAY)
+        mods = {'Core': core, 'Races': RACES, 'Headset Parts': PARTS, KIT: flat.REAL/'mods'/KIT, VR: flat.REAL/'mods'/VR,
+                'Picture': steps.camera()}
+        profile = flat.organizer('ttw', mods, [PLUGIN], {}, {}, wishes=steps.AWAY)
         (flat.HOME/'simulator').mkdir()
         (flat.HOME/'shots').mkdir()
         for title, vr, (scripts, starts), environment in games:

@@ -18,8 +18,8 @@ Each is a mod of its own and works without the VR mod. In the headset the bottle
 * **Seen flat** with `tests/check-flat-saloon.py`, on Tale of Two Wastelands and on plain New Vegas: whiskey, scotch,
   Nuka-Cola and Sunset Sarsaparilla each leave their empty bottle; a bottle picked up with the grab key, lifted and let go
   breaks on the floor; the workbench lists the saloon recipes; Easy Pete is the robot and talks. No faults in either.
-* **Not seen yet: the broken glass on the floor.** The game accepts the mark, the puff and the sound, says the plugin's log.
-  The first pictures of the spot came late and show bare boards. Nobody has listened to the sound.
+* **The broken glass** lies where the bottle hit, under a puff of dust, seen on Tale of Two Wastelands. It is small and dark in
+  the saloon's light, and fades after ten seconds. The log says that the sound was played. Nobody has listened to it.
 * **Shared rules.** `empty_drinks.inl` and `fragile_bottles.inl` were cut out of `plugin.cpp` unchanged, and the headset core
   uses the same files. It builds. The headset checks have not run since.
 
@@ -49,6 +49,7 @@ what a body can do: a super mutant's height and starter armor, a robot's repair.
 * **The rules, flat, seen on both games.** `tests/check-flat-race-rules.py` has no faults on Tale of Two Wastelands and on
   plain New Vegas: the mutant stands 1.2 times as tall and back, takes the starter armor, keeps the race when the menu comes
   again, and a power cell repairs a robot by 12. The MCM page was used on Tale of Two Wastelands only.
+* **The opening, seen on both games** with `--opening`: a super mutant chosen at the Gene Projector and at the Reflectron.
 * **Rough edges.** A chair in first person shows the back of the player's own head. The third person camera is very close
   to a mutant indoors. Only the game's own window was watched, by scripts: nobody has played it.
 * **Not seen yet.** A race that goes to the headset simulator and back, and the headset race suites after this change.
