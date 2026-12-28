@@ -2,12 +2,13 @@
 // Defenders stand on the covers of the slings, attackers come down the playfield, and the ball runs them over.
 // It knows the game and its table, not New Vegas; people.hpp dresses whoever is told of here.
 #pragma once
-#include "effects.hpp"
-#include "figure.hpp"
-#include "forms.hpp"
+#include "../effects.hpp"
+#include "../figure.hpp"
+#include "../forms.hpp"
+#include "../model_data.hpp"
 #include "game.hpp"
 
-namespace pinball {
+namespace pinball::funhouse {
 using forms::Voice;
 
 enum class Role { Sunny, Settler, Ganger1, Ganger2, Dynamiter, Courier, Securitron, Benny, Chairman, Trooper, Raider1, Raider2, PrimmSlim, Convict, Boone, Ranger, Legionary1, Legionary2, Lanius, Count };
@@ -139,8 +140,8 @@ private:
     void follow(Game& game) {
         const int wanted = game.lastStand() ? ModeCount : game.playing() == Mode::None ? -1 : int(game.playing());
         if (wanted != stage) {
-            if (stage >= 0) finish(stage == ModeCount ? game.tally.finalWins > wins : game.tally.modesDone > won);
-            won = game.tally.modesDone, wins = game.tally.finalWins, hits = 0;
+            if (stage >= 0) finish(stage == ModeCount ? game.feats.finalWins > wins : game.feats.modesDone > won);
+            won = game.feats.modesDone, wins = game.feats.finalWins, hits = 0;
             stage = wanted;
             if (stage >= 0) open(stage);
         }

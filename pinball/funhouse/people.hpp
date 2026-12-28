@@ -2,12 +2,12 @@
 // The game reads all of it from the player's own files; a person is a few of its models hung together, very small.
 #pragma once
 #include "story.hpp"
-#include "table_view.hpp"
+#include "view.hpp"
 #include <string>
 #include <unordered_map>
 #include <vector>
 
-namespace pinball {
+namespace pinball::funhouse {
 
 struct Clothes {
     const char *suit, *head, *hat, *gun;
@@ -193,7 +193,7 @@ public:
         return true;
     }
     void leave() {
-        for (auto& person : people) person = {};
+        for (auto& person : people) person.undress(), person = {};
         wardrobe.clear();
         nextToRead = 0;
     }

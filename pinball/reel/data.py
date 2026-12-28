@@ -17,9 +17,10 @@ import numpy as np
 HERE = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(HERE), str(HERE.parent)]
 import game_models
-import layout as L
-import models as M
-import pictures
+import machine as M
+import paint
+from funhouse import layout as L
+from funhouse.models import TABLE as FUNHOUSE
 from equipment_assets import N, read_nif
 from wastes.plugin_records import body, fields, records
 
@@ -150,8 +151,8 @@ def saloon():
 
 
 def people():
-    """The wardrobe of people.hpp: suit, head, hands, hat and gun for every part in the stories."""
-    text = (HERE / 'people.hpp').read_text(encoding='utf-8')
+    """The wardrobe of funhouse/people.hpp: suit, head, hands, hat and gun for every part in the stories."""
+    text = (HERE / 'funhouse/people.hpp').read_text(encoding='utf-8')
     words = {a: b.replace('\\\\', '\\') for a, b in re.findall(r'\*(\w+) = "([^"]+)"', text)}
     everybody = []
     for row in re.findall(r'^        \{(".*)\},\s*// (\w+)', text, re.M):
@@ -166,12 +167,12 @@ def people():
 
 def main():
     (OUT / 'textures').mkdir(parents=True, exist_ok=True)
-    for name, (picture, clear) in pictures.everything().items():
+    for name, (picture, clear) in {**paint.shared(), **FUNHOUSE.pictures.everything()}.items():
         picture.save(OUT / 'textures' / f'own_{name}.png')
     miniatures = [dict(model=model(m.model), at=m.place, turn=radians(m.turn), scale=m.scale / L.UNITS, mover=m.mover) for m in L.MINIATURES]
     things, lights = saloon()
-    scene = dict(table=[own(p) for p in M.table()], miniatures=miniatures, saloon=things, lights=lights, people=people(), models=read,
-                 letters=pictures.LETTERS, slope=radians(L.SLOPE), size=(L.WIDTH, L.LENGTH), field=(-L.WIDTH / 2, 0, M.FIELD_HIGH), head=(M.HEAD_FRONT, M.HEAD_LOW, M.HEAD_HIGH, M.OUT),
+    scene = dict(table=[own(p) for p in M.parts(FUNHOUSE)], miniatures=miniatures, saloon=things, lights=lights, people=people(), models=read,
+                 letters=paint.LETTERS, slope=radians(L.SLOPE), size=(L.WIDTH, L.LENGTH), field=(-L.WIDTH / 2, 0, M.FIELD_HIGH), head=(M.HEAD_FRONT, M.HEAD_LOW, M.HEAD_HIGH, M.OUT),
                  shooter=L.SHOOTER, pivots=(L.FLIPPER_PIVOT, L.mirror(L.FLIPPER_PIVOT)))
     (OUT / 'scene.pkl').write_bytes(pickle.dumps(scene))
     print(len(things), 'things in the saloon,', len(lights), 'lights,', len(scene['people']), 'people,', sum(1 for r in read.values() if not r), 'models not found:', [k for k, r in read.items() if not r][:8])

@@ -1,15 +1,16 @@
 // Plays a game by itself and writes down what is seen of it, for a film made outside New Vegas.
 //   play.exe list <seed> <seconds>                      when each thing happens
 //   play.exe film <seed> <from> <to> <file>             everything that moves, as rows of numbers; reel_data.py names the columns
-#include "../take.hpp"
-#include "../talk.hpp"
+#include "../funhouse/take.hpp"
+#include "../funhouse/talk.hpp"
 #include <cstdlib>
 #include <cstring>
-using namespace pinball;
+
+namespace pinball::funhouse {
 
 constexpr int MostPuffs = 40;
-constexpr const char* SoundNames[] = {"Coin", "Start", "Plunge", "FlipperUp", "FlipperDown", "Bumper", "Sling", "Target", "TargetsReset", "Lane", "Mill", "Rail", "Chain", "OverTheTop", "CoasterEnd", "DinkyBite", "DinkyPrize",
-                                      "VaultOpen", "VaultLock", "VaultClang", "Countdown", "Launch", "Jackpot", "SuperJackpot", "ModeStart", "ModeDone", "Combo", "Kickback", "BallSaved", "Drain", "Warning", "Tilt", "Bonus", "ExtraBall", "GameOver", "Record", "Nudge"};
+constexpr const char* SoundNames[] = {"Coin", "Start", "Plunge", "FlipperUp", "FlipperDown", "Bumper", "Sling", "Target", "TargetsReset", "Lane", "Spinner", "Rail", "Chain", "OverTheTop", "CoasterEnd", "DinkyBite", "DinkyPrize",
+                                      "VaultOpen", "VaultLock", "VaultClang", "Countdown", "Launch", "Jackpot", "SuperJackpot", "ModeStart", "ModeDone", "Combo", "Kickback", "BallSaved", "Drain", "Warning", "Tilt", "Bonus", "ExtraBall", "GameOver", "Record", "Nudge", "Horn", "Engine", "Fuel", "Brakes"};
 
 class Row {
     std::vector<float> numbers;
@@ -22,7 +23,7 @@ public:
     void take(const Game& game, const Story& story, float now) {
         numbers.clear();
         const Table& table = game.table;
-        add({now, float(game.score), table.left.lift, table.right.lift, game.doorOpen, game.rocketAt, game.dinkyBites, game.millTurn, float(int(game.picture)), float(int(game.phase)), story.effects.blast, story.effects.quake});
+        add({now, float(game.score), table.left.lift, table.right.lift, game.doorOpen, game.rocketAt, game.dinkyBites, game.spinnerTurn, float(int(game.picture)), float(int(game.phase)), story.effects.blast, story.effects.quake});
         for (const Part part : {Part::Securitron1, Part::Securitron2, Part::Securitron3, Part::LoopGate}) add({table.there[std::size_t(part)] ? 1.f : 0.f});
         for (int k = 0; k < 16; ++k) add({k < int(game.line.size()) ? float(static_cast<unsigned char>(game.line[std::size_t(k)])) : 32.f});
         for (const float glow : game.bumperGlow) add({glow});
@@ -30,7 +31,7 @@ public:
         for (const float lamp : game.lamps) add({lamp});
         for (const Ball& ball : table.balls) {
             const auto at = table.place(ball);
-            const bool seen = ball.where != Where::Gone && !(ball.where == Where::Held && ball.holder != Zone::Vault);
+            const bool seen = ball.where != Where::Gone && !(ball.where == Where::Held && ball.holder != int(Zone::Vault));
             add({float(int(ball.where)), seen ? 1.f : 0.f, at.x, at.y, at.z + data::BallRadius});
         }
         int puffs = 0;
@@ -51,7 +52,7 @@ public:
     std::size_t size() const { return numbers.size(); }
 };
 
-int main(int count, char** words) {
+int record(int count, char** words) {
     if (count < 4) return 1;
     const bool list = !strcmp(words[1], "list");
     const double from = list ? 0 : atof(words[3]), to = atof(words[list ? 3 : 4]);
@@ -84,3 +85,6 @@ int main(int count, char** words) {
     if (file) fclose(file), printf("columns %zu\n", row.size());
     return 0;
 }
+}
+
+int main(int count, char** words) { return pinball::funhouse::record(count, words); }

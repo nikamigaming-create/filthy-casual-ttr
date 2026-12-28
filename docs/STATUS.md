@@ -20,16 +20,19 @@ what a body can do: a super mutant's height and starter armor, a robot's repair.
 * **Not seen yet.** A race that goes to the headset simulator and back, and the headset race suites after this change.
 * The models are made on this PC from the game's own files, so the races are in no package.
 
-## December 28 | Astr0's Funhouse, a pinball table (`pinball/`)
+## December 28 | Astr0's Funhouse, pinball tables (`pinball/`)
 
 Playable, not released. A table in the Prospector Saloon in Goodsprings, flat and in VR, as a mod of its own
 (`FCPinball.esp`, packed as `pinball/build/Astr0sFunhouse.zip`).
 
 * **Seen by test scripts:** New Vegas alone, flat; Tale of Two Wastelands, flat, before the last changes; the simulated
   headset with New Vegas, with and without ray tracing. The ball, flippers, coaster, score and leaving the table work.
+* **A second table, Night Haul,** is in the same plugin and plays in New Vegas alone, flat. No room holds it yet: the
+  vault below the Long Haul's stop will. `pinball/MACHINES.md` has the eight machines planned, how to place one, and the
+  size of the room.
 * **Outside tests:** all pass (`pinball/build-test.cmd`).
 * **Not checked:** a real headset, a person at the controls, how it sounds in the game, the headset version with Tale of
-  Two Wastelands. `pinball/README.md` has the full list.
+  Two Wastelands, and Night Haul in a headset or with Tale of Two Wastelands. `pinball/README.md` has the full list.
 
 ## December 27 | Both old worlds in the flat game, and The Long Haul
 

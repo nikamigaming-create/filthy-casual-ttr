@@ -1,5 +1,5 @@
 ASTR0'S FUNHOUSE
-A pinball table for Fallout: New Vegas, by Filthy Casuals
+Pinball for Fallout: New Vegas, by Filthy Casuals
 
 The table stands in the Prospector Saloon in Goodsprings. Walk up to it and press E.
 
@@ -36,5 +36,5 @@ Pause the game, open Mod Configuration, choose Astr0's Funhouse: five balls inst
 
 
 OTHER MODS
-It adds one table and its lamps to the Prospector Saloon, and changes nothing else there. If another mod puts something in the
+It adds one table with a lamp over it to the Prospector Saloon, and changes nothing else there. If another mod puts something in the
 same corner, the two will stand in each other.

@@ -87,6 +87,22 @@ def rocket(seconds):
     return push * (hiss(seconds, 99, .9, 40, 900, 5) + tone(48, seconds, 99, .4))
 
 
+def horn(seconds):
+    """The air horn of a truck: three pipes that do not quite agree."""
+    t = np.arange(int(RATE * seconds)) / RATE
+    pipes = sum(np.tanh(2.5 * np.sin(2 * np.pi * note * t + .3 * np.sin(2 * np.pi * 5 * t))) for note in (155.6, 185.0, 233.1))
+    return .3 * pipes * np.minimum(1, t / .04) * np.minimum(1, (seconds - t) / .15)
+
+
+def engine(seconds):
+    """A big diesel that pulls away."""
+    t = np.arange(int(RATE * seconds)) / RATE
+    beat = 2 * np.pi * (24 * t + 9 * t * t)
+    fires = np.tanh(4 * np.sin(beat)) * .5 + .4 * np.sin(beat / 2) + .25 * np.sin(beat * 3)
+    shape = np.minimum(1, t / .15) * np.minimum(1, (seconds - t) / .8)
+    return shape * (.7 * fires + hiss(seconds, 99, .35, 60, 700, 50) * (1 + .6 * np.sin(beat)))
+
+
 C, D, E, F, G, A, B = 523.25, 587.33, 659.26, 698.46, 783.99, 880.0, 987.77
 SOUNDS = [
     ('Coin', lambda: mix((0, tone(2100, .4, .07, .5, BELL)), (.07, tone(2650, .5, .09, .5, BELL)), (.2, thunk(140, .6)))),
@@ -99,7 +115,7 @@ SOUNDS = [
     ('Target', lambda: mix((0, thunk(320, .6, 25)), (.01, tone(E * 2, .6, .14, .4, CHIME)))),
     ('TargetsReset', lambda: mix((0, thunk(90, .9, 26)), (.05, thunk(120, .7, 27)))),
     ('Lane', lambda: chimes(G, ring=.25)),
-    ('Mill', lambda: ratchet(9, .055, 1300)),
+    ('Spinner', lambda: ratchet(9, .055, 1300)),
     ('Rail', lambda: mix((0, hiss(.7, .3, .35, 500, 3000, 28)), (0, tone(240, .7, .25, .3, BELL)))),
     ('Chain', lambda: ratchet(14, .06, 520)),
     ('OverTheTop', lambda: fanfare(G / 2, C, E, G, step=.09, last=.45)),
@@ -126,6 +142,10 @@ SOUNDS = [
     ('GameOver', lambda: fanfare(G / 2, F / 2, E / 2, D / 2, C / 2, step=.20, last=.9)),
     ('Record', lambda: fanfare(C, C, C, E, G, 0, E, G, C * 2, step=.12, last=1.2)),
     ('Nudge', lambda: mix((0, tone(60, .3, .07, .9)), (0, hiss(.2, .03, .4, 80, 1200, 36)))),
+    ('Horn', lambda: mix((0, horn(1.1)), (1.25, horn(1.6)))),
+    ('Engine', lambda: engine(2.6)),
+    ('Fuel', lambda: mix(*((.16 * k, tone(1500 + 60 * k, .3, .05, .5, BELL)) for k in range(7)), (0, hiss(1.3, .8, .25, 300, 1800, 48)))),
+    ('Brakes', lambda: mix((0, hiss(1.2, .35, .9, 900, 7000, 49)), (.05, tone(1150, .5, .20, .20, bend=-.25)))),
     # Not told by the game's rules: the view plays these itself.
     ('Roll1', lambda: hiss(.34, 9, .30, 140, 900, 41) * np.hanning(int(RATE * .34))),
     ('Roll2', lambda: hiss(.34, 9, .55, 160, 1500, 42) * np.hanning(int(RATE * .34))),

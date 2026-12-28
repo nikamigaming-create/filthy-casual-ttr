@@ -1,4 +1,4 @@
-"""What the table says: New Vegas's own voices, played from the player's own game. Only the names of the files are here.
+"""What the machines say: New Vegas's own voices, played from the player's own game. Only the names of the files are here.
 
 Name, voice, the file's own beginning, number of the line, number of the answer. The remarks tell what each is for.
 """
@@ -49,6 +49,15 @@ VOICES = [
     ('NiceShot', 'femaleadult01default', 'vcg02_vcg02sunnyshotreacti', 0x10a1ea, 1),
     ('Nuka', 'maleadult01defaultb', 'vdialoguen_attack', 0x1751eb, 1),
     ('Combo', 'robotvictor', 'vdialoguel_vdialoguesecuri', 0x1650f6, 1),
+    ('Haul1', 'femaleuniquecass', 'vnpcfollow_followerstactic', 0x15ca58, 1),
+    ('Haul2', 'femaleuniquecass', 'vnpcfollow_followerstactic', 0x15ca56, 1),
+    ('Haul3', 'femaleuniqueveronica', 'vdialoguev_vdialogueveroni', 0x147789, 2),
+    ('OffTheRoad', 'femaleuniquecass', 'vdialoguec_vcasslocationge', 0x15fa64, 1),
+    ('Convoy', 'femaleuniquecass', 'vdialoguec_vcasslocationge', 0x15fa69, 1),
+    ('Delivered', 'maleuniquemrnewvegas', 'radionewve_rnvnewsstory2', 0x14dfba, 1),
+    ('SpecialDelivery', 'creaturesmartsm', 'vdialogues_fireexplosive', 0x15ccf9, 1),
+    ('Dangerous', 'maleadult01defaultb', 'vtechatticup_greeting', 0x15734a, 1),
+    ('MojaveProblems', 'maleuniquemrnewvegas', 'radionewvegas_rnvnewspost', 0x14f162, 1),
 ]
 
 

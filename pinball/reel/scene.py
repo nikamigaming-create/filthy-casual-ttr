@@ -357,7 +357,7 @@ class Machine:
         self.launch(s, frame)
         for k in range(5):
             self.mini(f'Mirror{k + 1}', around_z=.35 * sin(s.now * .7 + k), frame=frame)
-        node = self.nodes['Mill']
+        node = self.nodes['Spinner']
         self.move(node, placed(node.matrix_local.translation, 0, s.mill), frame)
         for k, light in enumerate(s.lamps):
             self.level(f'Lamp{k:02d}', float(light) * lights)

@@ -49,18 +49,15 @@ public:
     }
 
 private:
-    // Where on each flipper to hit a ball that rolls down from a catch, as "shots" prints it, and the lamp that asks for it.
-    struct Shot { float at; Lamp lamp; };
-
+    // Where on the flipper to hit a ball that rolls down from a catch: the table says which shot its lamps ask for.
     float aim(const Game& game, int side) {
-        static const Shot left[] = {{.21f, Lamp::Coaster}, {.45f, Lamp::Vault}, {.53f, Lamp::Vault}, {.60f, Lamp::Vault}, {.75f, Lamp::Mill}, {.92f, Lamp::Repcon}, {1.04f, Lamp::RightLoop}};
-        static const Shot right[] = {{.43f, Lamp::Vault}, {.50f, Lamp::Vault}, {.57f, Lamp::Vault}, {.72f, Lamp::Coaster}, {.75f, Lamp::Coaster}, {.92f, Lamp::Dinky}, {1.04f, Lamp::LeftLoop}};
-        const Shot* shots = side ? right : left;
+        const auto aims = game.aims(side);
+        const auto any = [&]() -> const Aim& { return aims[int(chance() % unsigned(aims.count))]; };
         for (int tries = 0; tries < 6; ++tries) {
-            const Shot& shot = shots[chance() % 7];
-            if (game.lamps[int(shot.lamp)] > .3f || even(0, 1) < .3f) return shot.at;
+            const Aim& wanted = any();
+            if (game.lamps[std::size_t(wanted.lamp)] > .3f || even(0, 1) < .3f) return wanted.at;
         }
-        return shots[chance() % 7].at;
+        return any().at;
     }
 
     static const Ball* nearest(const Game& game, const Flipper& flipper) {

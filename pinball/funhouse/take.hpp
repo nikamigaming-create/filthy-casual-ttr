@@ -1,9 +1,9 @@
 // One game that the table plays by itself, always in the same way, so that a film can show any moment of it.
 #pragma once
-#include "self_player.hpp"
+#include "../self_player.hpp"
 #include "story.hpp"
 
-namespace pinball {
+namespace pinball::funhouse {
 
 struct Take {
     static constexpr int Rate = 240;             // steps a second

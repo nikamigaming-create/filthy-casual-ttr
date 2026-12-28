@@ -1,6 +1,7 @@
-// What is heard at the table: its own coils and chimes, and New Vegas's own voices, one at a time.
+// What is heard at a machine: its own coils and chimes, and New Vegas's own voices, one at a time.
 #pragma once
 #include "../flat_script.hpp"
+#include "../workshop-native-adapter.hpp"
 #include "forms.hpp"
 #include "talk.hpp"
 #include "trial.hpp"
@@ -12,6 +13,8 @@ class Speaker {
     enum Extra { Roll1 = int(Sound::Count), Roll2, Wire, Shot, Laser, Knock, Boom, SoundCount };
     std::array<Form*, SoundCount> sounds{};
     std::array<Form*, VoiceCount> voices{};
+    // The game's own explosions, by their numbers in FalloutNV.esm.
+    static constexpr unsigned MiniNuke = 0x01BD5F, BigNuke = 0x0224EB;
     Script *playAt = nullptr, *hush = nullptr;
     int lastVoice = -1;
     double rollAt = 0, wireAt = 0;
@@ -27,6 +30,10 @@ class Speaker {
         if (voices[std::size_t(line)]) flat::number(playAt, table, voices[std::size_t(line)]);
     }
 
+    void explode(Form* table, unsigned number) {
+        if (Form* const what = workshop_native::lookup(number)) flat::number(playAt, table, what);
+    }
+
     void hearBalls(Form* table, const Game& game, double now) {
         float fastest = 0;
         bool wire = false;
@@ -39,8 +46,6 @@ class Speaker {
     }
 
 public:
-    Talk talk;
-
     void prepare() {
         playAt = flat::compile("sound", "ref where\nref what\nbegin function {where,what}\nwhere.PlaySound3D what\nend");
         hush = flat::compile("hush", "ref where\nref what\nbegin function {where,what}\nwhere.StopSound what\nend");
@@ -53,11 +58,10 @@ public:
     void shot(Form* table, bool laser) { sound(table, laser ? Laser : Shot); }
 
     void boom(Form* table) { sound(table, Boom); }
-    void explode(Form* table, Form* what) {
-        if (what) flat::number(playAt, table, what);
-    }
+    void miniNuke(Form* table) { explode(table, MiniNuke); }
+    void bigNuke(Form* table) { explode(table, BigNuke); }
 
-    void play(Form* table, Game& game, bool voicesOn, double now) {
+    void play(Form* table, Game& game, Talk& talk, bool voicesOn, double now) {
         talk.on = voicesOn;
         for (const Sound heard : game.sounds) sound(table, int(heard));
         talk.listen(game, now);

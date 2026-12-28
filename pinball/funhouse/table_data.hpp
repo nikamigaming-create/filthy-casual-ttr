@@ -1,200 +1,174 @@
-// Made by layout.py. Change the table there.
+// Made by kit.py from funhouse/layout.py. Change the table there.
 #pragma once
+#include "../layout.hpp"
 
-namespace pinball::data {
+namespace pinball::funhouse {
 
-enum class Part { None, Bumper1, Bumper2, Bumper3, Securitron1, Securitron2, Securitron3, NukaN, NukaU, NukaK, NukaA, MirrorLeft, MirrorRight, LeftSling, RightSling, ShooterGate, LoopGate, VaultDoor, Count };
+enum class Part { None, LeftSling, RightSling, ShooterGate, LoopGate, Bumper1, Bumper2, Bumper3, Securitron1, Securitron2, Securitron3, NukaN, NukaU, NukaK, NukaA, MirrorLeft, MirrorRight, VaultDoor, Count };
 
-enum class Zone { TopLane1, TopLane2, TopLane3, LeftOutlane, LeftInlane, RightInlane, RightOutlane, LeftLoop, RightLoop, Kickback, Dinky, Repcon, Vault, Mill, ShooterTop, Count };
+enum class Zone { TopLane1, TopLane2, TopLane3, LeftOutlane, LeftInlane, RightInlane, RightOutlane, LeftLoop, RightLoop, Kickback, ShooterTop, Dinky, Repcon, Vault, Mill, Count };
 
-enum class Lamp { TopLane1, TopLane2, TopLane3, LeftLoop, Dinky, Coaster, Vault, Mill, Repcon, RightLoop, Securitron1, Securitron2, Securitron3, NukaN, NukaU, NukaK, NukaA, MirrorLeft, MirrorRight, Kickback, LeftInlane, RightInlane, RightOutlane, ShootAgain, ModeGoodsprings, ModeStrip, ModeHelios, ModePrimm, ModeNovac, FinalMode, Bonus2, Bonus3, Bonus4, Bonus5, Bonus6, NukaDouble, ExtraBall, Combo, Count };
+enum class Lamp { TopLane1, TopLane2, TopLane3, LeftLoop, RightLoop, Kickback, LeftInlane, RightInlane, RightOutlane, ShootAgain, Bonus2, Bonus3, Bonus4, Bonus5, Bonus6, DoubleScore, ExtraBall, Combo, Dinky, Coaster, Vault, Mill, Repcon, Securitron1, Securitron2, Securitron3, NukaN, NukaU, NukaK, NukaA, MirrorLeft, MirrorRight, ModeGoodsprings, ModeStrip, ModeHelios, ModePrimm, ModeNovac, FinalMode, Count };
 
-enum class Stuff { Steel, Rubber, Wood };
+enum class Picture { None, Title, Tilt, Rocket, Dinky, Coaster, Vault, Dam, Nuka, Count };
 
-struct Point { float x, y; };
-struct Spot { float x, y, z; };
-struct Line { Point a, b; Stuff stuff; Part part; bool oneWay; };
-struct Round { Point at; float radius; Part part; };
-struct Place { Point at; float radius; };
-
-constexpr float Slope = 6.50000f;
-constexpr float Width = 0.75000f;
-constexpr float Length = 1.55000f;
-constexpr float BallRadius = 0.01850f;
-constexpr float Drain = 0.07500f;
-constexpr float ShooterX = 0.71750f;
-constexpr float BallRest = 0.12500f;
-constexpr float LaneWall = 0.69000f;
-constexpr float LeftPivotX = 0.21700f;
-constexpr float PivotY = 0.23500f;
-constexpr float RightPivotX = 0.47300f;
-constexpr float FlipperLength = 0.11100f;
-constexpr float FlipperBase = 0.01650f;
-constexpr float FlipperTip = 0.01050f;
-constexpr float FlipperRest = -35.00000f;
-constexpr float FlipperUp = 25.00000f;
-constexpr float CoasterX = 0.22900f;
-constexpr float CoasterY = 0.84600f;
-constexpr float CoasterHalf = 0.03600f;
-
-constexpr Line Lines[] = {
-    {{0.00500f, 0.00000f}, {0.00500f, 1.17000f}, Stuff::Wood, Part::None, false},  // left wall
-    {{0.68500f, 1.17000f}, {0.68500f, 0.00000f}, Stuff::Wood, Part::None, false},  // right wall
-    {{0.69000f, 0.00000f}, {0.69000f, 1.17000f}, Stuff::Wood, Part::None, false},  // shooter lane inside
-    {{0.74500f, 1.17000f}, {0.74500f, 0.00000f}, Stuff::Wood, Part::None, false},  // shooter lane outside
-    {{0.06800f, 0.47800f}, {0.06800f, 0.36050f}, Stuff::Steel, Part::None, false},  // left guide
-    {{0.06800f, 0.36050f}, {0.19900f, 0.26900f}, Stuff::Steel, Part::None, false},  // left guide
-    {{0.62200f, 0.47800f}, {0.62200f, 0.36050f}, Stuff::Steel, Part::None, false},  // right guide
-    {{0.62200f, 0.36050f}, {0.49100f, 0.26900f}, Stuff::Steel, Part::None, false},  // right guide
-    {{0.13700f, 0.48200f}, {0.13700f, 0.39300f}, Stuff::Rubber, Part::None, false},  // left sling back
-    {{0.13700f, 0.39300f}, {0.20300f, 0.34700f}, Stuff::Rubber, Part::None, false},  // left sling back
-    {{0.55300f, 0.48200f}, {0.55300f, 0.39300f}, Stuff::Rubber, Part::None, false},  // right sling back
-    {{0.55300f, 0.39300f}, {0.48700f, 0.34700f}, Stuff::Rubber, Part::None, false},  // right sling back
-    {{0.20300f, 0.34700f}, {0.13700f, 0.48200f}, Stuff::Rubber, Part::LeftSling, false},  // left sling
-    {{0.55300f, 0.48200f}, {0.48700f, 0.34700f}, Stuff::Rubber, Part::RightSling, false},  // right sling
-    {{0.74500f, 1.17000f}, {0.74386f, 1.19118f}, Stuff::Steel, Part::None, false},  // arch
-    {{0.74386f, 1.19118f}, {0.74044f, 1.21224f}, Stuff::Steel, Part::None, false},  // arch
-    {{0.74044f, 1.21224f}, {0.73478f, 1.23303f}, Stuff::Steel, Part::None, false},  // arch
-    {{0.73478f, 1.23303f}, {0.72689f, 1.25343f}, Stuff::Steel, Part::None, false},  // arch
-    {{0.72689f, 1.25343f}, {0.71684f, 1.27332f}, Stuff::Steel, Part::None, false},  // arch
-    {{0.71684f, 1.27332f}, {0.70467f, 1.29258f}, Stuff::Steel, Part::None, false},  // arch
-    {{0.70467f, 1.29258f}, {0.69048f, 1.31107f}, Stuff::Steel, Part::None, false},  // arch
-    {{0.69048f, 1.31107f}, {0.67434f, 1.32870f}, Stuff::Steel, Part::None, false},  // arch
-    {{0.67434f, 1.32870f}, {0.65635f, 1.34535f}, Stuff::Steel, Part::None, false},  // arch
-    {{0.65635f, 1.34535f}, {0.63663f, 1.36092f}, Stuff::Steel, Part::None, false},  // arch
-    {{0.63663f, 1.36092f}, {0.61530f, 1.37531f}, Stuff::Steel, Part::None, false},  // arch
-    {{0.61530f, 1.37531f}, {0.59248f, 1.38843f}, Stuff::Steel, Part::None, false},  // arch
-    {{0.59248f, 1.38843f}, {0.56832f, 1.40021f}, Stuff::Steel, Part::None, false},  // arch
-    {{0.56832f, 1.40021f}, {0.54298f, 1.41057f}, Stuff::Steel, Part::None, false},  // arch
-    {{0.54298f, 1.41057f}, {0.51659f, 1.41945f}, Stuff::Steel, Part::None, false},  // arch
-    {{0.51659f, 1.41945f}, {0.48934f, 1.42679f}, Stuff::Steel, Part::None, false},  // arch
-    {{0.48934f, 1.42679f}, {0.46137f, 1.43254f}, Stuff::Steel, Part::None, false},  // arch
-    {{0.46137f, 1.43254f}, {0.43288f, 1.43668f}, Stuff::Steel, Part::None, false},  // arch
-    {{0.43288f, 1.43668f}, {0.40403f, 1.43917f}, Stuff::Steel, Part::None, false},  // arch
-    {{0.40403f, 1.43917f}, {0.37500f, 1.44000f}, Stuff::Steel, Part::None, false},  // arch
-    {{0.37500f, 1.44000f}, {0.34597f, 1.43917f}, Stuff::Steel, Part::None, false},  // arch
-    {{0.34597f, 1.43917f}, {0.31712f, 1.43668f}, Stuff::Steel, Part::None, false},  // arch
-    {{0.31712f, 1.43668f}, {0.28863f, 1.43254f}, Stuff::Steel, Part::None, false},  // arch
-    {{0.28863f, 1.43254f}, {0.26066f, 1.42679f}, Stuff::Steel, Part::None, false},  // arch
-    {{0.26066f, 1.42679f}, {0.23341f, 1.41945f}, Stuff::Steel, Part::None, false},  // arch
-    {{0.23341f, 1.41945f}, {0.20702f, 1.41057f}, Stuff::Steel, Part::None, false},  // arch
-    {{0.20702f, 1.41057f}, {0.18168f, 1.40021f}, Stuff::Steel, Part::None, false},  // arch
-    {{0.18168f, 1.40021f}, {0.15752f, 1.38843f}, Stuff::Steel, Part::None, false},  // arch
-    {{0.15752f, 1.38843f}, {0.13470f, 1.37531f}, Stuff::Steel, Part::None, false},  // arch
-    {{0.13470f, 1.37531f}, {0.11337f, 1.36092f}, Stuff::Steel, Part::None, false},  // arch
-    {{0.11337f, 1.36092f}, {0.09365f, 1.34535f}, Stuff::Steel, Part::None, false},  // arch
-    {{0.09365f, 1.34535f}, {0.07566f, 1.32870f}, Stuff::Steel, Part::None, false},  // arch
-    {{0.07566f, 1.32870f}, {0.05952f, 1.31107f}, Stuff::Steel, Part::None, false},  // arch
-    {{0.05952f, 1.31107f}, {0.04533f, 1.29258f}, Stuff::Steel, Part::None, false},  // arch
-    {{0.04533f, 1.29258f}, {0.03316f, 1.27332f}, Stuff::Steel, Part::None, false},  // arch
-    {{0.03316f, 1.27332f}, {0.02311f, 1.25343f}, Stuff::Steel, Part::None, false},  // arch
-    {{0.02311f, 1.25343f}, {0.01522f, 1.23303f}, Stuff::Steel, Part::None, false},  // arch
-    {{0.01522f, 1.23303f}, {0.00956f, 1.21224f}, Stuff::Steel, Part::None, false},  // arch
-    {{0.00956f, 1.21224f}, {0.00614f, 1.19118f}, Stuff::Steel, Part::None, false},  // arch
-    {{0.00614f, 1.19118f}, {0.00500f, 1.17000f}, Stuff::Steel, Part::None, false},  // arch
-    {{0.06800f, 1.21500f}, {0.07600f, 1.26200f}, Stuff::Steel, Part::None, false},  // inner arch left
-    {{0.07600f, 1.26200f}, {0.10000f, 1.30600f}, Stuff::Steel, Part::None, false},  // inner arch left
-    {{0.10000f, 1.30600f}, {0.14000f, 1.34200f}, Stuff::Steel, Part::None, false},  // inner arch left
-    {{0.14000f, 1.34200f}, {0.20500f, 1.37200f}, Stuff::Steel, Part::None, false},  // inner arch left
-    {{0.62200f, 1.21500f}, {0.61400f, 1.26200f}, Stuff::Steel, Part::None, false},  // inner arch right
-    {{0.61400f, 1.26200f}, {0.59000f, 1.30600f}, Stuff::Steel, Part::None, false},  // inner arch right
-    {{0.59000f, 1.30600f}, {0.55000f, 1.34200f}, Stuff::Steel, Part::None, false},  // inner arch right
-    {{0.55000f, 1.34200f}, {0.48500f, 1.37200f}, Stuff::Steel, Part::None, false},  // inner arch right
-    {{0.68800f, 1.18200f}, {0.74100f, 1.26200f}, Stuff::Steel, Part::ShooterGate, true},  // shooter gate
-    {{0.20700f, 1.37400f}, {0.20000f, 1.40800f}, Stuff::Rubber, Part::LoopGate, false},  // loop gate
-    {{0.21000f, 1.30500f}, {0.21000f, 1.37200f}, Stuff::Steel, Part::None, false},  // lane divider 0
-    {{0.30000f, 1.30500f}, {0.30000f, 1.37200f}, Stuff::Steel, Part::None, false},  // lane divider 1
-    {{0.39000f, 1.30500f}, {0.39000f, 1.37200f}, Stuff::Steel, Part::None, false},  // lane divider 2
-    {{0.48000f, 1.30500f}, {0.48000f, 1.37200f}, Stuff::Steel, Part::None, false},  // lane divider 3
-    {{0.68500f, 0.57000f}, {0.66000f, 0.53000f}, Stuff::Rubber, Part::None, false},  // right throw
-    {{0.66000f, 0.53000f}, {0.68500f, 0.50500f}, Stuff::Rubber, Part::None, false},  // right throw
-    {{0.06800f, 0.72500f}, {0.06800f, 1.04500f}, Stuff::Steel, Part::None, false},  // left loop guide
-    {{0.06800f, 1.04500f}, {0.33000f, 1.11800f}, Stuff::Rubber, Part::None, false},  // left island top
-    {{0.33000f, 1.11800f}, {0.45000f, 1.07800f}, Stuff::Rubber, Part::None, false},  // left island top
-    {{0.50700f, 1.07800f}, {0.53200f, 1.09400f}, Stuff::Rubber, Part::None, false},  // right island top
-    {{0.53200f, 1.09400f}, {0.62200f, 1.04500f}, Stuff::Rubber, Part::None, false},  // right island top
-    {{0.62200f, 1.04500f}, {0.62200f, 0.72500f}, Stuff::Steel, Part::None, false},  // right loop guide
-    {{0.06800f, 0.78500f}, {0.08600f, 0.86200f}, Stuff::Steel, Part::None, false},  // dinky left
-    {{0.08600f, 0.86200f}, {0.08600f, 0.91500f}, Stuff::Steel, Part::None, false},  // dinky left
-    {{0.08600f, 0.91500f}, {0.14700f, 0.91500f}, Stuff::Steel, Part::None, false},  // dinky left
-    {{0.14700f, 0.91500f}, {0.14700f, 0.86200f}, Stuff::Steel, Part::None, false},  // dinky left
-    {{0.14700f, 0.86200f}, {0.15300f, 0.84600f}, Stuff::Rubber, Part::None, false},  // dinky right
-    {{0.18600f, 0.84600f}, {0.19400f, 0.90500f}, Stuff::Steel, Part::None, false},  // coaster way in
-    {{0.19400f, 0.90500f}, {0.26400f, 0.90500f}, Stuff::Steel, Part::None, false},  // coaster way in
-    {{0.26400f, 0.90500f}, {0.27200f, 0.83600f}, Stuff::Steel, Part::None, false},  // coaster way in
-    {{0.27200f, 0.83600f}, {0.28100f, 0.92500f}, Stuff::Steel, Part::None, false},  // vault
-    {{0.28100f, 0.92500f}, {0.28100f, 1.06600f}, Stuff::Steel, Part::None, false},  // vault
-    {{0.28100f, 1.06600f}, {0.43400f, 1.06600f}, Stuff::Steel, Part::None, false},  // vault
-    {{0.43400f, 1.06600f}, {0.43400f, 0.92500f}, Stuff::Steel, Part::None, false},  // vault
-    {{0.43400f, 0.92500f}, {0.45000f, 0.87000f}, Stuff::Steel, Part::None, false},  // vault
-    {{0.45000f, 0.87000f}, {0.45000f, 1.07800f}, Stuff::Steel, Part::None, false},  // vault
-    {{0.28100f, 1.01200f}, {0.43400f, 1.01200f}, Stuff::Steel, Part::VaultDoor, false},  // vault door
-    {{0.50700f, 1.07800f}, {0.50700f, 0.86200f}, Stuff::Steel, Part::None, false},  // mill right
-    {{0.54300f, 0.84600f}, {0.54800f, 0.86200f}, Stuff::Steel, Part::None, false},  // repcon left
-    {{0.54800f, 0.86200f}, {0.54800f, 0.91500f}, Stuff::Steel, Part::None, false},  // repcon left
-    {{0.54800f, 0.91500f}, {0.60700f, 0.91500f}, Stuff::Steel, Part::None, false},  // repcon left
-    {{0.60700f, 0.91500f}, {0.60700f, 0.86200f}, Stuff::Steel, Part::None, false},  // repcon left
-    {{0.60700f, 0.86200f}, {0.62200f, 0.78500f}, Stuff::Steel, Part::None, false},  // repcon left
-    {{0.28800f, 0.93000f}, {0.33100f, 0.93000f}, Stuff::Rubber, Part::Securitron1, false},  // securitron 1
-    {{0.33600f, 0.93000f}, {0.37900f, 0.93000f}, Stuff::Rubber, Part::Securitron2, false},  // securitron 2
-    {{0.38400f, 0.93000f}, {0.42700f, 0.93000f}, Stuff::Rubber, Part::Securitron3, false},  // securitron 3
-    {{0.01024f, 0.64204f}, {0.01276f, 0.67796f}, Stuff::Rubber, Part::NukaN, false},  // nuka n
-    {{0.01276f, 0.58704f}, {0.01024f, 0.62296f}, Stuff::Rubber, Part::NukaU, false},  // nuka u
-    {{0.67976f, 0.62296f}, {0.67724f, 0.58704f}, Stuff::Rubber, Part::NukaK, false},  // nuka k
-    {{0.67724f, 0.67796f}, {0.67976f, 0.64204f}, Stuff::Rubber, Part::NukaA, false},  // nuka a
-    {{0.15500f, 0.84200f}, {0.18400f, 0.84200f}, Stuff::Rubber, Part::MirrorLeft, false},  // mirror left
-    {{0.50900f, 0.85000f}, {0.54100f, 0.85000f}, Stuff::Rubber, Part::MirrorRight, false},  // mirror right
+constexpr data::Line Lines[] = {
+    {{0.00500f, 0.00000f}, {0.00500f, 1.17000f}, data::Stuff::Wood, int(Part::None), false},  // left wall
+    {{0.68500f, 1.17000f}, {0.68500f, 0.00000f}, data::Stuff::Wood, int(Part::None), false},  // right wall
+    {{0.69000f, 0.00000f}, {0.69000f, 1.17000f}, data::Stuff::Wood, int(Part::None), false},  // shooter lane inside
+    {{0.74500f, 1.17000f}, {0.74500f, 0.00000f}, data::Stuff::Wood, int(Part::None), false},  // shooter lane outside
+    {{0.06800f, 0.47800f}, {0.06800f, 0.36050f}, data::Stuff::Steel, int(Part::None), false},  // left guide
+    {{0.06800f, 0.36050f}, {0.19900f, 0.26900f}, data::Stuff::Steel, int(Part::None), false},  // left guide
+    {{0.62200f, 0.47800f}, {0.62200f, 0.36050f}, data::Stuff::Steel, int(Part::None), false},  // right guide
+    {{0.62200f, 0.36050f}, {0.49100f, 0.26900f}, data::Stuff::Steel, int(Part::None), false},  // right guide
+    {{0.13700f, 0.48200f}, {0.13700f, 0.39300f}, data::Stuff::Rubber, int(Part::None), false},  // left sling back
+    {{0.13700f, 0.39300f}, {0.20300f, 0.34700f}, data::Stuff::Rubber, int(Part::None), false},  // left sling back
+    {{0.55300f, 0.48200f}, {0.55300f, 0.39300f}, data::Stuff::Rubber, int(Part::None), false},  // right sling back
+    {{0.55300f, 0.39300f}, {0.48700f, 0.34700f}, data::Stuff::Rubber, int(Part::None), false},  // right sling back
+    {{0.20300f, 0.34700f}, {0.13700f, 0.48200f}, data::Stuff::Rubber, int(Part::LeftSling), false},  // left sling
+    {{0.55300f, 0.48200f}, {0.48700f, 0.34700f}, data::Stuff::Rubber, int(Part::RightSling), false},  // right sling
+    {{0.74500f, 1.17000f}, {0.74386f, 1.19118f}, data::Stuff::Steel, int(Part::None), false},  // arch
+    {{0.74386f, 1.19118f}, {0.74044f, 1.21224f}, data::Stuff::Steel, int(Part::None), false},  // arch
+    {{0.74044f, 1.21224f}, {0.73478f, 1.23303f}, data::Stuff::Steel, int(Part::None), false},  // arch
+    {{0.73478f, 1.23303f}, {0.72689f, 1.25343f}, data::Stuff::Steel, int(Part::None), false},  // arch
+    {{0.72689f, 1.25343f}, {0.71684f, 1.27332f}, data::Stuff::Steel, int(Part::None), false},  // arch
+    {{0.71684f, 1.27332f}, {0.70467f, 1.29258f}, data::Stuff::Steel, int(Part::None), false},  // arch
+    {{0.70467f, 1.29258f}, {0.69048f, 1.31107f}, data::Stuff::Steel, int(Part::None), false},  // arch
+    {{0.69048f, 1.31107f}, {0.67434f, 1.32870f}, data::Stuff::Steel, int(Part::None), false},  // arch
+    {{0.67434f, 1.32870f}, {0.65635f, 1.34535f}, data::Stuff::Steel, int(Part::None), false},  // arch
+    {{0.65635f, 1.34535f}, {0.63663f, 1.36092f}, data::Stuff::Steel, int(Part::None), false},  // arch
+    {{0.63663f, 1.36092f}, {0.61530f, 1.37531f}, data::Stuff::Steel, int(Part::None), false},  // arch
+    {{0.61530f, 1.37531f}, {0.59248f, 1.38843f}, data::Stuff::Steel, int(Part::None), false},  // arch
+    {{0.59248f, 1.38843f}, {0.56832f, 1.40021f}, data::Stuff::Steel, int(Part::None), false},  // arch
+    {{0.56832f, 1.40021f}, {0.54298f, 1.41057f}, data::Stuff::Steel, int(Part::None), false},  // arch
+    {{0.54298f, 1.41057f}, {0.51659f, 1.41945f}, data::Stuff::Steel, int(Part::None), false},  // arch
+    {{0.51659f, 1.41945f}, {0.48934f, 1.42679f}, data::Stuff::Steel, int(Part::None), false},  // arch
+    {{0.48934f, 1.42679f}, {0.46137f, 1.43254f}, data::Stuff::Steel, int(Part::None), false},  // arch
+    {{0.46137f, 1.43254f}, {0.43288f, 1.43668f}, data::Stuff::Steel, int(Part::None), false},  // arch
+    {{0.43288f, 1.43668f}, {0.40403f, 1.43917f}, data::Stuff::Steel, int(Part::None), false},  // arch
+    {{0.40403f, 1.43917f}, {0.37500f, 1.44000f}, data::Stuff::Steel, int(Part::None), false},  // arch
+    {{0.37500f, 1.44000f}, {0.34597f, 1.43917f}, data::Stuff::Steel, int(Part::None), false},  // arch
+    {{0.34597f, 1.43917f}, {0.31712f, 1.43668f}, data::Stuff::Steel, int(Part::None), false},  // arch
+    {{0.31712f, 1.43668f}, {0.28863f, 1.43254f}, data::Stuff::Steel, int(Part::None), false},  // arch
+    {{0.28863f, 1.43254f}, {0.26066f, 1.42679f}, data::Stuff::Steel, int(Part::None), false},  // arch
+    {{0.26066f, 1.42679f}, {0.23341f, 1.41945f}, data::Stuff::Steel, int(Part::None), false},  // arch
+    {{0.23341f, 1.41945f}, {0.20702f, 1.41057f}, data::Stuff::Steel, int(Part::None), false},  // arch
+    {{0.20702f, 1.41057f}, {0.18168f, 1.40021f}, data::Stuff::Steel, int(Part::None), false},  // arch
+    {{0.18168f, 1.40021f}, {0.15752f, 1.38843f}, data::Stuff::Steel, int(Part::None), false},  // arch
+    {{0.15752f, 1.38843f}, {0.13470f, 1.37531f}, data::Stuff::Steel, int(Part::None), false},  // arch
+    {{0.13470f, 1.37531f}, {0.11337f, 1.36092f}, data::Stuff::Steel, int(Part::None), false},  // arch
+    {{0.11337f, 1.36092f}, {0.09365f, 1.34535f}, data::Stuff::Steel, int(Part::None), false},  // arch
+    {{0.09365f, 1.34535f}, {0.07566f, 1.32870f}, data::Stuff::Steel, int(Part::None), false},  // arch
+    {{0.07566f, 1.32870f}, {0.05952f, 1.31107f}, data::Stuff::Steel, int(Part::None), false},  // arch
+    {{0.05952f, 1.31107f}, {0.04533f, 1.29258f}, data::Stuff::Steel, int(Part::None), false},  // arch
+    {{0.04533f, 1.29258f}, {0.03316f, 1.27332f}, data::Stuff::Steel, int(Part::None), false},  // arch
+    {{0.03316f, 1.27332f}, {0.02311f, 1.25343f}, data::Stuff::Steel, int(Part::None), false},  // arch
+    {{0.02311f, 1.25343f}, {0.01522f, 1.23303f}, data::Stuff::Steel, int(Part::None), false},  // arch
+    {{0.01522f, 1.23303f}, {0.00956f, 1.21224f}, data::Stuff::Steel, int(Part::None), false},  // arch
+    {{0.00956f, 1.21224f}, {0.00614f, 1.19118f}, data::Stuff::Steel, int(Part::None), false},  // arch
+    {{0.00614f, 1.19118f}, {0.00500f, 1.17000f}, data::Stuff::Steel, int(Part::None), false},  // arch
+    {{0.06800f, 1.21500f}, {0.07600f, 1.26200f}, data::Stuff::Steel, int(Part::None), false},  // inner arch left
+    {{0.07600f, 1.26200f}, {0.10000f, 1.30600f}, data::Stuff::Steel, int(Part::None), false},  // inner arch left
+    {{0.10000f, 1.30600f}, {0.14000f, 1.34200f}, data::Stuff::Steel, int(Part::None), false},  // inner arch left
+    {{0.14000f, 1.34200f}, {0.20500f, 1.37200f}, data::Stuff::Steel, int(Part::None), false},  // inner arch left
+    {{0.62200f, 1.21500f}, {0.61400f, 1.26200f}, data::Stuff::Steel, int(Part::None), false},  // inner arch right
+    {{0.61400f, 1.26200f}, {0.59000f, 1.30600f}, data::Stuff::Steel, int(Part::None), false},  // inner arch right
+    {{0.59000f, 1.30600f}, {0.55000f, 1.34200f}, data::Stuff::Steel, int(Part::None), false},  // inner arch right
+    {{0.55000f, 1.34200f}, {0.48500f, 1.37200f}, data::Stuff::Steel, int(Part::None), false},  // inner arch right
+    {{0.68800f, 1.18200f}, {0.74100f, 1.26200f}, data::Stuff::Steel, int(Part::ShooterGate), true},  // shooter gate
+    {{0.20700f, 1.37400f}, {0.20000f, 1.40800f}, data::Stuff::Rubber, int(Part::LoopGate), false},  // loop gate
+    {{0.21000f, 1.30500f}, {0.21000f, 1.37200f}, data::Stuff::Steel, int(Part::None), false},  // lane divider 0
+    {{0.30000f, 1.30500f}, {0.30000f, 1.37200f}, data::Stuff::Steel, int(Part::None), false},  // lane divider 1
+    {{0.39000f, 1.30500f}, {0.39000f, 1.37200f}, data::Stuff::Steel, int(Part::None), false},  // lane divider 2
+    {{0.48000f, 1.30500f}, {0.48000f, 1.37200f}, data::Stuff::Steel, int(Part::None), false},  // lane divider 3
+    {{0.68500f, 0.57000f}, {0.66000f, 0.53000f}, data::Stuff::Rubber, int(Part::None), false},  // right throw
+    {{0.66000f, 0.53000f}, {0.68500f, 0.50500f}, data::Stuff::Rubber, int(Part::None), false},  // right throw
+    {{0.06800f, 0.72500f}, {0.06800f, 1.04500f}, data::Stuff::Steel, int(Part::None), false},  // left loop guide
+    {{0.06800f, 1.04500f}, {0.33000f, 1.11800f}, data::Stuff::Rubber, int(Part::None), false},  // left island top
+    {{0.33000f, 1.11800f}, {0.45000f, 1.07800f}, data::Stuff::Rubber, int(Part::None), false},  // left island top
+    {{0.50700f, 1.07800f}, {0.53200f, 1.09400f}, data::Stuff::Rubber, int(Part::None), false},  // right island top
+    {{0.53200f, 1.09400f}, {0.62200f, 1.04500f}, data::Stuff::Rubber, int(Part::None), false},  // right island top
+    {{0.62200f, 1.04500f}, {0.62200f, 0.72500f}, data::Stuff::Steel, int(Part::None), false},  // right loop guide
+    {{0.06800f, 0.78500f}, {0.08600f, 0.86200f}, data::Stuff::Steel, int(Part::None), false},  // dinky left
+    {{0.08600f, 0.86200f}, {0.08600f, 0.91500f}, data::Stuff::Steel, int(Part::None), false},  // dinky left
+    {{0.08600f, 0.91500f}, {0.14700f, 0.91500f}, data::Stuff::Steel, int(Part::None), false},  // dinky left
+    {{0.14700f, 0.91500f}, {0.14700f, 0.86200f}, data::Stuff::Steel, int(Part::None), false},  // dinky left
+    {{0.14700f, 0.86200f}, {0.15300f, 0.84600f}, data::Stuff::Rubber, int(Part::None), false},  // dinky right
+    {{0.18600f, 0.84600f}, {0.19400f, 0.90500f}, data::Stuff::Steel, int(Part::None), false},  // coaster way in
+    {{0.19400f, 0.90500f}, {0.26400f, 0.90500f}, data::Stuff::Steel, int(Part::None), false},  // coaster way in
+    {{0.26400f, 0.90500f}, {0.27200f, 0.83600f}, data::Stuff::Steel, int(Part::None), false},  // coaster way in
+    {{0.27200f, 0.83600f}, {0.28100f, 0.92500f}, data::Stuff::Steel, int(Part::None), false},  // vault
+    {{0.28100f, 0.92500f}, {0.28100f, 1.06600f}, data::Stuff::Steel, int(Part::None), false},  // vault
+    {{0.28100f, 1.06600f}, {0.43400f, 1.06600f}, data::Stuff::Steel, int(Part::None), false},  // vault
+    {{0.43400f, 1.06600f}, {0.43400f, 0.92500f}, data::Stuff::Steel, int(Part::None), false},  // vault
+    {{0.43400f, 0.92500f}, {0.45000f, 0.87000f}, data::Stuff::Steel, int(Part::None), false},  // vault
+    {{0.45000f, 0.87000f}, {0.45000f, 1.07800f}, data::Stuff::Steel, int(Part::None), false},  // vault
+    {{0.28100f, 1.01200f}, {0.43400f, 1.01200f}, data::Stuff::Steel, int(Part::VaultDoor), false},  // vault door
+    {{0.50700f, 1.07800f}, {0.50700f, 0.86200f}, data::Stuff::Steel, int(Part::None), false},  // mill right
+    {{0.54300f, 0.84600f}, {0.54800f, 0.86200f}, data::Stuff::Steel, int(Part::None), false},  // repcon left
+    {{0.54800f, 0.86200f}, {0.54800f, 0.91500f}, data::Stuff::Steel, int(Part::None), false},  // repcon left
+    {{0.54800f, 0.91500f}, {0.60700f, 0.91500f}, data::Stuff::Steel, int(Part::None), false},  // repcon left
+    {{0.60700f, 0.91500f}, {0.60700f, 0.86200f}, data::Stuff::Steel, int(Part::None), false},  // repcon left
+    {{0.60700f, 0.86200f}, {0.62200f, 0.78500f}, data::Stuff::Steel, int(Part::None), false},  // repcon left
+    {{0.28800f, 0.93000f}, {0.33100f, 0.93000f}, data::Stuff::Rubber, int(Part::Securitron1), false},  // securitron 1
+    {{0.33600f, 0.93000f}, {0.37900f, 0.93000f}, data::Stuff::Rubber, int(Part::Securitron2), false},  // securitron 2
+    {{0.38400f, 0.93000f}, {0.42700f, 0.93000f}, data::Stuff::Rubber, int(Part::Securitron3), false},  // securitron 3
+    {{0.01024f, 0.64204f}, {0.01276f, 0.67796f}, data::Stuff::Rubber, int(Part::NukaN), false},  // nuka n
+    {{0.01276f, 0.58704f}, {0.01024f, 0.62296f}, data::Stuff::Rubber, int(Part::NukaU), false},  // nuka u
+    {{0.67976f, 0.62296f}, {0.67724f, 0.58704f}, data::Stuff::Rubber, int(Part::NukaK), false},  // nuka k
+    {{0.67724f, 0.67796f}, {0.67976f, 0.64204f}, data::Stuff::Rubber, int(Part::NukaA), false},  // nuka a
+    {{0.15500f, 0.84200f}, {0.18400f, 0.84200f}, data::Stuff::Rubber, int(Part::MirrorLeft), false},  // mirror left
+    {{0.50900f, 0.85000f}, {0.54100f, 0.85000f}, data::Stuff::Rubber, int(Part::MirrorRight), false},  // mirror right
 };
 
-constexpr Round Rounds[] = {
-    {{0.19000f, 1.19500f}, 0.03600f, Part::Bumper1},  // bumper 1
-    {{0.41500f, 1.21500f}, 0.03600f, Part::Bumper2},  // bumper 2
-    {{0.30000f, 1.17500f}, 0.03600f, Part::Bumper3},  // bumper 3
-    {{0.06800f, 0.47800f}, 0.00450f, Part::None},  // left guide top
-    {{0.62200f, 0.47800f}, 0.00450f, Part::None},  // right guide top
-    {{0.13700f, 0.48200f}, 0.00600f, Part::None},  // left sling 0
-    {{0.13700f, 0.39300f}, 0.00600f, Part::None},  // left sling 1
-    {{0.20300f, 0.34700f}, 0.00600f, Part::None},  // left sling 2
-    {{0.55300f, 0.48200f}, 0.00600f, Part::None},  // right sling 0
-    {{0.55300f, 0.39300f}, 0.00600f, Part::None},  // right sling 1
-    {{0.48700f, 0.34700f}, 0.00600f, Part::None},  // right sling 2
-    {{0.21000f, 1.30500f}, 0.00450f, Part::None},  // lane 0 low
-    {{0.21000f, 1.37200f}, 0.00450f, Part::None},  // lane 0 high
-    {{0.30000f, 1.30500f}, 0.00450f, Part::None},  // lane 1 low
-    {{0.30000f, 1.37200f}, 0.00450f, Part::None},  // lane 1 high
-    {{0.39000f, 1.30500f}, 0.00450f, Part::None},  // lane 2 low
-    {{0.39000f, 1.37200f}, 0.00450f, Part::None},  // lane 2 high
-    {{0.48000f, 1.30500f}, 0.00450f, Part::None},  // lane 3 low
-    {{0.48000f, 1.37200f}, 0.00450f, Part::None},  // lane 3 high
-    {{0.06800f, 0.72500f}, 0.00450f, Part::None},  // left loop post
-    {{0.62200f, 0.72500f}, 0.00450f, Part::None},  // right loop post
-    {{0.18600f, 0.84600f}, 0.00450f, Part::None},  // coaster post left
-    {{0.27200f, 0.83600f}, 0.00500f, Part::None},  // coaster post right
-    {{0.45000f, 0.87000f}, 0.00450f, Part::None},  // mill post left
-    {{0.50700f, 0.86200f}, 0.00450f, Part::None},  // mill post right
-    {{0.54300f, 0.84600f}, 0.00400f, Part::None},  // repcon post
+constexpr data::Round Rounds[] = {
+    {{0.06800f, 0.47800f}, 0.00450f, int(Part::None)},  // left guide top
+    {{0.62200f, 0.47800f}, 0.00450f, int(Part::None)},  // right guide top
+    {{0.13700f, 0.48200f}, 0.00600f, int(Part::None)},  // left sling 0
+    {{0.13700f, 0.39300f}, 0.00600f, int(Part::None)},  // left sling 1
+    {{0.20300f, 0.34700f}, 0.00600f, int(Part::None)},  // left sling 2
+    {{0.55300f, 0.48200f}, 0.00600f, int(Part::None)},  // right sling 0
+    {{0.55300f, 0.39300f}, 0.00600f, int(Part::None)},  // right sling 1
+    {{0.48700f, 0.34700f}, 0.00600f, int(Part::None)},  // right sling 2
+    {{0.21000f, 1.30500f}, 0.00450f, int(Part::None)},  // lane 0 low
+    {{0.21000f, 1.37200f}, 0.00450f, int(Part::None)},  // lane 0 high
+    {{0.30000f, 1.30500f}, 0.00450f, int(Part::None)},  // lane 1 low
+    {{0.30000f, 1.37200f}, 0.00450f, int(Part::None)},  // lane 1 high
+    {{0.39000f, 1.30500f}, 0.00450f, int(Part::None)},  // lane 2 low
+    {{0.39000f, 1.37200f}, 0.00450f, int(Part::None)},  // lane 2 high
+    {{0.48000f, 1.30500f}, 0.00450f, int(Part::None)},  // lane 3 low
+    {{0.48000f, 1.37200f}, 0.00450f, int(Part::None)},  // lane 3 high
+    {{0.06800f, 0.72500f}, 0.00450f, int(Part::None)},  // left loop post
+    {{0.62200f, 0.72500f}, 0.00450f, int(Part::None)},  // right loop post
+    {{0.19000f, 1.19500f}, 0.03600f, int(Part::Bumper1)},  // bumper 1
+    {{0.41500f, 1.21500f}, 0.03600f, int(Part::Bumper2)},  // bumper 2
+    {{0.30000f, 1.17500f}, 0.03600f, int(Part::Bumper3)},  // bumper 3
+    {{0.18600f, 0.84600f}, 0.00450f, int(Part::None)},  // coaster post left
+    {{0.27200f, 0.83600f}, 0.00500f, int(Part::None)},  // coaster post right
+    {{0.45000f, 0.87000f}, 0.00450f, int(Part::None)},  // mill post left
+    {{0.50700f, 0.86200f}, 0.00450f, int(Part::None)},  // mill post right
+    {{0.54300f, 0.84600f}, 0.00400f, int(Part::None)},  // repcon post
 };
 
-constexpr Place Places[] = {  // in the order of Zone
-    {{0.25500f, 1.33800f}, 0.01400f},  // TopLane1
-    {{0.34500f, 1.33800f}, 0.01400f},  // TopLane2
-    {{0.43500f, 1.33800f}, 0.01400f},  // TopLane3
-    {{0.03650f, 0.39000f}, 0.01800f},  // LeftOutlane
-    {{0.10250f, 0.42000f}, 0.01800f},  // LeftInlane
-    {{0.58750f, 0.42000f}, 0.01800f},  // RightInlane
-    {{0.65350f, 0.39000f}, 0.01800f},  // RightOutlane
-    {{0.03650f, 0.90000f}, 0.01800f},  // LeftLoop
-    {{0.65350f, 0.90000f}, 0.01800f},  // RightLoop
-    {{0.03650f, 0.21500f}, 0.02000f},  // Kickback
-    {{0.11650f, 0.88500f}, 0.01600f},  // Dinky
-    {{0.57750f, 0.88500f}, 0.01600f},  // Repcon
-    {{0.35750f, 1.05500f}, 0.05500f},  // Vault
-    {{0.47850f, 0.95500f}, 0.01200f},  // Mill
-    {{0.71750f, 1.15000f}, 0.02000f},  // ShooterTop
+constexpr data::Place Places[] = {  // in the order of Zone
+    {{0.25500f, 1.33800f}, 0.01400f, data::Holds::No},  // TopLane1
+    {{0.34500f, 1.33800f}, 0.01400f, data::Holds::No},  // TopLane2
+    {{0.43500f, 1.33800f}, 0.01400f, data::Holds::No},  // TopLane3
+    {{0.03650f, 0.39000f}, 0.01800f, data::Holds::No},  // LeftOutlane
+    {{0.10250f, 0.42000f}, 0.01800f, data::Holds::No},  // LeftInlane
+    {{0.58750f, 0.42000f}, 0.01800f, data::Holds::No},  // RightInlane
+    {{0.65350f, 0.39000f}, 0.01800f, data::Holds::No},  // RightOutlane
+    {{0.03650f, 0.90000f}, 0.01800f, data::Holds::No},  // LeftLoop
+    {{0.65350f, 0.90000f}, 0.01800f, data::Holds::No},  // RightLoop
+    {{0.03650f, 0.21500f}, 0.02000f, data::Holds::No},  // Kickback
+    {{0.71750f, 1.15000f}, 0.02000f, data::Holds::No},  // ShooterTop
+    {{0.11650f, 0.88500f}, 0.01600f, data::Holds::Hidden},  // Dinky
+    {{0.57750f, 0.88500f}, 0.01600f, data::Holds::Hidden},  // Repcon
+    {{0.35750f, 1.05500f}, 0.05500f, data::Holds::Seen},  // Vault
+    {{0.47850f, 0.95500f}, 0.01200f, data::Holds::No},  // Mill
 };
 
-constexpr int LiftStart = 36, LiftEnd = 96;
-constexpr Spot Track[] = {
+constexpr data::Spot Track[] = {
     {0.22900f, 0.84600f, 0.00000f},
     {0.22900f, 0.84965f, 0.00079f},
     {0.22900f, 0.85328f, 0.00150f},
@@ -725,5 +699,7 @@ constexpr Spot Track[] = {
     {0.10215f, 0.52415f, 0.04501f},
     {0.10250f, 0.52000f, 0.04400f},
 };
+
+constexpr data::Layout Layout{Lines, Rounds, Places, {Track, 0.22900f, 0.84600f, 0.03600f, 36, 96}, int(Lamp::Count)};
 
 }

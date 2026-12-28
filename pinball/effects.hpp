@@ -49,6 +49,12 @@ public:
         flash.width = random(.022f, .032f), flash.life = .07f;
         add(flash);
     }
+    // One breath of an engine.
+    void exhaust(float x, float y, float z) {
+        Puff smoke{Puff::Smoke, x, y, z};
+        smoke.speedX = random(-.03f, 0), smoke.speedZ = random(.03f, .05f), smoke.width = .010f, smoke.growth = .022f, smoke.life = random(.8f, 1.2f);
+        add(smoke);
+    }
     // A stick of dynamite, a rocket, a barrel.
     void burst(float x, float y, float z, float wide = .06f) {
         Puff flash{Puff::Flash, x, y, z + wide * .3f};

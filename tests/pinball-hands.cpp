@@ -3,6 +3,7 @@
 #include <windows.h>
 #undef near
 #undef far
+#include "../pinball/funhouse/game.hpp"
 #include "../pinball/headset.hpp"
 #include <cstdio>
 using namespace pinball;
@@ -22,7 +23,7 @@ const scene::Vec Away{.375f, -.5f, .3f};
 
 int main() {
     atTable = true;
-    Game game;
+    funhouse::Game game;
     Hands hands;
     std::array<scene::Vec, 2> palms{Away, Away};
     hands.read(palms, game, Frame);

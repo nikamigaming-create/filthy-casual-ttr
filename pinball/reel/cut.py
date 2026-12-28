@@ -18,7 +18,7 @@ from PIL import Image, ImageDraw, ImageFont
 HERE = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(HERE))
 import game_models
-import pictures
+import paint
 import voices
 
 STORE, FPS, RATE = HERE / 'art/reel', 24, 44100
@@ -30,9 +30,9 @@ GAME_ORDER = ['zero', 'hands', 'rally', 'bumpers', 'flipper', 'coaster', 'plunge
 GAME_NOTE = 'Fallout: New Vegas, ray traced. The camera flies free: the game stops for every picture.'
 HANDS_NOTE = 'Fallout: New Vegas, ray traced, played live with both hands in a simulated VR headset.'
 LIVE = {'hands': (1.6, 5.2), 'rally': (17.3, 7.3)}      # the parts of the live take, hands.mp4: from, seconds
-SOUND_NAMES = ['Coin', 'Start', 'Plunge', 'FlipperUp', 'FlipperDown', 'Bumper', 'Sling', 'Target', 'TargetsReset', 'Lane', 'Mill', 'Rail', 'Chain', 'OverTheTop', 'CoasterEnd', 'DinkyBite', 'DinkyPrize',
+SOUND_NAMES = ['Coin', 'Start', 'Plunge', 'FlipperUp', 'FlipperDown', 'Bumper', 'Sling', 'Target', 'TargetsReset', 'Lane', 'Spinner', 'Rail', 'Chain', 'OverTheTop', 'CoasterEnd', 'DinkyBite', 'DinkyPrize',
                'VaultOpen', 'VaultLock', 'VaultClang', 'Countdown', 'Launch', 'Jackpot', 'SuperJackpot', 'ModeStart', 'ModeDone', 'Combo', 'Kickback', 'BallSaved', 'Drain', 'Warning', 'Tilt', 'Bonus', 'ExtraBall',
-               'GameOver', 'Record', 'Nudge', 'Roll1', 'Roll2', 'Wire', 'Shot', 'Laser', 'Knock', 'Boom']                  # as voice.hpp counts them
+               'GameOver', 'Record', 'Nudge', 'Horn', 'Engine', 'Fuel', 'Brakes', 'Roll1', 'Roll2', 'Wire', 'Shot', 'Laser', 'Knock', 'Boom']                  # as speaker.hpp counts them
 
 
 def plan():
@@ -90,7 +90,7 @@ def caption(size, lines, low):
     image = Image.new('RGBA', size)
     draw = ImageDraw.Draw(image)
     for text, face, high, y in lines:
-        draw.text((size[0] / 2 if low is None else low, y), text, font=ImageFont.truetype(pictures.FONTS[face], high), fill=(255, 244, 222, 255), anchor='mm' if low is None else 'lm', stroke_width=max(1, high // 16), stroke_fill=(10, 6, 14, 210))
+        draw.text((size[0] / 2 if low is None else low, y), text, font=ImageFont.truetype(paint.FONTS[face], high), fill=(255, 244, 222, 255), anchor='mm' if low is None else 'lm', stroke_width=max(1, high // 16), stroke_fill=(10, 6, 14, 210))
     return np.asarray(image, 'f4')
 
 

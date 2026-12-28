@@ -1,7 +1,8 @@
-"""Looks at the table without New Vegas: our models, with the game's own miniatures read from the installed game.
+"""Looks at a table without New Vegas: our models, with the game's own miniatures read from the installed game.
 
-python preview.py <picture> <view>...      views: player, above, left, strip, cabinet, bottom
+python preview.py <table's folder> <picture> <view>...      views: player, above, left, strip, cabinet, bottom
 """
+import importlib
 import sys
 from math import cos, radians, sin
 from pathlib import Path
@@ -10,9 +11,9 @@ import numpy as np
 from PIL import Image
 
 import game_models
-import layout as L
-import models as M
-import pictures
+import kit
+import machine as M
+import paint
 
 VIEWS = {  # eye, what it looks at (metres, standing upright: x right, y away, z up), how wide in degrees
     'player': ((0, -.62, 1.70), (0, .68, .93), 62), 'above': ((0, .55, 2.75), (0, .7601, .88), 46), 'left': ((-.75, .25, 1.55), (-.05, .95, 1.0), 55),
@@ -34,15 +35,15 @@ def placed(part, turn=np.eye(3), at=np.zeros(3), shown=()):
         yield from placed(p, turn, at, shown)
 
 
-def miniatures():
-    lean = radians(L.SLOPE)
+def miniatures(layout):
+    lean = radians(kit.SLOPE)
     turn = np.array([[1, 0, 0], [0, cos(lean), -sin(lean)], [0, sin(lean), cos(lean)]])
-    at = np.array((-L.WIDTH / 2, 0, M.FIELD_HIGH))
-    for m in L.MINIATURES:
+    at = np.array((-kit.WIDTH / 2, 0, M.FIELD_HIGH))
+    for m in layout.MINIATURES:
         a = radians(m.turn)
         own = np.array([[cos(a), -sin(a), 0], [sin(a), cos(a), 0], [0, 0, 1]])
         for v, t, uv, tint, picture, bright in game_models.shapes(m.model):
-            w = ((v * m.scale / L.UNITS) @ own.T + m.place) @ turn.T + at
+            w = ((v * m.scale / kit.UNITS) @ own.T + m.place) @ turn.T + at
             n = np.zeros_like(w)
             face = np.cross(w[t[:, 1]] - w[t[:, 0]], w[t[:, 2]] - w[t[:, 0]])
             for k in range(3):
@@ -113,12 +114,13 @@ def draw(view, things, sheets):
 
 
 def main():
-    own = pictures.everything()
-    shown = {f'Ball{k}' for k in range(3)} | {f'Lamp{k:02d}' for k in range(0, 38, 2)}
-    things = [t for part in M.table() for t in placed(part, shown=shown)] + list(miniatures())
+    table = importlib.import_module(f'{sys.argv[1]}.models').TABLE
+    own = {**paint.shared(), **table.pictures.everything()}
+    shown = {f'Lamp{k:02d}' for k in range(0, len(table.layout.LAMPS), 2)}
+    things = [t for part in M.parts(table) for t in placed(part, shown=shown)] + list(miniatures(table.layout))
     sheets = {t[5]: sheet(t[5], own) for t in things}
-    for view in sys.argv[2:]:
-        file = Path(sys.argv[1])
+    for view in sys.argv[3:]:
+        file = Path(sys.argv[2])
         draw(view, things, sheets).save(file.with_name(f'{file.stem}-{view}.png'))
 
 
