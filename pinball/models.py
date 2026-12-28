@@ -42,12 +42,12 @@ class Look:
     clear: bool = False
 
 
-PAINT = Look(shine=.35, gloss=40)
+PAINT = Look(shine=.35, gloss=40, glow=.30)
 METAL = Look('steel', shine=.9, gloss=60, chrome=.55)
 BALL = Look(shine=1., gloss=90, chrome=1.0)
 FIELD = Look('field', shine=.25, gloss=50, glow=.50)
 THINGS = Look('things', shine=.2, gloss=30, glow=.42)
-GROUND = Look('things', 'rough_n', shine=.05, gloss=10, glow=.28)
+GROUND = Look('things', shine=.05, gloss=10, glow=.28)
 SIDE = Look('side', shine=.18, gloss=30, glow=.10)
 GLASS = Look('backglass', shine=.3, gloss=60, glow=.95)
 LAMP = Look('lamps', bright=True, clear=True)
@@ -311,7 +311,7 @@ def land(outline, height, step=.008, picture='sand', look=GROUND, low=.039, mout
     for k in range(3):
         np.add.at(n, t[:, k], face)
     left, top, right, bottom = patch(picture)
-    share = np.abs((points / .16) % 2 - 1) * .84 + .08          # there and back again, so that the picture has no seam
+    share = np.clip((points - (0, .80)) / .75, 0, 1) * .96 + .02      # one picture over the whole table: where it turned back, the light would go wrong
     uv = np.c_[left + (right - left) * share[:, 0], top + (bottom - top) * share[:, 1]]
     tint = np.clip(.72 + (z - z.min())[:, None] * 5, 0, 1.15) * np.ones(3)
     whole = [faced(shape(look, v, n, uv, np.minimum(tint, 1), t))]
@@ -323,7 +323,7 @@ def land(outline, height, step=.008, picture='sand', look=GROUND, low=.039, mout
     corners = np.stack([a * (1, 1, 0) + (0, 0, low), b * (1, 1, 0) + (0, 0, low), b, a], 1).reshape(-1, 3)
     ends = np.cumsum(np.linalg.norm(b - a, axis=1))
     starts = np.r_[0, ends[:-1]]
-    u = np.abs(np.stack([starts, ends, ends, starts], 1) / .12 % 2 - 1)
+    u = np.stack([starts, ends, ends, starts], 1) / ends[-1]
     l2, t2, r2, b2 = patch('rock')
     uv = np.stack([l2 + (r2 - l2) * u, np.tile([b2, b2, t2, t2], (rim, 1))], -1).reshape(-1, 2)
     i = ring * 4
@@ -380,7 +380,8 @@ def vault_way():
         out.append(faced(shape(Look(shine=.3, glow=.35), [(x0, VAULT_MOUTH, z0), (x1, VAULT_MOUTH, z1), (x1, back, z1), (x0, back, z0)], np.tile(inward, (4, 1)), np.zeros((4, 2)), (.20, .27, .40), [(0, 1, 2), (0, 2, 3)])))
     for y in (VAULT_MOUTH + .003, 1.031, 1.048):
         out.append(tube(METAL, [(px, y, pz) for px, pz in arch], .0024, STEEL, 6))
-    out.append(quad(PAINT, (middle - half, back, 0), (2 * half, 0, 0), (0, 0, spring + half), (.13, .20, .38)))
+    fan = np.array([(middle, spring), *arch])
+    out.append(faced(shape(PAINT, [(px, back, pz) for px, pz in fan], np.tile((0, -1, 0), (len(fan), 1)), np.zeros((len(fan), 2)), (.13, .20, .38), [(0, k, k % len(arch) + 1) for k in range(1, len(arch) + 1)])))
     out.append(quad(PAINT, (middle - half, back - .001, .046), (2 * half, 0, 0), (0, 0, .010), (.95, .72, .16)))
     for side in (-1, 1):
         out.append(tube(Look(bright=True), [(middle + side * .026, VAULT_MOUTH + .008, .1085), (middle + side * .026, back - .004, .1085)], .0026, (1, .90, .62), 6))
@@ -641,7 +642,7 @@ def field_part():
     a = np.linspace(0, 2 * pi * 9, 150)
     whole.shapes.append(tube(METAL, np.c_[L.SHOOTER + .0065 * np.cos(a), .072 + .026 * a / a[-1], .0185 + .0065 * np.sin(a)], .0011, STEEL, 5))
     whole.parts = [Part('FlipperLeft', (*L.FLIPPER_PIVOT, 0), 0, flipper(1)), Part('FlipperRight', (*L.mirror(L.FLIPPER_PIVOT), 0), 0, flipper(-1)),
-                   *(Part(f'Ball{k}', (0, 0, 0), 0, ball(), hidden=True) for k in range(BALLS)), *targets(), mill(), loop_gate(), vault_disc(), lamps(), *glows(), sprites(), *(Part(f'Person{k}', hidden=True, keeps=True) for k in range(8)),
+                   *(Part(f'Ball{k}', (0, 0, 0), 0, ball(), hidden=True) for k in range(BALLS)), *targets(), mill(), loop_gate(), vault_disc(), lamps(), *glows(), sprites(), *(Part(f'Person{k}', hidden=True, keeps=True) for k in range(8)), *(Part(f'Miniature{k:02d}', keeps=True) for k in range(len(L.MINIATURES))),
                    Part('Plunger', (L.SHOOTER, 0, .0185), 0, [tube(METAL, [(0, -.125, 0), (0, .104, 0)], .0040, STEEL, 10), moved(lathe(PAINT, KNOB, (.05, .05, .06), 18), (0, -.105, 0), lean=90),
                                                                 moved(lathe(Look(shine=.1), [(0, -.106), (.0055, -.106), (.0055, -.098), (0, -.098)], RUBBER, 12), lean=90)])]
     return whole

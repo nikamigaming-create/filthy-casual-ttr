@@ -35,7 +35,7 @@ struct Settings {
 // ---------------------------------------------------------------- what the game's scripts do for us
 
 struct Calls {
-    Script *menu, *pauseMenu, *form, *watch, *asked, *hands, *sit, *sitWorn, *stand, *tell, *pay, *caps, *playerName, *zoom, *readScore, *readName, *joinMcm;
+    Script *menu, *pauseMenu, *form, *watch, *asked, *hands, *sit, *sitWorn, *stand, *tell, *pay, *caps, *playerName, *zoom, *readScore, *readName, *joinMcm, *lamp;
 } calls{};
 Script* mcmPage = nullptr;
 
@@ -125,6 +125,17 @@ end)FC");
     calls.zoom = compile("zoom", "float wide\nbegin function {wide}\nSetCameraFOV wide\nend");
     calls.readScore = compile("read score", "int rank\nbegin function {rank}\nSetFunctionValue (player.AuxVarGetFlt \"_FCPinballScore\" rank)\nend");
     calls.readName = compile("read name", "int rank\nbegin function {rank}\nSetFunctionValue (player.AuxVarGetStr \"_FCPinballName\" rank)\nend");
+    calls.lamp = compile("lamp", R"FC(int which
+int on
+ref lamp
+begin function {which, on}
+ let lamp := BuildRef (GetModIndex "FCPinball.esp") which
+ if on
+  lamp.Enable
+ else
+  lamp.Disable
+ endif
+end)FC");
     calls.joinMcm = compile("join MCM", R"FC(begin function {}
  ref mods
  ref ours
@@ -152,8 +163,25 @@ unsigned tableId = 0;
 bool loaded = false, playing = false, leaveHeld = true;
 float pulled = 0;
 std::unique_ptr<pinball::Player> selfPlayer;      // plays by itself when a test asks for it
+bool keysFromTest = false;                        // a test says which keys are down
 int before = 0;
 double shoveAt = 0;
+
+// A lamp looks for the shapes it shines on when it is switched on, and misses what is hung on the table later. So there
+// are two in the same place that take turns: when something new hangs there, the other one goes on, then the old one off.
+class Lamps {
+    static constexpr int Both[2] = {0x804, 0x805};
+    static constexpr double Settled = .1, Overlap = .15;             // seconds
+    int burning = 0;
+    double lightAt = 0, darkAt = 0;
+
+public:
+    void change(double now) { lightAt = now + Settled; }
+    void tick(double now) {
+        if (lightAt && now > lightAt && !darkAt) burning = 1 - burning, number(calls.lamp, Both[burning], 1), lightAt = 0, darkAt = now + Overlap;
+        if (darkAt && now > darkAt) number(calls.lamp, Both[1 - burning], 0), darkAt = 0;
+    }
+} lamps;
 
 double seconds() {
     static const LARGE_INTEGER every = [] { LARGE_INTEGER f; QueryPerformanceFrequency(&f); return f; }();
@@ -163,7 +191,8 @@ double seconds() {
 }
 
 constexpr float CloserView = 55;                // degrees
-float usualView = 75;
+constexpr unsigned PlayerView = 0x65C;          // where the player's body keeps the usual one
+float usualView = 75;                           // as the player has set it
 
 bool worn = false;                              // the game runs in a headset
 pinball::headset::Hands wornHands;
@@ -187,17 +216,19 @@ int bits(float value) {
 
 void sit(Form* table) {
     selfPlayer = GetEnvironmentVariableA("FC_PINBALL_SELF", nullptr, 0) ? std::make_unique<pinball::Player>(1, .9f) : nullptr;
+    keysFromTest = GetEnvironmentVariableA("FC_PINBALL_KEYS", nullptr, 0) != 0;
     const auto place = playersPlace(table);
     if (worn) {
         number(calls.sitWorn, bits(place.x), bits(place.y), bits(place.z));
         wornHands.begin();
         pinball::headset::atTable = true;
     } else {
-        if (settings.closer) number(calls.zoom, bits(CloserView));
+        if (settings.closer) usualView = scene::field<float>(*reinterpret_cast<void**>(0x11DEA3C), PlayerView), number(calls.zoom, bits(CloserView));
         number(calls.sit, bits(place.x), bits(place.y), bits(place.z), bits(place.yaw), bits(place.pitch));
     }
     playing = true, leaveHeld = true, pulled = 0;
     game->player = string(calls.playerName);
+    if (game->player.empty() || game->player == "<no name>") game->player = "COURIER";
     game->ballsPerGame = settings.fiveBalls ? 5 : 3;
     number(calls.tell, worn ? "Triggers flip. Take the plunger with your right hand, pull and let go. Push the cabinet to shove it. A starts, B leaves."
                             : "A and D flip. Hold and let go Space for the plunger. W, Q and R shove. E leaves.");
@@ -214,7 +245,9 @@ void stand() {
 }
 
 pinball::Controls readHands(float passed, double now) {
-    const int all = int(number(calls.hands)), pressed = all & ~before;
+    char keys[8] = "0";
+    if (keysFromTest) GetEnvironmentVariableA("FC_PINBALL_KEYS", keys, sizeof keys);
+    const int all = keysFromTest ? std::atoi(keys) : int(number(calls.hands)), pressed = all & ~before;
     const auto down = [&](Button what) { return (all >> what & 1) != 0; };
     const auto fresh = [&](Button what) { return (pressed >> what & 1) != 0; };
     pinball::Controls hands;
@@ -247,6 +280,7 @@ void keepRecords() {
         const auto& record = game->records[std::size_t(k)];
         std::string name;
         std::copy_if(record.name.begin(), record.name.end(), std::back_inserter(name), [](char c) { return c != '"' && c != '%' && c != '\n'; });
+        if (name.empty()) continue;
         lines << "player.AuxVarSetFlt \"_FCPinballScore\" " << static_cast<long long>(record.score) << " " << k << "\n";
         lines << "player.AuxVarSetStr \"_FCPinballName\" \"" << name << "\" " << k << "\n";
     }
@@ -326,7 +360,8 @@ void tellStory(Form* table, float passed, double now) {
     if (story.bigNukes) speaker.explode(table, workshop_native::lookup(BigNuke));
     story.lines.clear(), story.shots.clear();
     story.explosions = story.nukes = story.bigNukes = 0;
-    company.show(view, story);
+    if (company.show(view, story)) lamps.change(now);
+    lamps.tick(now);
     view.show(story.effects, eye());
 }
 
@@ -345,6 +380,7 @@ void frame() {
         for (const auto& name : view.missing) log("  missing: %s", name.c_str());
         for (const auto& name : company.wardrobe.missing) log("  missing: %s", name.c_str());
         last = seconds();
+        lamps.change(last);
     }
     if (!view.ready()) return;
     if (number(calls.menu)) {
@@ -353,16 +389,24 @@ void frame() {
     }
     if (number(calls.asked) && !playing) sit(table);
     const auto was = game->phase;
-    game->tick(!playing ? pinball::Controls{} : selfPlayer ? selfPlayer->play(*game, now) : worn ? readWorn(passed) : readHands(passed, now), passed);
+    pinball::Controls hands;
+    if (playing) hands = worn ? readWorn(passed) : readHands(passed, now);
+    if (playing && selfPlayer) hands = selfPlayer->play(*game, now);
+    game->tick(hands, passed);
     if (was != Phase::Playing && game->phase == Phase::Playing && game->ballNumber == 1) payForGame();
     if (was != Phase::Over && game->phase == Phase::Over) {
         keepRecords();
         if (game->capsWon > 0) number(calls.pay, game->capsWon);
         log("Game over with %.0f points, %d caps won.", game->score, game->capsWon);
     }
+    const double played = seconds();
     tellStory(table, passed, now);
+    const double told = seconds();
     speaker.play(table, *game, settings.voices, now);
+    const double spoken = seconds();
     view.show(*game, pulled, passed);
+    if (GetEnvironmentVariableA("FC_DUMP", nullptr, 0)) SetEnvironmentVariableA("FC_DUMP", nullptr), view.DUMP();
+    if (seconds() - now > .003) log("SLOW play %.1f story %.1f voices %.1f show %.1f ms", (played - now) * 1000, (told - played) * 1000, (spoken - told) * 1000, (seconds() - spoken) * 1000);
 }
 
 // Whoever goes from the main menu to a place by the console starts no game that we would hear of.

@@ -40,9 +40,9 @@ constexpr Miniature Miniatures[] = {
     {"Vehicles\\Car03.NIF", 0.11202f, 1.03176f, 0.05317f, 4.0f, 0.0085047f, ""},
     {"Clutter\\QuestItems\\NukaVendingMachineClean01.NIF", 0.00000f, 0.57500f, 0.05200f, 90.0f, 0.0208333f, ""},
     {"Clutter\\QuestItems\\NukaVendingMachineClean01.NIF", 0.00000f, 0.69000f, 0.05200f, 90.0f, 0.0208333f, ""},
-    {"Clutter\\Junk\\NukaColaCap.NIF", 0.19000f, 1.19500f, 0.07177f, 0.0f, 1.1038462f, ""},
-    {"Clutter\\Junk\\NukaColaCap.NIF", 0.41500f, 1.21500f, 0.07177f, 0.0f, 1.1038462f, ""},
-    {"Clutter\\Junk\\NukaColaCap.NIF", 0.30000f, 1.17500f, 0.07177f, 0.0f, 1.1038462f, ""},
+    {"Clutter\\Junk\\NukaColaCap.NIF", 0.19000f, 1.19500f, 0.06227f, 0.0f, 1.1038462f, ""},
+    {"Clutter\\Junk\\NukaColaCap.NIF", 0.41500f, 1.21500f, 0.06227f, 0.0f, 1.1038462f, ""},
+    {"Clutter\\Junk\\NukaColaCap.NIF", 0.30000f, 1.17500f, 0.06227f, 0.0f, 1.1038462f, ""},
     {"architecture\\HooverDam\\NV_HooverDam_Tower.NIF", 0.05500f, 0.10000f, 0.04950f, 0.0f, 0.0021429f, ""},
     {"architecture\\HooverDam\\NV_HooverDam_Tower.NIF", 0.63500f, 0.10000f, 0.04950f, 0.0f, 0.0021429f, ""},
 };

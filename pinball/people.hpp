@@ -111,10 +111,12 @@ class Person {
         void* const model = wardrobe.copy(path);
         if (!model) return nullptr;
         scene::retain(model);
-        native::everything(model, [](void* part) { native::withoutBody(part), native::litByTable(part, native::MiniatureGlow); });
+        native::everything(model, native::withoutBody);
         scene::moveParent(model, place);
         scene::release(model);
         native::move(model, transform({}));
+        native::meetTheLamps(model);
+        native::everything(model, native::litByTable);
         models.push_back(model);
         return model;
     }
@@ -188,7 +190,8 @@ public:
         wardrobe.clear();
         nextToRead = 0;
     }
-    void show(const TableView& view, const Story& story) {
+    // Says whether somebody has just put on other clothes.
+    bool show(const TableView& view, const Story& story) {
         bool changed = false;
         for (int k = 0; k < People; ++k) {
             Person& person = people[std::size_t(k)];
@@ -203,6 +206,7 @@ public:
             }
             person.show(actor);
         }
+        return changed;
     }
 };
 }

@@ -20,7 +20,7 @@ P = struct.pack
 GAME = Path('D:/SteamLibrary/steamapps/common/Fallout New Vegas/Data/FalloutNV.esm')
 PLUGIN, NAME = 'FCPinball.esp', "Astr0's Funhouse"
 OWN = 1 << 24                                   # the plugin has one master
-TABLE, IN_SALOON, MCM_LIST, LAMP, LAMP_REF = (OWN | k for k in (0x800, 0x801, 0x802, 0x803, 0x804))
+TABLE, IN_SALOON, MCM_LIST, LAMP, *LAMP_REFS = (OWN | k for k in (0x800, 0x801, 0x802, 0x803, 0x804, 0x805))
 FIRST_SOUND, FIRST_VOICE = OWN | 0x900, OWN | 0xA00
 SALOON = 0x106185                               # GSProspectorSaloonInterior
 PLACE, TURN = (52.0, -17.0, 3456.0), 0.0        # the free corner beside the pool table; the player looks north
@@ -38,8 +38,8 @@ def saloon():
     kept = next(list(fields(body(raw, flags, at, size))) for tag, form, flags, at, size, _ in records(raw, tops=(b'CELL',)) if tag == b'CELL' and form == SALOON)
     cell = rec('CELL', SALOON, b''.join(sub(tag.decode(), data) for tag, data in kept))
     ours = ref(IN_SALOON, TABLE, PLACE, TURN, persist=True)
-    lamp = ref(LAMP_REF, LAMP, (PLACE[0], PLACE[1] + 20, PLACE[2] + 150), kind='REFR')
-    inside = group(SALOON, 6, group(SALOON, 8, ours) + group(SALOON, 9, lamp))
+    lamps = b''.join(ref(number, LAMP, (PLACE[0], PLACE[1] + 20, PLACE[2] + 150), kind='REFR') for number in LAMP_REFS)      # they take turns, see plugin.cpp
+    inside = group(SALOON, 6, group(SALOON, 8, ours) + group(SALOON, 9, lamps))
     block, part = SALOON % 10, SALOON // 10 % 10
     return group('CELL', 0, group(block, 2, group(part, 3, cell + inside)))
 
@@ -48,7 +48,7 @@ def plugin():
     side, back, high = round(models.OUT * models.U), round(models.HEAD_BACK * models.U), round(models.HEAD_HIGH * models.U)
     table = rec('ACTI', TABLE, sub('EDID', 'FCPinballTable') + sub('OBND', P('<6h', -side, round(models.FRONT * models.U), 0, side, back, high)) + sub('FULL', NAME)
                 + sub('MODL', f'{models.FOLDER}\\Pinball.nif') + sub('XATO', 'Play'))
-    lamp = rec('LIGH', LAMP, sub('EDID', 'FCPinballGlow') + sub('OBND', bytes(12)) + sub('DATA', P('<iI4BIffIf', -1, 150, 255, 176, 110, 0, 0, 1.0, 90.0, 0, 0.0)) + sub('FNAM', P('<f', 0.55)))
+    lamp = rec('LIGH', LAMP, sub('EDID', 'FCPinballGlow') + sub('OBND', bytes(12)) + sub('DATA', P('<iI4BIffIf', -1, 150, 255, 176, 110, 0, 0, 1.0, 90.0, 0, 0.0)) + sub('FNAM', P('<f', 0.75)))
     # MCM lists the items of a form list of its own. This one only carries the name.
     page = rec('MISC', MCM_LIST, sub('EDID', 'FCPinballMCM') + sub('OBND', bytes(12)) + sub('FULL', NAME) + sub('DATA', P('<if', 0, 0.0)))
     heard = b''.join(sound_record(FIRST_SOUND + k, f'FCPinball{name}', f'fx\\{models.FOLDER}\\{name}.wav', 120, 1500, quiet(name)) for k, (name, _) in enumerate(sounds.SOUNDS))

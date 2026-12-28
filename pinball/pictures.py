@@ -623,7 +623,7 @@ def small_things():
     patch('right sling', 300, 420, lambda i, d, w, h: sling_plastic(i, d, w, h, 'rocket'))
     patch('vault door', 512, 512, vault_door)
     patch('start', 128, 128, lambda i, d, w, h: (d.rectangle((0, 0, w, h), fill=(250, 190, 60)), words(d, (w / 2, h / 2), 'START', font('bold', 48), INK)))
-    patch('sand', 256, 256, lambda i, d, w, h: i.paste(ground_tile(w, h, [(0, (150, 74, 42)), (.5, (206, 118, 62)), (1, (238, 168, 96))], 71)))
+    patch('sand', 768, 768, lambda i, d, w, h: i.paste(ground_tile(w, h, [(0, (150, 74, 42)), (.5, (206, 118, 62)), (1, (238, 168, 96))], 71)))
     patch('rock', 256, 256, lambda i, d, w, h: i.paste(ground_tile(w, h, [(0, (74, 34, 34)), (.5, (150, 66, 44)), (1, (206, 116, 72))], 72, True)))
     patch('apron', 1024, 360, apron)
     return sheet
