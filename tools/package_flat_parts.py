@@ -25,7 +25,7 @@ Needs nothing else. Works in New Vegas and in Tale of Two Wastelands.'''),
 {NEEDS} Works in New Vegas and in Tale of Two Wastelands, flat and in the headset.'''),
     'Car Passengers': ('passengers', f'''Friends and dogs get into the car with you, stay in their seats, and get out when you do.
 
-{NEEDS} Needs Uhmatt's Drivable Cars too, which is a mod of its own and is not in here.
+{NEEDS} Needs JohnnyGuitar NVSE and Uhmatt's Drivable Cars too. Both are mods of their own and are not in here.
 {OFF}'''),
 }
 

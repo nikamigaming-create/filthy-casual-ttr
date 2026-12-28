@@ -14,6 +14,7 @@ import flat_steps as steps
 from flat_steps import JOURNEY, MENU, Script, form, hold, number
 
 CARS, DRIVING = flat.REAL/'mods/Uhmatt Drivable Cars 8b', 'UmDrivingVIIIb.esp'
+NAMES = 'JohnnyGuitar NVSE'                          # tells the part who follows and who waits; Tale of Two Wastelands has it already
 JEEP, OPENER, OPENERS = '008966', '000AE0', 200      # the item that the car's script asks for
 FORWARD = 17                                         # W
 FRIENDS = {'Sunny': '104E85', 'Rex': '10D8DF'}
@@ -95,8 +96,10 @@ def main():
     a = a.parse_args()
     flat.HOME = home(a.target)
     script = plan()
-    numbers, faults = steps.play(a.target, {'Passengers': flat.ROOT/'build/passengers', 'Cars': CARS}, [DRIVING], [script],
-                                 a.minutes, a.keep, logs=('FCPassengers.log',))
+    mods = {'Passengers': flat.ROOT/'build/passengers', 'Cars': CARS}
+    if a.target == 'new-vegas':
+        mods[NAMES] = flat.REAL/'mods'/NAMES
+    numbers, faults = steps.play(a.target, mods, [DRIVING], [script], a.minutes, a.keep, logs=('FCPassengers.log',))
     faults += expect(numbers)
     print('faults:', faults or 'none')
     return not faults

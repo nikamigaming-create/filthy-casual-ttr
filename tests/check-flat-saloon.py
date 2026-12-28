@@ -26,6 +26,7 @@ GRAB_KEY = 44                                        # Z
 LEVEL, MOUSE, MOVES = 12, 3, 20                      # look up to here, with the mouse: a script that turns the player drops the bottle
 HAND = 40                                            # a bottle that high above the feet was lifted
 BOTTLE, SPOT = 'player.AuxVarGetRef "*FCBottle"', 'player.AuxVarGetRef "*FCSpot"'
+ROOM = 10                                            # the direction from Easy Pete's table into the open room
 MARKER = '00003B'                                    # the game's invisible marker, for the place below the hand
 TALK, RECIPES_MENU = 1009, 1077
 
@@ -96,7 +97,7 @@ def plan():
     script.do(number('Easy Pete talks', f'GetActiveMenuMode == {TALK}'))
     script.shot('Easy Pete talks')
     script.do('CloseActiveMenu', wait=6)
-    script.do('player.SetAngle Z (player.GetAngle Z + 120)', wait=6)      # to the middle of the room
+    script.do(f'player.SetAngle Z {ROOM}', wait=6)      # a bottle lifted against the wall slips out of the hand
     lift_and_drop(script)
     script.do(f'ShowRecipeMenu {form(WORKBENCH)}', wait=8)
     close_menu(script, but=RECIPES_MENU)             # the game's own page about crafting can come first
