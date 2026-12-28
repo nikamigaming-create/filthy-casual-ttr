@@ -93,7 +93,11 @@ class Person {
     }
 
     // Wounds that only show on a body that has lost a limb. The outfits bring them along.
-    static bool isWound(void* node) { return std::strstr(scene::name(node), "MeatCap") || std::strstr(scene::name(node), "meatcap"); }
+    static bool isWound(void* node) {
+        std::string name = scene::name(node);
+        std::transform(name.begin(), name.end(), name.begin(), [](unsigned char letter) { return char(std::tolower(letter)); });
+        return name.find("meat") != name.npos || name.find("gorecap") != name.npos || name.find("limbcap") != name.npos || name.find("bodycap") != name.npos;
+    }
     void sort(void* node, bool top) {
         if (!node) return;
         if (isWound(node)) native::hide(node, true);

@@ -1,0 +1,11 @@
+{
+  "file_format_version": "1.0.0",
+  "api_layer": {
+    "name": "XR_APILAYER_FILTHY_pinball",
+    "library_path": ".\\FCPinballInput.dll",
+    "api_version": "1.0",
+    "implementation_version": "1",
+    "description": "Triggers and buttons for the pinball table",
+    "functions": {"xrNegotiateLoaderApiLayerInterface": "xrNegotiateLoaderApiLayerInterface"}
+  }
+}

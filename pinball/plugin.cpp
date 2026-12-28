@@ -4,8 +4,12 @@
 #undef near                                    // Windows still has these two words from its first days
 #undef far
 #include "forms.hpp"
+#include <filesystem>
 #include <memory>
+#include "../layer_discovery.hpp"
+#include "headset.hpp"
 #include "people.hpp"
+#include "self_player.hpp"
 #include "table_view.hpp"
 #include "voice.hpp"
 
@@ -30,7 +34,7 @@ struct Settings {
 // ---------------------------------------------------------------- what the game's scripts do for us
 
 struct Calls {
-    Script *menu, *pauseMenu, *form, *watch, *asked, *hands, *sit, *stand, *tell, *pay, *caps, *playerName, *shake, *saveRecord, *readScore, *readName, *joinMcm;
+    Script *menu, *pauseMenu, *form, *watch, *asked, *hands, *sit, *sitWorn, *stand, *tell, *pay, *caps, *playerName, *shake, *zoom, *saveRecord, *readScore, *readName, *joinMcm;
 } calls{};
 Script* mcmPage = nullptr;
 
@@ -101,12 +105,14 @@ begin function {x,y,z,yaw,pitch}
  player.SetAngle Z yaw
  player.SetAngle X pitch
 end)FC");
+    calls.sitWorn = compile("sit in a headset", "float x\nfloat y\nfloat z\nbegin function {x,y,z}\nplayer.SetPos X x\nplayer.SetPos Y y\nplayer.SetPos Z z\nend");
     calls.stand = compile("stand", "begin function {}\nEnablePlayerControls 1 1 1 1 1 1 1\nend");
     calls.tell = compile("tell", "string_var text\nbegin function {text}\nMessageExAlt 6 \"%z\" text\nSetFunctionValue 1\nend");
     calls.caps = compile("caps", "begin function {}\nSetFunctionValue (player.GetItemCount Caps001)\nend");
     calls.pay = compile("pay", "int count\nbegin function {count}\nif count > 0\nplayer.AddItem Caps001 count\nelse\nlet count := 0 - count\nplayer.RemoveItem Caps001 count\nendif\nend");
     calls.playerName = compile("name", "begin function {}\nSetFunctionValue (player.GetName)\nend");
     calls.shake = compile("shake", "float strength\nfloat time\nbegin function {strength,time}\nShakeCamera player strength time\nend");
+    calls.zoom = compile("zoom", "float wide\nbegin function {wide}\nSetCameraFOV wide\nend");
     calls.saveRecord = compile("save record", R"FC(int rank
 float score
 string_var name
@@ -144,6 +150,7 @@ Form* ownForm(unsigned number) {
 unsigned tableId = 0;
 bool loaded = false, playing = false, leaveHeld = true;
 float pulled = 0;
+std::unique_ptr<pinball::Player> selfPlayer;      // plays by itself when a test asks for it
 int before = 0;
 double shoveAt = 0;
 
@@ -153,6 +160,12 @@ double seconds() {
     QueryPerformanceCounter(&now);
     return double(now.QuadPart) / double(every.QuadPart);
 }
+
+constexpr float CloserView = 55;                // degrees
+float usualView = 75;
+
+bool worn = false;                              // the game runs in a headset
+pinball::headset::Hands wornHands;
 
 struct Standing {
     float x, y, z, yaw, pitch;
@@ -166,18 +179,28 @@ Standing playersPlace(Form* table) {
 
 void sit(Form* table) {
     const auto place = playersPlace(table);
-    number(calls.sit, place.x, place.y, place.z, place.yaw, place.pitch);
+    if (worn) {
+        number(calls.sitWorn, place.x, place.y, place.z);
+        wornHands.begin();
+        pinball::headset::atTable = true;
+    } else {
+        if (settings.closer) number(calls.zoom, CloserView);
+        number(calls.sit, place.x, place.y, place.z, place.yaw, place.pitch);
+    }
     playing = true, leaveHeld = true, pulled = 0;
     game->player = string(calls.playerName);
     game->ballsPerGame = settings.fiveBalls ? 5 : 3;
-    number(calls.tell, "A and D flip. Hold and let go Space for the plunger. W, Q and R shove. E leaves.");
+    number(calls.tell, worn ? "Triggers flip. Take the plunger with your right hand, pull and let go. Push the cabinet to shove it. A starts, B leaves."
+                            : "A and D flip. Hold and let go Space for the plunger. W, Q and R shove. E leaves.");
     log("At the table.");
 }
 
 void stand() {
     if (!playing) return;
     playing = false;
-    number(calls.stand);
+    pinball::headset::atTable = false;
+    if (!worn) number(calls.stand);
+    if (!worn && settings.closer) number(calls.zoom, usualView);
     log("Left the table with %.0f points.", game->score);
 }
 
@@ -261,6 +284,19 @@ scene::Vec eye() {
     return scene::inverseRotate(field, scene::world(camera).p - field.p) * (1 / (field.scale * pinball::Units));
 }
 
+pinball::Controls readWorn(float passed) {
+    const auto field = scene::world(view.field());
+    void* const body = scene::root(*reinterpret_cast<Form**>(0x11DEA3C));           // the player
+    std::array<scene::Vec, 2> palms;
+    for (int hand = 0; hand < 2; ++hand) palms[std::size_t(hand)] = scene::inverseRotate(field, scene::palm(body, hand) - field.p) * (1 / (field.scale * pinball::Units));
+    const auto controls = wornHands.read(palms, *game, passed);
+    pulled = wornHands.pulled;
+    const auto head = eye();
+    const bool walkedOff = head.y < -1.6f || head.y > 2.8f || std::abs(head.x - .375f) > 1.7f;
+    if (wornHands.wantsToLeave() || walkedOff) stand();
+    return controls;
+}
+
 void tellStory(Form* table, float passed, double now) {
     story.tick(*game, passed);
     for (const auto& line : story.lines) speaker.later(line.voice, line.length, now);
@@ -297,7 +333,7 @@ void frame() {
     }
     if (number(calls.asked) && !playing) sit(table);
     const auto was = game->phase;
-    game->tick(playing ? readHands(passed, now) : pinball::Controls{}, passed);
+    game->tick(!playing ? pinball::Controls{} : selfPlayer ? selfPlayer->play(*game, now) : worn ? readWorn(passed) : readHands(passed, now), passed);
     if (was != Phase::Playing && game->phase == Phase::Playing && game->ballNumber == 1) payForGame();
     if (was != Phase::Over && game->phase == Phase::Over) {
         keepRecords();
@@ -310,14 +346,14 @@ void frame() {
 }
 
 void __cdecl heard(Message* message) {
-    static bool headset = false;
     switch (message->type) {
     case DeferredInit:
-        headset = headsetLoaded();
+        worn = headsetLoaded();
         compileCalls();
         readSettings();
         speaker.prepare();
-        log("Ready. %s", headset ? "The headset program is loaded." : "Flat game->");
+        if (GetEnvironmentVariableA("FC_PINBALL_SELF", nullptr, 0)) selfPlayer = std::make_unique<pinball::Player>(1, .9f);
+        log("Ready. %s", worn ? "The headset program is loaded." : "Flat game.");
         break;
     case PreLoadGame: case ExitMenu: case ExitGame: case ExitGameConsole: end(); break;
     case NewGame: begin(); break;
@@ -328,11 +364,24 @@ void __cdecl heard(Message* message) {
 }
 }
 
+// Tells the headset's loader, before it starts, about the small library that reads the triggers.
+static void joinHeadset(const std::string& folderOfGame) {
+    const std::wstring folder = std::filesystem::path(folderOfGame + "Data\\NVSE\\Plugins\\FCPinball").wstring();
+    if (GetFileAttributesW((folder + L"\\FCPinballInput.json").c_str()) == INVALID_FILE_ATTRIBUTES) return;
+    layer_discovery::append(L"XR_API_LAYER_PATH", folder);
+    layer_discovery::append(L"XR_ENABLE_API_LAYERS", L"XR_APILAYER_FILTHY_pinball");
+}
+
+extern "C" const fc_interaction::Provider* __cdecl FC_InteractionProviderV1() {
+    static const fc_interaction::Provider provider{sizeof(provider), fc_interaction::version, pinball::headset::input, nullptr};
+    return &provider;
+}
 extern "C" bool __cdecl NVSEPlugin_Query(const NVSE* nvse, PluginInfo* info) {
     info->infoVersion = 1, info->name = "FCPinball", info->version = 1;
     return knownRuntime(nvse);
 }
 extern "C" bool __cdecl NVSEPlugin_Load(const NVSE* nvse) {
     settingsFile = std::string(nvse->runtimeDirectory()) + "Data\\NVSE\\Plugins\\FCPinball.ini";
+    joinHeadset(nvse->runtimeDirectory());
     return start(nvse, "FCPinball", heard);
 }

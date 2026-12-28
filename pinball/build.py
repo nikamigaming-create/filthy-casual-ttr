@@ -102,6 +102,9 @@ def main():
     programs = folder / 'NVSE/Plugins'
     programs.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(HERE / 'build/FCPinball.dll', programs / 'FCPinball.dll')
+    (programs / 'FCPinball').mkdir(exist_ok=True)
+    shutil.copyfile(HERE / 'build/FCPinballInput.dll', programs / 'FCPinball/FCPinballInput.dll')
+    shutil.copyfile(HERE / 'FCPinballInput.json', programs / 'FCPinball/FCPinballInput.json')
     print('made', folder)
 
 
