@@ -1,6 +1,14 @@
-# Filthy Casual TTR
+# Filthy Casuals for TTWVR
 
-**Development source** for TTR 1.2. See [build instructions and proposed release order](docs/DEVELOPMENT.md). The full 1.2 package is still in testing.
+**1.3.1 VR playtest** · [Controls](docs/CONTROLS-131.md) · [Build and test](docs/DEVELOPMENT.md) · [What works](docs/STATUS.md)
+
+Build the MO2 package with `python -B tools/current.py candidate`. Install `outputs/Filthy Casuals TTWVR 1.3.1 - Terminal.zip` in a separate profile with local saves. Keep only one copy of Filthy Casuals active. The public 1.2 downloads below are for the older host.
+
+* **Quick start** installs the flashlight, both wheels, holster previews, finger posing, FILTHY, saved controls and the guide. This is the default. Controllers without thumbrests need custom wheel bindings on the CONTROLS tab.
+* **Expanded with active mods** detects active masters. Enable the included plugins for your selection.
+* **Choose my modules** has six pages. A bundle includes the shared components it needs even when the individual checkbox is empty.
+
+For two-hand pool, [start at the saloon](docs/CONTROLS-131.md#at-the-saloon). The [pool regression tests](tests/pool_physics/README.md) and [private simulator checks](docs/QA-131.md) cover different parts of the experience. Headset comfort and live tracking still need a player.
 
 ## Filthy Flashlight for TTR 1.2
 

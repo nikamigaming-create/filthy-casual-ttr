@@ -13,4 +13,4 @@ City Plans generates its catalog from the active MO2 profile. The city pieces wi
 
 Recruitment needs a founded fort, an available slot and 10 food per guard. Multiple guards can come from the same faction. Rival recruitment still depends on the fort policy.
 
-Under **Settlers and jobs**, select a recruit and choose **Place guard post**. X and Y select guards. Point at supported ground and press A or right trigger. The next unposted recruit becomes active until everyone has a post. B exits.
+Under **Settlers and jobs**, select a recruit and choose **Place guard post**. X and Y select guards. Point at supported ground and press A or right trigger. A sandbag marks the post. The next unposted recruit becomes active until everyone has a post. B exits.

@@ -10,6 +10,7 @@
 #include "../archery/sellers.hpp"
 using namespace archery;
 static unsigned checks=0;
+static float worst=0;
 #define CHECK(v) do {++checks;if(!(v)){printf("FAIL at line %d -> %s\n",__LINE__,#v);exit(1);}}while(false)
 static void close(float a,float b,float eps=.01f){
  if(std::abs(a-b)>=eps)printf("expected %.5f got %.5f\n",b,a);
@@ -97,6 +98,37 @@ static void gestures(){
   CHECK(step(full,0,1)!=Release&&shot.item<0);
  }
 }
+// Fingers take about 75 ms to open, and the hand is already flying back past the ear by the time
+// they have. The shot belongs to the aim that was held, not to the hand on its way out.
+static void letGo(){
+ for(int i=0;i<5;++i)if(!gear[i].bolt())for(int h:{0,1})for(float fps:{90.f,72.f,36.f,20.f})for(float at:{0.f,.3f,.7f}){
+  Rig g;const auto& w=gear[i];Launch shot;Sample s{};s.tracked=s.ammo=true;
+  const auto held=basis({0,43,0},X,Y,Z);const float side=h?-1.f:1.f;
+  s.wrist[h]=held;s.wrist[1-h]=basis({0,0,0},X,Y,Z);s.hip={18,10,-29};s.shoulder={18,-6,7};
+  float ms=1000;
+  auto step=[&](Vec p,float grip){s.pinch=p;s.wrist[1-h].p=p;s.grip=grip;s.ms=unsigned(ms);ms+=1000/fps;return g.step(i,h,0,s,shot);};
+  auto rest=socket(held,w.rest(),w.shelf),full=socket(held,w.full,w.shelf);
+  step(s.hip,0);CHECK(step(s.hip,1)==Pickup);CHECK(step(rest,1)==Nock);
+  for(int k=0;k<12;++k)step(full,1);
+  const float opened=ms-at*1000/fps;Event e=Quiet;
+  for(int k=0;k<60&&e!=Release;++k){
+   const float t=(ms-opened)*.001f,fly=sat((t-.035f)/.21f),b=fly*fly*fly*(10+fly*(-15+6*fly));
+   s.wrist[h].p=held.p+Vec{-side*.9f,0,-.9f}*sat((t-.02f)/.17f);
+   e=step(full+Vec{side*7.4f,-8.f,.8f}*b,1-sat(t/.075f));
+   CHECK(e!=Cancel);
+  }
+  CHECK(e==Release);
+  const float off=std::acos(std::min(1.f,dot(shot.dir,Y)))*57.2958f;
+  if(off>worst)worst=off;
+  CHECK(shot.power>.97f);
+  // Easing the grip while still holding must follow the hand, not remember an old aim.
+  g=Rig{};shot={};s.wrist[h]=held;step(s.hip,0);step(s.hip,1);step(rest,1);for(int k=0;k<8;++k)step(full,1);
+  s.wrist[h].p=held.p+X*6;for(int k=0;k<int(fps*.5f);++k)step(full,.7f);
+  CHECK(step(full,0)==Release);close(shot.dir.x,unit(s.wrist[h].p+Z*w.shelf-full).x,.02f);
+ }
+ printf("Letting go moves the aim at most %.3f degrees.\n",worst);
+ CHECK(worst<.05f);
+}
 static void range(){
  for(int j=0;j<4;++j){
   for(int k=0;k<=200;++k){
@@ -125,7 +157,7 @@ static void range(){
  CHECK(atLine(line)&&!atLine(line+Y*350));
 }
 int main(){
- hinges();gestures();range();
+ hinges();gestures();letGo();range();
  for(auto& a:sellers){
   CHECK(a.arrows>0&&a.bolts>0&&!(a.rack&8));
   for(auto& b:sellers)if(&a!=&b)CHECK(strcmp(a.mod,b.mod)||strcmp(a.id,b.id));

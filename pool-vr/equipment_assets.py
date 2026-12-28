@@ -12,6 +12,7 @@ import argparse, hashlib, io, json, math, mmap, struct, time, zlib, sys
 import numpy as np
 time.clock = time.perf_counter
 from pyffi.formats.nif import NifFormat as N
+from owned_cell import SALOON, owned_cell_record
 
 ROOT = Path(__file__).resolve().parents[1]
 ESP = "Filthy Casual Pool Equipment.esp"
@@ -19,7 +20,7 @@ PREFIX = 0x01000000
 HAVOK_SCALE = 7.0  # Verified vanilla poolball mesh/shape/inertia units.
 CELL = 0x880
 TABLE = 0x107D7B
-TARGET_CELL = 0x106185
+TARGET_CELL = SALOON
 PLAYER_BASE = 7
 
 
@@ -103,17 +104,6 @@ def master_records(path, wanted):
 
 
 
-def owned_cell_record(path, form):
-    """Copy only the owned CELL metadata, never its existing child references."""
-    with Path(path).open("rb") as stream, mmap.mmap(stream.fileno(),0,access=mmap.ACCESS_READ) as data:
-        offset=0
-        while offset+24<=len(data):
-            tag,size=struct.unpack_from("<4sI",data,offset)
-            if tag==b"GRUP":offset+=24;continue
-            if tag==b"CELL" and struct.unpack_from("<I",data,offset+12)[0]==form:
-                return bytes(data[offset:offset+24+size])
-            offset+=24+size
-    raise ValueError("Owned saloon CELL metadata not found")
 
 
 def read_nif(raw):

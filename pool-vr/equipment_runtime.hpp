@@ -86,7 +86,8 @@ void updateEquipment(void* a,const pool_equipment::Snapshot& ss,const scene::Tra
   auto d=(p-t.p)*(1/t.scale);
   float x=(d.x*cs-d.y*sn+109.777778f)*4.5f,y=(55.111111f-d.x*sn-d.y*cs)*4.5f;
   if(std::abs(d.z-27.566667f)>4.f)continue;
-  bool placement=(num(a,"mode")==1||num(a,"mode")==3)||(i==0&&num(a,"inhand"));
+  bool placement=(num(a,"mode")==1||num(a,"mode")==3)||(i==0&&num(a,"inhand")&&
+                 (!num(a,"linkSeat")||num(a,"linkCanAct")==1));
   if(placement&&!validBallPlacement(balls,i,x,y))continue;
   // During a live match, return a disturbed numbered ball to its original
   // spot. Picking it up cannot change group membership or create a legal pot.
@@ -158,11 +159,22 @@ void equipmentDiagnostics(){
   if(!leaf&&wp.weaponRoot)leaf=scene::find(wp.weaponRoot,"PoolCue:0");
   std::ofstream diag(testDir+"\\pool-weapon.json");
   diag<<"{\"equipped\":"<<(equipped.type==2&&equipped.value.form?equipped.value.form->id:0)<<",\"drawn\":"<<(drawn.type==1?drawn.value.number:0)<<",\"weaponRoot\":"<<reinterpret_cast<uintptr_t>(wp.weaponRoot)<<",\"leaf\":"<<reinterpret_cast<uintptr_t>(leaf);
+  diag<<",\"guarded\":"<<int(cue_power::guarded)<<",\"gripPinned\":"<<int(cue_power::holdRight.load())<<",\"powerMesh\":"<<cue_power::geometry<<",\"powered\":"<<int(cue_power::hot)<<",\"pulse\":"<<int(cue_power::pulse)<<",\"tableGuide\":"<<int(cue_power::guide);
+  diag<<",\"telescope\":"<<int(cue_power::telescope)<<",\"travel\":"<<cue_power::stage.fraction
+      <<",\"ms\":"<<cue_power::slide.ms<<",\"locks\":"<<cue_power::stage.locks
+      <<",\"fold\":"<<int(cue_power::slide.closing)<<",\"lights\":"<<cue_power::latchMask
+      <<",\"contactReady\":"<<int(cueEligible)<<",\"capGap\":"<<cue_power::capGap<<",\"atCap\":"<<int(cue_power::capNear.load())
+      <<",\"capPress\":"<<int(cue_power::capDown.load()!=0)
+      <<",\"cap\":["<<cue_power::capLocation.x<<","<<cue_power::capLocation.y<<","<<cue_power::capLocation.z<<"]";
   if(leaf){pool_visible::Sample completed;const bool paired=pool_player_pose::read(completed);auto t=paired?completed.pose:scene::world(leaf);auto p=pooladapter::tracking(t.p);auto tip=t.p+scene::rotate(t,{0,-50.66993332f,0})*t.scale;auto q=pooladapter::tracking(tip);auto end=pooladapter::tracking(tip+scene::rotate(t,{0,-70,0}));
    diag<<",\"poseState\":\""<<pool_player_pose::poseState<<"\",\"bridgeTableLocal\":";auto loc=pool_player_pose::bridgeTableLocal;diag<<"["<<loc.x<<","<<loc.y<<","<<loc.z<<"]";
-   diag<<",\"pairedSequence\":"<<pool_player_pose::sample.stamp.sequence<<",\"pairedQpc\":"<<pool_player_pose::sample.stamp.qpc<<",\"bridgeLatched\":"<<(pool_player_pose::latched?"true":"false")<<",\"stancePhase\":"<<pool_player_pose::phase.load()<<",\"stanceReady\":"<<(pool_player_pose::stanceReady.load()?"true":"false")<<",\"bridgeDistance\":"<<pool_player_pose::bridgeDistance<<",\"bridgeAngle\":"<<pool_player_pose::angleDegrees;
+   diag<<",\"pairedSequence\":"<<pool_player_pose::sample.stamp.sequence<<",\"pairedQpc\":"<<pool_player_pose::sample.stamp.qpc<<",\"bridgeLatched\":"<<(pool_player_pose::latched?"true":"false")<<",\"stancePhase\":"<<pool_player_pose::phase.load()<<",\"heldLateFrames\":"<<pool_player_pose::heldLateFrames<<",\"stanceReady\":"<<(pool_player_pose::stanceReady.load()?"true":"false")<<",\"bridgeDistance\":"<<pool_player_pose::bridgeDistance<<",\"bridgeAngle\":"<<pool_player_pose::angleDegrees;
   auto pv=[&](const char* label,scene::Vec world){auto v=pooladapter::tracking(world);diag<<",\""<<label<<"\":["<<v.x<<","<<v.y<<","<<v.z<<"]";};
   pv("rearSocket",pool_player_pose::rear);pv("bridgeSocket",pool_player_pose::bridge);
+  if(paired&&pool_player_pose::trackedRearValid){
+   pv("trackedBridge",pool_player_pose::trackedBridge);
+   pv("trackedRear",pool_player_pose::trackedRear);
+  }
   diag<<",\"contactApplications\":"<<pool_player_pose::contactApplications<<",\"contactRefusals\":"<<pool_player_pose::contactRefusals;
   diag<<",\"ballContactYields\":"<<pool_player_pose::ballContactYields;
   diag<<",\"contactRoot\":\""<<pool_player_pose::contactRootName<<"\",\"contactPointCount\":"<<pool_player_pose::contactPointCount;
@@ -197,7 +209,7 @@ void equipmentDiagnostics(){
  out<<',';emitPoint(originTrack);
  out<<"],\"available\":"<<(ss.available?"true":"false")<<",\"grabs\":"<<equipmentGrabs<<",\"placements\":"<<equipmentPlacements<<",\"items\":[";
  for(unsigned i=0;i<24;i++){
-  auto ref=equipmentRefs[i];auto item=pool_equipment::readReference(ref);
+  auto ref=(i>=8&&tour::away)?tour::travelling[i-8]:equipmentRefs[i];auto item=pool_equipment::readReference(ref);
   pool_visible::Sample publication;bool published=false;
   if(i<4&&pool_equipment::heldMask(ss,ref)){
    const pool_equipment::Slot* chosen=nullptr;for(const auto& slot:ss.slots)if(slot.active&&slot.reference==ref&&(!chosen||slot.hand==1))chosen=&slot;
@@ -265,7 +277,7 @@ void equipmentDiagnostics(){
 void matchDiagnostics(void* a){
  if(testDir.empty())return;auto balls=arr(a,"balls");
  std::ofstream out(testDir+"\\pool-match-state.json");out<<'{';
- for(const char* key:{"mode","rules","lowest","generation","frames","turn","shots","moving","finished","winner","playerGroup","opponentGroup","inhand","shotsLeft","breakShot","equipmentPause","shotPending","actorStarted","actorAimTime","actorFollow"})out<<'"'<<key<<"\":"<<num(a,key)<<',';
+ for(const char* key:{"mode","rules","linkSeat","linkRack","linkSite","linkReady","linkCanAct","linkSerial","linkAck","linkPlay","linkSilent","linkLast","linkWait","linkFinishing","lowest","ballOn","pointsA","pointsB","generation","frames","turn","shots","moving","finished","winner","playerGroup","opponentGroup","inhand","shotsLeft","breakShot","equipmentPause","shotPending","actorStarted","actorAimTime","actorFollow"})out<<'"'<<key<<"\":"<<num(a,key)<<',';
  out<<"\"balls\":[";
  for(int i=0;i<16;i++){if(i)out<<',';auto b=arrayIndex(balls,i);out<<'[';for(int j=0;j<5;j++){if(j)out<<',';out<<at(b,j);}out<<']';}out<<"]}";
 }

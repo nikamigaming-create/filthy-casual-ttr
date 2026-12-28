@@ -75,6 +75,7 @@ struct Sample {
  Vec hip{},shoulder{},pinch{};
  float grip=0,trigger=0;
  bool tracked=false,ammo=false;
+ unsigned ms=0;
 };
 struct Launch {
  Vec point{},dir{},up{};
@@ -84,6 +85,9 @@ struct Launch {
 };
 struct Rig {
  Transform frame{},shaft{};
+ // The aim while the fingers were still shut. By the time they have opened
+ // far enough to count, the hand is already on its way past the ear.
+ struct Aim {Transform shaft{};float charge=0,firm=0;unsigned at=0;bool set=false;} aim{};
  Step state=Wait;
  float string=0,charge=0;
  bool grip=false,trigger=false,brace=false;
@@ -119,6 +123,10 @@ struct Rig {
   string=std::clamp(-gap,w.full,w.rest());
   charge=sat((w.rest()-string)/(w.rest()-w.full));
   shaft=frame;shaft.p=socket(frame,string,w.shelf);
+ }
+ void keepAim(const Sample& s){
+  // An eased grip that stays put is the new normal. A hand that is opening is not.
+  if(!aim.set||s.grip>=aim.firm*.92f||s.ms-aim.at>150)aim={shaft,charge,std::min(1.f,s.grip),s.ms,true};
  }
  Event shoot(Launch& l,int ammo){
   auto& w=gear[index];
@@ -164,7 +172,7 @@ struct Rig {
    if(state==InHand){
     shaft=look(p,rotate(rear,Y),rotate(rear,Z));
     if(loose){state=Empty;return Cancel;}
-    if(toString<=10.f){state=Drawing;event=Nock;}
+    if(toString<=10.f){state=Drawing;event=Nock;aim={};}
    }
    if(state==Drawing){
     float old=charge;
@@ -174,9 +182,11 @@ struct Rig {
      string=w.rest();charge=0;state=Empty;return Cancel;
     }
     if(loose){
+     if(aim.set&&s.ms-aim.at<=400){shaft=aim.shaft;charge=aim.charge;}
      if(charge>=.16f)return shoot(result,ammo);
      string=w.rest();charge=0;state=Empty;return Cancel;
     }
+    keepAim(s);
     if(old<.96f&&charge>=.96f)event=Tension;
    }
    return event;

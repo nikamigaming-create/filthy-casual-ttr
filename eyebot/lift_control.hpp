@@ -30,6 +30,12 @@ class LiftControl {
         return drain;
     }
 
+    // May run on the game thread. Keep consumed on the input thread so
+    // releasing a held trigger after a focus change still drains its edge.
+    void clearSamples() {
+        for (auto& trigger : triggers) trigger.sample = 0;
+    }
+
     float axis(uint64_t now) const {
         auto freshPressure = [now](const Trigger &trigger) {
             const auto at = trigger.sample.load();

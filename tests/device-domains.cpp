@@ -54,6 +54,11 @@ void checkLift() {
     assert(lift.axis(104) == 1);
     lift.update(0, std::numeric_limits<float>::quiet_NaN(), true, 105);
     assert(lift.axis(105) == 0);
+    assert(lift.update(1, 1, true, 106) && lift.axis(106) == -1);
+    lift.clearSamples();
+    assert(lift.axis(107) == 0);
+    assert(lift.update(1, 0, false, 108));
+    assert(!lift.update(1, 0, false, 109));
 }
 
 void checkPages() {

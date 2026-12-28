@@ -94,7 +94,8 @@ begin function {guard,action,x,y,z}
         return
     endif
     if eval !post || !(IsFormValid post)
-        let post := player.PlaceAtMe XMarker 1
+        ; A sandbag, not an XMarker: an invisible mark made in play crashes a later load.
+        let post := player.PlaceAtMe SandbagSingle 1
         if eval !post
             return
         endif

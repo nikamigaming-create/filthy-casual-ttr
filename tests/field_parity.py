@@ -111,8 +111,13 @@ def check(xr, ttr, state, take, pid, core):
                 if rows[0][0]!='Controller bindings':
                     raise RuntimeError(('Controller editor moved',rows))
                 device(7120)
-                editor=state('wrist-settings-state.json')
-                if not editor.get('title','').startswith('CONTROLS / SLOT ') or not editor.get('controllerPicture'):
+                # A mapping picture may take several simulated frames to upload.
+                for _ in range(60):
+                    editor=state('wrist-settings-state.json')
+                    if (editor.get('pid')==pid and not editor.get('onArm') and
+                            editor.get('title','').startswith('CONTROLS / SLOT ') and editor.get('controllerPicture')):break
+                    time.sleep(.08)
+                else:
                     raise RuntimeError(('Controller panel missing',str(editor)[:320]))
                 take('parity-controller')
                 device(7116)

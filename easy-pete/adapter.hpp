@@ -2,6 +2,10 @@
 #include "../build_adapter.hpp"
 #include "../workshop-native-adapter.hpp"
 
+#ifdef FC_TWO_SEAT_TEST
+#include "../tests/peer_robot_adapter.hpp"
+#endif
+
 namespace pete {
 constexpr u32 referenceId=0x00104C80, actorId=0x00104C7F;
 inline bool knownGame() {
@@ -9,7 +13,11 @@ inline bool knownGame() {
         0x51,0x8C,0x87,0xF5,0x8A,0x6C,0x4D,0x98,0x26,0xE9,0xEF,0x8F,0xBB,0x7F,0x42,0x13,
         0x88,0x2F,0xA7,0x08,0x22,0x67,0x56,0x10,0xD4,0x5A,0xEA,0x24,0x64,0x50,0x2A,0x57};
     unsigned char actual[32]{};
-    return build_adapter::moduleDigest(GetModuleHandleW(nullptr),actual) && !memcmp(actual,expected,sizeof expected);
+    if(!build_adapter::moduleDigest(GetModuleHandleW(nullptr),actual))return false;
+#ifdef FC_TWO_SEAT_TEST
+    if(peer_robot::second(actual))return true;
+#endif
+    return !memcmp(actual,expected,sizeof expected);
 }
 inline void* actorRoot() {
     Form* ref=workshop_native::lookup(referenceId);

@@ -1,0 +1,28 @@
+; 120 Hz native table. Commit stats only after a verified simulation step.
+array_var aLP
+float fDt
+int iScored
+begin function {aLP, fDt}
+    let aLP["fcSolver"] := 5
+    let aLP["fcDt"] := fDt
+    let aLP["fcSolved"] := 0
+    DispatchEvent "FC:PoolPhysics" aLP
+    if eval (aLP["fcSolved"]) == 0
+        ; A mismatched script and DLL must never invent a successful shot.
+        let aLP["vrEnd"] := 1
+        let aLP["moving"] := 0
+        MessageEx "Pool paused. Reinstall matching pool scripts and plugin."
+        return
+    endif
+    if eval (aLP["mode"]) == 1 || (aLP["turn"]) == 0
+        let iScored := aLP["fcPots"]
+        while iScored > 0
+            ModExtraMiscStat "Pool: Balls Potted" 1
+            Call (aLP["challenge"]) 3
+            let iScored -= 1
+        loop
+        if eval (aLP["mode"]) == 1 && (aLP["fcWhite"])
+            ModExtraMiscStat "Pool: Fouls" 1
+        endif
+    endif
+end

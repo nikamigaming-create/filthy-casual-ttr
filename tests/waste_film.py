@@ -1,6 +1,7 @@
 """Bounded, composed right-eye photography on the private QA profile."""
 from __future__ import annotations
 import json
+import os
 import math
 import re
 import time
@@ -58,7 +59,7 @@ def shot(q,name,seconds,motion,rate=24,*,sound=False):
             meta['width']<774 or meta['height']<828):raise RuntimeError('Not a complete right eye')
         print('Take',name,len(frames),'frames',meta['width'],meta['height'],'repeats',meta['repeatedFrames'],
               'seconds',round(meta['wallSeconds'],2),flush=True)
-        if abs(frames[-1]['wallSeconds']-seconds)>.45 or meta['repeatedFrames']>len(frames)*(.6 if name.startswith('check-') else .1):
+        if abs(frames[-1]['wallSeconds']-seconds)>.45 or meta['repeatedFrames']>len(frames)*(.6 if name.startswith('check-') else float(os.getenv('FC_QA_REPEATS','.1'))):
             raise RuntimeError(('Dropped recording cadence',name,frames[-1]['wallSeconds'],meta['repeatedFrames']))
         if audio:
             if audio.wait(timeout=9):raise RuntimeError('Game sound capture failed')

@@ -3,7 +3,8 @@
 #include "planner.hpp"
 namespace poolplan_visual {
 inline char failure[256]="not loaded";inline void* root=nullptr;inline void* anchor=nullptr;inline void* edges[3][128]{};inline void* card=nullptr;inline void* markers[16]{};inline void* selected[16]{};inline void* labels[15]{};inline void* states[4]{};inline unsigned shown=0;inline bool placed=false;inline ULONGLONG retry=0;
-inline void hideNode(void* n,bool hide){if(n){auto& f=scene::field<unsigned>(n,0x30);if(hide)f|=1;else f&=~1u;}}
+// Return the resulting visibility. Only the owning model changes its own flags.
+inline bool hideNode(void* n,bool hide){if(!n)return false;auto& f=scene::field<unsigned>(n,0x30);if(hide)f|=1;else f&=~1u;return !(f&1);}
 inline void hide(){hideNode(root,true);shown=0;placed=false;}
 inline void clear(){if(root){if(auto parent=scene::parent(root))reinterpret_cast<void(__thiscall*)(void*,void*)>(scene::field<void**>(parent,0)[0xE8/4])(parent,root);scene::release(root);}scene::release(anchor);root=anchor=card=nullptr;memset(edges,0,sizeof edges);shown=0;}
 inline bool bind(void* table){

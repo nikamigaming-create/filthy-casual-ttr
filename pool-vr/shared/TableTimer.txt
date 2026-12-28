@@ -1,0 +1,8 @@
+; A rematch must not reuse the last pair of TTWVR global writes.
+; This local clock never touches the network or changes solo play.
+float remaining
+begin function {}
+    let remaining := PlayerRef.AuxVarGetFlt "*_FC_PoolLinkRest"
+    let remaining -= GetMinOf 0.0666667 (GetMaxOf 0 (GetSecondsPassed))
+    PlayerRef.AuxVarSetFlt "*_FC_PoolLinkRest" (GetMaxOf 0 remaining)
+end

@@ -8,7 +8,13 @@ ref own
 ref idle
 begin function {guest,travel,action,slot}
     let board := StringToRef "00107D7B"
-    let dest := guest.AuxVarGetRef "_FC_LeagueMark"
+    if eval guest == EasyPeteRef
+        let dest := GetFormFromMod "Filthy Casual Pool.esp" "000806"
+    elseif eval guest == GSChetRef
+        let dest := GetFormFromMod "Filthy Casual Pool.esp" "000807"
+    else
+        let dest := GetFormFromMod "Filthy Casual Pool.esp" "000808"
+    endif
     let own := guest.GetCurrentStablePackage
     if eval action == 0
         let idle := guest.AuxVarGetRef "*_FC_LeagueIdle"
@@ -27,11 +33,12 @@ begin function {guest,travel,action,slot}
         SetFunctionValue 1
         return
     endif
-    if eval guest.GetDead || guest.GetDisabled || guest.IsInCombat || guest.GetDialogueTarget
+    if eval guest.GetDead || guest.GetDisabled || guest.IsInCombat
         return
     endif
-    if eval action == 3
-        SetFunctionValue (own == travel)
+    if eval guest.GetDialogueTarget
+        ; Too busy to be asked, but a word with somebody does not end a match.
+        SetFunctionValue (action == 4)
         return
     endif
     if eval action == 5
@@ -60,11 +67,7 @@ begin function {guest,travel,action,slot}
             return
         endif
         if eval dest == 0
-            let dest := board.PlaceAtMe XMarker 1
-            if eval dest == 0
-                return
-            endif
-            guest.AuxVarSetRef "_FC_LeagueMark" dest
+            return
         endif
         dest.Enable
         SetPackageLocationReference travel dest
@@ -72,6 +75,8 @@ begin function {guest,travel,action,slot}
             guest.MoveTo board 34 -402 -24
             guest.SetAngle Z 0
         endif
+    ; Keep the guest at the table. A match outlasts lunch and closing time,
+    ; and the guest's own day would otherwise walk them away from it.
     elseif eval action == 4 && dest && (guest.GetParentCell) == (board.GetParentCell)
         if eval own == travel
             SetFunctionValue 1

@@ -46,6 +46,16 @@ struct Passage {
     Pt corner{},across{},goal{};
     unsigned leg=0;
 };
+// A game package can keep the actor in motion while it loops around a
+// chair. Give a leg time to turn a corner but bound it by net progress.
+struct Walk {
+    float best=1.e8f,stale=0;
+    bool blocked(float gap,float dt){
+        if(gap<best-6.f){best=gap;stale=0;}
+        else stale+=dt;
+        return stale>4.f;
+    }
+};
 template<class Floor>
 bool around(Passage& route,Pt feet,Pt goal,unsigned attempt,Floor supported,TableBox table={}){
     const bool east=feet.x>270.f;
@@ -70,6 +80,55 @@ bool around(Passage& route,Pt feet,Pt goal,unsigned attempt,Floor supported,Tabl
         }
     }
     return false;
+}
+// In other rooms work in the actual table frame. Look for a short
+// approach around the rail. Reject chords through the playing surface,
+// unsupported corner marks and goals that would put a body in the table.
+// These marks are requests to the game pathfinder, never actor teleports.
+template<class Floor>
+bool bypass(Passage& route,Pt feet,Pt goal,unsigned attempt,Floor supported,TableBox box){
+    if(!(box.scale>0&&std::isfinite(box.scale))||!box.outside(goal))return false;
+    auto world=[&](float x,float y)->Pt{
+        return {box.center.x+box.scale*(x*box.cs+y*box.sn),
+                box.center.y+box.scale*(y*box.cs-x*box.sn)};
+    };
+    auto len=[](Pt a,Pt b){return std::hypot(a.x-b.x,a.y-b.y);};
+    auto clear=[&](Pt a,Pt b){
+        // Approaches may start against the rail. Never go further in.
+        const auto cap=std::max(0.f,std::min(box.clearance(a),box.margin-2.f));
+        for(int k=1;k<=20;++k){
+            float t=k/20.f;
+            if(box.clearance({a.x+(b.x-a.x)*t,a.y+(b.y-a.y)*t})+0.1f<cap)return false;
+        }
+        return true;
+    };
+    if(clear(feet,goal))return false;
+    const auto x=115.f+box.margin+27.f,y=62.f+box.margin+27.f;
+    Pt corners[4]={world(x,y),world(-x,y),world(-x,-y),world(x,-y)};
+    int ok[4]={};
+    auto good=[&](int i){
+        if(ok[i])return ok[i]>0;
+        auto p=corners[i];
+        for(auto d:{Pt{},Pt{14,0},Pt{-14,0},Pt{0,14},Pt{0,-14}})
+            if(!supported({p.x+d.x,p.y+d.y})){ok[i]=-1;return false;}
+        ok[i]=1;return true;
+    };
+    float best=1.e7f;
+    Passage chosen{};
+    for(int i=0;i<4;++i){
+        auto a=corners[i];
+        if(len(feet,a)<30.f||!clear(feet,a)||!good(i))continue;
+        for(int j=0;j<4;++j){
+            auto b=corners[j];
+            if(!clear(a,b)||!clear(b,goal)||!good(j))continue;
+            float score=len(feet,a)+len(a,b)+len(b,goal);
+            if(attempt&&len(a,route.corner)<15.f)score+=2000.f;
+            if(score<best){best=score;chosen={a,b,goal,i==j?2u:1u};}
+        }
+    }
+    if(!chosen.leg)return false;
+    route=chosen;
+    return true;
 }
 // A shortlist of feet positions for an unchanged shot. The movement package
 // still has to reach one. Ground samples never authorize a stroke by themselves.

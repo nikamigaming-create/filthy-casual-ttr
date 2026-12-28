@@ -1,60 +1,35 @@
-## December 23 | TTWVR 1.3.1 headset playtest
+# Filthy Casuals headset test
 
-Open [the 90-check test sheet](../outputs/Filthy-Casuals-1.3-Checklist.html).
-Choose **First run** for 16 checks. It keeps your test results locally and
-can export a backup. The installer has 29 choices including The Waste.
-The profiles below are installed on TTWVR 1.3.1. Start Steam and Virtual Desktop,
-then open one launcher. Leave its window open. Use **Load** and save in
-a new slot. Keep road saves with their expansion.
+Check the [current private loadout](../outputs/FC-QA-Terminal/Loadout.json) and
+[status](STATUS.md) before starting. The current MO2 package is
+[Filthy Casuals TTWVR 1.3.1 – Terminal](../outputs/Filthy%20Casuals%20TTWVR%201.3.1%20-%20Terminal.zip).
+Install into a separate profile with local saves. Choose **Expanded with active mods**
+or enable **Eat and drink by hand** in Custom to use drinks at your mouth.
+Quick start includes the wheel alone. The [QA guide](QA-131.md) covers the optional
+Powered Tour, Roadside and RobCo Filthy QA Terminal.
 
-* [Play FC Core Plus 1.3.cmd](../Play%20FC%20Core%20Plus%201.3.cmd)
-  opens **FC Core Plus 1.3**. Choose **Load > FC_Stocked** in the saloon.
-  The [Rides & bodies filter](../outputs/Filthy-Casuals-1.3-Checklist.html#core-plus)
-  has nine checks. Use this slot for the rides, races and big mutants.
-  The starter is a normal human. It does not pre-recruit a companion.
-* [Play FC Headset Test 1.3.cmd](../Play%20FC%20Headset%20Test%201.3.cmd)
-  opens **FC Headset Test 1.3**. Load **FC_Stocked** in the saloon.
-* [Play The Waste 1.3.cmd](../Play%20The%20Waste%201.3.cmd) opens
-  **FC The Waste Test 1.3**. Load **FC_The_Waste** at West Pass.
-  Press **A** on the gray mailbox for a 75-cap rental or use the radio to walk.
-  **FC_Stocked** starts farther back in Goodsprings.
+`python -B tools/current.py candidate` builds, checks and packages the base installer.
+Deployment to the developer profile is a separate, explicit `install` step. Launch
+[Play FC Core Plus 1.3.cmd](../Play%20FC%20Core%20Plus%201.3.cmd) only after verifying
+the **FC Core Plus 1.3** test profile has the intended files. Choose **Load > FC_Stocked**
+in the saloon and save in a new slot. The starter is a normal human.
 
-Use the versioned launchers above. Unversioned launchers below open 1.2.
-The local 1.3 preset is 100% resolution, DLSS Performance, frame generation
-on, Fov Render 75%, ray tracing off. Each launcher selects the 32-bit
-Virtual Desktop OpenXR runtime for its process. The base slot has 750
-verified files. The separate road slot adds 4,410. Support logging stays
-off by default. The [local installer](../outputs/Filthy-Casuals-TTR-1.3-Playtest.zip)
-requires the game, the host and its third-party dependencies separately.
+Start Steam and Virtual Desktop first and leave the launcher's window open. Close
+other games: a crowded graphics card can run this 32-bit game out of memory, and
+the launcher says so when it sees one. The launcher uses the 32-bit Virtual
+Desktop OpenXR runtime for this game only. The game can crash while it closes, so
+let a save finish before quitting. The **Lamp worn on** row on the LIGHT page
+puts the flashlight on your head, with its cord running to the Wrist-Boy.
 
-The game can pause on loading or crash during shutdown. Wait for each save
-to finish. The **Lamp worn on** row on the LIGHT page puts the flashlight on
-your head, with its cord running to the Wrist-Boy.
-[Current results and open questions](STATUS.md) include the simulator limits.
-
-# TTWVR 1.2 private headset test
-
-## Choose your session
-
-* [Play The Waste.cmd](../Play%20The%20Waste.cmd) opens **FC The Waste Test**.
-  This profile adds the road and keeps its own save folder. Start with
-  **Load → FC_Stocked**, leave the Prospector Saloon, then head north
-  to **The Waste - Goodsprings - West Pass**. At the fire, point at the
-  mailbox and press **A** to rent a roadster. Confirm the 75 caps. Aim at
-  the car and press **A** to board. Follow the road past the dispatch.
-  Use the radio instead to travel on foot. See the [road guide](wastes/The-Waste.txt).
-* [Play FC Headset Test.cmd](../Play%20FC%20Headset%20Test.cmd) opens **FC Headset Test**
-  without the expansion. Both launchers wait for the active simulator
-  case to finish. Leave the launch window open. Use a fresh save slot
-  in each profile and let the save finish before quitting.
-
-**Use a separate test save.** Some simulator sessions crash while the game closes, including sessions without the add-on. Save in a new slot and wait for the save to finish before quitting. Keep the original `FC_Stocked` pair intact. This local build is for testing. The [simulator results](../outputs/Headset-QA.md) track shutdown separately.
+[Current results and open questions](STATUS.md) say what has been played and what
+has not. [The full test sheet](../outputs/Filthy-Casuals-1.3-Checklist.html) has
+every check.
 
 ## First session
 
 1. Connect the headset to Virtual Desktop and start Steam. Close any personal MO2 and Fallout sessions.
-2. Run [Play FC Headset Test.cmd](../Play%20FC%20Headset%20Test.cmd) in this checkout. If the private simulator is running a batch, the launcher waits for the current case and takes priority over the next one. Leave the launcher open. It uses Virtual Desktop's 32-bit OpenXR runtime for this process and leaves the system default alone.
-3. Choose **Load → FC_Stocked** in **FC Headset Test**. Save to a new slot. Avoid Continue when switching profiles.
+2. Run [Play FC Core Plus 1.3.cmd](../Play%20FC%20Core%20Plus%201.3.cmd) in this checkout. If the private simulator is running a batch, the launcher waits for the current case and takes priority over the next one. Leave the launcher open. It uses Virtual Desktop's 32-bit OpenXR runtime for this process and leaves the system default alone.
+3. Choose **Load → FC_Stocked** in **FC Core Plus 1.3**. Save to a new slot. Avoid Continue when switching profiles.
 4. Raise the left wrist and turn the screen toward you. Bring your right hand near the screen. Hold the right trigger and squeeze and release the right grip until **FILTHY** appears. With the wrist still raised and your hands close, briefly tap the left trigger to open the paused Pip-Boy. Tap again to close. Holding the trigger near the wrist operates the light. Check seated height under **Comfort**. Try **Gear** and **World** and return to **Quick** in both views.
 5. Hold the right thumbrest and tap the left twice to open Aid. Use A for next, X for previous, B to cancel. Check that items and the center cap appear without backing plates. Empty spaces should stay clear. Touch Stimpak, then open the wheel and touch the center cap. Check that the count is unchanged. Reverse the thumbrests to open the weapon wheel.
 6. Equip **Kupo's Controls** from the inventory's Weapons page with your hands at reading height. Right trigger turns forward and left trigger turns back. Press **B** to stow it **before loading another save**. Keep a separate save before testing [table placement](CONTROLS-BOOK-CURRENT.md).

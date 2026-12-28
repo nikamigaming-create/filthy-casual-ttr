@@ -40,8 +40,10 @@ def parts(q):
     for n in range(3,7):
         part=q.expr(f'GetFormFromMod "{ESP}" "00080{n}"')
         if not isinstance(part,str) or not int(part,16):raise RuntimeError(('No part',n))
-        if not q.expr('player.GetItemCount '+part):
-            q.go('player.AddItem '+part+' 1 1')
+        for wait in range(6):
+            if q.expr('player.GetItemCount '+part):break
+            q.go('player.AddItem '+part+' 1 1') if wait in (0,3) else None
+            time.sleep(.6)
         q.check('player.GetItemCount '+part,1)
 
 def close(q):

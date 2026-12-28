@@ -18,8 +18,6 @@ begin function {code}
         MessageEx "Your shot."
     elseif eval code == 9
         MessageEx "They're tied up right now."
-    elseif eval code == 11
-        MessageEx "Turn toward the shooter to keep the rack going."
     elseif eval code == 10
         MessageEx "Clear the rail so they can line up."
     endif

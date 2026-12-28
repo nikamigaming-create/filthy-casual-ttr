@@ -2,6 +2,7 @@
 #include "../nvse_function.hpp"
 #include "../settings_ui.hpp"
 #include "wrist_frame.hpp"
+#include "camera_menu.hpp"
 #include "full_filthy_menu.hpp"
 #include <iterator>
 #include <vector>
@@ -136,8 +137,8 @@ public:
         using namespace wrist_frame;
         constexpr FilthyPage pages[]{General,Eyebot,Voice,Pool,Workshop,Equipment};
         constexpr const char* paths[]{"FilthyPages/General","FilthyPages/Eyebot","FilthyPages/Voice","FilthyPages/Pool","FilthyPages/Workshop","FilthyPages/Equipment"};
-        if (availablePages == bit(General)) return;
-        set(console,"FilthyPages/visible",true);
+        const bool multiple=availablePages!=bit(General);
+        set(console,"FilthyPages/visible",multiple);
         auto root=panelRoot();
         if(root){
             constexpr const char* icons[]{"","general","eyebot","voice","pool","build","equipment"};
@@ -149,7 +150,7 @@ public:
         for(auto page:pages)if(availablePages&bit(page))++count;
         for(unsigned i=0;i<std::size(pages);++i){
             const auto path=std::string(paths[i]);
-            const bool present=(availablePages&bit(pages[i]))!=0;
+            const bool present=multiple&&(availablePages&bit(pages[i]))!=0;
             if(present&&root){
                 auto node=full_page::find(root,"GLOW_BRANCH/RobCoEyebotWrist/"+path);
                 full_page::number(node,"_x",960.f*(.5f+visibleIndex++)/count);
@@ -281,22 +282,40 @@ public:
         set(console, "Page/Library/ConfirmTrash/visible", enable);
     }
 
-    void layoutEyebot(Console& console, const int* activeIds, size_t count, const char* deployLabel, const char* feedLabel) const {
+    // The same ordered actions drive the pointer, stick and worn display.
+    void layoutLibrary(Console& console,const camera_menu::List& actions) const {
+        constexpr const char* tiles[]={"Page/Library/LibBack","Page/Library/Previous",
+            "Page/Library/Next","Page/Library/Trash","Page/Library/ConfirmTrash"};
+        auto root=panelRoot();
+        for(int id=Back;id<=ConfirmTrash;++id){
+            const auto slot=actions.index(id);
+            const auto tile=std::string(tiles[id-Back]);
+            set(console,(tile+"/visible").c_str(),slot>=0);
+            set(console,(tile+"/target").c_str(),slot>=0);
+            if(slot<0)continue;
+            label(console,tile.c_str(),actions.rows[slot].label);
+            if(root){
+                auto node=full_page::find(root,"GLOW_BRANCH/RobCoEyebotWrist/"+tile);
+                full_page::number(node,"_y",232.f+slot*62.f);
+            }
+        }
+    }
+
+    void layoutEyebot(Console& console, const camera_menu::List& actions, const char* feedLabel) const {
         constexpr const char* flightTiles[]{
             "Page/Flight/Deploy", "Page/Flight/Stay", "Page/Flight/Snap", "Page/Flight/Record",
             "Page/Flight/Save", "Page/Flight/Clips", "Page/Flight/Navigate", "Page/Flight/Stow",
             "Page/Flight/Back"
         };
-        if (deployLabel) label(console, "Page/Flight/Deploy", deployLabel);
         if (feedLabel) label(console, "Page/FeedLabel", feedLabel);
         auto root = panelRoot();
         for (int id = Deploy; id <= Back; ++id) {
-            int slot = -1;
-            for (size_t i = 0; i < count; ++i) if (activeIds[i] == id) { slot = int(i); break; }
+            const int slot=actions.index(id);
             const char* tile = flightTiles[id - Deploy];
             const bool show = slot >= 0;
             set(console, (std::string(tile) + "/visible").c_str(), show);
             set(console, (std::string(tile) + "/target").c_str(), show);
+            if (show) label(console,tile,actions.rows[slot].label);
             if (show && root) {
                 auto node = full_page::find(root, std::string("GLOW_BRANCH/RobCoEyebotWrist/") + tile);
                 full_page::number(node, "_y", 232.f + slot * 62.f);
@@ -312,7 +331,9 @@ public:
             "Page/Library/ConfirmTrash"
         };
         for (int id = Deploy; id <= ConfirmTrash; ++id)
-            set(console, (std::string(tiles[id - Deploy]) + "/_selected").c_str(), id == button);
+            set(console, (std::string(tiles[id - Deploy]) + "/_selected").c_str(),
+                id==button && (library ? id>Back : id<=Back));
+        set(console,"Page/Library/LibBack/_selected",library && button==Back);
     }
 
     void label(Console& console, const char* tile, const std::string& label) const {

@@ -2,6 +2,7 @@
 from pathlib import Path
 import hashlib, re, shutil, struct, json
 import equipment_scripts, nine_ball
+from owned_cell import SALOON, owned_cell_record
 ROOT=Path(__file__).resolve().parent.parent
 UP=ROOT/'work/pool-upstream'
 OUT=ROOT/'build/pool-vr/mod'
@@ -199,16 +200,12 @@ REFS
     endif
     if eval opponent == 1
         let rPackage := GetFormFromMod "Filthy Casual Pool.esp" "000802"
-        let rMarker := PlayerRef.AuxVarGetRef "_FC_PoolMarker"
-        if eval rMarker == 0
-            let rMarker := rTable.PlaceAtMe XMarker 1
-        endif
+        let rMarker := GetFormFromMod "Filthy Casual Pool.esp" "000805"
         if eval rPackage == 0 || rMarker == 0
             return
         endif
         rMarker.MoveTo rTable 120 0 -24
         rMarker.Enable
-        PlayerRef.AuxVarSetRef "_FC_PoolMarker" rMarker
         let aLP["actorMarker"] := rMarker
         let aLP["actorPackage"] := rPackage
         let aLP["actorIdle"] := GetFormFromMod "Filthy Casual Pool.esp" "000803"
@@ -249,6 +246,7 @@ REFS
     let aLP["actorIdleResult"] := 0
     let aLP["actorIdleChosen"] := 0
     let aLP["actorSettled"] := 0
+    let aLP["actorPass"] := 0
     let aLP["actorSettleTime"] := 0
     let aLP["lastTurn"] := -1
     let aLP["generation"] := (PlayerRef.AuxVarGetFlt "*_FC_PoolGeneration") + 1
@@ -570,7 +568,18 @@ begin function {topic}
     PlayerRef.AuxVarSetFlt "*_FC_PoolRequest" 2
 end
 ''')
+# Older versions made their floor marks with PlaceAtMe and left them in the save.
+OLD_MARKS=[('PlayerRef','_FC_PoolMarker'),*((guest,'_FC_LeagueMark') for guest in ('SunnyRef','EasyPeteRef','GSChetRef'))]
+forget_marks=''.join(f'''    let mark := {owner}.AuxVarGetRef "{name}"
+    if eval mark
+        mark.Disable
+        mark.MarkForDelete
+        {owner}.AuxVarErase "{name}"
+        Print "FC Pool: an old floor mark was cleared"
+    endif
+''' for owner,name in OLD_MARKS)
 write('Init.txt','''ref fn
+ref mark
 ref topic
 ref greeting
 array_var choices
@@ -578,7 +587,7 @@ int i
 int iChoicePresent
 begin function {}
     Print "FC Pool init begin"
-    PlayerRef.AuxVarSetFlt "*_FC_PoolRequest" 0
+'''+forget_marks+'''    PlayerRef.AuxVarSetFlt "*_FC_PoolRequest" 0
     PlayerRef.AuxVarSetFlt "*_FC_PoolActive" 0
     Call (CompileScript "FilthyCasualPool/ReleaseSunny.txt")
     Call (CompileScript "FilthyCasualPool/ResetProps.txt")
@@ -607,7 +616,6 @@ begin function {}
 end
 ''')
 write('ReleaseSunny.txt','''array_var aRelease
-ref rMarker
 ref rPackage
 ref rIdle
 begin function {}
@@ -633,10 +641,6 @@ begin function {}
     if eval rPackage
         SetPackageLocationReference rPackage (StringToRef "00107D7B")
     endif
-    let rMarker := PlayerRef.AuxVarGetRef "_FC_PoolMarker"
-    if eval rMarker
-        rMarker.Disable
-    endif
     Print "FC Pool release: complete"
 end
 ''')
@@ -649,143 +653,7 @@ begin function {aLP}
     SetFunctionValue (rActor && rActor.GetDead == 0 && rActor.GetDisabled == 0 && rActor.IsInCombat == 0 && (rActor.GetParentCell) == (rTable.GetParentCell))
 end
 ''')
-write('SunnyTick.txt','''array_var aLP
-ref rActor
-ref rMarker
-ref rIdle
-ref rTravel
-ref rActive
-float gap
-begin function {aLP}
-    if eval aLP["actorRetryRequested"]
-        let aLP["actorRetryRequested"] := 0
-        let rActor := aLP["opponentRef"]
-        let rIdle := aLP["actorIdle"]
-        if eval rActor && rIdle && (rActor.IsIdlePlayingEx rIdle)
-            rActor.ForceStopIdle
-        endif
-        let aLP["actorMisses"] += 1
-        let aLP["actorApproachExtra"] := 10 * (aLP["actorMisses"])
-        let aLP["actorStarted"] := 0
-        let aLP["actorFollow"] := 0
-        let aLP["actorIdleChosen"] := 0
-        let aLP["actorPositioned"] := 0
-        let aLP["actorSettled"] := 0
-        let aLP["actorAligned"] := 0
-        let aLP["actorAimTime"] := 0
-        let aLP["actorOwnIdle"] := 0
-        let aLP["actorSettleTime"] := 0
-        return
-    endif
-    if eval aLP["actorStarted"]
-        return
-    endif
-    let rActor := aLP["opponentRef"]
-    let rMarker := aLP["actorMarker"]
-    if eval (aLP["aiWait"]) > 45
-        MessageEx "Pool: Sunny cannot reach this shot. Game ended."
-        let aLP["vrEnd"] := 1
-        return
-    endif
-    if eval (aLP["aiPlanned"]) == 0 || rActor == 0 || rMarker == 0
-        return
-    endif
-    if eval aLP["actorMove"]
-        rMarker.SetPosEx (aLP["actorX"]) (aLP["actorY"]) (aLP["actorZ"])
-        rActor.EvaluatePackage
-        let aLP["actorMove"] := 0
-        let aLP["nearMarkerTime"] := 0
-        let aLP["routeGap"] := rActor.GetDistance rMarker
-        let aLP["routeStall"] := 0
-    endif
-    ; A blocked rail can leave the travel package standing still. Ask
-    ; the native pathfinder for another point along the same shot line.
-    ; Do not move the actor or replace a quest, combat or dialogue package.
-    let gap := rActor.GetDistance rMarker
-    if eval gap >= 29 && (aLP["actorSettled"]) == 0
-        if eval gap < (aLP["routeGap"]) - 4
-            let aLP["routeGap"] := gap
-            let aLP["routeStall"] := 0
-        else
-            let aLP["routeStall"] += aLP["dt"]
-        endif
-        if eval (aLP["routeStall"]) > 3
-            let aLP["routeStall"] := 0
-            let rTravel := aLP["actorPackage"]
-            let rActive := rActor.GetCurrentStablePackage
-            if eval rTravel && rActive == rTravel && (rActor.IsInCombat == 0) && (rActor.GetDialogueTarget == 0)
-                let aLP["actorApproachExtra"] += 5
-                if eval (aLP["actorApproachExtra"]) > 20
-                    let aLP["actorApproachExtra"] := 0
-                endif
-                let aLP["actorPositioned"] := 0
-                return
-            endif
-        endif
-    endif
-    ; Travel may stop at the edge of the package radius. Allow the native
-    ; pose solver to evaluate those feet after a short dwell. It still
-    ; checks reach, side, height and cue contact before a shot can count.
-    if eval gap < 29
-        let aLP["nearMarkerTime"] += aLP["dt"]
-    else
-        let aLP["nearMarkerTime"] := 0
-    endif
-    if eval gap < 24 || (aLP["nearMarkerTime"]) >= 0.45 || (aLP["actorSettled"])
-        if eval (aLP["actorSettled"]) == 0
-            rMarker.MoveTo rActor
-            rActor.EvaluatePackage
-            let aLP["actorSettled"] := 1
-        endif
-        if eval (aLP["actorIdleChosen"]) == 0
-            return
-        endif
-        if eval (aLP["actorAligned"]) == 0
-            ; <=3.54 units of XY correction at the already reached approach,
-            ; before planting feet. Preserve the native floor height.
-            ; Keep the package destination on the same mark. MoveTo can
-            ; sample the previous frame while the actor is still settling.
-            rMarker.SetPosEx (aLP["actorAlignX"]) (aLP["actorAlignY"]) (rActor.GetPos Z)
-            rActor.SetPosEx (aLP["actorAlignX"]) (aLP["actorAlignY"]) (rActor.GetPos Z)
-            let aLP["actorAligned"] := 1
-            let aLP["actorSettleTime"] := 0
-            return
-        endif
-        let aLP["actorSettleTime"] += aLP["dt"]
-        if eval (aLP["actorSettleTime"]) < 0.35
-            return
-        endif
-        if eval (aLP["actorAlignmentOK"]) == 0
-            ; If collision pushes the feet off the chosen grid, move back
-            ; one stance increment along the shot before solving again.
-            let aLP["alignFails"] += 1
-            if eval (aLP["alignFails"]) >= 2
-                let aLP["alignFails"] := 0
-                let aLP["actorSettled"] := 0
-                let aLP["actorPositioned"] := 0
-                let aLP["actorApproachExtra"] += 5
-            endif
-            ; Recompute from the actual feet before playing the idle. The
-            ; existing 45-second approach limit still bounds recovery.
-            let aLP["actorAligned"] := 0
-            let aLP["actorIdleChosen"] := 0
-            let aLP["actorSettleTime"] := 0
-            rActor.EvaluatePackage
-            return
-        endif
-        rActor.SetAngle Z (aLP["actorYaw"])
-        let rIdle := aLP["actorIdle"]
-        PlayerRef.AuxVarSetRef "*_FC_PoolIdle" rIdle
-        let aLP["alignFails"] := 0
-        let aLP["actorApproachExtra"] := 0
-        let aLP["actorIdleResult"] := rActor.ForcePlayIdle rIdle
-        let aLP["actorStarted"] := 1
-        let aLP["actorAimTime"] := 0
-        let aLP["actorClockStall"] := 0
-    let aLP["actorClockWait"] := 0
-    endif
-end
-''')
+write('SunnyTick.txt',Path(__file__).with_name('SunnyTick.txt').read_text(encoding='utf8'))
 # New records only: an additional top-level Sunny dialogue topic associated with
 # the existing running Goodsprings dialogue quest. No vanilla record override.
 def sub(t,b):return t.encode()+struct.pack('<H',len(b))+b
@@ -794,8 +662,15 @@ def rec(t,id,b,flags=0):return struct.pack('<4sIIIIHH',t.encode(),len(b),flags,i
 def group(label,typ,b):return struct.pack('<4sI4siHHHH',b'GRUP',len(b)+24,label,typ,0,0,0,0)+b
 def cond(fn,param):return struct.pack('<B3sfH2sIIII',0,b'\0'*3,1.,fn,b'\0'*2,param,0,0,0)
 topic=0x01000800;info=0x01000801;quest=0x01000804
+# Where the players stand: Sunny in a match, then the guests Easy Pete, Chet and Sunny.
+# These are authored, not made with PlaceAtMe. A mark made in play wrote its address over
+# a live part of the player's body, and Fallout crashed at 004EFFEF, often while loading.
+GAME=Path('D:/SteamLibrary/steamapps/common/Fallout New Vegas/Data/FalloutNV.esm')
+XMARKER=0x3B
+MARKS={0x805:'FCPoolSunnyMark',0x806:'FCPoolPeteMark',0x807:'FCPoolChetMark',0x808:'FCPoolSunnyGuestMark'}
+PERSISTENT=0x400
 bank=json.loads((ROOT/'build/pool-vr/pose-bank.json').read_text())
-header=sub('HEDR',struct.pack('<fII',1.34,5+len(bank),0x900+len(bank)))+sub('CNAM',z('Nikami'))+sub('MAST',z('FalloutNV.esm'))+sub('DATA',bytes(8))
+header=sub('HEDR',struct.pack('<fII',1.34,5+len(bank)+1+len(MARKS),0x900+len(bank)))+sub('CNAM',z('Nikami'))+sub('MAST',z('FalloutNV.esm'))+sub('DATA',bytes(8))
 tb=sub('EDID',z('FCPoolSunnyChallenge'))+sub('QSTI',struct.pack('<I',quest))+sub('FULL',z('Up for a game of pool?'))+sub('PNAM',struct.pack('<f',55))+sub('DATA',bytes([0,2]))
 ib=sub('DATA',bytes([0,0,1,0]))+sub('QSTI',struct.pack('<I',quest))+sub('TPIC',struct.pack('<I',topic))+sub('PNAM',bytes(4))+sub('TRDT',struct.pack('<III B3sI B3s',0,50,0,1,bytes(3),0,1,bytes(3)))+sub('NAM1',z("Rack 'em up. Hope you brought caps."))+sub('NAM2',b'\0')+sub('NAM3',b'\0')+sub('CTDA',cond(72,0x104E84))+sub('CTDA',cond(67,0x106185))+sub('TCLF',struct.pack('<I',0xC8))+sub('SCHR',bytes.fromhex('0000000000000000000000000000000000000100'))+sub('NEXT',b'')+sub('SCHR',bytes.fromhex('0000000000000000000000000000000000000100'))
 # Own travel package. Native record layout checked against GSSunny travel
@@ -809,7 +684,12 @@ for pose in bank:
     body=sub('EDID',z('FCPoolStroke'+str(pose['form'])))+sub('MODL',z(pose['path']))+sub('ANAM',bytes(8))+sub('DATA',bytes([0x47])+bytes(7))
     idle_records+=rec('IDLE',0x01000000+pose['form'],body)
 quest_record=rec('QUST',quest,sub('EDID',z('FCPoolDialogueQuest'))+sub('FULL',z('Filthy Casual Pool'))+sub('DATA',struct.pack('<BB2sf',1,55,bytes(2),0.)))
+table=json.loads((ROOT/'work/pool-equipment/equipment-manifest.json').read_text())['table_master_position']
+marks=b''.join(rec('REFR',0x01000000+form,sub('EDID',z(name))+sub('NAME',struct.pack('<I',XMARKER))
+                   +sub('DATA',struct.pack('<6f',table[0]+120,table[1],table[2]-24,0,0,0)),PERSISTENT) for form,name in MARKS.items())
+saloon=owned_cell_record(GAME,SALOON)+group(struct.pack('<I',SALOON),6,group(struct.pack('<I',SALOON),8,marks))
+cells=group(b'CELL',0,group(struct.pack('<I',SALOON%10),2,group(struct.pack('<I',SALOON//10%10),3,saloon)))
 # Quest must be registered before its topic info associations are loaded.
-(OUT/'Filthy Casual Pool.esp').write_bytes(rec('TES4',0,header)+group(b'QUST',0,quest_record)+group(b'IDLE',0,idle_records)+group(b'PACK',0,rec('PACK',0x01000802,pb))+group(b'DIAL',0,rec('DIAL',topic,tb)+group(struct.pack('<I',topic),7,rec('INFO',info,ib))))
+(OUT/'Filthy Casual Pool.esp').write_bytes(rec('TES4',0,header)+group(b'QUST',0,quest_record)+group(b'IDLE',0,idle_records)+group(b'PACK',0,rec('PACK',0x01000802,pb))+group(b'DIAL',0,rec('DIAL',topic,tb)+group(struct.pack('<I',topic),7,rec('INFO',info,ib)))+cells)
 
 print('Staged VR scripts and Sunny dialogue:',OUT)

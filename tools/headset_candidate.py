@@ -247,15 +247,30 @@ def check():
     print(f'Validated {len(files)} files, {len(active)} active mods, local saves and headset runtime.')
 
 
-def loaded_modules(pid):
+def loaded_modules(pid, *, package=None, control_mods=None):
     # MO2 can report the virtual Data folder to ordinary module queries.
     # Read the OS paths backing only this known simulator process.
     import ctypes as c
     from ctypes import wintypes as w
-    expected={Path(rel).name.casefold():(mod/rel).resolve() for rel in json.loads(manifest.read_text())
-              if rel.lower().endswith('.dll')}
-    require(len(expected)==10,'Check headset plugin set')
+    if package is None:
+        expected={Path(rel).name.casefold():(mod/rel).resolve() for rel in json.loads(manifest.read_text())
+                  if rel.lower().endswith('.dll')}
+        require(len(expected)==10,'Check headset plugin set')
+    else:
+        expected={p.name.casefold():p.resolve() for p in package.rglob('*.dll')}
+        require('seatedcontrols.dll' in expected or (not expected and os.getenv('FC_QA_ROUTE')=='control'),'Missing package core')
     expected.update({'ttwvr.dll':host.resolve(),'bvr_xrsim32.dll':(root/'xrsim/build/bvr_xrsim32.dll').resolve()})
+    forbidden=set()
+    if package is not None:
+        from terminal_installer import DLLS
+        known={Path(v).name.casefold() for v in DLLS.values()}|{'robcofilthyqa.dll'}
+        forbidden=known-expected.keys()
+        if control_mods is not None:
+            require(os.getenv('FC_QA_ROUTE')=='control' and os.getenv('FC_QA_PACKAGE')=='1',
+                    'Only verify optional dependencies in an isolated control')
+            present,absent=control_mods
+            expected.update(present)
+            forbidden.update(absent)
     kernel=c.WinDLL('kernel32',use_last_error=True)
     api=c.WinDLL('psapi',use_last_error=True)
     kernel.OpenProcess.restype=w.HANDLE
@@ -273,6 +288,7 @@ def loaded_modules(pid):
         for addr in modules[:size.value//c.sizeof(w.HMODULE)]:
             if not api.GetMappedFileNameW(handle,c.c_void_p(addr),buffer,len(buffer)):continue
             name=Path(buffer.value).name.casefold()
+            require(name not in forbidden, 'Deselected DLL loaded '+name)
             if name in expected:
                 require(name not in loaded,'Duplicate '+name)
                 loaded[name]=buffer.value

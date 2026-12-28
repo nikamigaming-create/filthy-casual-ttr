@@ -6,7 +6,7 @@
 namespace native_pose_dispatch {
 using Callback=void(*)();using Completed=void(*)(bool);using Frame=void(__cdecl*)();
 struct Listener {Callback before=nullptr;Completed after=nullptr;};
-inline Listener listeners[4];inline std::atomic<unsigned> count{0};
+inline Listener listeners[8];inline std::atomic<unsigned> count{0};
 inline Frame original=nullptr;inline thread_local unsigned nesting=0;
 inline void __cdecl publish(){
  const bool outer=++nesting==1;const auto n=count.load();bool completed=false;
@@ -20,7 +20,7 @@ inline void __cdecl publish(){
 }
 inline bool local(Callback before,Completed after){
  for(unsigned i=0;i<count;i++)if(listeners[i].before==before&&listeners[i].after==after)return true;
- if(count>=4)return false;
+ if(count>=8)return false;
  if(!original){
   auto b=build_adapter::inventory120?build_adapter::inventory120:build_adapter::heldModule();if(!b)return false;
   const bool v120=build_adapter::inventory120!=nullptr;

@@ -14,7 +14,9 @@ with tempfile.TemporaryDirectory(dir=root/'work',prefix='checklist-') as d, sync
         errors=[]
         page.on('pageerror',lambda e:errors.append(str(e)))
         page.goto(file.as_uri())
-        page.set_default_timeout(4000)
+        # Headless Chrome can be paged out while MSVC and the ESP checks run.
+        # Keep every visibility, layout and persistence assertion.
+        page.set_default_timeout(15000)
         assert page.locator('article').count()==90
         assert page.locator('details').count()==16
         assert page.locator('.star').first.inner_text().strip()=='\u2605'

@@ -28,6 +28,7 @@ inline void prepareRenderer() {
 }
 
 inline void deactivate() {
+    wrist_light::headFound=false;
     if(rasterProjector){wrist_light::restoreStockBeam();nextStockBeamSearch=0;}
     ttr118_wrist_cone::clear();
     if (rasterProjector) {
@@ -77,6 +78,9 @@ inline void __cdecl update(void* player) {
         ~Publication(){if(!complete)deactivate();}
     } publication;
     updateNative(player);
+    // The game still owns the Pip-Boy toggle. A disabled add-on leaves the
+    // freshly updated stock emitter intact and withdraws the last projection.
+    if (!wrist_light::config.enabled) return;
     if (wrist_light::beamPin.node) scene::field<unsigned>(wrist_light::beamPin.node,0x30)|=1u;
     const auto now=GetTickCount64();
     if(!*rtEnabled)ttr118_wrist_cone::lastComposite.store(0,std::memory_order_relaxed);

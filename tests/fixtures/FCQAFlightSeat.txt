@@ -1,0 +1,18 @@
+int iFCSeatStage
+ref rFCSeat
+ref rFCBird
+begin function {iFCSeatStage}
+    let rFCSeat := GetFormFromMod "Vertibird Player Home - pilot inside.esp" "000C20"
+    if iFCSeatStage == 0
+        let rFCBird := GetFormFromMod "Player Vertibird.esm" "000E05"
+        rFCBird.MoveTo player 0 400 0
+        rFCBird.Enable
+        rFCBird.SetVariable "ForceLand" 1
+        Call (GetFormFromMod "Player Vertibird.esm" "014E6E")
+    elseif iFCSeatStage == 1
+        player.MoveTo rFCSeat 0 -100 0
+    elseif iFCSeatStage == 2
+        rFCSeat.Activate player 1
+    endif
+    SetFunctionValue 1
+end

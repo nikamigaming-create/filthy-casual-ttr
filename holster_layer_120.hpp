@@ -12,14 +12,14 @@
 #include "workshop-native-adapter.hpp"
 
 // Independent TTR 1.2 holster add-on layer: named layouts (Infinity, Diamond,
-// Arc), saved holster profiles (slot positions, enabled flags, equipment
-// favorites), and brief rotating hover previews at Kupo's native holster slots.
+// Arc), saved holster profiles (slot positions and enabled flags),
+// and brief rotating hover previews at Kupo's native holster slots.
 // Never replaces Kupo's 8 virtual holsters or their grab/draw handling.
 namespace holster_layer_120 {
 using Layout = workshop_native_holsters::Layout;
 struct Profile {
     Layout layout{};
-    u32 favorite[8]{};
+    u32 legacyFavorites[8]{}; // Preserve v1 file size. Form IDs are local to a load order.
     u32 saved = 0;
     u32 options = 1; // bit 0: hover previews enabled
 };
@@ -33,11 +33,18 @@ inline File store{};
 inline bool initialized = false;
 inline bool previewsEnabled = true;
 inline std::wstring storePath;
-inline Script *getFavorite = nullptr, *setFavorite = nullptr, *clearFavorites = nullptr;
-inline Script *getCount = nullptr, *getModelPath = nullptr;
+inline Script *getFavorite[8]{}, *getModelPath = nullptr;
+struct SlotProbe {
+    int available=0, phase=0;
+    scene::Vec center[8]{};
+    u32 favorite=0;
+};
+inline SlotProbe probe{};
 
 inline void* miniature = nullptr;
 inline void* orb = nullptr;
+inline bool presented = false;
+inline scene::Vec previewPoint{};
 inline u32 miniatureModel = 0;
 inline HolsterHover hover{};
 inline float modelExtent = 1.f;
@@ -50,28 +57,39 @@ inline const char* layoutName(unsigned index) {
     return store.profile[index].saved ? saved[index] : presets[index];
 }
 
-inline void prepareVisual(void* node) {
-    if (!node) return;
-    auto& collision = scene::field<void*>(node, 0x1C);
-    auto original = collision;
-    collision = nullptr;
-    scene::release(original);
-    const auto vtable = scene::field<void**>(node, 0);
-    if (!reinterpret_cast<void*(__thiscall*)(void*)>(vtable[3])(node)) return;
-    auto children = scene::field<void**>(node, 0xA0);
-    const auto count = scene::field<unsigned short>(node, 0xA6);
-    if (!children || count > 4096) return;
-    for (unsigned i = 0; i < count; ++i) if (children[i]) prepareVisual(children[i]);
+// Build the same engine-owned instances as the radial inventory selector.
+// A raw model can have a valid transform but never reach the final-eye pass.
+inline Scripts* api=nullptr;
+inline Script *insertNode=nullptr,*removeNode=nullptr,*attachModel=nullptr,*detachModel=nullptr;
+inline bool visualCall(Script* fn,const std::string& name){
+    Element result{};
+    return api && fn && api->call(fn,nullptr,nullptr,&result,1,name.c_str()) &&
+           result.type==1 && result.value.number!=0;
 }
-
-inline void releaseVisual() {
-    for (auto node : {miniature, orb}) if (node) {
-        if (auto p = scene::parent(node))
-            reinterpret_cast<void(__thiscall*)(void*, void*)>(scene::field<void**>(p, 0)[0xE8 / 4])(p, node);
-        scene::release(node);
+struct Icon {
+    std::string holder,asset;
+    bool inserted=false,attached=false;
+    scene::WorldPin pin{};
+    void clear(){
+        pin.restore();
+        if(attached)visualCall(detachModel,asset);
+        if(inserted)visualCall(removeNode,holder);
+        attached=inserted=false;
     }
-    miniature = orb = nullptr;
-    miniatureModel = 0;
+    bool create(void* rig,const char* name,const std::string& model){
+        holder=name;asset=holder+"|"+model;
+        if(!rig||model.empty()||asset.size()>=230)return false;
+        if(!(inserted=visualCall(insertNode,holder)))return false;
+        if(!(attached=visualCall(attachModel,asset)))return false;
+        return pin.attach(scene::find(rig,name));
+    }
+};
+inline Icon weaponIcon,glassIcon;
+inline void releaseVisual() {
+    presented=false;
+    weaponIcon.clear();glassIcon.clear();
+    miniature=orb=nullptr;
+    miniatureModel=0;
 }
 
 inline void clearPreview() {
@@ -79,7 +97,7 @@ inline void clearPreview() {
     hover = {};
 }
 
-inline bool init(Scripts* scripts) {
+inline bool init(Scripts* scripts,Script* insert,Script* remove,Script* attach,Script* detach) {
     if (initialized) return true;
     if (!scripts) return false;
     wchar_t folder[MAX_PATH]{};
@@ -97,13 +115,17 @@ inline bool init(Scripts* scripts) {
             store = input;
         fclose(f);
     }
-    getFavorite = scripts->compile("int slot\nbegin function {slot}\nSetFunctionValue (GetHotkeyItem slot)\nend");
-    setFavorite = scripts->compile("int slot\nref item\nbegin function {slot,item}\nSetHotkeyItem slot item\nSetFunctionValue 1\nend");
-    clearFavorites = scripts->compile("begin function {}\nClearAllHotkeys\nSetFunctionValue 1\nend");
-    getCount = scripts->compile("ref item\nbegin function {item}\nSetFunctionValue (player.GetItemCount item)\nend");
+    // Resolve the same numbered favorites that the game's hotkey menu uses.
+    // No numeric argument crosses the variadic script boundary.
+    for (int i=0; i<8; ++i) {
+        char query[100];
+        sprintf_s(query,"begin function {}\nSetFunctionValue (GetHotkeyItem %d)\nend",i+1);
+        if (!(getFavorite[i]=scripts->compile(query))) return false;
+    }
     getModelPath = scripts->compile("ref item\nbegin function {item}\nSetFunctionValue (GetModelPath item)\nend");
     previewsEnabled = (store.profile[store.selected].options & 1) != 0;
-    initialized = getFavorite && setFavorite && clearFavorites && getCount && getModelPath;
+    api=scripts;insertNode=insert;removeNode=remove;attachModel=attach;detachModel=detach;
+    initialized = getModelPath && insert && remove && attach && detach;
     return initialized;
 }
 
@@ -140,11 +162,9 @@ inline bool saveCurrentProfile(Scripts* scripts) {
     auto& slot = store.profile[store.selected];
     auto p = slot;
     if (!workshop_native_holsters::read(p.layout)) return false;
-    for (unsigned i = 0; i < 8; ++i) {
-        Element r{};
-        scripts->call(getFavorite, nullptr, nullptr, &r, 1, int(i + 1));
-        p.favorite[i] = (r.type == 2 && r.value.form) ? r.value.form->id : 0;
-    }
+    // A layout moves the eight physical targets. The current character
+    // retains the hotkeys assigned in the inventory across every change.
+    for(auto& id:p.legacyFavorites)id=0;
     p.saved = 1;
     p.options = (p.options & ~1u) | (previewsEnabled ? 1u : 0u);
     const auto previous = slot;
@@ -164,22 +184,12 @@ inline bool loadProfile(Scripts* scripts) {
         return false;
     }
     if (!workshop_native_holsters::apply(target)) return false;
-    if (p.saved) {
-        Element cleared{};
-        scripts->call(clearFavorites, nullptr, nullptr, &cleared, 0);
-        for (unsigned i = 0; i < 8; ++i) {
-            auto item = workshop_native::lookup(p.favorite[i]);
-            if (!item) continue;
-            Element cnt{};
-            scripts->call(getCount, nullptr, nullptr, &cnt, 1, item);
-            if (cnt.type == 1 && cnt.value.number > 0) {
-                Element setRes{};
-                scripts->call(setFavorite, nullptr, nullptr, &setRes, 2, int(i + 1), item);
-            }
-        }
-    }
     previewsEnabled = (p.options & 1) != 0;
-    return saveFile();
+    if (!previewsEnabled) clearPreview();
+    // A successful native apply is valid for this session even on a
+    // read-only profile. Save the selected slot when the profile permits.
+    saveFile();
+    return true;
 }
 
 inline bool togglePreviews() {
@@ -202,82 +212,122 @@ inline void showPreview(Scripts* scripts, Form* item, void* anchor) {
     std::string model = path.value.string;
     build_adapter::freeGameString(path.value.string);
     if (model.empty()) return;
-    std::string full = "meshes\\" + model;
-    miniature = workshop_native::loadModel(full.c_str());
-    if (!miniature) return;
-    prepareVisual(miniature);
-    auto& flags = scene::field<unsigned>(miniature, 0x30);
-    flags &= ~1u;
-    flags |= 0x800;
-    std::vector<scene::Box> mesh;
-    scene::update(miniature);
-    scene::boxes(miniature, mesh);
-    if (mesh.empty()) { releaseVisual(); return; }
-    scene::Vec extent{};
-    modelCenter = scene::boxCenter(mesh, &extent) - scene::world(miniature).p;
-    modelExtent = std::max({extent.x, extent.y, extent.z, 1.f});
-    miniatureModel = item->id;
-    scene::moveParent(miniature, anchor);
-    orb = workshop_native::loadModel("meshes\\FilthyCasual\\HolsterPreviewOrb.nif");
-    if (orb) {
-        prepareVisual(orb);
-        scene::moveParent(orb, anchor);
+    probe.phase=4;
+    if(_strnicmp(model.c_str(),"meshes\\",7)==0)model.erase(0,7);
+    if(model.empty() || !weaponIcon.create(anchor,"FCHolsterWeapon","*FCHP*"+model) ||
+       !glassIcon.create(anchor,"FCHolsterGlass","FilthyCasual\\HolsterPreviewOrb.nif")){
+        releaseVisual();return;
     }
+    miniature=weaponIcon.pin.node;orb=glassIcon.pin.node;
+    probe.phase=5;
+    scene::Transform initial{};
+    initial.scale=1;
+    initial.r[0][0]=initial.r[1][1]=initial.r[2][2]=1;
+    initial.p=scene::world(anchor).p;
+    if(!scene::setWorld(miniature,initial)){releaseVisual();return;}
+    std::vector<scene::Box> mesh,glass;
+    scene::boxes(miniature,mesh);scene::boxes(orb,glass);
+    if(mesh.empty()||glass.empty()){releaseVisual();return;}
+    scene::Vec extent{};
+    modelCenter=scene::boxCenter(mesh,&extent)-initial.p;
+    modelExtent=std::max({extent.x,extent.y,extent.z,1.f});
+    miniatureModel=item->id;
+    probe.phase=6;
+}
+
+// The preview and the aid picker need to agree even when marker graphics
+// are disabled. This margin is ours. It never changes the native radius.
+inline float previewReach(const Layout& layout, unsigned i) {
+    return std::clamp(layout.point[i].radius * 69.99125f, 3.5f, 14.f) + 4.f;
 }
 
 inline void tick(Scripts* scripts, Form* player, void* playerRoot, bool usable, ULONGLONG now) {
+    probe.available=0;
     if (!initialized || !previewsEnabled || !usable || !player || !playerRoot ||
         build_adapter::grabbedItem() || build_adapter::stimHand() >= 0) {
+        probe.phase=0;
         clearPreview();
         return;
     }
     Layout layout{};
-    if (!workshop_native_holsters::read(layout)) { clearPreview(); return; }
-    const scene::Vec hands[2] = {scene::palm(playerRoot, 0), scene::palm(playerRoot, 1)};
+    if (!workshop_native_holsters::read(layout)) { probe.phase=1; clearPreview(); return; }
+    scene::Vec hands[2] = {scene::palm(playerRoot, 0), scene::palm(playerRoot, 1)};
+    for (int h=0;h<2;++h) {
+        // Use the grip pose that enters the native slot even if the rendered
+        // arm is constrained by an idle or a weapon pose.
+        const auto grip=physical_reload_adapter::gripPoint(h);
+        if (scene::distance(grip,{})>.01f && scene::distance(grip,scene::world(playerRoot).p)<210.f)
+            hands[h]=grip;
+    }
     int hitSlot = -1;
     scene::Vec hitCenter{};
     float bestDist = 1e9f;
     for (unsigned i = 0; i < 8; ++i) {
         scene::Vec center{};
-        if (!workshop_native_holsters::volume(i, layout, center)) continue;
-        const float radius = std::clamp(layout.point[i].radius * 69.99125f, 3.5f, 14.f);
+        if (!workshop_native_holsters::volume(i, layout, center, player)) continue;
+        probe.available|=1<<i;
+        probe.center[i]=center;
+        const float radius = previewReach(layout, i);
         for (int h = 0; h < 2; ++h) {
             const float d = scene::distance(hands[h], center);
-            if (d <= radius + 4.f && d < bestDist) {
+            if (d <= radius && d < bestDist) {
                 bestDist = d;
                 hitSlot = int(i);
                 hitCenter = center;
             }
         }
     }
-    if (hitSlot < 0) { clearPreview(); return; }
+    if (hitSlot < 0) { probe.phase=2; probe.favorite=0; clearPreview(); return; }
     if (hover.enter(hitSlot, now)) {
         Element fav{};
-        scripts->call(getFavorite, nullptr, nullptr, &fav, 1, hitSlot + 1);
+        probe.phase=3;
+        scripts->call(getFavorite[hitSlot], nullptr, nullptr, &fav, 0);
         Form* item = (fav.type == 2) ? fav.value.form : nullptr;
+        probe.favorite=item?item->id:0;
         if (!item) { releaseVisual(); return; }
         showPreview(scripts, item, playerRoot);
     }
     if (!miniature) return;
     // Brief flash (~1.8 s) as hand reaches the slot, rotating gently.
     if (hover.expired(now)) { releaseVisual(); return; }
-    const auto rootW = scene::world(playerRoot);
-    const scene::Vec localPos = scene::inverseRotate(rootW, hitCenter - rootW.p) * (rootW.scale > 1e-4f ? 1.f / rootW.scale : 1.f);
+    // Keep the icon just above and inboard of the palm. The center of
+    // the actual tracked grab volume and its hit radius never move.
+    const auto head=scene::find(playerRoot,"Bip01 Head");
+    auto toward=head?scene::world(head).p-hitCenter:scene::Vec{};
+    toward.z=0;
+    // Give the arm and the selector separate silhouettes in both eyes.
+    auto body=scene::world(playerRoot);
+    auto forward=scene::rotate(body,{0,1,0});forward.z=0;
+    auto offset=scene::Vec{0,0,7.3f}+toward*.42f+forward*16.f;
+    auto span=scene::distance(offset,{});
+    auto anchor=hitCenter+offset*std::min(1.f,15.f/span);
     const float angle = float((now - hover.start) % 4000) * (6.2831853f / 4000.f);
     const float c = std::cos(angle), s = std::sin(angle);
-    const float sc = 6.5f / modelExtent;
-    auto& ml = scene::local(miniature);
-    ml.r[0][0] = c; ml.r[0][1] = -s; ml.r[0][2] = 0;
-    ml.r[1][0] = s; ml.r[1][1] = c;  ml.r[1][2] = 0;
-    ml.r[2][0] = 0; ml.r[2][1] = 0;  ml.r[2][2] = 1;
-    ml.scale = sc;
-    ml.p = localPos - scene::rotate(ml, modelCenter) * sc;
-    scene::update(miniature);
-    if (orb) {
-        auto& ol = scene::local(orb);
-        ol.p = localPos;
-        ol.scale = 1.f;
-        scene::update(orb);
-    }
+    scene::Transform model{};
+    model.r[0][0] = c; model.r[0][1] = -s;
+    model.r[1][0] = s; model.r[1][1] = c; model.r[2][2] = 1.f;
+    model.scale = 7.6f / modelExtent;
+    model.p = anchor - scene::rotate(model, modelCenter) * model.scale;
+    scene::Transform glass{};
+    glass.p=anchor;glass.scale=1.06f;
+    // The indicator is a concave lens with a single visible face. A
+    // world-axis identity rotation leaves just an arc in most views.
+    auto yAxis=head?anchor-scene::world(head).p:forward;
+    const float facing=scene::distance(yAxis,{});
+    if(facing>.01f)yAxis=yAxis*(1.f/facing);
+    auto xAxis=scene::cross(yAxis,{0,0,1});
+    const float side=scene::distance(xAxis,{});
+    if(facing>.01f && side>.01f){
+        xAxis=xAxis*(1.f/side);
+        auto zAxis=scene::cross(xAxis,yAxis);
+        glass.r[0][0]=xAxis.x;glass.r[1][0]=xAxis.y;glass.r[2][0]=xAxis.z;
+        glass.r[0][1]=yAxis.x;glass.r[1][1]=yAxis.y;glass.r[2][1]=yAxis.z;
+        glass.r[0][2]=zAxis.x;glass.r[1][2]=zAxis.y;glass.r[2][2]=zAxis.z;
+    }else glass.r[0][0]=glass.r[1][1]=glass.r[2][2]=1;
+    presented = orb && scene::parent(miniature) && scene::parent(miniature)==scene::parent(orb) &&
+        scene::setWorld(miniature,model) && scene::setWorld(orb,glass) &&
+        scene::distance(scene::world(orb).p,anchor)<.2f && scene::distance(scene::world(miniature).p,model.p)<.2f;
+    if(!presented) { releaseVisual(); return; }
+    previewPoint=scene::world(orb).p;
 }
 } // namespace holster_layer_120

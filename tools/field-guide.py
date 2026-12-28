@@ -48,7 +48,7 @@ tips=[
 'Hold the right stick click for at least 0.7 seconds and release for power. Tap it to tune. Listen for Radio New Vegas, Mysterious Broadcast and Sierra Madre Broadcast.',
 'The left lever controls lift. The right is the cyclic. B requests a landing. The original center terminal is the live forward camera.',
 'Open Eyebot from QUICK or WORLD. Fly with the left stick, aim with the right and change height with the triggers. Park for a green snapshot or a recording. Recall and save, then open Clips to watch on your wrist. You can replay saved clips while the Eyebot is stowed. Creature behavior after dismount needs live checks.',
-'Choose WORLD, then Pool match. Pick a rule set and opponent before the break. With Pool VATS on, brace the shaft and hold the left trigger. Aim along the cloth. The line assumes a medium stroke. You still have to strike the white ball. After a scratch, tap A to spot it or place it by hand.',
+'Choose WORLD, then Pool match. Pick a rule set and opponent before the break. With Pool VATS on, brace the shaft with a light left trigger pull. Squeeze fully to lock the line. B unlocks. Aim along the cloth. The line assumes a medium stroke. You still have to strike the white ball. After a scratch, tap A to spot it or place it by hand.',
 'Beat Sunny to earn a Rookie cue and 50 caps, a Regular cue and 150, or a Shark cue and 350. For construction open WORLD, Settlement builder. X and Y browse items. Hold left trigger with X or Y for categories.',
 'Grip and move the right stick to turn or slide a preview. Release to park it. For radio orders choose WORLD, Troop command, Command radio. A guard requires a free slot and 10 food. Posting selects the next available guard. Native allegiance retains faction behavior. Remote layout exchange does not spawn a base or run battles.'
 ]
@@ -111,7 +111,7 @@ index.append('<details><summary>Inside the menus</summary>')
 for group,entries in [
     ('Wheels','Weapon and aid profiles | Automatic | Slots 1–6 | Inventory pages | Clear slot | Save profile | Use profile'),
     ('Eyebot','Deploy | Live view | Hold position | Snapshots | Record | Save | Clips | Playback | Delete | Stow'),
-    ('Pool','Next game | Play with | Start new rack | End match | Sunny skill | Shot mode | Pool VATS | Chalk and eraser'),
+    ('Pool','Next game | Play with | Start new rack | End match | Sunny skill | Shot mode | Pool VATS | Front trigger lock | Chalk and eraser'),
     ('Settlements','Build and place | Browse pieces | Free building | Settlers and jobs | Who’s Who | Rival factions | Troop command | Mod messages'),
     ('Factions','Mojave groups | Capital Wasteland groups | All factions | Compare factions | Recruit to fort | Place guard post | Resume fort duty'),
     ('Work orders','Assign a job | Call over | Send to work | Command radio | Move a marker'),

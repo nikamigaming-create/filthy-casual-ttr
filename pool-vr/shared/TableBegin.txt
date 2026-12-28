@@ -1,0 +1,41 @@
+array_var aLP
+int site
+int role
+int rack
+begin function {aLP,site}
+    let role := aLP["linkSeat"]
+    let rack := FCProspectorTableRack
+    if eval role == 1
+        ; A nonzero 13-bit rack number plus an 11-bit action counter
+        ; fits in every TTWVR float global without losing a bit.
+        let rack := ((rack + (GetRandomPercent * 79)) % 8191) + 1
+        if eval rack == FCProspectorTableRack
+            let rack := (rack % 8191) + 1
+        endif
+        let FCProspectorTableRack := rack
+        let FCProspectorTableMode := 4
+        MessageEx "TTWVR: hosting. Have your partner join at this table. B cancels."
+    else
+        MessageEx "TTWVR: joining this table. B cancels."
+    endif
+    let aLP["linkSite"] := site
+    let aLP["linkRack"] := rack
+    let aLP["linkReady"] := 0
+    let aLP["linkSerial"] := 0
+    let aLP["linkClock"] := 0
+    let aLP["linkSilent"] := 0
+    let aLP["linkLast"] := -1
+    let aLP["linkWait"] := 0
+    let aLP["linkFinishing"] := 0
+    let aLP["linkAck"] := 0
+    let aLP["linkPlay"] := 0
+    let aLP["linkPending"] := 0
+    let aLP["linkChallenge"] := 0
+    let aLP["linkUntil"] := ar_List @times
+    ; each side
+    ; Stale closure and vote fields belong to the preceding rack. They
+    ; cannot match this rack. Avoid a second write just to clear them.
+    let FCLink@usSite := site
+    let FCLink@usRack := rack
+    ; end sides
+end

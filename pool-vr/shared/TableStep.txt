@@ -1,0 +1,118 @@
+; Run at the placement / shot boundary, after the previous shot has resolved.
+; The player on turn writes one scorecard row. The other marks it seen.
+; The same 1/1024-unit values enter both engines. No ball snapshot is sent.
+array_var aLP
+array_var balls
+int role
+int rack
+int serial
+int kind
+int vx
+int vy
+int stamp
+int valid
+int localTurn
+int observed
+int ticket
+int slot
+int writer
+array_var times
+float ax
+float ay
+begin function {aLP}
+    let role := aLP["linkSeat"]
+    let rack := aLP["linkRack"]
+    let serial := (aLP["linkSerial"]) + 1
+    let localTurn := (aLP["turn"]) + 1 == role
+    let balls := aLP["balls"]
+    if eval localTurn && (aLP["linkCanAct"])
+        if eval (aLP["inhand"]) && (aLP["vrPlace"])
+            let kind := 2
+            let ax := aLP["vrBallX"]
+            let ay := aLP["vrBallY"]
+        elseif eval (aLP["inhand"]) == 0 && (aLP["vrShot"]) > 0
+            let kind := 1
+            let ax := (aLP["vrNX"]) * (aLP["vrShot"])
+            let ay := (aLP["vrNY"]) * (aLP["vrShot"])
+        endif
+        let vx := Floor (ax * 1024 + 0.5)
+        let vy := Floor (ay * 1024 + 0.5)
+    endif
+    let aLP["vrShot"] := 0
+    let aLP["vrPlace"] := 0
+    if eval (aLP["linkReady"]) == 0 || rack < 1 || rack != FCProspectorTableRack || serial > 2047
+        return
+    endif
+    let ticket := rack * 2048 + serial
+    let slot := (serial - 1) % @lanes
+    let times := aLP["linkUntil"]
+    if eval localTurn == 0
+        Call (aLP["linkRead"]) aLP slot 1
+        let observed := aLP["linkTicket"]
+        if eval observed == ticket
+            let kind := 1
+        elseif eval observed == (0 - ticket)
+            let kind := 2
+        else
+            return
+        endif
+        ; A paused receiver may still be waiting to recycle this row.
+        ; Start the partial write timeout only after it can read the row.
+        if eval (aLP["age"]) < (times[slot])
+            return
+        endif
+        let aLP["linkPending"] := 1
+        let vx := aLP["linkX"]
+        let vy := aLP["linkY"]
+        let stamp := aLP["linkStamp"]
+        let writer := 3 - role
+        if eval stamp != (vx + vy * 2 + serial * 13 + kind * 7 + rack + writer * 31)
+            return
+        endif
+    endif
+    if eval vx < -1638400 || vy < -1638400 || vx > 1638400 || vy > 1638400
+        return
+    endif
+    let ax := vx * 0.0009765625
+    let ay := vy * 0.0009765625
+    if eval kind == 2 && (aLP["inhand"])
+        let valid := Call (aLP["valid"]) balls ax ay
+        if eval valid == 0
+            return
+        endif
+        let aLP["vrBallX"] := ax
+        let aLP["vrBallY"] := ay
+        let aLP["vrPlace"] := 1
+    elseif eval kind == 1 && (aLP["inhand"]) == 0
+        if eval (ax * ax + ay * ay) > 2560004 || (vx == 0 && vy == 0)
+            return
+        endif
+        let aLP["vrNX"] := ax
+        let aLP["vrNY"] := ay
+        let aLP["vrShot"] := 1
+    else
+        return
+    endif
+    let aLP["linkSerial"] := serial
+    let aLP["linkPlay"] := kind
+    let aLP["linkCanAct"] := 0
+    let aLP["linkPending"] := 0
+    let aLP["linkWait"] := 0
+    ; Never reuse the same row for rapid actions. Older tickets in that
+    ; row are harmless because both the rack and the serial must match.
+    let times[slot] := (aLP["age"]) + 36
+    if eval localTurn
+        let aLP["linkX"] := vx
+        let aLP["linkY"] := vy
+        let aLP["linkStamp"] := vx + vy * 2 + serial * 13 + kind * 7 + rack + role * 31
+        let aLP["linkTicket"] := ticket
+        if eval kind == 2
+            let aLP["linkTicket"] := 0 - ticket
+        endif
+        Call (aLP["linkWrite"]) aLP slot 1
+    else
+        let aLP["linkSeen"] := ticket
+        let aLP["linkAck"] := serial
+        Call (aLP["linkWrite"]) aLP slot 2
+    endif
+end

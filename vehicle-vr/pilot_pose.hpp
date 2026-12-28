@@ -128,8 +128,12 @@ struct Arm {
  }
 };
 
+// The bike's reach is determined by the moving fork and cushion. Its head
+// never defines a steering target. Keep the same arm solver and rollback as
+// the cockpit, replacing only the torso origin and orientation.
+struct BikePosture {Vec pivot,axis;float scale;};
 inline bool publish(void* rig,void* seat,const scene::Transform& frame,const bool held[2],
-                    const Vec targets[2],const Vec* roadEye){
+                    const Vec targets[2],const Vec* roadEye,const BikePosture* bike=nullptr){
  if(!rig||!seat||!vehicle_body::verified())return false;
  Segment back[4];Arm arms[2];
  auto head=scene::find(rig,"Bip01 Head"),neck=scene::find(rig,"Bip01 Neck1");
@@ -139,10 +143,10 @@ inline bool publish(void* rig,void* seat,const scene::Transform& frame,const boo
     scene::parent(neck)!=back[3].node||!arms[0].load(rig,0)||!arms[1].load(rig,1))return false;
  auto eyes=scene::world(head),neckPose=scene::world(neck);
  const auto cabin=rotation(frame);
- const auto root=back[0].old.p;
+ const auto root=bike?bike->pivot:back[0].old.p;
  // The second segment is stable even as the native VR body stretches
  // the lower spine to reach a standing head. Derive the seated scale from it.
- float scale=length(back[2].old.p-back[1].old.p)/9.043f;
+ float scale=bike?bike->scale:length(back[2].old.p-back[1].old.p)/9.043f;
  if(!(scale>.55f&&scale<1.6f))return false;
  auto local=scene::inverseRotate(frame,eyes.p-root)*(1/scale);
  auto front=scene::inverseRotate(frame,{eyes.r[0][1],eyes.r[1][1],eyes.r[2][1]});
@@ -158,10 +162,12 @@ inline bool publish(void* rig,void* seat,const scene::Transform& frame,const boo
   chestLength=std::clamp(length(collar),19.f,33.f);
   fore=std::clamp(collar.y/std::max(18.f,collar.z),-.38f,.66f);
  }
- auto tilt=seated.update(rig,seat,{std::clamp((local.x-neutral.x)*.012f,-.18f,.18f),
+ Vec tilt{};
+ if(!bike)tilt=seated.update(rig,seat,{std::clamp((local.x-neutral.x)*.012f,-.18f,.18f),
                  fore+std::clamp((local.y-neutral.y)*.013f,-.20f,.25f),
                  std::clamp(.21f*std::atan2(front.x,front.y),-.34f,.34f)});
- auto up=unit(Vec{tilt.x,tilt.y,1});
+ else chestLength=31.27f;
+ auto up=unit(bike?bike->axis:Vec{tilt.x,tilt.y,1});
  auto axis=axes(up,{-std::cos(tilt.z),std::sin(tilt.z),0});
  auto spine=mul(cabin,axis);
  auto chest=mul(spine,Mat{{{0,0,1},{0,1,0},{-1,0,0}}});
@@ -175,7 +181,7 @@ inline bool publish(void* rig,void* seat,const scene::Transform& frame,const boo
   auto wrist=arm.wrist.old.p;
   if(held[i]&&goal.active)wrist=wrist+(targets[i]-scene::palm(rig,i));
   float side=i?1.f:-1.f;
-  auto base=root+apply(chest,{3.023f*side,0,chestLength})*scale;
+  auto base=root+apply(chest,{3.023f*side,bike?-3.18f:0.f,chestLength})*scale;
   if(!arm.solve(side,base,wrist,cabin,chest))return false;
  }
  // The native neck can also spin through 180 degrees inside the hidden

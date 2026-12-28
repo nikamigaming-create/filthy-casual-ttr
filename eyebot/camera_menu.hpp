@@ -18,19 +18,23 @@ inline constexpr char standby[]="[ STANDBY ]", launch[]="[ READY TO LAUNCH ]",
     flight[]="[ LIVE FLIGHT ]", parked[]="[ PARKED - READY ]",
     recording[]="[ REC - RECORDING ]", captured[]="[ TAKE CAPTURED ]",
     saved[]="[ MP4 SAVED ]", exporting[]="[ ENCODING MP4... ]";
-inline List choices(const char* status,bool library,bool confirming,unsigned clips){
+inline List choices(const char* status,bool library,bool confirming,unsigned clips,bool onArm=true){
     List menu;
     if(library){
         if(confirming&&clips){
             menu.add(7110,"CANCEL");
             menu.add(7114,"CONFIRM DELETE");
         }else{
+            // The full screen previews a still. Looping playback is a worn
+            // page feature. Keep Back ahead of Delete when it is the only clip.
+            const bool stillOnly=clips==1&&!onArm;
+            if(stillOnly)menu.add(7110,"BACK");
             if(clips){
-                menu.add(7112,clips==1?"PLAY AGAIN":"NEXT CLIP");
+                if(!stillOnly)menu.add(7112,clips==1?"PLAY AGAIN":"NEXT CLIP");
                 if(clips>1)menu.add(7111,"PREVIOUS");
                 menu.add(7113,"DELETE CLIP");
             }
-            menu.add(7110,"BACK");
+            if(!stillOnly)menu.add(7110,"BACK");
         }
     }else if(!std::strcmp(status,standby)||!std::strcmp(status,"STOWED")){
         menu.add(7102,"LAUNCH EYEBOT");
@@ -38,8 +42,9 @@ inline List choices(const char* status,bool library,bool confirming,unsigned cli
         menu.add(7110,"BACK");
     }else if(!std::strcmp(status,flight)){
         menu.add(7103,"PARK");
+        // While piloting, both sticks steer. A/B park, X takes a photo.
+        // Stow is available in the parked menu.
         menu.add(7104,"SNAP PHOTO");
-        menu.add(7109,"STOW EYEBOT");
     }else if(!std::strcmp(status,parked)||!std::strcmp(status,saved)){
         menu.add(7105,!std::strcmp(status,parked)?"START RECORDING":"RECORD NEW");
         if(!std::strcmp(status,parked))menu.add(7104,"SNAP PHOTO");

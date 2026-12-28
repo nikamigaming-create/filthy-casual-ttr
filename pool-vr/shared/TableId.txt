@@ -1,0 +1,7 @@
+ref target
+begin function {target}
+    SetFunctionValue 0
+    if eval target == (StringToRef "00107D7B")
+        SetFunctionValue 1
+    endif
+end

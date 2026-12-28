@@ -253,6 +253,7 @@ ReleaseOffset wheelRelease[2]{};
 // The bars are welded to the fairing. Never turn the whole mesh as a rim.
 scene::Vec bikeSocket(int h){
  if(!carModel)return {};
+ if(int kind=motorcycles::family())return bike_fit::bars[kind-1][h];
  float side=h?1.f:-1.f;
  if(!strcmp(carModel->form,"00ABE5"))return {side*28.f,45.f,73.f};
  if(!strcmp(carModel->form,"00B482"))return {side*31.f,27.f,90.f};
@@ -312,7 +313,9 @@ void measureGroundGrip(void* rig,void* vehicleRoot){
   }
   if(!testDir.empty()){
    static std::ofstream out(testDir+"\\rim-contact.csv");static unsigned rows=0;
-   if(rows++<7200)out<<GetTickCount64()<<','<<h<<','<<wheelAngle<<','<<palm.error<<','<<vehicle_grip::applied[h]<<','<<local.x<<','<<local.y<<','<<local.z<<','<<palm.socket.x<<','<<palm.socket.y<<','<<palm.socket.z<<','<<offset.x<<','<<offset.y<<','<<offset.z<<'\n';
+   // Keep enough bounded samples for three bikes and the gearbox tests in
+   // a single simulator run. This stream does not exist in an ordinary ride.
+   if(rows++<64000)out<<GetTickCount64()<<','<<h<<','<<wheelAngle<<','<<palm.error<<','<<vehicle_grip::applied[h]<<','<<local.x<<','<<local.y<<','<<local.z<<','<<palm.socket.x<<','<<palm.socket.y<<','<<palm.socket.z<<','<<offset.x<<','<<offset.y<<','<<offset.z<<'\n';
    if(rows%32==0)out.flush();
   }
  }
@@ -328,6 +331,7 @@ ULONGLONG leftAt{};
 void leaveGroundCar() {
  if(active&&!riding&&!flying&&loaded&&car){leftCar=car->id;leftAt=GetTickCount64();}
  bikeBrake={};brakingNative=false;lowBrake={};
+ motorcycles::clear();
  wheelPalms[0]={};wheelPalms[1]={};wheelRelease[0]={};wheelRelease[1]={};
  cabin_seat::clear();
  if(engineMode&&car&&loaded)callOn(engineStop,car);
@@ -366,7 +370,7 @@ void updateFlight120Controls(void* manager){
  auto collective=scene::find(carrier,"FCFlightCollective");
  auto c=scene::world(carrier);
  Hand h[2];{std::lock_guard<std::mutex> g(lock);h[0]=hands[0];h[1]=hands[1];}
- auto now=GetTickCount64();flight_gimbal::Axis input{};int count=0;physicalLift=0;
+ auto now=GetTickCount64();freshActions(h,now);flight_gimbal::Axis input{};int count=0;physicalLift=0;
  scene::Transform frames[2]{};void* controls[2]={collective?collective:stick,stick};
  for(int i=0;i<2;i++){
   auto control=controls[i];auto t=scene::world(control);auto local=scene::local(control);
@@ -464,11 +468,14 @@ void updateGround120Wheel(void* manager){
  {std::lock_guard<std::mutex> guard(lock);std::copy(hands,hands+2,hand);}
  auto now=GetTickCount64();
  bool valid=!nativeMenu&&!cabin_seat::editing&&hand[0].valid&&hand[1].valid&&now-hand[0].poseAt<450&&now-hand[1].poseAt<450;
+ freshActions(hand,now);
  bool previouslyHeld[2]={grabbed[0],grabbed[1]};
  auto bars=bikeSocket(0).z>0?mountedCarrier(root):nullptr;
  float rimRadius=10.f;
  if(bars&&scene::world(bars).scale>.001f){
   auto t=scene::world(bars);
+  const bool physical=motorcycles::family()!=0;
+  float forward[2]{};
   wheelHandoff={};wheelAngle=0;
   steering=valid?arcade_drive::axis(hand[0].sx):0;
   for(int i=0;i<2;i++){
@@ -476,8 +483,9 @@ void updateGround120Wheel(void* manager){
    auto& palm=wheelPalms[i];
    auto socket=bikeSocket(i);
    bool available=!nativeMenu&&!cabin_seat::editing&&!handOccupied[i]&&hand[i].valid&&
-      now-hand[i].poseAt<450&&vehicle_grip::raw(manager,i,raw);
-   auto point=t.p+scene::rotate(t,socket)*t.scale;
+      now-hand[i].poseAt<(physical?200:450)&&vehicle_grip::raw(manager,i,raw);
+   const auto actual=physical?motorcycles::assembly().fork.at(socket):socket;
+   auto point=t.p+scene::rotate(t,actual)*t.scale;
    float gap=available?scene::distance(raw.p+scene::rotate(raw,palm.offset),point)/t.scale:1000.f;
    controlNear[i]=available&&gap<8.f;
    if(!available||hand[i].grip<.35f||gap>20.f)grabbed[i]=false;
@@ -491,6 +499,17 @@ void updateGround120Wheel(void* manager){
    }
    controlHeld[i]=grabbed[i];
    vehicle_grip::targets[i]={grabbed[i],manager,vehicle_grip::world(t,gripLocal[i])};
+   if(physical)motorcycles::raw(i,t,raw,palm.offset,forward[i]);
+  }
+  if(physical){
+   steering=motorcycles::steer(steering,forward[0],forward[1],bikeSocket(1).x*2,now);
+   wheelAngle=motorcycles::yaw;
+   for(int i=0;i<2;i++)if(grabbed[i]){
+    auto& palm=wheelPalms[i];palm.socket=bikeSocket(i);
+    gripLocal[i]=motorcycles::presented(i,palm.socket,palm.offset,t);
+    vehicle_grip::targets[i]={true,manager,vehicle_grip::world(t,gripLocal[i])};
+   }
+   motorcycles::articulate(root);
   }
  }else if(wheel&&wheel==stockWheel.pivot&&stockWheel.basis){
   auto t=scene::world(stockWheel.basis);
@@ -628,7 +647,7 @@ void tickGroundCar() {
   if(delta.type==1)seated_animation::advance(float(delta.value.number));
  }
  vehicle_grip::owner=mainThread;
- if(flightBase&&getFlight&&getPiloting&&(requestedModes.load()&FlightMode)){
+ if(flightFeature&&flightBase&&getFlight&&getPiloting&&(requestedModes.load()&FlightMode)){
   auto flight=call(getFlight),piloting=call(getPiloting);
   auto bird=vehicle_adapter::stillThere(flight.type==2?flight.value.form:nullptr,vehicle_adapter::seenFlight);
   auto birdRoot=bird?scene::root(bird):nullptr;
@@ -703,7 +722,8 @@ void tickGroundCar() {
    for(int hi=0;hi<2;hi++)handOccupied[hi]=vehicle_adapter::occupied(hi,weaponVisible);
    Hand h[2];{std::lock_guard<std::mutex> g(lock);h[0]=hands[0];h[1]=hands[1];}
    bool live=!nativeMenu&&!cabin_seat::editing;
-   for(auto& v:h)live=live&&v.valid&&now-v.poseAt<450;
+   auto sampleAt=GetTickCount64();freshActions(h,sampleAt);
+   for(auto& v:h)live=live&&v.valid&&sampleAt-v.poseAt<450;
    const bool cyclicGripped=live&&hasHandles&&controlHeld[1]&&h[1].grip>.35f;
    const bool collectiveGripped=live&&hasHandles&&controlHeld[0]&&h[0].grip>.35f;
    const bool thumbR=std::abs(h[1].sx)>.15f||std::abs(h[1].sy)>.15f;
@@ -774,7 +794,7 @@ void tickGroundCar() {
   deathclawEnabled=(rm&DeathclawMode)!=0;
   if((bighornerEnabled||deathclawEnabled)&&tickRide())return;
  }
- if(!(requestedModes.load()&DrivingMode)){if(active&&!riding)leaveGroundCar();return;}
+ if(!drivingFeature||!(requestedModes.load()&DrivingMode)){if(active&&!riding)leaveGroundCar();return;}
  auto current=call(getCar);
  auto target=vehicle_adapter::stillThere(current.type==2?current.value.form:nullptr,vehicle_adapter::seenCar);
  if(active&&carGone(target)){
@@ -791,7 +811,7 @@ void tickGroundCar() {
   auto script=callOn(getAttachedScript,target);
   if(script.type!=2||!script.value.form)return;
   car=target;drivingScript=script.value.form;
-  chooseCarModel(model);cabin_seat::board(model->name);
+  chooseCarModel(model);cabin_seat::board(model->name);motorcycles::board();
   // These scripts hide the flat-screen driver by shrinking the entire actor.
   // Restore exactly the pre-boarding scale saved by the vehicle itself.
   if(restoreDriverScale&&(!strcmp(model->form,"00EF58")||!strcmp(model->form,"00CEC0")||!strcmp(model->form,"011784")
@@ -826,6 +846,7 @@ void tickGroundCar() {
  {std::lock_guard<std::mutex> guard(lock);std::copy(hands,hands+2,hand);}
  auto now=GetTickCount64();
  bool valid=!nativeMenu&&!cabin_seat::editing&&hand[0].valid&&hand[1].valid&&now-hand[0].poseAt<450&&now-hand[1].poseAt<450;
+ freshActions(hand,now);
  // Right-stick click is already reserved by the car. Do not take the flight binding.
  if(radio120){
   if(!valid)radioPressedAt=0;
@@ -861,6 +882,16 @@ void tickGroundCar() {
  const bool truck=carModel&&!strcmp(carModel->form,"00E3DC");
  const float brakeLimit=(bikeSocket(0).z>0||tractor)?5.f:(nativeCrewDrive()||truck)?3.f:0.f;
  auto pedals=bikeBrake.update(demand,pedalLive,gear.value.number!=0,float(momentum.value.number));
+ if(motorcycles::family()){
+  const bool reverse=gear.value.number!=0;
+  float speed=arcadeOwns?driveState.speed:momentum.type==1?float(momentum.value.number)*.1f*(reverse?-1:1):0;
+  motorcycles::input(hand,pedalLive,speed,now);
+  auto& bike=motorcycles::pedals;
+  bool backwards=bike.gear<0;
+  bool change=backwards!=reverse&&std::abs(speed)<.07f&&pedalLive;
+  pedals={backwards==reverse?bike.throttle:0.f,bike.brake,backwards,change};
+  if(!arcadeOwns&&pedals.gas>0)pedals.gas*=bike.limit/(backwards?1.8f:12.f);
+ }
  throttle=pedals.gas;brake=valid&&!weaponVisible?pedals.brake:0;
  updateDrive();
  updateEngineAudio();
@@ -905,13 +936,16 @@ void tickGroundCar() {
 }
 
 void groundMessage(Message* m) {
+ if(m->type==NewGame||m->type==PostLoadGame||m->type==PreLoadGame||m->type==ExitMenu||exitToDesktop(m->type))
+    roadside::reset();
  if(m->type==DeferredInit){
-  if(requestedModes.load()&DrivingMode){
+  if(selectedTravel&DrivingMode){
    engineIdle=fc::nvse::loadFunction(*scripts,"Vehicles/StartEngineIdle");
    engineDrive=fc::nvse::loadFunction(*scripts,"Vehicles/StartEngineDrive");
    engineStop=fc::nvse::loadFunction(*scripts,"Vehicles/StopEngine");
   }
   cabin_seat::init();radio120=vehicle_radio::init();
+  roadside::init();
   radioName=compile("ref item\nbegin function {item}\nSetFunctionValue (item.LNGetName)\nend");
   if(!radio120)log("TTR 1.2 radio unavailable");
   getPlayer=compile("player",true);getPlayedIdle=compile("player.GetPlayedIdle",true);
@@ -948,7 +982,7 @@ void groundMessage(Message* m) {
   showPilot=fc::nvse::loadFunction(*scripts,"Vehicles/ShowPilot");
   sitPose=fc::nvse::loadFunction(*scripts,"Vehicles/StartSeatIdle");
   stopPose=fc::nvse::loadFunction(*scripts,"Vehicles/StopSeatIdle");
-  flightControlLocks=fc::nvse::loadFunction(*scripts,"Vehicles/FlightSeatLocks");
+  if(selectedTravel&FlightMode)flightControlLocks=fc::nvse::loadFunction(*scripts,"Vehicles/FlightSeatLocks");
   yawFlight=compile("float axis\nbegin function {axis}\nplayer.SetAngle Z (player.GetAngle Z + axis * 60 * GetSecondsPassed)\nend");
   setFlightBank=compile("float angle\nbegin function {angle}\nSetAngle Y angle\nend");
   auto base=call(compile("GetFormFromMod \"UmDrivingVIIIb.esp\" \"00E6BC\"",true));
@@ -968,21 +1002,24 @@ void groundMessage(Message* m) {
   const bool pubOk=frameOk&&vehicle_publication::install(beginPublication,endPublication,anchorPublication,finalizeGround120,observeBody,nullptr);
   log(gripOk?"TTR 1.2 physical vehicle grip hook installed":"TTR 1.2 physical vehicle grip hook refused (stick only)");
   log(pubOk?"TTR 1.2 full seat/body/camera publication installed":"TTR 1.2 vehicle seat publication refused");
-  const bool cars=supported&&getCar&&getDriving&&getAttachedScript;
-  const bool aircraft=flightBase&&flightScript&&getFlight&&getPiloting&&yawFlight&&setFlightBank&&flightControlLocks;
+  const bool cars=(selectedTravel&DrivingMode)&&supported&&getCar&&getDriving&&getAttachedScript;
+  const bool aircraft=(selectedTravel&FlightMode)&&flightBase&&flightScript&&getFlight&&getPiloting&&yawFlight&&setFlightBank&&flightControlLocks;
+  drivingFeature=cars;
+  flightFeature=aircraft;
   if(vehicle_glazing::candidate&&(cars||aircraft)){
-   drivingFeature=cars;
-   flightFeature=aircraft;
    parkedActors=compile("GetActorsByProcessingLevel 0",true);
    log(parkedActors&&vehicle_glazing::init()?"TTR 1.2 window impacts ready":"TTR 1.2 window events unavailable");
   }
   companionSeats.init();
-  rideEnabled=true;bighornerEnabled=true;deathclawEnabled=true;
+  rideEnabled=bighornerEnabled=deathclawEnabled=(selectedTravel&vehicle_selection::riding)!=0;
+  // Keep recovery available to saves that were made while mounted.
   initRide();
   ready=(cars||aircraft||rideEnabled)&&getPlayer&&getMenu&&getWeaponOut&&getX&&getY&&getVar&&setVar&&allowDriveCombat&&installVehicleCommands(cars,aircraft);
   installedModes=ready?((cars?DrivingMode:0u)|(aircraft?FlightMode:0u)|(rideEnabled?(BighornerMode|DeathclawMode):0u)):0u;
-  requestedModes=DrivingMode|FlightMode|BighornerMode|DeathclawMode;
+  requestedModes=installedModes;
   controlsAvailable=installedModes;
+  if(!testDir.empty())std::ofstream(testDir+"\\vehicle-modes.json")<<"{\"selected\":"<<selectedTravel
+   <<",\"available\":"<<installedModes<<",\"requested\":"<<requestedModes.load()<<"}";
   log(aircraft?"TTR 1.2 Vertibird flight + physical cyclic/collective ready":"TTR 1.2 Vertibird dependency not loaded");
   log(cars?"TTR 1.2 Ground driving ready":"TTR 1.2 Ground driving dependency not loaded");
  }
@@ -1005,11 +1042,14 @@ void groundMessage(Message* m) {
   if(m->type==MainLoop&&ready&&loaded)vehicle_glazing::tick();
  }
  if(m->type==MainLoop&&ready&&loaded){
+  roadside::tick();
   // A save can contain a borrowed restraint even if rides were since disabled.
   if(rideRestorePending)restoreRideLease();
   if(rideHostileRef)tickRideHostility();
-  pocket_horse::tick();
-  wild_injector::tickPop();
+  if(rideEnabled&&(requestedModes.load()&vehicle_selection::riding)){
+   pocket_horse::tick();
+   wild_injector::tickPop();
+  }else if(riding)stopRide(true);
   if(requestedModes.load()&(DrivingMode|FlightMode|BighornerMode|DeathclawMode))tickGroundCar();else leaveGroundCar();
  }
 }

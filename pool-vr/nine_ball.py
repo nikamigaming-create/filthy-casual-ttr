@@ -4,31 +4,8 @@ from snooker_assets import snooker_surfaces
 
 
 def generate(output: Path, source: Path):
-    mode = '(aLP["mode"]) == 2'
-    physics = (source / "Physics.txt").read_text()
-    entry = 'begin function {aLP, fDt}'
-    if physics.count(mode) != 8 or physics.count(entry) != 1:
-        raise ValueError("The installed physics script has different shot accounting")
-    physics = physics.replace(mode, 'iTrackShot').replace(entry,
-        'int iTrackShot\n' + entry +
-        '\n    let iTrackShot := ((aLP["mode"]) == 2 || (aLP["mode"]) == 4 || (aLP["rules"]) > 0)')
-    # Snap pocket-mouth exits cleanly to their nearest pocket (0..5) instead of leaking OOB (6).
-    oob_anchor = '            if eval (aA[0]) < -20 || (aA[0]) > 1020 || (aA[1]) < -30 || (aA[1]) > 530\n                let iPotted := 1\n            endif'
-    if oob_anchor in physics:
-        physics = physics.replace(oob_anchor,
-            '            if eval iPotted == 0 && ((aA[0]) < 0 || (aA[0]) > 1000 || (aA[1]) < 0 || (aA[1]) > 500)\n'
-            '                let iPotted := 1\n'
-            '                let iActualPocket := 0\n'
-            '                if eval (aA[0]) > 750\n'
-            '                    let iActualPocket := 2\n'
-            '                elseif eval (aA[0]) > 250\n'
-            '                    let iActualPocket := 1\n'
-            '                endif\n'
-            '                if eval (aA[1]) > 250\n'
-            '                    let iActualPocket += 3\n'
-            '                endif\n'
-            '            endif')
-    (output / "MatchPhysics.txt").write_text(physics, encoding="utf-8")
+    # The AI and player must use the same continuous solver as the preview.
+    (output / "MatchPhysics.txt").write_bytes(Path(__file__).with_name("MatchPhysics.txt").read_bytes())
 
     for name, start, stop, override in (
         ("PlanBall", '    if eval iPlanGroup == 0', '    let rPlanCandidate :=',

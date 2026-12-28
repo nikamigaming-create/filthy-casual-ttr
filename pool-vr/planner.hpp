@@ -4,67 +4,42 @@
 #include <cmath>
 #include <algorithm>
 #include <cstdint>
-// Independent, side-effect-free preview of the installed v4 table contract.
-// Coordinates are the table's 1000x500 plane; fixed120Hz, equal-mass spheres.
+#include "cloth.hpp"
 namespace poolplan {
-struct V {double x=0,y=0;};
-inline V operator+(V a,V b){return {a.x+b.x,a.y+b.y};}
-inline V operator-(V a,V b){return {a.x-b.x,a.y-b.y};}
-inline V operator*(V a,double s){return {a.x*s,a.y*s};}
-inline double dot(V a,V b){return a.x*b.x+a.y*b.y;}
-inline double length(V a){return std::sqrt(dot(a,a));}
-struct Ball {V p{},v{};bool live=false;};
-using Table=std::array<Ball,16>;
-struct Result {Table end{};std::array<std::vector<V>,16> paths;std::array<int,16> pockets{};int firstHit=-1,banks=0,banksBeforeHit=0;V contact{};};
-inline bool step(Table& balls,double dt,Result* result=nullptr){
- for(int i=0;i<16;i++){
-  auto& b=balls[i];if(!b.live)continue;
-  b.p=b.p+b.v*dt;double speed=length(b.v);if(speed>0)b.v=b.v*(std::max(0.,speed-150.*dt)/speed);
-  int pocket=-1;for(int k=0;k<6;k++){V d=b.p-V{double(k%3)*504.,k<3?-10.:502.};if(dot(d,d)<29.*29.)pocket=k;}
-  // Rounded pocket-jaw knuckles prevent balls grazing a corner/side mouth from tunneling OOB.
-  if(pocket<0){
-   static constexpr V jaws[12]={{0,27},{27,0},{474,0},{534,0},{973,0},{1000,27},{0,473},{27,500},{474,500},{534,500},{973,500},{1000,473}};
-   for(const auto& jaw:jaws){
-    V dj=b.p-jaw;double d2=dot(dj,dj);
-    if(d2<12.*12.&&d2>1e-6){
-     double d=std::sqrt(d2);V n=dj*(1./d);
-     b.p=jaw+n*12.01;
-     double vn=dot(b.v,n);if(vn<0)b.v=b.v-n*(1.84*vn);
-    }
-   }
-  }
-  if(pocket<0&&(b.p.x<0||b.p.x>1000||b.p.y<0||b.p.y>500)){
-   double bestD=1e18;for(int k=0;k<6;k++){V d=b.p-V{double(k%3)*504.,k<3?-10.:502.};double dd=dot(d,d);if(dd<bestD){bestD=dd;pocket=k;}}
-  }
-  if(pocket>=0){b.live=false;b.v={};if(result)result->pockets[i]=pocket;continue;}
-  bool bank=false;
-  if(b.p.y>27&&b.p.y<473){if(b.p.x<12){b.p.x=12;b.v.x=std::abs(b.v.x)*.84;bank=true;}else if(b.p.x>988){b.p.x=988;b.v.x=-std::abs(b.v.x)*.84;bank=true;}}
-  if(b.p.x>27&&b.p.x<973&&std::abs(b.p.x-504)>30){if(b.p.y<12){b.p.y=12;b.v.y=std::abs(b.v.y)*.84;bank=true;}else if(b.p.y>488){b.p.y=488;b.v.y=-std::abs(b.v.y)*.84;bank=true;}}
-  if(bank&&result&&i==0){++result->banks;if(result->firstHit<0)++result->banksBeforeHit;}
- }
- for(int i=0;i<15;i++)if(balls[i].live)for(int j=i+1;j<16;j++)if(balls[j].live){
-  auto& a=balls[i];auto& b=balls[j];V delta=b.p-a.p;double d2=dot(delta,delta);if(d2>=24.*24.)continue;
-  if(d2<1e-6){delta={.001,0};d2=1e-6;}double d=std::sqrt(d2);V normal=delta*(1./d);
-  double penetration=(24.-d)*.5+.001;a.p=a.p-normal*penetration;b.p=b.p+normal*penetration;
-  double closing=dot(b.v-a.v,normal);if(closing<0){double impulse=-.97*closing;a.v=a.v-normal*impulse;b.v=b.v+normal*impulse;if(result&&i==0&&result->firstHit<0){result->firstHit=j;result->contact=a.p;}}
- }
- bool moving=false;for(auto& b:balls)if(b.live){if(dot(b.v,b.v)<9)b.v={};else moving=true;}return moving;
-}
 inline void simplify(const std::vector<V>& source,size_t first,size_t last,std::vector<V>& out){
  if(last<=first+1){out.push_back(source[last]);return;}V d=source[last]-source[first];double dd=dot(d,d),largest=.6*.6;size_t split=0;
  for(size_t i=first+1;i<last;i++){double t=dd>0?std::clamp(dot(source[i]-source[first],d)/dd,0.,1.):0;V e=source[i]-(source[first]+d*t);double v=dot(e,e);if(v>largest){largest=v;split=i;}}
  if(split){simplify(source,first,split,out);simplify(source,split,last,out);}else out.push_back(source[last]);
 }
-inline Result predict(Table balls,V direction,double speed){
- Result r;r.pockets.fill(-1);double n=length(direction);if(!balls[0].live||!std::isfinite(n)||n<.001||!std::isfinite(speed)||speed<=0)return r;
- for(int i=0;i<16;i++){balls[i].v={};if(balls[i].live)r.paths[i].push_back(balls[i].p);}balls[0].v=direction*(std::clamp(speed,30.,1600.)/n);
+// Plays a shot until every ball rests, or until `goOn(balls,result)` has seen enough.
+template<class GoOn>
+Result play(Table balls,V direction,double speed,GoOn goOn){
+ Result r;r.pockets.fill(-1);
+ const double n=length(direction);
+ if(!balls[0].live||!std::isfinite(n)||n<.001||!std::isfinite(speed)||speed<=0)return r;
+ for(auto& ball:balls){ball.v=ball.roll={};ball.stirred=true;}
+ balls[0].v=direction*(std::clamp(speed,30.,1600.)/n);
  for(int tick=0;tick<1500;tick++){
-  bool moving=step(balls,1./120.,&r);
-  for(int i=0;i<16;i++)if(!r.paths[i].empty()&&length(balls[i].p-r.paths[i].back())>.05)r.paths[i].push_back(balls[i].p);
-  if(!moving)break;
+  const bool moving=step(balls,1./120.,&r);
+  if(!goOn(balls,r)||!moving)break;
  }
  r.end=balls;
- for(auto& path:r.paths)if(path.size()>2){std::vector<V> reduced{path.front()};simplify(path,0,path.size()-1,reduced);path=std::move(reduced);}
+ return r;
+}
+// The whole shot, with the path of every ball for drawing.
+inline Result predict(const Table& balls,V direction,double speed){
+ std::array<std::vector<V>,16> paths;
+ for(int i=0;i<16;i++)if(balls[i].live)paths[i].push_back(balls[i].p);
+ auto r=play(balls,direction,speed,[&](const Table& now,const Result&){
+  for(int i=0;i<16;i++)if(!paths[i].empty()&&length(now[i].p-paths[i].back())>.05)paths[i].push_back(now[i].p);
+  return true;
+ });
+ for(auto& path:paths)if(path.size()>2){
+  std::vector<V> reduced{path.front()};
+  simplify(path,0,path.size()-1,reduced);
+  path=std::move(reduced);
+ }
+ r.paths=std::move(paths);
  return r;
 }
 
@@ -74,7 +49,11 @@ inline Route planTarget(const Table& balls,int target,double preferredSpeed){
  auto tryDirection=[&](V direction){
   double len=length(direction);if(len<1e-5)return;direction=direction*(1/len);
   for(double speed:{520.,750.,980.,1250.}){
-   auto r=predict(balls,direction,speed);bool pot=r.pockets[target]>=0&&r.pockets[target]<6;
+   // Not worth finishing once the wrong ball is hit first or the white is down.
+   auto r=play(balls,direction,speed,[target](const Table&,const Result& so){
+    return (so.firstHit<0||so.firstHit==target)&&so.pockets[0]<0;
+   });
+   bool pot=r.pockets[target]>=0&&r.pockets[target]<6;
    // A combination that drops this ball after touching a different
    // number first is a foul in rotation games.
    if(r.firstHit!=target||r.pockets[0]>=0)continue;

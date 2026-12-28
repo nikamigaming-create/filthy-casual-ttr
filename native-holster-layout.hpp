@@ -94,9 +94,46 @@ inline bool bonePose(int bone, scene::Transform& pose) {
         (bone,&pose.p,&angles,&pose.r[0][0]);
 }
 
-inline bool volume(unsigned i, const Layout& layout, scene::Vec& world) {
+// 1.3.1 moves an off-body anchor to the head rather than leaving a
+// body pose available. Mirror the live head branch in the slot loop only.
+// Neither of these cdecl helpers changes a slot or commits a layout.
+inline constexpr unsigned headFrame131=0x183180,headPoint131=0x182ef0;
+inline constexpr unsigned headFrameCall131=0x187345,headPointCall131=0x187490;
+inline bool headVolume131(unsigned i,void* player,scene::Vec& world){
+    if(i>=8||!player||!ttr_field::v131Selected())return false;
+    const auto t=resolve();
+    const auto b=t.base;
+    if(!b||b!=build_adapter::inventory120||t.anchorStride!=32)return false;
+    constexpr unsigned char frameEntry[]{0x55,0x8b,0xec,0x83,0xe4,0xf8,0x81,0xec,0x94,0,0,0};
+    constexpr unsigned char pointEntry[]{0x83,0xec,0x50,0x8b,0x44,0x24,0x60,0xf3,0x0f,0x10,0};
+    constexpr unsigned char frameUse[]{0xe8,0x36,0xbe,0xff,0xff,0x83,0xc4,0x0c,0x80,0x7e,0xf6,0};
+    constexpr unsigned char pointUse[]{0xe8,0x5b,0xba,0xff,0xff,0x83,0xc4,0x14};
+    if(std::memcmp(b+headFrame131,frameEntry,sizeof frameEntry)||
+       std::memcmp(b+headPoint131,pointEntry,sizeof pointEntry)||
+       std::memcmp(b+headFrameCall131,frameUse,sizeof frameUse)||
+       std::memcmp(b+headPointCall131,pointUse,sizeof pointUse))return false;
+    const auto anchor=b+t.anchor+t.anchorStride*i;
+    // Native ESI is anchor+28. A head slot needs a valid head offset
+    // at +20, separate from the last bone-local position at +4.
+    if(anchor[18]!=1||!b[t.enabled+i]||*reinterpret_cast<const int*>(anchor)!=-1)return false;
+    scene::Vec local{},origin{},forward{};
+    std::memcpy(&local,anchor+20,sizeof local);
+    const auto settings=reinterpret_cast<unsigned char*(__cdecl*)()>(b+ttr_field::get().settings)();
+    if(!settings||!(scene::distance(local,{})<3.f))return false;
+    float units=*reinterpret_cast<const float*>(settings+0x28);
+    if(!(units>1&&units<1000))return false;
+    using Frame=void(__cdecl*)(void*,scene::Vec*,scene::Vec*);
+    using PointAt=scene::Vec*(__cdecl*)(scene::Vec*,const scene::Vec*,const scene::Vec*,const scene::Vec*,float);
+    reinterpret_cast<Frame>(b+headFrame131)(player,&origin,&forward);
+    if(!(forward.x*forward.x+forward.y*forward.y>.01f))return false;
+    auto result=reinterpret_cast<PointAt>(b+headPoint131)(&world,&local,&origin,&forward,units);
+    return result==&world&&scene::distance(world,origin)<units*3.f;
+}
+
+inline bool volume(unsigned i, const Layout& layout, scene::Vec& world,void* player=nullptr) {
     if (i >= 8 || !layout.enabled[i]) return false;
     const auto& a = layout.anchor[i];
+    if (a.bone == -1 && !a.rebind) return headVolume131(i,player,world);
     if (a.bone < 0 || a.bone > 9 || a.rebind) return false;
     // cdecl(bone, position, extra vector, row-major rotation). All three
     // caller-owned outputs are initialized and separate as in native 229A27.

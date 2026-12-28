@@ -4,6 +4,33 @@
     <locus>&true;</locus><font>2</font>
 
     <image name="SectionIcon"><visible>1</visible><target>0</target><depth>8</depth><x>51</x><y>42</y><width>48</width><height>48</height><systemcolor>1</systemcolor><filename>FilthyCasual/Device/general.dds</filename></image>
+    <rect name="FilthyPages">
+        <visible>0</visible><locus>&true;</locus><width>960</width><height>768</height><depth>9</depth>
+        <hotrect name="General"><include src="super_text_box.xml"/>
+            <visible>0</visible><target>0</target><id>7125</id><string>Settings</string><justify>&center;</justify>
+            <_x>80</_x><_y>642</_y><_horbuf>12</_horbuf><_verbuf>3</_verbuf>
+            <_enabled>&true;</_enabled><_selected>0</_selected><_line_alpha>210</_line_alpha></hotrect>
+        <hotrect name="Eyebot"><include src="super_text_box.xml"/>
+            <visible>0</visible><target>0</target><id>7126</id><string>Eyebot</string><justify>&center;</justify>
+            <_x>240</_x><_y>642</_y><_horbuf>12</_horbuf><_verbuf>3</_verbuf>
+            <_enabled>&true;</_enabled><_selected>0</_selected><_line_alpha>210</_line_alpha></hotrect>
+        <hotrect name="Voice"><include src="super_text_box.xml"/>
+            <visible>0</visible><target>0</target><id>7127</id><string>Voice</string><justify>&center;</justify>
+            <_x>400</_x><_y>642</_y><_horbuf>12</_horbuf><_verbuf>3</_verbuf>
+            <_enabled>&true;</_enabled><_selected>0</_selected><_line_alpha>210</_line_alpha></hotrect>
+        <hotrect name="Pool"><include src="super_text_box.xml"/>
+            <visible>0</visible><target>0</target><id>7128</id><string>Pool</string><justify>&center;</justify>
+            <_x>560</_x><_y>642</_y><_horbuf>12</_horbuf><_verbuf>3</_verbuf>
+            <_enabled>&true;</_enabled><_selected>0</_selected><_line_alpha>210</_line_alpha></hotrect>
+        <hotrect name="Workshop"><include src="super_text_box.xml"/>
+            <visible>0</visible><target>0</target><id>7129</id><string>Build</string><justify>&center;</justify>
+            <_x>720</_x><_y>642</_y><_horbuf>12</_horbuf><_verbuf>3</_verbuf>
+            <_enabled>&true;</_enabled><_selected>0</_selected><_line_alpha>210</_line_alpha></hotrect>
+        <hotrect name="Equipment"><include src="super_text_box.xml"/>
+            <visible>0</visible><target>0</target><id>7130</id><string>Equipment</string><justify>&center;</justify>
+            <_x>880</_x><_y>642</_y><_horbuf>12</_horbuf><_verbuf>3</_verbuf>
+            <_enabled>&true;</_enabled><_selected>0</_selected><_line_alpha>210</_line_alpha></hotrect>
+    </rect>
     <rect name="Settings">
         <visible>0</visible><locus>&true;</locus><width>960</width><height>768</height><depth>2</depth>
         <image name="EquipmentLayout"><visible>0</visible><target>0</target><depth>7</depth><x>605</x><y>152</y><width>290</width><height>290</height><alpha>255</alpha><filename>FilthyCasual/Device/general.dds</filename></image>
@@ -152,11 +179,11 @@
         </rect>
         <rect name="Library">
             <visible>0</visible><locus>&true;</locus>
-            <hotrect name="Next"><include src="super_text_box.xml"/><id>7112</id><target>1</target><string>NEXT CLIP</string><justify>&center;</justify><_horbuf>22</_horbuf><_verbuf>8</_verbuf><_x>230</_x><_y>232</_y><_enabled>&true;</_enabled><_line_alpha>220</_line_alpha><_selected>0</_selected></hotrect>
-            <hotrect name="Previous"><include src="super_text_box.xml"/><id>7111</id><target>1</target><string>PREVIOUS CLIP</string><justify>&center;</justify><_horbuf>22</_horbuf><_verbuf>8</_verbuf><_x>230</_x><_y>294</_y><_enabled>&true;</_enabled><_line_alpha>220</_line_alpha><_selected>0</_selected></hotrect>
-            <hotrect name="Trash"><include src="super_text_box.xml"/><id>7113</id><target>1</target><string>DELETE CLIP</string><justify>&center;</justify><_horbuf>22</_horbuf><_verbuf>8</_verbuf><_x>230</_x><_y>356</_y><_enabled>&true;</_enabled><_line_alpha>220</_line_alpha><_selected>0</_selected></hotrect>
-            <hotrect name="ConfirmTrash"><include src="super_text_box.xml"/><id>7114</id><target>1</target><string>CONFIRM DELETE</string><justify>&center;</justify><_horbuf>22</_horbuf><_verbuf>8</_verbuf><_x>230</_x><_y>418</_y><_enabled>&true;</_enabled><_line_alpha>220</_line_alpha><_selected>0</_selected></hotrect>
-            <hotrect name="LibBack"><include src="super_text_box.xml"/><id>7110</id><target>1</target><string>BACK TO CAMERA</string><justify>&center;</justify><_horbuf>22</_horbuf><_verbuf>8</_verbuf><_x>230</_x><_y>480</_y><_enabled>&true;</_enabled><_line_alpha>220</_line_alpha><_selected>0</_selected></hotrect>
+            <hotrect name="Next"><include src="super_text_box.xml"/><id>7112</id><visible>0</visible><target>0</target><string>NEXT CLIP</string><justify>&center;</justify><_horbuf>22</_horbuf><_verbuf>8</_verbuf><_x>230</_x><_y>232</_y><_enabled>&true;</_enabled><_line_alpha>220</_line_alpha><_selected>0</_selected></hotrect>
+            <hotrect name="Previous"><include src="super_text_box.xml"/><id>7111</id><visible>0</visible><target>0</target><string>PREVIOUS CLIP</string><justify>&center;</justify><_horbuf>22</_horbuf><_verbuf>8</_verbuf><_x>230</_x><_y>294</_y><_enabled>&true;</_enabled><_line_alpha>220</_line_alpha><_selected>0</_selected></hotrect>
+            <hotrect name="Trash"><include src="super_text_box.xml"/><id>7113</id><visible>0</visible><target>0</target><string>DELETE CLIP</string><justify>&center;</justify><_horbuf>22</_horbuf><_verbuf>8</_verbuf><_x>230</_x><_y>356</_y><_enabled>&true;</_enabled><_line_alpha>220</_line_alpha><_selected>0</_selected></hotrect>
+            <hotrect name="ConfirmTrash"><include src="super_text_box.xml"/><id>7114</id><visible>0</visible><target>0</target><string>CONFIRM DELETE</string><justify>&center;</justify><_horbuf>22</_horbuf><_verbuf>8</_verbuf><_x>230</_x><_y>418</_y><_enabled>&true;</_enabled><_line_alpha>220</_line_alpha><_selected>0</_selected></hotrect>
+            <hotrect name="LibBack"><include src="super_text_box.xml"/><id>7110</id><visible>0</visible><target>0</target><string>BACK TO CAMERA</string><justify>&center;</justify><_horbuf>22</_horbuf><_verbuf>8</_verbuf><_x>230</_x><_y>480</_y><_enabled>&true;</_enabled><_line_alpha>220</_line_alpha><_selected>0</_selected></hotrect>
         </rect>
     </rect>
 </rect>

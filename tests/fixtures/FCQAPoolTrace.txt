@@ -1,0 +1,96 @@
+; Private QA only. No live rack, global variables, actor stats or inventory.
+array_var qaTable
+array_var qaBalls
+array_var qaWhite
+array_var qaTarget
+array_var qaRails
+array_var qaPots
+ref qaStep
+int qaTicks
+int qaFirst
+int qaHasTarget
+float qaX
+float qaY
+float qaVX
+float qaVY
+float qaTX
+float qaTY
+float qaBefore
+float qaAfter
+float qaOutX
+float qaOutY
+float qaOldX
+float qaOldY
+float qaCX
+float qaCY
+float qaDX
+float qaDY
+int qaLimit
+float qaScale
+begin function {qaX, qaY, qaVX, qaVY, qaTX, qaTY, qaLimit, qaScale}
+    let qaStep := CompileScript "FilthyCasualPool/MatchPhysics.txt"
+    if eval qaStep == 0
+        SetFunctionValue 0
+        return
+    endif
+    let qaTable := ar_Construct StringMap
+    let qaTable["fcTableScale"] := qaScale
+    let qaTable["mode"] := 4
+    let qaTable["rules"] := 1
+    let qaTable["firstHit"] := 0
+    let qaTable["firstPotGroup"] := 0
+    let qaTable["shotPots"] := 0
+    let qaTable["railAfter"] := 0
+    let qaRails := ar_Construct Array
+    let qaPots := ar_Construct Array
+    let qaTable["rails"] := qaRails
+    let qaTable["pots"] := qaPots
+    let qaTable["turn"] := 1
+    let qaTable["moving"] := 1
+    let qaTable["impactSound"] := 0
+    let qaTable["cushionSound"] := 0
+    let qaTable["pocketSound"] := 0
+    let qaTable["potted"] := 0
+    let qaBalls := ar_Construct Array
+    let qaTicks := 0
+    while qaTicks < 16
+        let qaPots[qaTicks] := -1
+        let qaRails[qaTicks] := 0
+        let qaBalls[qaTicks] := ar_List 0 0 0 0 0 1 0 0 0
+        let qaTicks += 1
+    loop
+    let qaHasTarget := qaTX > 0
+    let qaWhite := ar_List qaX qaY qaVX qaVY 1 1 0 0 0
+    let qaTarget := ar_List qaTX qaTY 0 0 qaHasTarget 1 0 0 0
+    let qaBalls[0] := qaWhite
+    let qaBalls[1] := qaTarget
+    let qaTable["balls"] := qaBalls
+    let qaFirst := 0
+    let qaTicks := 0
+    let qaBefore := 0
+    let qaAfter := 0
+    let qaOutX := 0
+    let qaOutY := 0
+    while (qaTable["moving"]) && qaTicks < qaLimit && qaTicks < 1200
+        let qaOldX := qaWhite[2]
+        let qaOldY := qaWhite[3]
+        Call qaStep qaTable 0.008333333
+        if eval (qaTable["fcSolved"]) != 1
+            SetFunctionValue 0
+            return
+        endif
+        let qaTicks += 1
+        if eval qaFirst == 0 && (((qaTarget[2]) != 0) || ((qaTarget[3]) != 0) || (qaWhite[2]) * qaOldX < 0 || (qaWhite[3]) * qaOldY < 0)
+            let qaFirst := qaTicks
+            let qaBefore := fsqrt (qaOldX * qaOldX + qaOldY * qaOldY)
+            let qaAfter := fsqrt ((qaWhite[2]) * (qaWhite[2]) + (qaWhite[3]) * (qaWhite[3]))
+            let qaOutX := qaTarget[2]
+            let qaOutY := qaTarget[3]
+        endif
+    loop
+    let qaCX := qaWhite[0]
+    let qaCY := qaWhite[1]
+    let qaDX := qaTarget[0]
+    let qaDY := qaTarget[1]
+    SetFunctionValue (sv_Construct "%g|%g|%g|%g|%g|%g|%g|%g|%g|%g|%g|%g|%g|%g|%g|%g" qaTicks qaCX qaCY qaDX qaDY qaFirst qaBefore qaAfter qaOutX qaOutY (qaTable["firstHit"]) (qaTable["railAfter"]) (qaTable["shotPots"]) (qaPots[0]) (qaPots[1]) (qaTable["firstPotGroup"]))
+end
