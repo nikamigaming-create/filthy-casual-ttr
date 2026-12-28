@@ -1,3 +1,0 @@
-if eval (IsModLoaded "The Long Hauls.esp") && (IsModLoaded "UmDrivingVIIIb.esp")
-    CallAfterFrames 3 (CompileScript "FCWastes/RestoreSeat.txt")
-endif

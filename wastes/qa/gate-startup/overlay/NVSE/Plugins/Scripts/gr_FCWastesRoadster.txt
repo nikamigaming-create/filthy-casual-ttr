@@ -1,1 +1,0 @@
-; Intentionally idle. Candidate registers the callback in ln_FCWastesRoadster.txt.
