@@ -460,13 +460,15 @@ def backglass():
 
 
 def cabinet_side():
+    """Both sides wear this picture. The glass cuts its upper corner off, the left one on one side and the right one on
+    the other, so whatever has to be read stays in the middle or below 470."""
     wide, high = 2048, 1024
     image = Image.fromarray(night(wide, high, [(0, (20, 18, 66)), (.4, (110, 34, 96)), (.66, (232, 96, 56)), (.8, (252, 180, 84)), (1, (120, 40, 40))], 31).clip(0, 255).astype('u1'))
     draw = ImageDraw.Draw(image)
-    sun = 1420, 560
+    sun = 1640, 640
     for k in range(24):
         a = radians(15 * k)
-        draw.polygon([sun, (sun[0] + 1500 * cos(a), sun[1] + 1500 * sin(a)), (sun[0] + 1500 * cos(a + .11), sun[1] + 1500 * sin(a + .11))], fill=(246, 140, 70))
+        draw.polygon([sun, (sun[0] + 2400 * cos(a), sun[1] + 2400 * sin(a)), (sun[0] + 2400 * cos(a + .11), sun[1] + 2400 * sin(a + .11))], fill=(246, 140, 70))
     for r, fill in ((250, (255, 170, 80)), (215, (255, 208, 120)), (180, (255, 236, 180))):
         draw.ellipse((sun[0] - r, sun[1] - r, sun[0] + r, sun[1] + r), fill=fill)
     ridge(draw, wide, 640, 130, 41, (120, 40, 84), INK)
@@ -475,8 +477,8 @@ def cabinet_side():
     ridge(draw, wide, 890, 40, 47, (84, 26, 42), INK, mesas=False)
     for x, size in ((300, 190), (1130, 150), (1700, 230), (1930, 150)):
         cactus(draw, (x, 940), size, (20, 26, 34))
-    rocket(draw, (1420, 300), 400, 40)
-    title(image, 760, 250, 230)
+    rocket(draw, (1640, 560), 300, 40)
+    title(image, 960, 480, 230)
     draw.rectangle((0, 985, wide, high), fill=INK)
     draw.line((0, 980, wide, 980), fill=GOLD, width=10)
     return grain(image, 6, 7)

@@ -6,6 +6,7 @@
 #include "forms.hpp"
 #include <filesystem>
 #include <memory>
+#include <sstream>
 #include "../layer_discovery.hpp"
 #include "headset.hpp"
 #include "people.hpp"
@@ -34,7 +35,7 @@ struct Settings {
 // ---------------------------------------------------------------- what the game's scripts do for us
 
 struct Calls {
-    Script *menu, *pauseMenu, *form, *watch, *asked, *hands, *sit, *sitWorn, *stand, *tell, *pay, *caps, *playerName, *shake, *zoom, *saveRecord, *readScore, *readName, *joinMcm;
+    Script *menu, *pauseMenu, *form, *watch, *asked, *hands, *sit, *sitWorn, *stand, *tell, *pay, *caps, *playerName, *zoom, *readScore, *readName, *joinMcm;
 } calls{};
 Script* mcmPage = nullptr;
 
@@ -46,7 +47,7 @@ enum Button { FlipLeft, FlipRight, Plunge, Start, Leave, ShoveUp, ShoveLeft, Sho
 void compileCalls() {
     calls.menu = compile("menu", "MenuMode", true);
     calls.pauseMenu = compile("pause menu", "MenuMode 1013", true);
-    calls.form = compile("form", "string_var number\nbegin function {number}\nSetFunctionValue (GetFormFromMod \"FCPinball.esp\" $number)\nend");
+    calls.form = compile("form", "int number\nbegin function {number}\nSetFunctionValue (BuildRef (GetModIndex \"FCPinball.esp\") number)\nend");
     calls.watch = compile("watch", R"FC(ref thing
 ref handler
 begin function {thing}
@@ -108,18 +109,20 @@ end)FC");
     calls.sitWorn = compile("sit in a headset", "float x\nfloat y\nfloat z\nbegin function {x,y,z}\nplayer.SetPos X x\nplayer.SetPos Y y\nplayer.SetPos Z z\nend");
     calls.stand = compile("stand", "begin function {}\nEnablePlayerControls 1 1 1 1 1 1 1\nend");
     calls.tell = compile("tell", "string_var text\nbegin function {text}\nMessageExAlt 6 \"%z\" text\nSetFunctionValue 1\nend");
-    calls.caps = compile("caps", "begin function {}\nSetFunctionValue (player.GetItemCount Caps001)\nend");
-    calls.pay = compile("pay", "int count\nbegin function {count}\nif count > 0\nplayer.AddItem Caps001 count\nelse\nlet count := 0 - count\nplayer.RemoveItem Caps001 count\nendif\nend");
-    calls.playerName = compile("name", "begin function {}\nSetFunctionValue (player.GetName)\nend");
-    calls.shake = compile("shake", "float strength\nfloat time\nbegin function {strength,time}\nShakeCamera player strength time\nend");
-    calls.zoom = compile("zoom", "float wide\nbegin function {wide}\nSetCameraFOV wide\nend");
-    calls.saveRecord = compile("save record", R"FC(int rank
-float score
-string_var name
-begin function {rank,score,name}
- player.AuxVarSetFlt "_FCPinballScore" score rank
- player.AuxVarSetStr "_FCPinballName" $name rank
+    calls.caps = compile("caps", "ref cap\nbegin function {}\nlet cap := GetFormFromMod \"FalloutNV.esm\" \"00000F\"\nSetFunctionValue (player.GetItemCount cap)\nend");
+    calls.pay = compile("pay", R"FC(int many
+ref cap
+begin function {many}
+ let cap := GetFormFromMod "FalloutNV.esm" "00000F"
+ if many > 0
+  player.AddItem cap many
+ else
+  let many := 0 - many
+  player.RemoveItem cap many
+ endif
 end)FC");
+    calls.playerName = compile("name", "begin function {}\nSetFunctionValue (player.GetName)\nend");
+    calls.zoom = compile("zoom", "float wide\nbegin function {wide}\nSetCameraFOV wide\nend");
     calls.readScore = compile("read score", "int rank\nbegin function {rank}\nSetFunctionValue (player.AuxVarGetFlt \"_FCPinballScore\" rank)\nend");
     calls.readName = compile("read name", "int rank\nbegin function {rank}\nSetFunctionValue (player.AuxVarGetStr \"_FCPinballName\" rank)\nend");
     calls.joinMcm = compile("join MCM", R"FC(begin function {}
@@ -139,10 +142,8 @@ end)FC");
 }
 
 Form* ownForm(unsigned number) {
-    char text[16];
-    snprintf(text, sizeof text, "%06X", number);
     Element found;
-    return call(calls.form, found, text) && found.type == 2 ? found.value.form : nullptr;
+    return call(calls.form, found, int(number)) && found.type == 2 ? found.value.form : nullptr;
 }
 
 // ---------------------------------------------------------------- standing at the table
@@ -177,16 +178,23 @@ Standing playersPlace(Form* table) {
     return {at.x - Back * std::sin(yaw), at.y - Back * std::cos(yaw), at.z, yaw / pinball::Radians, Down};
 }
 
+// A script takes every number as four bytes; a float given as it is would arrive as eight.
+int bits(float value) {
+    int out;
+    std::memcpy(&out, &value, sizeof out);
+    return out;
+}
+
 void sit(Form* table) {
     selfPlayer = GetEnvironmentVariableA("FC_PINBALL_SELF", nullptr, 0) ? std::make_unique<pinball::Player>(1, .9f) : nullptr;
     const auto place = playersPlace(table);
     if (worn) {
-        number(calls.sitWorn, place.x, place.y, place.z);
+        number(calls.sitWorn, bits(place.x), bits(place.y), bits(place.z));
         wornHands.begin();
         pinball::headset::atTable = true;
     } else {
-        if (settings.closer) number(calls.zoom, CloserView);
-        number(calls.sit, place.x, place.y, place.z, place.yaw, place.pitch);
+        if (settings.closer) number(calls.zoom, bits(CloserView));
+        number(calls.sit, bits(place.x), bits(place.y), bits(place.z), bits(place.yaw), bits(place.pitch));
     }
     playing = true, leaveHeld = true, pulled = 0;
     game->player = string(calls.playerName);
@@ -201,7 +209,7 @@ void stand() {
     playing = false;
     pinball::headset::atTable = false;
     if (!worn) number(calls.stand);
-    if (!worn && settings.closer) number(calls.zoom, usualView);
+    if (!worn && settings.closer) number(calls.zoom, bits(usualView));
     log("Left the table with %.0f points.", game->score);
 }
 
@@ -232,7 +240,18 @@ void payForGame() {
 }
 
 void keepRecords() {
-    for (int k = 0; k < pinball::RecordCount; ++k) number(calls.saveRecord, k, float(game->records[std::size_t(k)].score), game->records[std::size_t(k)].name.c_str());
+    // The game's scripts take a name only as it stands in the script, so each new list gets a script of its own.
+    std::ostringstream lines;
+    lines << "begin function {}\n";
+    for (int k = 0; k < pinball::RecordCount; ++k) {
+        const auto& record = game->records[std::size_t(k)];
+        std::string name;
+        std::copy_if(record.name.begin(), record.name.end(), std::back_inserter(name), [](char c) { return c != '"' && c != '%' && c != '\n'; });
+        lines << "player.AuxVarSetFlt \"_FCPinballScore\" " << static_cast<long long>(record.score) << " " << k << "\n";
+        lines << "player.AuxVarSetStr \"_FCPinballName\" \"" << name << "\" " << k << "\n";
+    }
+    lines << "SetFunctionValue 1\nend";
+    if (Script* script = compile("records", lines.str().c_str())) number(script);
 }
 void readRecords() {
     for (int k = 0; k < pinball::RecordCount; ++k) game->records[std::size_t(k)] = {string(calls.readName, k), number(calls.readScore, k)};
@@ -303,8 +322,8 @@ void tellStory(Form* table, float passed, double now) {
     for (const auto& line : story.lines) speaker.later(line.voice, line.length, now);
     for (const auto& shot : story.shots) speaker.shot(table, shot.laser);
     if (story.explosions) speaker.boom(table);
-    if (story.nukes) speaker.explode(table, workshop_native::lookup(MiniNuke)), number(calls.shake, .4f, .8f);
-    if (story.bigNukes) speaker.explode(table, workshop_native::lookup(BigNuke)), number(calls.shake, 1.f, 2.5f);
+    if (story.nukes) speaker.explode(table, workshop_native::lookup(MiniNuke));
+    if (story.bigNukes) speaker.explode(table, workshop_native::lookup(BigNuke));
     story.lines.clear(), story.shots.clear();
     story.explosions = story.nukes = story.bigNukes = 0;
     company.show(view, story);
@@ -346,6 +365,13 @@ void frame() {
     view.show(*game, pulled, passed);
 }
 
+// Whoever goes from the main menu to a place by the console starts no game that we would hear of.
+bool inTheWorld() {
+    constexpr unsigned PlayerId = 0x14, ParentCell = 0x40;
+    const auto player = workshop_native::lookup(PlayerId);
+    return player && scene::field<void*>(player, ParentCell) && scene::root(player) && !number(calls.pauseMenu);
+}
+
 void __cdecl heard(Message* message) {
     switch (message->type) {
     case DeferredInit:
@@ -358,7 +384,10 @@ void __cdecl heard(Message* message) {
     case PreLoadGame: case ExitMenu: case ExitGame: case ExitGameConsole: end(); break;
     case NewGame: begin(); break;
     case PostLoadGame: if (message->data) begin(); break;
-    case MainLoop: if (loaded) frame(); break;
+    case MainLoop:
+        if (!loaded && inTheWorld()) begin();
+        if (loaded) frame();
+        break;
     default: break;
     }
 }

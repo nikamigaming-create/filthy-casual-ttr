@@ -44,7 +44,7 @@ class Look:
 
 PAINT = Look(shine=.35, gloss=40)
 METAL = Look('steel', shine=.9, gloss=60, chrome=.55)
-BALL = Look(shine=1., gloss=90, chrome=1.6)
+BALL = Look(shine=1., gloss=90, chrome=1.0)
 FIELD = Look('field', shine=.25, gloss=50, glow=.50)
 THINGS = Look('things', shine=.2, gloss=30, glow=.42)
 GROUND = Look('things', 'rough_n', shine=.05, gloss=10, glow=.28)
@@ -299,8 +299,9 @@ def filled(outline, step):
     return points, t, len(edge)
 
 
-def land(outline, height, step=.008, picture='sand', look=GROUND, low=.039):
-    """A piece of desert on the islands' roof: ``height(x, y)`` says how high it lies. Its rim reaches down to ``low``."""
+def land(outline, height, step=.008, picture='sand', look=GROUND, low=.039, mouth=None):
+    """A piece of desert on the islands' roof: ``height(x, y)`` says how high it lies. Its rim reaches down to ``low``,
+    but not along ``mouth``, the y of a cave's way in."""
     points, t, rim = filled(outline, step)
     z = height(points[:, 0], points[:, 1])
     v = np.c_[points, z]
@@ -310,7 +311,7 @@ def land(outline, height, step=.008, picture='sand', look=GROUND, low=.039):
     for k in range(3):
         np.add.at(n, t[:, k], face)
     left, top, right, bottom = patch(picture)
-    share = np.abs((points / .16) % 2 - 1) * .96 + .02          # there and back again, so that the picture has no seam
+    share = np.abs((points / .16) % 2 - 1) * .84 + .08          # there and back again, so that the picture has no seam
     uv = np.c_[left + (right - left) * share[:, 0], top + (bottom - top) * share[:, 1]]
     tint = np.clip(.72 + (z - z.min())[:, None] * 5, 0, 1.15) * np.ones(3)
     whole = [faced(shape(look, v, n, uv, np.minimum(tint, 1), t))]
@@ -320,11 +321,14 @@ def land(outline, height, step=.008, picture='sand', look=GROUND, low=.039):
     area = np.sum(a[:, 0] * b[:, 1] - b[:, 0] * a[:, 1])
     way = np.repeat(way * np.sign(area), 4, 0)
     corners = np.stack([a * (1, 1, 0) + (0, 0, low), b * (1, 1, 0) + (0, 0, low), b, a], 1).reshape(-1, 3)
-    along = np.cumsum(np.linalg.norm(b - a, axis=1)) / .12
-    u = np.repeat(np.abs(along % 2 - 1)[:, None], 4, 1)
+    ends = np.cumsum(np.linalg.norm(b - a, axis=1))
+    starts = np.r_[0, ends[:-1]]
+    u = np.abs(np.stack([starts, ends, ends, starts], 1) / .12 % 2 - 1)
     l2, t2, r2, b2 = patch('rock')
     uv = np.stack([l2 + (r2 - l2) * u, np.tile([b2, b2, t2, t2], (rim, 1))], -1).reshape(-1, 2)
     i = ring * 4
+    if mouth:
+        i = i[np.abs(a[:, 1] - mouth) + np.abs(b[:, 1] - mouth) > 1e-6]
     whole.append(faced(shape(look, corners, way, uv, (.8, .8, .8), np.r_[np.c_[i, i + 1, i + 2], np.c_[i, i + 2, i + 3]])))
     return whole
 
@@ -349,14 +353,45 @@ def vault_height(x, y):
     return L.ROOF + .080 * hill + bumpy(4, .006)(x, y) * hill
 
 
+VAULT_MOUTH, VAULT_WAY = 1.013, (.3575, .064, .054)       # where the mountain opens; middle, height and half width of the arch
+
+
+def vault_way():
+    """What is seen when the vault's door has rolled away: rock around an arch, and a lit steel tunnel behind it."""
+    middle, spring, half = VAULT_WAY
+    back = L.VAULT_BACK - .002
+    left, top, right, low = patch('rock')
+    x = np.unique(np.r_[np.linspace(.281, .434, 40), middle - half, middle + half])
+    under = np.where(np.abs(x - middle) < half, spring + np.sqrt(np.maximum(half ** 2 - (x - middle) ** 2, 0)), 0)
+    over = np.maximum(vault_height(x, np.full_like(x, VAULT_MOUTH)), under + .002)
+    share = (x - x[0]) / (x[-1] - x[0])
+    out = []
+    for k in range(len(x) - 1):                             # upright strips from the arch to the mountain's edge
+        a, b = under[k], under[k + 1]
+        if abs((x[k] + x[k + 1]) / 2 - middle) > half:
+            a = b = 0
+        corners = [(x[k], VAULT_MOUTH, a), (x[k + 1], VAULT_MOUTH, b), (x[k + 1], VAULT_MOUTH, over[k + 1]), (x[k], VAULT_MOUTH, over[k])]
+        uv = [(left + (right - left) * share[k + c], low + (top - low) * min(z / .14, 1)) for c, (_, _, z) in zip((0, 1, 1, 0), corners)]
+        out.append(faced(shape(GROUND, corners, np.tile((0, -1, 0), (4, 1)), uv, (.62, .60, .62), [(0, 1, 2), (0, 2, 3)])))
+    angles = np.linspace(0, pi, 15)
+    arch = np.array([(middle + half, .001), *((middle + half * cos(a), spring + half * sin(a)) for a in angles), (middle - half, .001)])
+    for (x0, z0), (x1, z1) in zip(arch, arch[1:]):
+        inward = (middle - (x0 + x1) / 2, 0, min(0, spring - (z0 + z1) / 2))
+        out.append(faced(shape(Look(shine=.3, glow=.35), [(x0, VAULT_MOUTH, z0), (x1, VAULT_MOUTH, z1), (x1, back, z1), (x0, back, z0)], np.tile(inward, (4, 1)), np.zeros((4, 2)), (.20, .27, .40), [(0, 1, 2), (0, 2, 3)])))
+    for y in (VAULT_MOUTH + .003, 1.031, 1.048):
+        out.append(tube(METAL, [(px, y, pz) for px, pz in arch], .0024, STEEL, 6))
+    out.append(quad(PAINT, (middle - half, back, 0), (2 * half, 0, 0), (0, 0, spring + half), (.13, .20, .38)))
+    out.append(quad(PAINT, (middle - half, back - .001, .046), (2 * half, 0, 0), (0, 0, .010), (.95, .72, .16)))
+    for side in (-1, 1):
+        out.append(tube(Look(bright=True), [(middle + side * .026, VAULT_MOUTH + .008, .1085), (middle + side * .026, back - .004, .1085)], .0026, (1, .90, .62), 6))
+    return out
+
+
 def islands():
     flat = lambda seed, much: (lambda x, y: L.ROOF + bumpy(seed, much)(x, y))
-    out = land(NOVAC_LAND, flat(2, .0022)) + land(REPCON_LAND, flat(3, .0018)) + land(VAULT_LAND, vault_height, .0065, 'rock')
+    out = land(NOVAC_LAND, flat(2, .0022)) + land(REPCON_LAND, flat(3, .0018)) + land(VAULT_LAND, vault_height, .0065, 'rock', mouth=VAULT_MOUTH)
     out += land(STRIP_LAND, lambda x, y: np.full_like(x, L.SKY) + bumpy(6, .001)(x, y), .02, 'sand', low=.0)
-    # The rock around the vault's door.
-    door = L.VAULT_DOOR + .0015
-    left, top, right, low = patch('rock')
-    out.append(quad(GROUND, (.281, door, .0), (.153, 0, 0), (0, 0, .126), (.62, .60, .62), (left, top, right, low)))
+    out += vault_way()
     out.append(quad(THINGS, (.006, 1.5485, .02), (.738, 0, 0), (0, 0, .300), WHITE, patch('sky wall')))
     # A launch pad for the rocket.
     out.append(lathe(PAINT, [(.026, .044), (.026, .050), (.023, .051), (0, .051)], (.62, .60, .58), 24, (.5775, .900, 0)))
@@ -634,7 +669,7 @@ def cabinet():
         # The picture stands level; the player sees its title from either side.
         uv = [(1 - u if side < 0 else 1 - u, w) for u, w in uv]
         out.append(faced(shape(SIDE, v, np.tile((side, 0, 0), (4, 1)), uv, WHITE, [(0, 1, 2), (0, 2, 3)])))
-        out.append(faced(shape(PAINT, [(inner * side, y, z) for y, z in profile], np.tile((-side, 0, 0), (4, 1)), np.zeros((4, 2)), (.09, .05, .12), [(0, 1, 2), (0, 2, 3)])))
+        out.append(faced(shape(Look(shine=.2, glow=.5), [(inner * side, y, z) for y, z in profile], np.tile((-side, 0, 0), (4, 1)), np.zeros((4, 2)), (.20, .11, .30), [(0, 1, 2), (0, 2, 3)])))
         # A steel rail on the upper edge.
         a, b = np.array((x - .010 * side, FRONT, RAIL_FRONT)), np.array((x - .010 * side, BACK, RAIL_BACK))
         out.append(tube(METAL, [a, a * .5 + b * .5, b], .0125, STEEL, 10))

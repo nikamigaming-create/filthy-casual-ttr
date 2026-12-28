@@ -353,7 +353,7 @@ MINIATURES = [
     Miniature('Clutter\\QuestItems\\NukaVendingMachineClean01.NIF', (.0, .575, .052), .055, MACHINE, 90),
     Miniature('Clutter\\QuestItems\\NukaVendingMachineClean01.NIF', (.0, .690, .052), .055, MACHINE, 90),
     # A bottle cap on each bumper.
-    *(Miniature('Clutter\\Junk\\NukaColaCap.NIF', (*at, .056), .0205, ((-2.2, -2.2, -1.0), (2.2, 2.2, .3))) for at in BUMPERS),
+    *(Miniature('Clutter\\Junk\\NukaColaCap.NIF', (*at, .0465), .0205, ((-2.2, -2.2, -1.0), (2.2, 2.2, .3))) for at in BUMPERS),
     # Hoover Dam's towers beside the drain.
     *(Miniature('architecture\\HooverDam\\NV_HooverDam_Tower.NIF', (x, .100, .012), .075, ((-336, -325, -1225), (336, 325, 1225))) for x in (.055, .635)),
 ]

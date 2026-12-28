@@ -111,6 +111,7 @@ class Person {
         void* const model = wardrobe.copy(path);
         if (!model) return nullptr;
         scene::retain(model);
+        native::everything(model, [](void* part) { native::withoutBody(part), native::litByTable(part, native::MiniatureGlow); });
         scene::moveParent(model, place);
         scene::release(model);
         native::move(model, transform({}));
@@ -145,14 +146,8 @@ public:
         native::hide(place, !seen);
         if (!seen) return;
         const float scale = PersonScale * clothesOf(role).size, sink = a.doing == Actor::Doing::Lies ? std::max(0.f, a.since - 1.2f) * .02f : 0;
-        // Whoever falls turns over around the hips.
         const bool down = a.doing == Actor::Doing::Falls || a.doing == Actor::Doing::Flies || a.doing == Actor::Doing::Lies;
-        const float over = a.doing == Actor::Doing::Falls ? 1.5f * std::min(1.f, a.since * a.since * 4) : a.doing == Actor::Doing::Flies ? a.since * a.spin : 1.5f;
-        figure::Rigid stands = figure::around({0, 0, 1}, a.facing);
-        if (down) stands = stands * figure::shift({0, 0, 9}) * figure::about({0, 0, 9}, figure::around({1, 0, 0}, over));
-        if (a.doing == Actor::Doing::Flies) stands = figure::around({0, 0, 1}, a.facing) * figure::about({0, 0, 60}, figure::around({1, 0, 0}, over));
-        if (robot && !down) stands = stands * figure::around({0, 1, 0}, .05f * std::sin(a.since * (a.doing == Actor::Doing::Cheers ? 14.f : 3.f)));
-        Transform to = transform(stands, scale);
+        Transform to = transform(Story::standing(a, robot), scale);
         to.p = to.p * scale + scene::Vec{a.at.x, a.at.y, a.at.z - sink} * Units;
         scene::local(place) = to;
 

@@ -43,6 +43,34 @@ inline void* copyOfModel(const char* path) {
     void* const original = model(path);
     return original ? copyOf(original) : nullptr;
 }
+// Calls ``visit`` with a node and with everything below it.
+template <typename Visit> void everything(void* node, const Visit& visit) {
+    if (!node) return;
+    visit(node);
+    if (!reinterpret_cast<void*(__thiscall*)(void*)>(scene::field<void**>(node, 0)[3])(node)) return;      // no children
+    void** const children = scene::field<void**>(node, 0xA0);
+    for (unsigned k = 0; k < scene::field<unsigned short>(node, 0xA6); ++k) everything(children[k], visit);
+}
+// Things that can be carried around have a body in the world of physics, which would pull them off the table.
+inline void withoutBody(void* node) {
+    auto& body = scene::field<void*>(node, 0x1C);
+    scene::release(body);
+    body = nullptr;
+}
+// The room's lamps do not know of a thing that is hung in later. The table's own light stands in: some glow for its skin.
+inline void litByTable(void* shape, float glow) {
+    if (!reinterpret_cast<void*(__thiscall*)(void*)>(scene::field<void**>(shape, 0)[6])(shape)) return;
+    auto& skin = scene::field<void*>(shape, 0xA4);
+    if (!skin) return;
+    void* const own = copyOf(skin);                 // the game's own things keep theirs
+    if (!own) return;
+    scene::retain(own);
+    scene::release(skin);
+    skin = own;
+    scene::field<scene::Vec>(own, 0x28) = {glow, glow, glow};
+    scene::field<float>(own, 0x40) = 1;
+}
+constexpr float MiniatureGlow = .55f;
 inline void hide(void* node, bool hidden) {
     if (!node) return;
     auto& flags = scene::field<unsigned>(node, 0x30);
@@ -124,6 +152,7 @@ class TableView {
             const auto copy = native::copyOfModel(miniature.path);
             if (!copy) { missing.push_back(miniature.path); continue; }
             scene::retain(copy);
+            native::everything(copy, [](void* part) { native::withoutBody(part), native::litByTable(part, native::MiniatureGlow); });
             scene::moveParent(copy, field);
             const Transform home = placed({miniature.x, miniature.y, miniature.z}, miniature.turn * Radians, 0, miniature.scale);
             native::move(copy, home);

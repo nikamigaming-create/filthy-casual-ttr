@@ -52,6 +52,18 @@ public:
         effects.tick(seconds);
     }
 
+    // Where somebody stands and how they are turned, as units of a grown body. Whoever falls turns over around the hips.
+    static figure::Rigid standing(const Actor& a, bool robot) {
+        using Doing = Actor::Doing;
+        const auto turned = figure::around({0, 0, 1}, a.facing);
+        if (a.doing == Doing::Flies) return turned * figure::about({0, 0, 60}, figure::around({1, 0, 0}, a.since * a.spin));
+        if (a.doing == Doing::Falls || a.doing == Doing::Lies) {
+            const float over = a.doing == Doing::Falls ? 1.5f * std::min(1.f, a.since * a.since * 4) : 1.5f;
+            return turned * figure::shift({0, 0, 9}) * figure::about({0, 0, 9}, figure::around({1, 0, 0}, over));
+        }
+        return robot ? turned * figure::around({0, 1, 0}, .05f * std::sin(a.since * (a.doing == Doing::Cheers ? 14.f : 3.f))) : turned;
+    }
+
     // How somebody stands right now.
     static figure::Stance stance(const Actor& a) {
         const bool rifle = a.weapon == Weapon::Rifle;
