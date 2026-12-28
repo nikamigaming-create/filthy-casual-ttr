@@ -591,6 +591,7 @@ extern "C" __declspec(dllexport) const fc_provider::Provider* __cdecl FC_Control
 }
 extern "C" __declspec(dllexport) bool __cdecl NVSEPlugin_Query(const NVSE* n,PluginInfo* i){i->infoVersion=1;i->name="FilthyCasualEnclave";i->version=1;return !n->isEditor&&n->runtime==0x040020D0;}
 extern "C" __declspec(dllexport) bool __cdecl NVSEPlugin_Load(const NVSE* n){
+ if(!build_adapter::headsetLoaded())return true;
  logFile=_fsopen((std::string(n->runtimeDirectory())+"FilthyCasualEnclave.log").c_str(),"w",_SH_DENYNO);
  scripts=static_cast<Scripts*>(n->queryInterface(6));table=static_cast<Table*>(n->queryInterface(3));auto msgs=static_cast<Messaging*>(n->queryInterface(2));
  auto ttr=GetModuleHandleW(L"TTWVR.dll");

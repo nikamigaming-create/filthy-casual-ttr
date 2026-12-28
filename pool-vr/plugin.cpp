@@ -1029,6 +1029,7 @@ extern "C" __declspec(dllexport) unsigned __cdecl FC_PoolInput(const char* name,
 }
 extern "C" __declspec(dllexport) bool __cdecl NVSEPlugin_Query(const NVSE* n,PluginInfo* i){i->infoVersion=1;i->name="FilthyCasualPool";i->version=1;return !n->isEditor&&n->runtime==0x040020D0;}
 extern "C" __declspec(dllexport) bool __cdecl NVSEPlugin_Load(const NVSE* n){
+ if(!build_adapter::headsetLoaded())return true;
  file=_fsopen((std::string(n->runtimeDirectory())+"FilthyCasualPool.log").c_str(),"w",_SH_DENYNO);
  scripts=static_cast<Scripts*>(n->queryInterface(6));arrays=static_cast<Arrays*>(n->queryInterface(5));auto events=static_cast<Events*>(n->queryInterface(8));auto msgs=static_cast<Messaging*>(n->queryInterface(2));
  pool_options::load(n->runtimeDirectory());

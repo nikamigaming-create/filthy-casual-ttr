@@ -3436,7 +3436,8 @@ extern "C" __declspec(dllexport) u32 __cdecl SC_Input(const char* name,int hand,
 extern "C" __declspec(dllexport) bool __cdecl NVSEPlugin_Query(const NVSE* nvse,PluginInfo* info){info->infoVersion=1;info->name="SeatedControls";info->version=2;return !nvse->isEditor&&nvse->runtime==0x040020D0&&nvse->version>=6;}
 extern "C" __declspec(dllexport) bool __cdecl NVSEPlugin_Load(const NVSE* nvse){
  gameDirectory=nvse->runtimeDirectory();std::string path=gameDirectory+"SeatedControls.log";logfile=_fsopen(path.c_str(),"w",_SH_DENYNO);
- if(!GetEnvironmentVariableA("SEATED_TEST_DIR",nullptr,0)&&!GetEnvironmentVariableA("BVR_XRSIM_DIR",nullptr,0))
+ // A flat start leaves the log of the last headset session alone.
+ if(build_adapter::headsetLoaded()&&!GetEnvironmentVariableA("SEATED_TEST_DIR",nullptr,0)&&!GetEnvironmentVariableA("BVR_XRSIM_DIR",nullptr,0))
   headsetLog=_fsopen((gameDirectory+"SeatedControls-headset.log").c_str(),"w",_SH_DENYNO);
  scripts=static_cast<Scripts*>(nvse->queryInterface(6));arrays=static_cast<Arrays*>(nvse->queryInterface(5));consoleApi=static_cast<Console*>(nvse->queryInterface(1));auto messaging=static_cast<Messaging*>(nvse->queryInterface(2));
  if(auto data=static_cast<DataInterface*>(nvse->queryInterface(7)))inventoryRef=reinterpret_cast<InventoryRef*(__cdecl*)(u32)>(data->function(2));
@@ -3502,7 +3503,11 @@ extern "C" __declspec(dllexport) bool __cdecl NVSEPlugin_Load(const NVSE* nvse){
         ttr120_rt_head_shadow::enabled.load()?1:0);
    return true;
   }
-  log("TTR adapter refused: %s",ttr?"unsupported TTWVR.dll hash":"TTWVR.dll is not loaded");
+  if(!build_adapter::headsetLoaded()){
+   log("TTWVR.dll is not loaded; nothing to do in the flat game");
+   return true;
+  }
+  log("TTR adapter refused: unsupported TTWVR.dll hash");
   return false;
  }
  if(!enableInputLayer()){log("Input layer missing; reinstall the complete addon archive");return false;}

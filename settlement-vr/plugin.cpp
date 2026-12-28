@@ -210,6 +210,7 @@ extern "C" __declspec(dllexport) const fc_provider::Provider* __cdecl FC_Control
 }
 extern "C" __declspec(dllexport) bool __cdecl NVSEPlugin_Query(const NVSE* n,PluginInfo* i){i->infoVersion=1;i->name="FilthyCasualSettlements";i->version=1;return !n->isEditor&&n->runtime==0x040020D0;}
 extern "C" __declspec(dllexport) bool __cdecl NVSEPlugin_Load(const NVSE* n){
+ if(!build_adapter::headsetLoaded())return true;
  logFile=_fsopen((std::string(n->runtimeDirectory())+"FilthyCasualSettlements.log").c_str(),"w",_SH_DENYNO);
  crewArrays=static_cast<Arrays*>(n->queryInterface(5));
  scripts=static_cast<Scripts*>(n->queryInterface(6));table=static_cast<Table*>(n->queryInterface(3));auto messaging=static_cast<Messaging*>(n->queryInterface(2));

@@ -1271,6 +1271,7 @@ extern "C" __declspec(dllexport) unsigned __cdecl FC_VehicleInput(const char* na
 }
 extern "C" __declspec(dllexport) bool __cdecl NVSEPlugin_Query(const NVSE* n,PluginInfo* i){i->infoVersion=1;i->name="FilthyCasualVehicles";i->version=1;return !n->isEditor&&n->runtime==0x040020D0;}
 extern "C" __declspec(dllexport) bool __cdecl NVSEPlugin_Load(const NVSE* n){
+ if(!build_adapter::headsetLoaded())return true;
  vehicle_glazing::events=static_cast<vehicle_glazing::Events*>(n->queryInterface(8));
  file=_fsopen((std::string(n->runtimeDirectory())+"FilthyCasualVehicles.log").c_str(),"w",_SH_DENYNO);
  rideArrays=static_cast<Arrays*>(n->queryInterface(5));scripts=static_cast<Scripts*>(n->queryInterface(6));commands=static_cast<Table*>(n->queryInterface(3));auto msgs=static_cast<Messaging*>(n->queryInterface(2));

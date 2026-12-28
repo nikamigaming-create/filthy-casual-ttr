@@ -1,3 +1,12 @@
+## December 27 | Headset plugins no longer stop a flat start
+
+With the headset set installed and TTWVR switched off, six of our plugins refused to load after xNVSE had counted them.
+Its plugin numbers were wrong from then on, and JohnnyGuitar stopped the start with "Failed to get JIP LN plugin info".
+They now load and do nothing in the flat game. A TTWVR build they do not know is still refused.
+
+`python -B tests/check-headset-parts-flat.py` loads each plugin both ways without the game and passes. A real flat start
+with the headset set (`--play`) has not been seen yet.
+
 ## December 24 | One shared cast for OpenNV and T4WVR, work in progress
 
 Clothes, named people and made voices now come from one core in the OpenNV

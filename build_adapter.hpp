@@ -30,6 +30,10 @@ inline bool moduleDigest(HMODULE m,unsigned char (&digest)[32]) {
  if(hash)BCryptDestroyHash(hash);if(alg)BCryptCloseAlgorithmProvider(alg,0);
  return ok;
 }
+// Without the headset program this is the flat game, and a headset part loads and does nothing.
+// It must not refuse: xNVSE has counted it by then, so the plugin numbers would be wrong for
+// everyone after it, and JIP LN and JohnnyGuitar stop the start with a message.
+inline bool headsetLoaded(){return GetModuleHandleW(L"TTWVR.dll")!=nullptr;}
 inline TtrBuild identifyTTWVR(HMODULE m) {
  unsigned char digest[32]{};
  if(!moduleDigest(m,digest))return TtrBuild::Unknown;
