@@ -10,15 +10,15 @@ rules of `vehicle-vr/`, and stays off when the VR mod is loaded.
 * **Not seen yet:** plain New Vegas.
 * **Not tried flat:** the other cars, the bikes and aircraft, ED-E and other robots, a crash, and saving while aboard.
 
-## December 28 | Bottles, glass, saloon recipes and Easy Pete in the flat game (WIP)
+## December 28 | Bottles, glass, saloon recipes and Easy Pete in the flat game
 
 Each is a mod of its own and works without the VR mod. In the headset the bottles stay with the core plugin.
 
 * **Seen flat** with `tests/check-flat-saloon.py`, on Tale of Two Wastelands and on plain New Vegas: whiskey, scotch,
-  Nuka-Cola and Sunset Sarsaparilla each leave their empty bottle; the workbench lists the saloon recipes; Easy Pete is the
-  robot and talks.
-* **Not proven yet: a bottle that breaks.** The part asks the game what is in the player's hand, and picking a bottle up and
-  letting go works on Tale of Two Wastelands. A bottle dropped from the hand has not been seen to break.
+  Nuka-Cola and Sunset Sarsaparilla each leave their empty bottle; a bottle picked up with the grab key, lifted and let go
+  breaks on the floor; the workbench lists the saloon recipes; Easy Pete is the robot and talks. No faults in either.
+* **Not seen yet: the broken glass on the floor.** The game accepts the mark, the puff and the sound, says the plugin's log.
+  The first pictures of the spot came late and show bare boards. Nobody has listened to the sound.
 * **Shared rules.** `empty_drinks.inl` and `fragile_bottles.inl` were cut out of `plugin.cpp` unchanged, and the headset core
   uses the same files. It builds. The headset checks have not run since.
 

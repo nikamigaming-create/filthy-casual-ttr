@@ -25,7 +25,8 @@ REACH, EYES = 90, 114                                # how far off the bottle is
 GRAB_KEY = 44                                        # Z
 LEVEL, MOUSE, MOVES = 12, 3, 20                      # look up to here, with the mouse: a script that turns the player drops the bottle
 HAND = 40                                            # a bottle that high above the feet was lifted
-BOTTLE = 'player.AuxVarGetRef "*FCBottle"'
+BOTTLE, SPOT = 'player.AuxVarGetRef "*FCBottle"', 'player.AuxVarGetRef "*FCSpot"'
+MARKER = '00003B'                                    # the game's invisible marker, for the place below the hand
 TALK, RECIPES_MENU = 1009, 1077
 
 
@@ -46,35 +47,40 @@ def close_menu(script, but=0):
     script.do(f'if GetActiveMenuMode && GetActiveMenuMode != {but}', ' CloseActiveMenu', 'endif')
 
 
-def tap_grab(script):
+def look_at(thing, height):
+    """The lines that turn the player to ``thing``, which lies ``height`` below the eyes."""
+    return (f'let fcThing := {thing}', 'player.SetAngle Z (player.GetAngle Z + player.GetHeadingAngle fcThing)',
+            'let fcNumber := player.GetDistance2D fcThing', *look_down(height))
+
+
+def tap_grab(script, wait):
     """One press picks up what lies under the crosshair, and the next lets go."""
     script.do(hold(GRAB_KEY), wait=1)
-    script.do(hold(0))
+    script.do(hold(0), wait=wait)
 
 
 def lift_and_drop(script):
     """Takes a bottle from the floor, looks up with it as a player does, and lets go."""
     script.do(f'let fcThing := player.PlaceAtMe {form(DRINKS["whiskey"][1])} 1 {REACH} 0', 'player.AuxVarSetRef "*FCBottle" fcThing',
               wait=6)
-    script.do(f'let fcThing := {BOTTLE}', 'player.SetAngle Z (player.GetAngle Z + player.GetHeadingAngle fcThing)',
-              'let fcNumber := player.GetDistance2D fcThing', *look_down(f'player.GetPos Z + {EYES} - fcThing.GetPos Z'))
+    script.do(*look_at(BOTTLE, f'player.GetPos Z + {EYES} - fcThing.GetPos Z'))
     script.do(number('bottle under the crosshair', f'GetCrosshairRef == {BOTTLE}'))
     script.shot('bottle on the floor')
-    tap_grab(script)
+    tap_grab(script, wait=4)
     for _ in range(MOVES):
         script.do(f'if (player.GetAngle X) > {LEVEL}', ' '+hold(0, up=MOUSE), 'else', ' '+hold(0), 'endif', wait=1)
     script.do(hold(0))
-    script.do(f'let fcThing := {BOTTLE}', 'player.AuxVarSetFlt "*FCAcross" (player.GetDistance2D fcThing)',
+    script.do(f'let fcThing := {BOTTLE}', f'let fcFriend := fcThing.PlaceAtMe {form(MARKER)} 1', 'player.AuxVarSetRef "*FCSpot" fcFriend',
               number('look down', 'player.GetAngle X'),
               number('bottle in the hand', 'GetPlayerGrabbedRef == fcThing'),
               number('bottle above the feet', 'fcThing.GetPos Z - player.GetPos Z'))
     script.shot('bottle in hand')
-    tap_grab(script)
+    tap_grab(script, wait=1)
+    script.do(*look_at(SPOT, EYES), wait=1)          # at once: the glass on the floor fades away in ten seconds
+    script.shot('where the bottle broke')
     # Nothing can be asked of a bottle that is gone.
     script.do(f'let fcThing := {BOTTLE}', 'let fcNumber := 1', 'if eval fcThing', ' let fcNumber := fcThing.GetDisabled', 'endif',
               number('bottle is broken', 'fcNumber'))
-    script.do('let fcNumber := player.AuxVarGetFlt "*FCAcross"', *look_down(EYES))
-    script.shot('where the bottle broke')
     script.do('player.SetAngle X 0')
 
 
