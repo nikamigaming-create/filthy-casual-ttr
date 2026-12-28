@@ -178,6 +178,7 @@ Standing playersPlace(Form* table) {
 }
 
 void sit(Form* table) {
+    selfPlayer = GetEnvironmentVariableA("FC_PINBALL_SELF", nullptr, 0) ? std::make_unique<pinball::Player>(1, .9f) : nullptr;
     const auto place = playersPlace(table);
     if (worn) {
         number(calls.sitWorn, place.x, place.y, place.z);
@@ -352,7 +353,6 @@ void __cdecl heard(Message* message) {
         compileCalls();
         readSettings();
         speaker.prepare();
-        if (GetEnvironmentVariableA("FC_PINBALL_SELF", nullptr, 0)) selfPlayer = std::make_unique<pinball::Player>(1, .9f);
         log("Ready. %s", worn ? "The headset program is loaded." : "Flat game.");
         break;
     case PreLoadGame: case ExitMenu: case ExitGame: case ExitGameConsole: end(); break;
