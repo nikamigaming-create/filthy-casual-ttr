@@ -80,6 +80,9 @@ Playable, not released. A table in the Prospector Saloon in Goodsprings, flat an
 * **A second table, Night Haul,** is in the same plugin and plays in New Vegas alone, flat. No room holds it yet: the
   vault below the Long Haul's stop will. `pinball/MACHINES.md` has the eight machines planned, how to place one, and the
   size of the room.
+* **Scrap Boxers,** the first machine that is no pinball table, is in the same plugin: two small robots in a ring, a lever
+  for each fist. Whole games seen in New Vegas alone, flat, by the test player. In the simulated headset with Tale of Two
+  Wastelands the levers scored, but the picture stood still, so its view is unseen. It waits for the same room.
 * **Outside tests:** all pass (`pinball/build-test.cmd`).
 * **Not checked:** a real headset, a person at the controls, how it sounds in the game, the headset version with Tale of
   Two Wastelands, and Night Haul in a headset or with Tale of Two Wastelands. `pinball/README.md` has the full list.
