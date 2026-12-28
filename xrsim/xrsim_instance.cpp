@@ -11,6 +11,7 @@
 
 #include "xrsim_common.h"
 #include "xrsim_internal.h"
+#include "xrsim_faults.hpp"
 
 #include <cstring>
 #include <string>
@@ -19,6 +20,7 @@
 #include <openxr/openxr_reflection.h>
 #include "ttr_meta_projection_probe.hpp"
 #include "ttr_tracking_isolation.hpp"
+#include "xrsim_index_fixture.hpp"
 
 namespace xrsim {
 
@@ -112,10 +114,9 @@ static XrResult impl_EnumerateInstanceExtensionProperties(const char* layerName,
     if (layerName && layerName[0]) return XR_ERROR_API_LAYER_NOT_PRESENT;
     if (!countOutput) return XR_ERROR_VALIDATION_FAILURE;
 
-    // One extension, which is exactly what the mod asks for. Advertising more
-    // than we implement would be a lie a test tool has no business telling.
-    static const char* kExts[] = {XR_KHR_D3D11_ENABLE_EXTENSION_NAME,"XR_META_touch_controller_plus","XR_FB_touch_controller_pro","XR_BD_controller_interaction","XR_VALVE_frame_controller_interaction"};
-    const uint32_t total = static_cast<uint32_t>(sizeof(kExts) / sizeof(kExts[0]));
+    // Advertise the sparse finger fixture only in a dedicated opt-in run.
+    static const char* kExts[] = {XR_KHR_D3D11_ENABLE_EXTENSION_NAME,"XR_META_touch_controller_plus","XR_FB_touch_controller_pro","XR_BD_controller_interaction","XR_VALVE_frame_controller_interaction",XR_EXT_HAND_TRACKING_EXTENSION_NAME};
+    const uint32_t total = static_cast<uint32_t>(sizeof(kExts) / sizeof(kExts[0]))-(index_fixture::available()?0:1);
 
     *countOutput = total;
     if (capacity == 0) return XR_SUCCESS;
@@ -126,7 +127,7 @@ static XrResult impl_EnumerateInstanceExtensionProperties(const char* layerName,
         props[i].type = XR_TYPE_EXTENSION_PROPERTIES;
         props[i].next = nullptr;
         strcpy_s(props[i].extensionName, kExts[i]);
-        props[i].extensionVersion = 9;
+        props[i].extensionVersion = strcmp(kExts[i],XR_EXT_HAND_TRACKING_EXTENSION_NAME)?9:XR_EXT_hand_tracking_SPEC_VERSION;
     }
     return XR_SUCCESS;
 }
@@ -145,9 +146,12 @@ static XrResult impl_CreateInstance(const XrInstanceCreateInfo* info,
     if (g.instanceAlive) return XR_ERROR_LIMIT_REACHED;
 
     bool d3d11 = false;
+    index_fixture::enabled=false;
     for (uint32_t i = 0; i < info->enabledExtensionCount; ++i) {
         if (strcmp(info->enabledExtensionNames[i], XR_KHR_D3D11_ENABLE_EXTENSION_NAME) == 0)
             d3d11 = true;
+        else if (!strcmp(info->enabledExtensionNames[i],XR_EXT_HAND_TRACKING_EXTENSION_NAME)&&index_fixture::available())
+            index_fixture::enabled=true;
         else if(strcmp(info->enabledExtensionNames[i],"XR_META_touch_controller_plus")&&strcmp(info->enabledExtensionNames[i],"XR_FB_touch_controller_pro")&&strcmp(info->enabledExtensionNames[i],"XR_BD_controller_interaction")&&strcmp(info->enabledExtensionNames[i],"XR_VALVE_frame_controller_interaction")) {
             XRSIM_LOG("xrsim: app asked for unsupported extension '%s'",
                       info->enabledExtensionNames[i]);
@@ -165,6 +169,7 @@ static XrResult impl_CreateInstance(const XrInstanceCreateInfo* info,
               XR_VERSION_MAJOR(info->applicationInfo.apiVersion),
               XR_VERSION_MINOR(info->applicationInfo.apiVersion),
               d3d11 ? "enabled" : "OFF");
+    faults::begin(log::dir());
     control_start();
     isolateTtrExternalBody();
     probeTtrMetaProjection();
@@ -176,6 +181,7 @@ static XrResult impl_DestroyInstance(XrInstance instance) noexcept {
     XRSIM_LOG("xrsim: instance destroyed");
     session_destroy_all();
     control_stop();
+    faults::end();
     g.instanceAlive = false;
     return XR_SUCCESS;
 }
@@ -278,6 +284,11 @@ static XrResult impl_GetSystemProperties(XrInstance instance, XrSystemId systemI
     // Every number here was recorded from this machine's real Quest 3 on
     // 2026-07-23 (ENGINE_NOTES "OpenXR runtime facts"), so the mod cannot tell
     // the sim from the hardware by inspection.
+    if(index_fixture::enabled){
+        for(auto* p=static_cast<XrBaseOutStructure*>(props->next);p;p=p->next)
+            if(p->type==XR_TYPE_SYSTEM_HAND_TRACKING_PROPERTIES_EXT)
+                reinterpret_cast<XrSystemHandTrackingPropertiesEXT*>(p)->supportsHandTracking=XR_TRUE;
+    }
     props->systemId = kSystemId;
     props->vendorId = 0x2833; // Oculus
     strcpy_s(props->systemName, g.systemName);
@@ -513,8 +524,13 @@ XRAPI_ATTR XrResult XRAPI_CALL xrsim_ApplyHapticFeedback(XrSession, const XrHapt
         const int h = !strcmp(name, "/user/hand/left") ? 0 : !strcmp(name, "/user/hand/right") ? 1 : -1;
         if (h >= 0 && pulse.amplitude >= 0 && pulse.amplitude <= 1) {
             const uint32_t ms = pulse.duration > 0 ? uint32_t(pulse.duration/1000000) : 0;
-            g.lastVibration[h] = (ms << 8) | uint32_t(pulse.amplitude*255.f + .5f);
-            ++g.handPulses[h];
+            const uint32_t code = (ms << 8) | uint32_t(pulse.amplitude*255.f + .5f);
+            std::lock_guard<std::mutex> lock(g.vibrationMutex);
+            LARGE_INTEGER now{};
+            QueryPerformanceCounter(&now);
+            const auto index = ++g.handPulses[h];
+            g.lastVibration[h] = code;
+            g.vibrations[h][(index-1) % Globals::kVibrations] = {index, code, now.QuadPart, pulse.duration};
         }
     }
     return XR_SUCCESS;
@@ -593,6 +609,11 @@ XRAPI_ATTR XrResult XRAPI_CALL xrsim_GetInstanceProcAddr(XrInstance instance, co
     XRSIM_BIND("xrStringToPath", xrsim_StringToPath)
     XRSIM_BIND("xrPathToString", xrsim_PathToString)
 
+    if(index_fixture::enabled){
+        XRSIM_BIND("xrCreateHandTrackerEXT", index_fixture::create)
+        XRSIM_BIND("xrDestroyHandTrackerEXT", index_fixture::destroy)
+        XRSIM_BIND("xrLocateHandJointsEXT", index_fixture::locate)
+    }
     XRSIM_BIND("xrCreateSession", xrsim_CreateSession)
     XRSIM_BIND("xrDestroySession", xrsim_DestroySession)
     XRSIM_BIND("xrBeginSession", xrsim_BeginSession)

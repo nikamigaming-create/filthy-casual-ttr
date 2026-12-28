@@ -2,6 +2,7 @@
 #include "../pool-vr/rotation.hpp"
 #include "../pool-vr/guests/footing.hpp"
 #include "../pool-vr/guests/slate.hpp"
+#include "../pool-vr/guests/turn.hpp"
 #include <cstdio>
 #include <cassert>
 using poolplan::V;
@@ -14,6 +15,40 @@ static Table rack(){
     return balls;
 }
 int main(){
+    {
+        using namespace guest_turn;
+        // A failure on the final white and a mid-rack failure have the
+        // same rule. No extra shot and no transfer from a watched match.
+        for(int guest:{VersusPete,VersusChet}){
+            for(int n=0;n<Retries;++n)assert(onMiss(4,guest,1,n)==Outcome::Retry);
+            assert(onMiss(4,guest,1,Retries)==Outcome::Pass);
+            assert(onMiss(4,guest,0,Retries)==Outcome::End);
+            for(int shot:{0,5,9,12}){
+                assert(canYield(guest,1,1,1,shot,shot,shot-1,false,false));
+                assert(!canYield(guest,0,1,1,shot,shot,shot-1,false,false));
+                assert(!canYield(guest,1,1,1,shot,shot,shot,false,false));
+                assert(!canYield(guest,1,1,1,shot,shot-1,shot-1,false,false));
+                assert(!canYield(guest,1,0,1,shot,shot,shot-1,false,false));
+                assert(!canYield(guest,1,-1,-1,shot,shot,shot-1,false,false));
+                assert(!canYield(guest,1,1,1,shot,shot,shot-1,true,false));
+                assert(!canYield(guest,1,1,1,shot,shot,shot-1,false,true));
+            }
+        }
+        assert(onMiss(2,0,1,Retries)==Outcome::Pass);
+        assert(onMiss(4,Watch,1,Retries)==Outcome::End);
+        assert(onMiss(4,0,1,Retries)==Outcome::End);
+        assert(!canYield(Watch,1,0,0,5,5,4,false,false));
+        assert(!canYield(Watch,0,0,0,5,5,4,false,false));
+    }
+    {
+        rail::Walk leg;
+        for(int i=0;i<160;i++)assert(!leg.blocked(280.f-i,0.05f));
+        for(int i=0;i<90;i++)leg.blocked(i%2?140.f:165.f,0.05f);
+        assert(leg.blocked(140.f,0.06f));
+        assert(!leg.blocked(100.f,0.06f));
+        leg={};
+        assert(!leg.blocked(200.f,0.06f));
+    }
     {
     rail::Memory busy;
     rail::Pt p{},q{161.74f,-179.265f},axis{.5371f,.8435f};
@@ -54,6 +89,22 @@ int main(){
     // Oracle O1: TableBox exclusion prevents any human or EZ-PZ robot stance inside the 115x62 rail + body radius.
     const rail::TableBox humanBox{{0.f,0.f},1.f,0.f,1.f,22.f};
     const rail::TableBox robotBox{{0.f,0.f},1.f,0.f,1.f,28.f};
+    // Rotated tour tables have no connection to the Prospector's coordinates.
+    for(int angle=0;angle<360;angle+=15){
+        const float radians=angle*.01745329252f;
+        const float sn=std::sin(radians),cs=std::cos(radians);
+        const rail::TableBox table{{-730,810},cs,sn,1.f,22.f};
+        auto world=[&](float x,float y){return rail::Pt{-730+x*cs+y*sn,810+y*cs-x*sn};};
+        auto first=world(0,-126),last=world(0,126);
+        rail::Passage trip{};
+        assert(rail::bypass(trip,first,last,0,clear,table));
+        assert(table.outside(trip.corner)&&table.outside(trip.across));
+        assert(trip.leg==1 && trip.goal.x==last.x);
+        assert(!rail::bypass(trip,first,last,1,[](rail::Pt){return false;},table));
+        assert(!rail::bypass(trip,first,world(0,0),0,clear,table));
+        assert(!rail::bypass(trip,first,world(78,-114),0,clear,table));
+        assert(rail::bypass(trip,world(-175,0),world(175,0),0,clear,table));
+    }
     assert(!humanBox.outside({0.f,0.f})&&!humanBox.outside({115.f,0.f})&&!humanBox.outside({136.f,0.f}));
     assert(humanBox.outside({137.5f,0.f})&&!robotBox.outside({137.5f,0.f})&&robotBox.outside({143.5f,0.f}));
     // Mid-table cue ball shooting along +X: base=80 would place feet inside the table if not pushed out.

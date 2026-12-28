@@ -11,10 +11,10 @@ from race_scenes import LOOKS, NAMES, ESP, MENU, family
 
 
 def slots(q):
-    road='--the-waste' in sys.argv
+    road='--the-long-haul' in sys.argv
     names=['FCArchery.esp','FCEasyPeasy.esp','FCSaloonNine.esp',ESP]
-    q.check('IsModLoaded "FCTheWaste.esp"',int(road))
-    if road:names.insert(0,'FCTheWaste.esp')
+    q.check('IsModLoaded "FCTheLongHaul.esp"',int(road))
+    if road:names.insert(0,'FCTheLongHaul.esp')
     indices=[]
     for esp in names:
         q.check(f'IsModLoaded "{esp}"',1)
@@ -365,7 +365,7 @@ def run(q,suite,*rows):
             q.gear(0,wrist)
             q.gear_close(wrist)
             q.keep(0,gene=wrist)
-        if '--the-waste' in sys.argv:roads(q)
+        if '--the-long-haul' in sys.argv:roads(q)
         print('Combined smoke completed',flush=True)
         return
     tests={'bodies':body,'armor':armor,'ages':age,'combat':combat,'archery':archery,

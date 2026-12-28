@@ -7,6 +7,8 @@ Matrix for both stories, both sexes and each form:
 * Review 2 s composed pairs for portrait/world, hand motion and Wrist-Boy when equipped.
 * A missing row, stale frame, missing hand or wrong race fails the corresponding claim.
 """
+import os
+from pathlib import Path
 import json
 import re
 import sys
@@ -45,7 +47,7 @@ def combined(root,profile,mod,files,road):
     src=release.base.mo/'profiles'/release.profile_name(road)
     candidate=release.current_modlist((src/'modlist.txt').read_bytes(),road)
     release.check_profile(road,candidate)
-    # Archery, Races and The Waste are already staged in our throwaway
+    # Archery, Races and The Long Haul are already staged in our throwaway
     # provider. Include the other two providers below it. USVFS replaces
     # only the original host name on this marked private fixture.
     listing=profile/'modlist.txt'
@@ -56,6 +58,23 @@ def combined(root,profile,mod,files,road):
         raise RuntimeError('Unexpected private mod list')
     files[listing]=raw.replace(label,label+b''.join(b'\r\n+'+n.encode() for n in extra))
     files[mod/release.PETE]=(root/'build/easy-pete'/release.PETE).read_bytes()
+    if os.environ.get('FC_QA_INSTALLED')=='1':
+        # The shake-out before a headset session: run what the headset will run, not today's working copies.
+        # Whatever this fixture put above the headset slot goes back to the slot's own bytes.
+        n=0
+        for folder in (release.base.manifest.parent,release.ARCHERY_MOD,release.EZPZ_MOD,release.RACES_MOD):
+            for path in folder.rglob('*'):
+                if not path.is_file() or path.name.startswith('.fc-') or path.suffix.lower()=='.ini':continue
+                rel=path.relative_to(folder)
+                if (mod/rel).exists() or mod/rel in files:files[mod/rel]=path.read_bytes();n+=1
+        bow=os.environ.get('FC_QA_BOW')      # One new core over an otherwise installed set, before it is allowed near the headset.
+        if bow:files[mod/'NVSE/Plugins/SeatedControls.dll']=Path(bow).read_bytes()
+        print('Installed headset files on top',n,'new core' if bow else '',flush=True)
+    # To find which part causes a fault: an empty file in its place is a plugin the game cannot load.
+    for name in filter(None,os.environ.get('FC_QA_WITHOUT','').split(',')):
+        if not any((release.base.mo/'mods').glob(f'*/NVSE/Plugins/{name}.dll')):raise ValueError('No such plugin '+name)
+        files[mod/'NVSE/Plugins'/(name+'.dll')]=b''
+        print('Left out',name,flush=True)
     # The installed add-on once lost its robot model, and Pete stayed human without a word. Stage the built art.
     art=root/'build/easy-pete'
     for file in [f for kind in ('meshes','textures') for f in (art/kind).rglob('*') if f.is_file()]:
@@ -77,6 +96,10 @@ def combined(root,profile,mod,files,road):
             for esp in world_plugins():
                 if (mod/esp) not in files:raise RuntimeError('Optional world is not staged')
                 data=data.rstrip()+b'\r\n'+esp.encode()+b'\r\n'
+        if name=='plugins.txt' and os.environ.get('FC_QA_ACTIVE'):
+            # Only the first so many plugin files. 18 is the game and Tale of Two Wastelands alone.
+            rows=[row for row in data.splitlines() if row.strip() and not row.startswith(b'#')]
+            data=b'\r\n'.join(rows[:int(os.environ['FC_QA_ACTIVE'])])+b'\r\n'
         files[profile/name]=data
     print('Combined candidate',src.name,'with private settings and fixture',flush=True)
 
@@ -88,9 +111,10 @@ def order_private_plugins(profile,mod,prior):
         raise ValueError('Private fixture only')
     extra=['FCArchery.esp','FCEasyPeasy.esp','FCSaloonNine.esp']
     if '--races-control' not in sys.argv:extra.append(ESP)
-    if '--the-waste' in sys.argv:
+    if '--the-long-haul' in sys.argv:
         from waste_playtest import world_plugins
-        extra=['FCTheWaste.esp',*extra,*world_plugins()]
+        extra=['FCTheLongHaul.esp',*extra,*world_plugins()]
+    if '--ringers' in sys.argv:extra.append('FCDeadRingers.esp')
     order=(profile/'loadorder.txt').read_text(encoding='utf-8-sig').splitlines()
     if [item for item in order if item in extra]!=extra:raise ValueError('Unexpected candidate load order')
     for i,name in enumerate(extra):
@@ -199,7 +223,28 @@ def check(root,session,pid,ttr,xr,state,expr,core,take,await_play,cold=None):
                 scene.check(f'IsModLoaded "{ESP}"',0)
                 print('Passed stock reload',turn+1,flush=True)
         return
-    if expr(f'IsModLoaded "{ESP}"')!=1:
+    if '--package-probe' in sys.argv:
+        import installer_qa
+        installer_qa.verify_live(pid,expr,core)
+        if os.getenv('FC_QA_FLASHLIGHT')=='1' and os.getenv('FC_QA_FLASHLIGHT_DISPLAY')=='1':
+            from installer_qa import NATIVE, MOD
+            settings=(MOD/'NVSE/Plugins/TTWVR/TTWVR.ini').read_text()
+            print('Display settings', [s for s in settings.splitlines() if s.startswith(
+                ('Resolution=', 'Ray Tracing=', 'Frame Gen=', 'Upscaler='))],flush=True)
+            ttr('TogglePipBoyLight 1')
+            try:
+                time.sleep(2)
+                lamp=core()['wristLight']
+                if not lamp['nativeOn'] or not lamp['lampBound'] or lamp['projectedFailures']:
+                    raise RuntimeError(('Lamp startup',lamp))
+                print('Display probe', [s for s in (NATIVE/'TTWVR.log').read_text(errors='replace').splitlines()
+                    if '[eyeres]' in s or '[rt] Ray Tracing' in s][-6:],flush=True)
+                xr('head to 0 1.15 0 23 -12 0 3000')
+                take('flashlight-start')
+            finally:
+                ttr('TogglePipBoyLight 0')
+            return
+    elif expr(f'IsModLoaded "{ESP}"')!=1:
         raise RuntimeError('Missing races ESP')
     xr('input clear','head pose 0 1.14 0 0 0 0',
        'hand l grip pose -.20 .80 -.36 0 38 0','hand r grip pose .20 .80 -.36 0 38 0')
@@ -238,14 +283,29 @@ def check(root,session,pid,ttr,xr,state,expr,core,take,await_play,cold=None):
             except PermissionError:
                 if attempt==59:raise
                 time.sleep(.016)
+    closing=root/'work/worlds/closed'     # picture_director.py leaves this when the session has to end.
+    def until_closed(act):
+        """A scene runs in this process. Unless it stops, nobody can quit the game and put the files back."""
+        def checked(*args):
+            if closing.exists():raise RuntimeError('The session is closing')
+            return act(*args)
+        return checked
     send(0,[])
     deadline=time.monotonic()+900
     while time.monotonic()<deadline:
         if not action.exists():
             time.sleep(.08)
             continue
-        request=json.loads(action.read_text())
-        action.unlink()
+        # An atomic rename can be visible before Windows releases its last
+        # handle. Read and remove once before executing any command.
+        for attempt in range(80):
+            try:
+                request=json.loads(action.read_text())
+                action.unlink()
+                break
+            except PermissionError:
+                if attempt==79:raise
+                time.sleep(.025)
         deadline=time.monotonic()+900
         ans=[]
         try:
@@ -257,7 +317,7 @@ def check(root,session,pid,ttr,xr,state,expr,core,take,await_play,cold=None):
                 elif kind=='case':
                     import runpy
                     runpy.run_path(str(root/'tests/race_scenes.py'))['run'](
-                        root,session,pid,ttr,xr,state,expr,core,take,await_play,*args)
+                        root,session,pid,until_closed(ttr),until_closed(xr),state,until_closed(expr),core,take,await_play,*args)
                 elif kind=='xr':xr(*args)
                 elif kind=='expr':ans.extend(expr(e) for e in args)
                 elif kind=='core':ans.append(core())

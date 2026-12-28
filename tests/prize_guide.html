@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The prize book · Filthy Casuals</title>
+<style>
+:root{color-scheme:dark;--bg:#101e1c;--black:#081413;--fg:#f3eed9;--green:#b5f088;--amber:#efc47a;--soft:#aac6b9;--edge:#344e47}
+*{box-sizing:border-box}body{margin:0;background:linear-gradient(165deg,#1b312c,#091413 43rem) fixed;color:var(--fg);font:16px/1.5 "Segoe UI",sans-serif}main{max-width:1230px;margin:auto;padding:26px clamp(16px,3.7vw,52px) 60px}
+b,button,input,select,a,small,.mono,.unit{font:600 14px/1.35 Consolas,monospace}small,.k{text-transform:uppercase;letter-spacing:.09em;font-size:12px}header,nav,footer,.flex{display:flex;flex-wrap:wrap;gap:14px;align-items:center;justify-content:space-between}header{padding:5px 0 22px;border-bottom:2px solid var(--edge)}header span,.accent{color:var(--green)}a{color:var(--fg);text-decoration:none;border-bottom:1px solid #c39b60;padding-bottom:3px}a:hover{color:var(--amber)}h1{font:600 clamp(51px,7.7vw,96px)/.94 "Bahnschrift Condensed",Impact,sans-serif;letter-spacing:-.033em;margin:14px 0 18px;text-transform:uppercase}p{margin:10px 0;max-width:69ch;color:#d8e3d7}small,.soft{color:var(--soft)}.k,.cash{color:var(--amber)}
+.hero{display:grid;grid-template-columns:1.2fr 1fr;gap:25px;align-items:center;margin:44px 0 24px}
+.case{border:1px solid #7c806a;border-radius:18px;background:linear-gradient(128deg,#344b44,#192d29);padding:12px;box-shadow:0 6px 0 #081412,0 1px 0 2px #435c54 inset;transform:rotate(-2deg)}
+.glass{display:block;border:3px solid #101e1c;background:repeating-linear-gradient(#081913 0 3px,#0d201b 3px 6px);border-radius:11px;padding:13px 18px}.glass strong{letter-spacing:.055em;font:600 20px Consolas,monospace;color:var(--green)}.glass svg{display:block;width:100%;height:auto}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);margin:30px 0 25px;border-top:1px solid var(--edge);border-bottom:1px solid var(--edge);padding:19px 0;gap:12px}.stats i{font:700 31px/1.14 Consolas,monospace;color:var(--green);display:block}
+.filters{display:flex;flex-wrap:wrap;align-items:center;gap:9px;margin:18px 0 13px}input,button,select{background:var(--black);border:1px solid #4e695e;color:var(--fg);padding:12px 13px;border-radius:6px;min-width:0;min-height:46px}input{flex:1 0 200px}button{cursor:pointer;color:var(--green)}button:hover,summary:hover{background:#223b32}
+:focus-visible{outline:3px solid var(--amber);outline-offset:2px}
+#found{color:var(--soft);margin-bottom:16px}.grid{display:grid;grid-template-columns:minmax(200px,1.35fr) 1.25fr .64fr .57fr .75fr 19px;gap:15px;align-items:center;padding:15px 17px}
+.hd{background:#293d36;color:#cce1cf;border-radius:6px 6px 0 0}details{border-bottom:1px solid var(--edge);background:#122320}details:nth-child(2n){background:#10201d}summary{cursor:pointer;list-style:none}summary::-webkit-details-marker{display:none}summary:after{content:'+';font-size:21px;color:var(--green)}details[open] summary:after{content:'−'}strong{display:block;font-size:17px;font-weight:650}.grid small{display:block;font-weight:400;text-transform:none;font-size:14px;letter-spacing:0;margin-top:3px;line-height:1.22}.detail{display:grid;grid-template-columns:1fr 1fr;gap:22px;background:#0b1917;padding:20px}.detail p{font-size:15px;margin:6px 0}.detail code{word-break:break-word;color:var(--soft)}
+.laser{color:#92f3ff}.air{color:#ffdc91}.spike{color:#ff9183}.arc{color:#d1b3ff}.plasma{color:#9df565}.flame{color:#ffab75}.unit:before{content:'▰ ';color:inherit}.ok{color:var(--green)}.pending{color:var(--soft)}.warn{color:var(--amber)}
+aside{border:1px solid var(--edge);padding:17px 21px;background:#10201d;border-radius:9px;margin:21px 0}aside p{max-width:none;font-size:15px}footer{margin-top:24px}.short{font-size:14px;color:var(--soft)}
+@media(max-width:890px){.hero{grid-template-columns:1fr;gap:10px;margin-top:25px}.case{max-width:540px;margin:12px 4px;transform:none}.hd{display:none}.grid:not(.hd){grid-template-columns:1.3fr 1fr auto;gap:13px;padding:16px}.grid div:first-child{grid-column:1/3}.grid div:nth-child(2){grid-column:1/3}.grid div:nth-child(3){grid-column:3;grid-row:2}.grid div:nth-child(5){grid-column:2/4}.grid:not(.hd):after{grid-column:3;grid-row:1;text-align:right}.detail{grid-template-columns:1fr;gap:15px}.stats{grid-template-columns:1fr 1fr}input{flex-basis:100%}select{flex:auto}}
+@media print{.case,.filters,nav,footer,.hd{display:none}.hero{display:block}*{color:#111!important;background:#fff!important}details{break-inside:avoid}.grid{padding:6px}.detail{display:none}}
+</style>
+<main>
+<header><div class="mono"><span>● FILTHY CASUALS</span> &nbsp; / &nbsp; TABLE TOUR</div>
+<nav><!--MOVIE--><a href="Start.html">QA results ↗</a><a href="Opponents.csv" download>Roster CSV ↓</a><a href="Cues.json" download>Test data ↓</a></nav></header>
+<div class="hero"><div><div class="k mono">TTWVR 1.3.1 &nbsp;·&nbsp; PRIVATE XR SIMULATOR</div>
+<h1>The prize book</h1>
+<p>Find a challenger, see their first-win stakes and check which cues landed a hit. Open a row for the in-game observations.</p></div>
+<div class="case"><div class="glass">
+<div class="flex"><strong>SNOWBLIND</strong><small>FC / 014</small></div>
+<svg viewBox="0 0 480 101" role="img" aria-label="Schematic of a telescoping cue with a laser core">
+<defs><pattern id="knurl" width="7" height="8" patternUnits="userSpaceOnUse"><path stroke="#c6924c" stroke-width="3" d="M1 9L6 -1"/></pattern><linearGradient id="iron" x2="0" y2="1"><stop stop-color="#e9e6c9"/><stop offset=".47" stop-color="#819484"/><stop offset="1" stop-color="#39443d"/></linearGradient></defs>
+<g fill="url(#iron)" stroke="#b4d1ac"><rect x="8" y="36" width="108" height="31" rx="6"/><rect x="26" y="37" width="62" height="29" rx="3" fill="url(#knurl)"/><rect x="92" y="31" width="9" height="41" fill="#d59d5a"/><rect x="117" y="38" width="55" height="26"/><path d="M172 42H227V61H172Z"/></g>
+<path d="M130 50H456" stroke="#80e8fc" stroke-width="8" opacity=".24"/><path d="M130 50H456" stroke="#aeffff" stroke-width="3"/><path stroke="#81d5d8" fill="none" d="M227 42H282V44H334V45H388V46H439V44H461V57H439V55H388V56H334V57H282V60H227Z"/>
+<path stroke="#e6b66c" stroke-width="5" d="M148 36V66M172 36V66M227 39V63M282 41V60M334 42V59M388 43V58M439 43V58M461 42V59"/><path stroke="#adccad" fill="none" d="M8 80V91M8 85H466M466 80V91"/><path fill="#d9b671" d="M463 46H470V55H463Z"/>
+</svg><div class="flex"><small>7 sleeves</small><small>25 → 147 cm</small><small>Glass laser</small></div></div></div>
+</div>
+<section class="stats" id="numbers"></section>
+<p class="short">The 40 tables span 30 stops. At 25 of those stops, who is available depends on time, quests and travel. Range trials use disposable robots. A payout test calls the award script directly. Only a completed win counts as earned.</p>
+<form class="filters" onsubmit="return false">
+<input id="search" type="search" placeholder="Opponent, venue or cue" aria-label="Find an opponent, venue or cue">
+<select id="where" aria-label="Region"><option value="">Both regions</option><option>Mojave</option><option>Capital</option></select>
+<select id="type" aria-label="Mechanism"><option value="">All six designs</option></select>
+<select id="state" aria-label="Test status"><option value="">All active prizes</option><option value="won">Earned in a win</option><option value="offer">Offer read in game</option><option value="broken">Opponent broke</option><option value="paid">Payout script checked</option><option value="earned">Earned and used</option><option value="hit">Hit recorded</option><option value="open">Needs a hit</option><option value="attempt">Miss recorded</option><option value="closed">Disabled proposals</option></select>
+<button type="reset">Clear</button>
+</form>
+<div class="mono" id="found" aria-live="polite"></div>
+<div class="grid hd mono"><span>OPPONENT / ROOM</span><span>FIRST-WIN CUE</span><span>STAKES</span><span>DMG / CRIT</span><span>RANGE</span></div>
+<div id="list"></div>
+<aside><div class="k mono">PLAY NOTES</div><p>Draw a powered cue to extend it. Hold your left palm at its rear cap and squeeze the left trigger for about half a second to pocket it. At a table the weapon effects turn off. The optical cues keep a dim guide.</p>
+<p>Damage and critical damage are values read from the weapon record. Target health loss varies with condition, skill and armor. The lights are visual effects. No separate projectile or elemental damage is claimed.</p>
+<p id="free"></p><p>Megaton’s Brass Lantern remains a proposal. Its three prizes are excluded from the active list. The ranges use game fixtures and simulated controllers. Headset feel and multiplayer need separate tests.</p></aside>
+<footer><small>Filthy Casuals &nbsp; / &nbsp; Verified build <span id="hash"></span></small><a href="#top">Back to top ↑</a></footer>
+</main>
+<script type="application/json" id="data"><!--DATA--></script>
+<script>
+"use strict";
+const $=id=>document.getElementById(id),d=JSON.parse($("data").textContent),c=d.counts;
+const esc=t=>String(t).replace(/[&<>"']/g,x=>"&#"+x.charCodeAt(0)+";");
+$("hash").textContent=d.build.tour.slice(0,12).toUpperCase();
+$("free").textContent="Five stops have no named challenger in this build — "+d.free.join(", ")+".";
+for(const [n,t] of [[c.opponents,"Opponents"],[c.active,"First-win prizes"],[c.activeHits+"/"+c.active,"Range hits by cue"],[c.wins,"Prizes won in play"]]){
+ $("numbers").insertAdjacentHTML("beforeend","<div><i>"+n+"</i><small>"+t+"</small></div>");
+}
+for(const t of [...new Set(d.rows.map(r=>r.mechanism))].sort())$("type").add(new Option(t,t));
+function show(r){
+ const draw=r.deployed.find(a=>!a.inPlay),hit=r.hits[0],win=r.wins[0],bk=r.breaks[0],meta=r.records[0];
+ const status=hit?"Hit":(r.misses.length?"Review":"Open");
+ const supply={local:"Check the room when off duty.",visitor:"Invite through the table menu.",story:"Story progress can affect availability.",conditional:"This opponent may be absent."};
+ const offer=r.offers.length?"I read this offer in the table menu and backed out. ":"";
+ const observed=hit?"The weapon took "+hit.loss+" HP from the target in a "+hit.ms+" ms swing. Player health stayed at "+hit.player+".":r.misses.length?"The range recorded a miss. No hit has been verified.":"No credited range hit yet.";
+ const won=win?"Won in "+win.shots+" shots. Caps rose from "+win.before[0]+" to "+win.after[0]+". One prize entered inventory.":bk?"A break was verified. No completed win yet.":"This prize is listed. A win has not been verified.";
+ const trouble=r.interruptions.length?r.interruptions.length+" interrupted test"+(r.interruptions.length===1?"":"s")+" including retries. ":"";
+ const paid=r.payments.length?"The payout test paid once, rejected the wrong person and blocked the duplicate. ":"";
+ const kept=(r.rematches.length?"Leaving a rematch kept the reward. ":"")+(r.reloads.length?"The same reward survived a save and reload. ":"");
+ const earned=r.earnedHits.length?"A strike with the earned cue took "+r.earnedHits[0].loss+" HP. ":"";
+ const desc=draw?"Reached seven locks in "+(draw.ms/1000).toFixed(3)+" seconds. ":"";
+ const trial=hit||draw||meta;
+ return '<details><summary class="grid"><div><strong>'+esc(r.opponent)+'</strong><small>'+esc(r.room)+'</small></div><div><strong>'+esc(r.prize)+'</strong><span class="unit '+esc(r.family)+'">'+esc(r.mechanism)+'</span></div><div class="cash mono">'+r.caps+' caps<small>'+esc(r.level)+'</small></div><div class="mono">'+r.damage+' / '+r.critical+'</div><div class="mono '+(hit?'ok':r.misses.length?'warn':'pending')+'">'+status+'<small>'+(r.listed?(win?'Won':'Listed'):'Disabled')+'</small></div></summary><div class="detail"><div><b class="accent">FC / '+String(r.serial).padStart(3,"0")+' · '+esc(r.finish.toUpperCase())+'</b><p>'+esc(d.units[r.family])+' '+esc(desc)+'</p><p>'+esc(r.listed?won:"Disabled proposal. No challenge is offered.")+'</p><p>'+esc(offer+paid+kept+earned+trouble)+'</p><small>'+esc(r.region)+' · '+esc(supply[r.availability]||r.availability)+'</small></div><div><b class="accent">XR SIMULATOR</b><p>'+esc(observed)+'</p><p>'+r.hits.length+' credited hits · '+r.misses.length+' uncredited swings. '+(r.safeExit.length?'Table exit preserved HP and cue. ':'')+(r.stowed.length?'Rear cap stow verified.':'')+'</p><code>'+esc(trial.run)+' / frame '+trial.frame+' / '+esc(meta.form)+'</code></div></div></details>';
+}
+function refresh(){
+ const query=$("search").value.trim().toLocaleLowerCase(),where=$("where").value,style=$("type").value,which=$("state").value;
+ const items=d.rows.filter(r=>r.listed===(which!=="closed")&&(!where||where===r.region)&&(!style||style===r.mechanism)&&
+ [r.opponent,r.room,r.prize,r.mechanism,r.finish].join(" ").toLocaleLowerCase().includes(query)&&
+ (which==="offer"?r.offers.length:which==="won"?r.wins.length:which==="broken"?r.breaks.length:which==="paid"?r.payments.length:which==="earned"?r.earnedHits.length:which==="hit"?r.hits.length:which==="open"?!r.hits.length:which==="attempt"?r.misses.length:true));
+ $("found").textContent=items.length+" prize"+(items.length===1?"":"s")+" · "+new Set(items.map(r=>r.room)).size+" venues";
+ $("list").innerHTML=items.map(show).join("")||'<p>No matching prizes. Try clearing a filter.</p>';
+}
+const form=document.querySelector("form");form.addEventListener("input",refresh);form.addEventListener("reset",()=>setTimeout(refresh,0));refresh();
+</script>
+</html>

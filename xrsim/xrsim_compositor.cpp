@@ -21,6 +21,7 @@
 
 #include "xrsim_internal.h"
 #include "desktop_eye.hpp"
+#include "xrsim_render_margin.hpp"
 
 #include <d3dcompiler.h>
 #include <wincodec.h>
@@ -158,10 +159,70 @@ struct VideoHeader {
 static_assert(sizeof(VideoHeader)==64);
 HANDLE videoMap=nullptr;VideoHeader* videoView=nullptr;
 constexpr size_t videoCapacity=32*1024*1024;
+// The version-2 pixel offset and sequence guard stay unchanged. Reserve a
+// separate, tagged trailer in the existing mapping for frame lineage only.
+struct PoseTrace {
+    uint32_t magic = 0x50584643, schema = 2;
+    uint64_t frame, epoch, selected, latest;
+    int64_t displayTime, sampleTime;
+    uint64_t misses;
+    float lag, residual[2], reserved;
+    float poses[4][7];  // head, left grip, right grip, LOCAL origin. XYZ m + XYZW.
+};
+static_assert(sizeof(PoseTrace)==192);
+struct OpticsTrace {
+    float display[2][4],rendered[2][4];
+    float margin,clearance[2],alternateLens;
+};
+static_assert(sizeof(OpticsTrace)==80);
+void publish_trace(const SimSubmission& sub) {
+    PoseTrace row{};
+    OpticsTrace optics{};
+    optics.margin=sub.snap.verticalRenderMarginDeg;
+    optics.clearance[0]=optics.clearance[1]=-1;
+    optics.alternateLens=(sub.snap.rig.spectator||g.filmTanH.load()>0||g.filmTanV.load()>0)?1.f:0.f;
+    row.frame=sub.frameIndex;
+    row.epoch=sub.snap.epoch;
+    row.selected=sub.snap.index;
+    row.latest=sub.latestSnapshot;
+    row.displayTime=sub.displayTime;
+    row.sampleTime=sub.snap.displayTime;
+    row.misses=g_gate.misses[0].load()+g_gate.misses[1].load()+g_gate.misses[2].load();
+    row.lag=sub.headLagRadians;
+    const Pose inputs[]={sub.snap.headWorld,sub.snap.gripWorld[0],sub.snap.gripWorld[1],sub.snap.localOrigin};
+    for(unsigned i=0;i<4;++i) {
+        const auto& v=inputs[i];
+        const float values[]={v.p.x,v.p.y,v.p.z,v.q.x,v.q.y,v.q.z,v.q.w};
+        memcpy(row.poses[i],values,sizeof(values));
+    }
+    const auto& rig=sub.snap.rig;
+    const auto orientation=rig.spectator?rig.spectatorPose.q:sub.snap.headWorld.q;
+    for(unsigned i=0;i<sub.layerCount;++i) {
+        const auto& layer=sub.layers[i];
+        if(layer.type!=XR_TYPE_COMPOSITION_LAYER_PROJECTION)continue;
+        Pose base=pose_identity();
+        bool tracked=true;
+        if(auto* space=space_get(layer.space);space&&!space_pose(*space,sub.snap,base,tracked))continue;
+        for(unsigned eye=0;eye<layer.viewCount&&eye<2;++eye){
+            const auto view=pose_mul(base,from_xr(layer.views[eye].pose));
+            const auto q=quat_norm(quat_mul(quat_conj(view.q),orientation));
+            const auto angle=2.f*atan2f(sqrtf(q.x*q.x+q.y*q.y+q.z*q.z),fabsf(q.w));
+            row.residual[eye]=std::max(row.residual[eye],angle);
+            const Fov out=rig.fov[eye];
+            const Fov in=from_xr(layer.views[eye].fov);
+            static_assert(sizeof(Fov)==sizeof(optics.display[eye]));
+            memcpy(optics.display[eye],&out,sizeof(out));
+            memcpy(optics.rendered[eye],&in,sizeof(in));
+            optics.clearance[eye]=projection_clearance(out,in,q);
+        }
+    }
+    memcpy(reinterpret_cast<uint8_t*>(videoView)+videoCapacity-sizeof(row)-sizeof(optics),&optics,sizeof(optics));
+    memcpy(reinterpret_cast<uint8_t*>(videoView)+videoCapacity-sizeof(row),&row,sizeof(row));
+}
 void publish_video(const D3D11_MAPPED_SUBRESOURCE (&pair)[2], uint32_t width, uint32_t height, const SimSubmission& sub, bool mono=false) {
     const unsigned eyes=mono?1:2;
     const size_t bytes=size_t(width)*height*4*eyes;
-    if(bytes+sizeof(VideoHeader)>videoCapacity)return;
+    if(bytes+sizeof(VideoHeader)+sizeof(PoseTrace)+sizeof(OpticsTrace)>videoCapacity)return;
     if(!videoMap){
         wchar_t name[96];swprintf_s(name,L"Local\\TTWVR_Seated_FinalEyes_%lu",GetCurrentProcessId());
         videoMap=CreateFileMappingW(INVALID_HANDLE_VALUE,nullptr,PAGE_READWRITE,0,videoCapacity,name);
@@ -182,6 +243,7 @@ void publish_video(const D3D11_MAPPED_SUBRESOURCE (&pair)[2], uint32_t width, ui
     for(uint32_t i=0;i<sub.layerCount;i++)
         if(sub.layers[i].type==XR_TYPE_COMPOSITION_LAYER_PROJECTION)projectionViews+=sub.layers[i].viewCount;
     videoView->qpc=qpc.QuadPart;videoView->frequency=freq.QuadPart;videoView->layers=sub.layerCount;videoView->projectionViews=projectionViews;
+    publish_trace(sub);
     MemoryBarrier();InterlockedIncrement(&videoView->sequence);
 }
 
@@ -697,7 +759,7 @@ std::string build_json(const SimSubmission& sub, const std::vector<LayerStat>& s
     sprintf_s(buf, "  \"pacing\": {\"mode\": \"%s\", \"hz\": %.2f, \"creditsLeft\": %u},\n",
               g.pacing.mode == PaceMode::Step ? "step"
                                               : (g.pacing.mode == PaceMode::Turbo ? "turbo" : "free"),
-              g.pacing.hz, g.pacing.credits);
+              g.pacing.hz.load(), g.pacing.credits.load());
     out += buf;
 
     sprintf_s(buf, "  \"gate\": {\"waited\": %llu, \"begun\": %llu, \"ended\": %llu, "

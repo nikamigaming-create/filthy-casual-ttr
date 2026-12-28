@@ -1,31 +1,43 @@
-# TTR 1.2 development checkpoint
+# Development
 
-The [headset session](HEADSET-CANDIDATE.md) uses a separately staged local profile. The public downloads remain the standalone flashlight for TTR 1.2 and RC24 for TTR 1.1.7. Do not install a development source archive in MO2.
+The target is TTWVR **1.3.1**. The installed developer profile **FC Core Plus 1.3** also has private content. For a distribution test, use the packaged files in a separate profile. See [STATUS.md](STATUS.md) and the [private test procedure](QA-131.md).
 
-## Release order
+## Build and install
 
-1. **Comfort and device menus.** Test seated height, grip and movement thresholds, then confirm wrist and paused settings match after reload and restart. Include only the shared components these controls require. Keep the standalone lamp available separately.
-2. **Selection wheels.** Check paging, cancel, selection, return and inventory counts with both hands. Verify the optional markers in both eyes. Test the reader and hand poses independently before bundling them.
-3. **Ground travel preview.** Start with the Roadster. Verify reach, sustained turns, braking, recentering and exit in both steering modes. Make the external dependency explicit.
-4. **Keep experimental features separate.** Leave expanded vehicle and creature support, multiplayer, pool, building, recording, crafting, glass, physical interactions and the Wastes prototype out of the first package.
-
-For each increment, build a minimal installer and test its exact files on an isolated profile. Check clean installation, upgrade, disable, save and reload, and regular exits through both menus. Compare repeated exits against the same base without the add-on. Investigate crashes before promotion. Require physical headset checks for readability, latency, reach and comfort. Recheck every included option on the final package.
-
-## Building from source
-
-Run the following from the source root on Windows with Visual Studio C++ x86 build tools.
+Windows, with the Visual Studio C++ x86 build tools.
 
 ```bat
-build.cmd
-xrsim\build.cmd
-vehicle-vr\build.cmd
-eyebot\build.cmd
-pool-vr\build.cmd
-enclave-vr\build.cmd
-settlement-vr\build.cmd
+python -B tools/current.py candidate
+python -B tools/terminal_installer.py --verify
 ```
 
-These commands compiled from a clean Git export on December 15. This checks compilation only. Local test launchers assume prepared MO2 profiles, owned game data, dependencies and machine-specific paths. Generated meshes, textures, builds, captures and saves are excluded. To rebuild book art, supply Bangers-Regular.ttf and Kalam-Bold.ttf in assets/controls-book/fonts under the included OFL notices. See [the control guide](TTR-CONTROLS-CURRENT.md) and [test procedure](TEST-CURRENT.md).
+The `candidate` command builds the x86 plugins and simulator, runs the offline tests and writes the checked Terminal ZIP to `outputs/`. It leaves the installed mod alone. Use `build` for just the build and offline checks. Run `python -B tools/current.py install` only when intentionally replacing **FC Core Plus 1.3** with the game closed. Running `current.py` without arguments produces a candidate. An explicit install rebuilds, checks the package, deploys, then checks the slot and the same ZIP again.
+
+For individual builds use `build.cmd` for the core and `<part>\build.cmd` for
+`pool-vr`, `vehicle-vr`, `eyebot`, `enclave-vr`, `settlement-vr`, `dead-ringers` and `xrsim`.
+
+Generated meshes, textures, builds, captures and saves are not in Git. The scripts expect
+owned game data and a prepared Mod Organizer profile, with paths of this PC. To rebuild the
+book art, supply Bangers-Regular.ttf and Kalam-Bold.ttf in `assets/controls-book/fonts`
+under the included OFL notices.
+
+## Play it without a headset
+
+`xrsim` stands in for the headset and the controllers. The game runs as it does for a player.
+
+| File | What it does |
+| --- | --- |
+| `tests/private-playtest.py` | Starts the game in its own profile, reads its state, puts everything back afterwards |
+| `tests/picture_director.py` | Opens a session, plays scenes in it one by one, closes it |
+| `tests/picture_scenes.py` | The scenes |
+| `tests/human.py` | A person's hands and head: reaches overlap, miss a little and correct, never repeat |
+| `tests/pool_scenes.py`, `pool_person.py`, `pool_table.py` | Whole games of pool: the match, the person, the choice of shot |
+| `tests/playthrough.py`, `tools/playthrough_cut.py` | The long playthrough: its takes, and the cut with the voice |
+| `tests/ringers_qa.py` | Dead Ringers in the test profile |
+| `tests/old_heads.py`, `tests/versus.py` | A 1997 talk screen from the player's own files, beside ours |
+
+Reading a scene's result matters as much as running it. A scene checks what the game reports,
+such as a score, a health value or a distance, and fails when that did not change.
 
 ## The flat game
 
@@ -56,3 +68,16 @@ The `tests/check-flat-*.py` checks start the real game in a folder of its own, w
 from an ordinary terminal: from inside another packaged app the game does not find Steam. `tests/flat-picture.cpp` takes the
 pictures, gives the game the keys of the test and keeps the real keyboard and mouse out. `--keep` leaves the pictures in
 `work/flat-<check>-<game>/shots`; `clean` removes them. `check-flat-race-trip.py` takes a race to the headset simulator and back.
+
+## When something breaks
+
+* `python -B tools/crash.py 4 --frames` shows the exception address and x86 frame-pointer chains for the four newest crashes. Treat unlinked stack words from the default scan as leads only.
+* `python -B tools/room.py watch work/room.csv` logs how much of the game's 4 GB is left.
+* `SLOW FRAME` in a plugin's log is a frame that our own code held for more than 4 ms.
+* The session puts the game's old logs back when it closes. Read them while it runs.
+
+## Before a release
+
+Install on a clean profile, upgrade over the last version, disable, save and reload, and quit
+through both menus. Then a physical headset pass of everything on the list. The simulator
+cannot judge reach, comfort, latency or readability.

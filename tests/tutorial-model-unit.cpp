@@ -65,5 +65,56 @@ int main(){
  assert(std::string(card(choose(&charger,s),Mechanism::Charger))=="cycle-action");
  s.chambered=true;assert(choose(&charger,s)==Step::Ready);
  assert(std::string(card(choose(&charger,s),Mechanism::Charger))=="charger-ready");
+ ManualGuide guide;
+ State modern;modern.visible=modern.manual=modern.weapon=true;
+ modern.installed=-1;modern.capacity=12;modern.rounds=2;modern.weaponType=3;
+ auto track=[&](int count,int time,bool a,bool firing,bool hand,unsigned id=41){
+  modern.rounds=count;
+  return guide.observe(choose(nullptr,modern),modern,Mechanism::Magazine,id,time,a,firing,hand);
+ };
+ assert(track(2,100,false,false,false)==Step::Ready);
+ assert(track(1,122,false,true,false)==Step::Ready);
+ assert(track(1,321,false,false,true)==Step::Ready);
+  assert(track(1,337,true,false,false)==Step::Ready);
+  assert(track(1,517,false,false,true)==Step::Ready);
+  assert(!guide.empty);
+  // Switching the gun must also retire an unacknowledged request.
+  assert(track(1,522,false,false,true,40)==Step::Ready);
+ assert(track(13,538,false,false,false)==Step::Ready);
+ assert(track(13,560,true,false,false)==Step::Ready);
+ assert(track(1,571,true,false,false)==Step::FetchAmmo);
+ // An eject in 1.3.1 returned the magazine capacity after 188 ms
+ // while the 10mm was still empty. Do not show READY during that spike.
+ assert(track(12,759,false,false,false)==Step::FetchAmmo);
+ assert(track(12,850,false,false,false)==Step::FetchAmmo);
+ assert(track(1,1024,false,false,false)==Step::FetchAmmo);
+ assert(track(1,1109,false,false,true)==Step::InsertMagazine);
+ assert(track(1,1241,false,false,false)==Step::FetchAmmo);
+ assert(track(13,1810,false,false,true)==Step::InsertMagazine);
+ assert(track(13,2160,false,false,false)==Step::Ready);
+ assert(track(1,2190,false,false,true)==Step::InsertMagazine);
+ assert(track(1,2354,false,false,true,42)==Step::Ready);
+ assert(track(0,2400,false,true,false,42)==Step::RemoveMagazine);
+ assert(track(0,2460,true,false,false,42)==Step::RemoveMagazine);
+ assert(track(0,2770,false,false,false,42)==Step::FetchAmmo);
+ assert(track(12,3400,false,false,false,42)==Step::FetchAmmo);
+ assert(track(12,3832,false,false,false,42)==Step::Ready);
+ assert(supplyReach(.008f,.266f,-.172f)&&supplyReach(-.20f,.5f,-.4f));
+ assert(!supplyReach(-.397f,-.029f,-.354f)&&!supplyReach(.75f,.28f,-.05f));
+ assert(!supplyReach(.2f,1.1f,.2f));
+ assert(track(12,3900,true,false,false,42)==Step::Ready);
+ assert(track(1,3920,true,false,false,42)==Step::FetchAmmo);
+ auto squeeze=[&](int t,bool press,bool reach,bool tracked){
+  return guide.observe(choose(nullptr,modern),modern,Mechanism::Magazine,42,t,false,false,press,reach,tracked);
+ };
+ assert(squeeze(3930,true,false,true)==Step::FetchAmmo);
+ assert(squeeze(3940,true,true,true)==Step::FetchAmmo);
+ assert(squeeze(3950,false,true,true)==Step::FetchAmmo);
+ assert(squeeze(3960,true,true,true)==Step::InsertMagazine);
+ assert(squeeze(3970,true,false,true)==Step::InsertMagazine);
+ assert(squeeze(3980,true,false,false)==Step::FetchAmmo);
+ assert(squeeze(3990,true,true,true)==Step::FetchAmmo);
+ modern.manual=false;
+ assert(track(0,4000,true,false,true)==Step::Automatic);
  puts("PASS: native-state tutorial steps, magazine vs loading-port paths, unavailable state and automatic-mode behavior");
 }

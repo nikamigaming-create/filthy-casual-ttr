@@ -2,6 +2,7 @@
 #define NOMINMAX
 #include <windows.h>
 #include <cstdio>
+#include <cmath>
 #include <cstring>
 #include <mutex>
 #include <atomic>
@@ -100,15 +101,7 @@ namespace {
   auto r=height_layer::onLocateSpace(space,base,time,out);int h=-1;
   {std::lock_guard<std::mutex> lock(mapMutex);auto it=poolSpaces.find(space);if(it!=poolSpaces.end())h=it->second;}
   if(h>=0&&XR_SUCCEEDED(r))comfort_xr::pose(h,base,time,out);
-  if(h>=0)if(auto m=GetModuleHandleW(L"FilthyCasualPool.dll"))if(auto fn=reinterpret_cast<Filter>(GetProcAddress(m,"FC_PoolInput"))){
-   constexpr auto required=XR_SPACE_LOCATION_POSITION_VALID_BIT|XR_SPACE_LOCATION_ORIENTATION_VALID_BIT|XR_SPACE_LOCATION_POSITION_TRACKED_BIT|XR_SPACE_LOCATION_ORIENTATION_TRACKED_BIT;
-   bool valid=XR_SUCCEEDED(r)&&(out->locationFlags&required)==required;
-   fn("pool_pose",h,valid?8:0,0,0);
-  }  if(h>=0)if(auto m=GetModuleHandleW(L"FilthyCasualVehicles.dll"))if(auto fn=reinterpret_cast<Filter>(GetProcAddress(m,"FC_VehicleInput"))){
-   constexpr auto required=XR_SPACE_LOCATION_POSITION_VALID_BIT|XR_SPACE_LOCATION_ORIENTATION_VALID_BIT|XR_SPACE_LOCATION_POSITION_TRACKED_BIT|XR_SPACE_LOCATION_ORIENTATION_TRACKED_BIT;
-   bool valid=XR_SUCCEEDED(r)&&(out->locationFlags&required)==required;
-   fn("vehicle_pose",h,valid?8:0,0,0);
-  }return r;
+  return r;
  }
  XrResult XRAPI_CALL onSessionDestroy(XrSession session){comfort_xr::stop();gesture_input::endSession();return height_layer::onDestroySession(session);}
  XrResult XRAPI_CALL onPoolDestroySpace(XrSpace space){auto r=height_layer::onDestroy(space);if(XR_SUCCEEDED(r)){std::lock_guard<std::mutex> lock(mapMutex);poolSpaces.erase(space);}return r;}
@@ -122,8 +115,18 @@ namespace {
   std::lock_guard<std::mutex> lock(mapMutex);auto&v=virtualSamples[h][action];bool replace=overridden||v.overridden;
   if(v.generation!=gesture_input::generation){bool changed=active&&v.active&&(x!=v.x||y!=v.y);if(changed)v.time=std::max(inputTime,height_layer::frameTime.load());v.x=x;v.y=y;v.active=active;v.changed=changed;v.overridden=overridden;v.generation=gesture_input::generation;}result=v;return replace;
  }
+ // A failed runtime read is an invalid sample. Notify the optional
+ // driving bridge without caching any output or changing the XR result.
+ void lostDrivingAction(const XrActionStateGetInfo* info,int kind){
+  if(!info)return;
+  auto m=GetModuleHandleW(L"FilthyCasualVehicles.dll");
+  auto f=m?reinterpret_cast<Filter>(GetProcAddress(m,"FC_VehicleInput")):nullptr;
+  if(!f)return;
+  const int h=hand(info->subactionPath);
+  if(h>=0)f(actionName(info->action).c_str(),h,kind,0,0);
+ }
  XrResult XRAPI_CALL onBoolean(XrSession s,const XrActionStateGetInfo* info,XrActionStateBoolean* out){
-  auto r=getBool(s,info,out);if(XR_FAILED(r))return r;auto n=actionName(info->action);int h=hand(info->subactionPath);if(h<0&&info->subactionPath==XR_NULL_PATH&&n=="menu_click")h=0;if(h<0)return r;
+  auto r=getBool(s,info,out);if(XR_FAILED(r)){lostDrivingAction(info,0);return r;}auto n=actionName(info->action);int h=hand(info->subactionPath);if(h<0&&info->subactionPath==XR_NULL_PATH&&n=="menu_click")h=0;if(h<0)return r;
   if(out->currentState&&out->changedSinceLastSync){static unsigned count=0;char flag[4];if(count++<40&&GetEnvironmentVariableA("SEATED_TEST_DIR",flag,4)){char msg[100];snprintf(msg,sizeof msg,"button name=%s hand=%d",n.c_str(),h);gestureDiagnostic(msg,0);}}
   fc_controls::Sample v{out->isActive?float(out->currentState):0,out->isActive!=0,out->lastChangeTime};bool mapped=controls_runtime::route(destination(n,h),v);respectNative(destination(n,h),out->isActive!=0,v,mapped);
   auto mode=optionalFilters(n.c_str(),h,v.active?8:0,v.value,0);if(mode)v.value=mode==2&&v.active?1.f:0.f;
@@ -131,7 +134,7 @@ namespace {
   return r;
  }
  XrResult XRAPI_CALL onFloat(XrSession s,const XrActionStateGetInfo* info,XrActionStateFloat* out){
-  auto r=getFloat(s,info,out);if(XR_FAILED(r))return r;auto n=actionName(info->action);int h=hand(info->subactionPath);if(h<0)return r;
+  auto r=getFloat(s,info,out);if(XR_FAILED(r)){lostDrivingAction(info,1);return r;}auto n=actionName(info->action);int h=hand(info->subactionPath);if(h<0)return r;
   fc_controls::Sample v{out->isActive?out->currentState:0,out->isActive!=0,out->lastChangeTime};bool mapped=controls_runtime::route(destination(n,h),v);respectNative(destination(n,h),out->isActive!=0,v,mapped);
   // Addon ownership and deliberate-squeeze edges consume the unfiltered value.
   // Sensitivity belongs only to the native grab output, never to sticky mode,
@@ -153,7 +156,7 @@ namespace {
   return r;
  }
  XrResult XRAPI_CALL onVector(XrSession s,const XrActionStateGetInfo* info,XrActionStateVector2f* out){
-  auto r=getVector(s,info,out);if(XR_FAILED(r))return r;auto n=actionName(info->action);int h=hand(info->subactionPath);if(h<0)return r;bool mapped=false;float x=out->currentState.x,y=out->currentState.y;bool active=out->isActive!=0;XrTime time=out->lastChangeTime;
+  auto r=getVector(s,info,out);if(XR_FAILED(r)){lostDrivingAction(info,2);return r;}auto n=actionName(info->action);int h=hand(info->subactionPath);if(h<0)return r;bool mapped=false;float x=out->currentState.x,y=out->currentState.y;bool active=out->isActive!=0;XrTime time=out->lastChangeTime;
   if(n=="thumbstick"){
    fc_controls::Sample v[4]={{std::max(0.f,-x),active,time},{std::max(0.f,x),active,time},{std::max(0.f,-y),active,time},{std::max(0.f,y),active,time}};
    for(int k=0;k<4;k++){bool changed=controls_runtime::route(11+h*4+k,v[k]);respectNative(11+h*4+k,out->isActive!=0,v[k],changed);mapped=changed||mapped;time=std::max(time,v[k].time);}x=v[1].value-v[0].value;y=v[3].value-v[2].value;active=v[0].active||v[1].active||v[2].active||v[3].active;
@@ -175,6 +178,21 @@ namespace {
    fc_interaction::Ray ray{};ray.size=sizeof(ray);ray.time=height_layer::frameTime.load();
    XrSpaceLocation loc{XR_TYPE_SPACE_LOCATION};
    constexpr auto required=XR_SPACE_LOCATION_POSITION_VALID_BIT|XR_SPACE_LOCATION_ORIENTATION_VALID_BIT|XR_SPACE_LOCATION_POSITION_TRACKED_BIT|XR_SPACE_LOCATION_ORIENTATION_TRACKED_BIT;
+   // Aim can remain valid after grip tracking fails. Use one dedicated grip
+   // per hand at the same prediction time, independent of locate call order.
+   XrSpaceLocation grip{XR_TYPE_SPACE_LOCATION};
+   const auto& g=grip.pose.position;
+   const auto& rot=grip.pose.orientation;
+   const bool valid=result==XR_SUCCESS&&gesture_input::grip[hand]&&height_layer::lastBase&&ray.time&&
+     XR_SUCCEEDED(gesture_input::locateSpace(gesture_input::grip[hand],height_layer::resolve(height_layer::lastBase),ray.time,&grip))&&
+     (grip.locationFlags&required)==required&&std::isfinite(g.x)&&std::isfinite(g.y)&&std::isfinite(g.z)&&
+     std::isfinite(rot.x)&&std::isfinite(rot.y)&&std::isfinite(rot.z)&&std::isfinite(rot.w);
+   if(auto m=GetModuleHandleW(L"SeatedControls.dll"))if(auto fn=reinterpret_cast<Filter>(GetProcAddress(m,"SC_Input")))
+    fn("fc_pose",hand,valid?8:0,0,0);
+   if(auto m=GetModuleHandleW(L"FilthyCasualPool.dll"))if(auto fn=reinterpret_cast<Filter>(GetProcAddress(m,"FC_PoolInput")))
+    fn("pool_pose",hand,valid?8:0,0,0);
+   if(auto m=GetModuleHandleW(L"FilthyCasualVehicles.dll"))if(auto fn=reinterpret_cast<Filter>(GetProcAddress(m,"FC_VehicleInput")))
+    fn("vehicle_pose",hand,valid?8:0,0,0);
    if(result==XR_SUCCESS&&gesture_input::aim[hand]&&height_layer::lastBase&&ray.time&&XR_SUCCEEDED(gesture_input::locateSpace(gesture_input::aim[hand],height_layer::resolve(height_layer::lastBase),ray.time,&loc))&&(loc.locationFlags&required)==required){
     comfort_xr::pose(hand,height_layer::lastBase,ray.time,&loc);
     ray.valid=1;ray.origin[0]=loc.pose.position.x;ray.origin[1]=loc.pose.position.y;ray.origin[2]=loc.pose.position.z;

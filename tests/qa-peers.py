@@ -38,6 +38,11 @@ class Client:
         self.dir.mkdir()
         self.seat=seat
         self.image=game/('FalloutNV_FC2.exe' if seat==2 and os.environ.get('FC_QA_DISTINCT')=='1' else 'FalloutNV.exe')
+    def alive(self):
+        if not self.handle:return False
+        result=k.WaitForSingleObject(self.handle,0)
+        if result not in (0,0x102):raise OSError('Invalid QA process handle')
+        return result==0x102
     def read(self,file):
         if self.handle and k.WaitForSingleObject(self.handle,0)==0:
             raise RuntimeError(f'Client {self.seat} exited')
@@ -53,10 +58,18 @@ class Client:
             await_value(lambda:self.read('state.json').get('cmdSeq',-1)>=seq,6,'XR timeout')
             if self.read('state.json').get('lastCmdError'):raise RuntimeError('XR command rejected')
             return
-        await_value(lambda:not dst.exists(),6,'busy '+file)
+        def cleared():
+            if not self.alive():
+                raise RuntimeError(f'Client {self.seat} exited during {file}')
+            return not dst.exists()
+        await_value(cleared,6,f'Client {self.seat} busy '+file)
         tmp.write_text(text+'\n')
         tmp.rename(dst)
-        await_value(lambda:not dst.exists(),ack_timeout,'no acknowledgement '+file,ack_interval)
+        if text=='qqq':
+            await_value(lambda:not dst.exists() or not self.alive(),ack_timeout,
+                        f'Client {self.seat} did not exit',ack_interval)
+        else:
+            await_value(cleared,ack_timeout,f'Client {self.seat} no acknowledgement '+file,ack_interval)
     def startup_report(self):
         # Read only windows belonging to our own child on its private desktop.
         # No focus changes, input, or dialog dismissal.
@@ -101,7 +114,10 @@ class Client:
                 raise RuntimeError('Cannot enable companion boarding on host')
         env=dict(os.environ,SEATED_TEST_DIR=str(self.dir),BVR_XRSIM_DIR=str(self.dir),
                  FC_TEST_CONFIG=str(cfg),FC_QA_SEAT='V')
-        if os.environ.get('FC_VAULT_MODE'):
+        if os.environ.get('FC_QA_PAIR_131'):
+            shutil.copytree(session/'FilthyField',self.dir/'FilthyField')
+            env.update(FC_PROFILE_DIR=str(self.dir),FC_SIM_TEST_SEAT=str(self.seat),FC_PETE_QA_DIR=str(self.dir))
+        elif os.environ.get('FC_VAULT_MODE'):
             Path(str(cfg)+'.pool.ini').write_text('[Pool]\nEasyShot=0\nShotPlanner=1\n')
         # Keep each game on its own unshown desktop and its own XR runtime.
         si=layout['Startup']()
@@ -116,13 +132,14 @@ class Client:
             command.extend(['-altexe',str(self.image)])
         envblock=c.create_unicode_buffer('\0'.join(f'{key}={val}' for key,val in sorted(env.items(),key=lambda kv:kv[0].upper()))+'\0\0')
         self.started=time.time()
+        factor=6 if os.getenv('FC_QA_PAIR_131') else 1
         if not k.CreateProcessW(exe,c.create_unicode_buffer(subprocess.list2cmdline(command)),None,None,False,0x400,envblock,str(game),c.byref(si),c.byref(process)):
             raise c.WinError()
         k.CloseHandle(w.HANDLE(process.thread))
         self.loader=process
         log('loader',process.pid,'seat',self.seat)
         try:
-            await_value(lambda:self.read('state.json').get('sessionRunning'),65,'no XR session')
+            await_value(lambda:self.read('state.json').get('sessionRunning'),65*factor,'no XR session')
         except RuntimeError:
             self.startup_report()
             raise
@@ -139,14 +156,19 @@ class Client:
         self.send('btn a press 150','command.txt')
         flag=self.dir/'load-stocked.flag'
         flag.touch()
-        await_value(lambda:not flag.exists(),16,'menu did not load fixture')
+        await_value(lambda:not flag.exists(),16*factor,'menu did not load fixture')
         time.sleep(10)
+        last=None
         def ready():
-            self.send('sc_state')
+            nonlocal last
+            self.send('sc_state',ack_timeout=40*factor)
             time.sleep(.4)
             state=self.read('addon-state.json')
+            if os.getenv('FC_QA_PAIR_131') and state.get('menu')!=last:
+                last=state.get('menu')
+                log('Loaded menu',self.seat,last,'frame',self.read('state.json').get('frame'))
             return state.get('pid')==self.pid and state.get('menu')==0
-        await_value(ready,24,'no gameplay')
+        await_value(ready,(48 if os.getenv('FC_QA_PAIR_131') else 24)*factor,'no gameplay')
         log('in game',self.pid)
         self.send('CloseAllMenus')
     def rack(self):
@@ -183,10 +205,15 @@ class Client:
         status=w.DWORD()
         ok=k.GetExitCodeProcess(self.handle,c.byref(status))
         k.CloseHandle(self.handle)
+        self.exit_info=dict(seat=self.seat,pid=self.pid,requested=self.quit_requested,forced=forced,
+                            code=f'0x{status.value:08X}' if ok else None)
         log('exit',self.pid,status.value,'forced',forced)
         if forced or not ok or status.value:raise RuntimeError('Unclean game exit')
 
 def play(pair):
+    if os.getenv('FC_QA_PAIR_131'):
+        from package_pair import network
+        return network(pair,session,log)
     from vault_pair import run
     return run(pair,session,log)
 
@@ -224,7 +251,17 @@ if __name__=='__main__':
                     result='failed'
                     log(traceback.format_exc())
             report=session/'vault.json'
-            if gameplay and os.environ['FC_VAULT_MODE']!='probe':
+            if os.getenv('FC_QA_PAIR_131'):
+                receipt=session/'network-result.json'
+                data=json.loads(receipt.read_text()) if receipt.exists() else dict(
+                    mode=os.environ['FC_QA_PAIR_131'],archive=os.environ['FC_QA_EXPECTED_ARCHIVE'])
+                data.update(cleanExits=clean,passed=gameplay and bool(data.get('passed')))
+                data['exitInfo']=[client.exit_info for client in pair if hasattr(client,'exit_info')]
+                if os.getenv('FC_PACKAGE_ISOLATED_NATIVE')=='1':
+                    from pair_faults import collect
+                    data['faults']=collect(data['exitInfo'])
+                receipt.write_text(json.dumps(data,indent=2))
+            elif gameplay and os.environ['FC_VAULT_MODE']!='probe':
                 from verify_vault import check,check_gameplay
                 data=json.loads(report.read_text())
                 data['cleanExits']=clean

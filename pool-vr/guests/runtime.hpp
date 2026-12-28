@@ -4,14 +4,24 @@
 namespace league {
 enum Person {Pete,Chet,Sunny,People};
 constexpr unsigned ids[People]={0x104C80,0x104C79,0x104E85};
-constexpr int VersusPete=13,VersusChet=14,Watch=15;
-struct Seat {Form* actor=nullptr;Form* travel=nullptr;Form* marker=nullptr;float nextLook=0;bool watching=false;};
+using guest_turn::VersusPete;
+using guest_turn::VersusChet;
+using guest_turn::Watch;
+struct Seat {
+    Form* actor=nullptr;Form* travel=nullptr;Form* marker=nullptr;
+    float nextLook=0;bool watching=false;
+    float nextArrival=0,gap=-1,bestGap=-1,progressAt=0;
+    int recalled=0;
+};
 struct Approach {
     rail::Memory blocked{};
     rail::Passage path{};
     unsigned detours=0;
     int pathShot=-1;
     float noMotion=0,age=0;
+    rail::Pt sampled{};
+    float measured=-1;
+    rail::Walk progress{};
 };
 Approach regular{};
 struct Rack : Approach {
@@ -21,9 +31,6 @@ struct Rack : Approach {
     float begin=0,release=0,lastSpeech=-30,quietUntil=0,nextSample=0;
     int lines[4]{},spoken=0,total=0;float nextCheck=0;
     Seat seats[People]{};
-    float handChanged=0,stoppedAt=0;
-    scene::Vec handPoint{};
-    bool waitForHand=false;
     bool includes(int i)const{return mode==Watch?i==Sunny||i==Pete:
         mode==VersusPete?i==Pete:mode==VersusChet&&i==Chet;}
     int who(bool turnFlag)const {
@@ -31,10 +38,11 @@ struct Rack : Approach {
         return mode==Watch?Sunny:mode==VersusChet?Chet:Pete;
     }
 } rack;
+int invitation(){return rack.mode;}
 int next=0,arming=0;
 ULONGLONG armedAt=0;
 bool available=false;
-Script *lease=nullptr,*say=nullptr,*remember=nullptr,*note=nullptr,*activeFlag=nullptr,*drive=nullptr,*lights=nullptr,*support=nullptr,*attachNames=nullptr;
+Script *approachGap=nullptr,*renewApproach=nullptr,*lease=nullptr,*say=nullptr,*remember=nullptr,*note=nullptr,*activeFlag=nullptr,*drive=nullptr,*lights=nullptr,*support=nullptr,*attachNames=nullptr;
 Seat roster[People]{};
 Form* banter[27]{};
 std::future<nine::Plan> pending;
@@ -95,13 +103,40 @@ begin function {x,y,z}
     let z += 70
     SetFunctionValue (GetP2PRayCastRange x y z x y bottom 6)
 end)");
+    // XMarkers have no guaranteed scene node. Check the actual reference,
+    // including its cell and enabled state, before announcing an arrival.
+    approachGap=compile(R"(ref guest
+ref dest
+begin function {guest,dest}
+    SetFunctionValue -1
+    if eval guest && dest && dest.GetDisabled == 0 && (guest.GetParentCell) == (dest.GetParentCell)
+        SetFunctionValue (guest.GetDistance dest)
+    endif
+end)");
+    // A visitor can still be walking a door path from the previous game
+    // even though the new table package is the current stable package.
+    // Reissue just that package. Never move a guest or cancel a quest.
+    renewApproach=compile(R"(ref guest
+ref travel
+ref dest
+begin function {guest,travel,dest}
+    if eval guest && travel && dest && dest.GetDisabled == 0 && (guest.GetParentCell) == (dest.GetParentCell)
+        if eval (guest.GetCurrentStablePackage) == travel && guest.GetDead == 0 && guest.IsInCombat == 0 && guest.GetDisabled == 0 && guest.GetDialogueTarget == 0 && guest.GetUnconscious == 0
+            guest.RemoveScriptPackage
+            SetPackageLocationReference travel dest
+            guest.AddScriptPackage travel
+            guest.EvaluatePackage
+            SetFunctionValue 1
+        endif
+    endif
+end)");
     lease=udf("FilthyCasualPool/GuestSeat.txt");
     note=udf("FilthyCasualPool/GuestNotice.txt");
     remember=udf("FilthyCasualPool/GuestTurn.txt");
     say=udf("FilthyCasualPool/GuestSay.txt");
     drive=udf("FilthyCasualPool/SunnyTick.txt");
     activeFlag=compile("begin function {}\nPlayerRef.AuxVarSetFlt \"*_FC_SaloonSeats\" 1\nend");
-    available=lease&&note&&remember&&say&&drive&&activeFlag&&lights&&support;
+    available=lease&&approachGap&&renewApproach&&note&&remember&&say&&drive&&activeFlag&&lights&&support;
     pool_options::seats=available;
     log("Saloon seats: %d seat=%d notice=%d cue=%d voice=%d motion=%d robot=%d",available,!!lease,!!note,!!remember,!!say,!!drive,!!banter[0]);
 }
@@ -208,78 +243,121 @@ rail::TableBox tableBox(void* a){
     float yaw=std::atan2(t.r[0][1],t.r[0][0]);
     return {{t.p.x,t.p.y},std::cos(yaw),std::sin(yaw),t.scale,bodyMargin(a)};
 }
-bool hasFloor(rail::Pt p,float whiteZ){
+bool hasFloor(rail::Pt p,float whiteZ,bool local=false){
     // JIP range is measured from impact to segment endpoint. End the
     // downward check 20 game units beneath this table's measured floor.
     auto bits=[](float x){unsigned b;memcpy(&b,&x,4);return b;};
     auto r=call(support,bits(p.x),bits(p.y),bits(whiteZ-57.57f));
-    return r.type==1&&std::abs(r.value.number-20.)<1.8;
+    // Match the range of heights that the measured tour grip can correct.
+    // The animation still checks the actual feet, hand and cue contact.
+    return r.type==1&&std::abs(r.value.number-20.)<(local?5.:1.8);
 }
-bool replan(void* a,float dt){
+bool replan(void* a,float dt,bool local=false){
     auto& step=approach();
     if(!rack.mode)step.age+=dt;
     if(step.pathShot!=int(num(a,"shots"))){
         step.pathShot=int(num(a,"shots"));step.path={};step.detours=0;step.noMotion=0;
+        step.progress={};step.measured=-1;
     }
     if(num(a,"actorPositioned")&&!num(a,"actorStarted")&&!num(a,"actorMove")){
         auto root=scene::root(form(a,"opponentRef"));
         if(!root)return true;
         auto p=scene::world(root).p;
         float clearance=std::abs(float(num(a,"actorCueZ"))-p.z-56.f);
+        if(local&&(step.measured<0||step.age-step.measured>.55f)){
+            // A moving opponent walking out from behind a bar or around
+            // furniture may initially have to walk away from the mark.
+            // Do not count actual progress along that path as a stall.
+            if(step.measured>=0&&std::hypot(step.sampled.x-p.x,step.sampled.y-p.y)>13.f)
+                set(a,"routeStall",0);
+            step.measured=step.age;
+            step.sampled={p.x,p.y};
+        }
         rail::Pt dest{float(num(a,"actorX")),float(num(a,"actorY"))};
         float distance=std::hypot(dest.x-p.x,dest.y-p.y);
         auto resetMark=[&]{
             for(auto key:{"actorAligned","actorSettled","actorIdleChosen","actorSettleTime",
                          "actorAlignmentOK","nearMarkerTime","routeStall"})set(a,key,0);
             step.noMotion=0;
+            step.progress={};step.measured=-1;
         };
         auto travel=[&](rail::Pt q){
             resetMark();
             set(a,"actorX",q.x);set(a,"actorY",q.y);set(a,"actorMove",1);
             if(rack.mode)event("detour",step.path.leg,q.y);
-            else log("Saloon: Sunny via %.1f %.1f",q.x,q.y);
+            else log("Pool: opponent via %.1f %.1f",q.x,q.y);
         };
         if(step.path.leg&&(distance<32.f||num(a,"actorSettled"))){
             step.path.leg=step.path.leg==1?2:0;
             travel(step.path.leg?step.path.across:step.path.goal);
             return false;
         }
-        step.noMotion=clearance>1.35f&&distance<48.f?step.noMotion+dt:0.f;
-        if(step.noMotion>.48f||num(a,"routeStall")>2.35){
-            auto floor=[&](rail::Pt q){return hasFloor(q,float(num(a,"actorCueZ")));};
+        step.noMotion=clearance>(local?6.f:1.35f)&&distance<48.f?step.noMotion+dt:0.f;
+        const bool stuck=local&&!num(a,"actorSettled")&&distance>=29.f&&step.progress.blocked(distance,dt);
+        if(step.noMotion>.48f||num(a,"routeStall")>2.35||stuck){
+            auto floor=[&](rail::Pt q){return hasFloor(q,float(num(a,"actorCueZ")),local);};
+            auto box=tableBox(a);
+            auto goal=step.path.leg?step.path.goal:dest;
+            if(local&&distance<68.f&&!step.path.leg&&clearance<6.f&&box.outside({p.x,p.y})){
+                // A package can stop short in a furnished room. Let the pose
+                // solver use the actual feet only if the current shot fits.
+                auto scale=scene::world(root).scale/.95f;
+                auto ax=float(num(a,"actorYaw"))*.01745329252f;
+                auto dx=float(num(a,"actorCueX"))-p.x,dy=float(num(a,"actorCueY"))-p.y;
+                int xi=0,di=0;
+                if(scale>0.f&&rail::fit((dx*std::sin(ax)+dy*std::cos(ax))/scale,
+                         (dx*std::cos(ax)-dy*std::sin(ax))/scale,scale,xi,di)&&floor({p.x,p.y})){
+                    travel({p.x,p.y});
+                    return false;
+                }
+            }
             if(step.detours<2&&distance>80&&
-               rail::around(step.path,{p.x,p.y},step.path.leg?step.path.goal:dest,step.detours,floor,tableBox(a))){
+               (local?rail::bypass(step.path,{p.x,p.y},goal,step.detours,floor,box):
+                      rail::around(step.path,{p.x,p.y},goal,step.detours,floor,box))){
                 ++step.detours;
                 travel(step.path.corner);
                 return false;
             }
             step.path={};
+            if(local)set(a,"actorStanceRetries",num(a,"actorStanceRetries")+1);
             step.blocked.block({p.x,p.y},step.age,41.f);
-            step.blocked.block(dest,step.age,24.f);
+            step.blocked.block(goal,step.age,local?36.f:24.f);
             resetMark();set(a,"actorPositioned",0);
             if(rack.mode)event("replan",rack.shooter,clearance);
-            else log("Saloon: replan Sunny stance, height %.2f",clearance);
+            else log("Pool: replan opponent stance, height %.2f",clearance);
             return true;
         }
     }
     return false;
 }
-bool stance(void* a,scene::Vec& mark,scene::Vec white,scene::Vec axis,float reach){
+bool stance(void* a,scene::Vec& mark,scene::Vec white,scene::Vec axis,float reach,bool local=false){
     auto& step=approach();
     step.path={};
-    auto floor=[&](rail::Pt p){return hasFloor(p,white.z);};
+    auto floor=[&](rail::Pt p){return hasFloor(p,white.z,local);};
     rail::Pt p{};
     if(!rail::choose(p,{white.x,white.y},{axis.x,axis.y},reach,
                    std::clamp(float(num(a,"actorApproachExtra")),0.f,20.f),step.blocked,step.age,floor,tableBox(a))){
-        if(rack.mode){
-            event("no-footing",rack.shooter,reach);
-            stop(a,10);
-        }else{
-            call(note,10);set(a,"vrEnd",1);
-        }
+        // Nowhere to stand for this one. The next frame lines up another shot.
+        set(a,"actorStanceRetries",std::max(4.,num(a,"actorStanceRetries")+1));
+        if(rack.mode)event("no-footing",rack.shooter,reach);
+        else log("Saloon: no footing for this shot");
         return false;
     }
     if(testDir.size())log("Saloon: support at %.1f %.1f, original %.1f %.1f",p.x,p.y,mark.x,mark.y);
+    step.progress={};step.measured=-1;
+    // The authored apron is absent from the game's baked navigation mesh.
+    // If this straight approach crosses the table, send the travel package
+    // around the near end first. Never move the actor or waive pose checks.
+    if(local&&!step.detours){
+        if(auto root=scene::root(form(a,"opponentRef"))){
+            auto feet=scene::world(root).p;
+            if(rail::bypass(step.path,{feet.x,feet.y},p,0,floor,tableBox(a))){
+                ++step.detours;
+                p=step.path.corner;
+                if(testDir.size())log("Pool: opponent first via %.1f %.1f",p.x,p.y);
+            }
+        }
+    }
     mark.x=p.x;mark.y=p.y;
     return true;
 }
@@ -315,7 +393,7 @@ void clearStroke(void* a){
     for(auto name:{"aiPlanned","aiWait","actorMove","actorStarted","actorReady","actorFollow",
           "actorIdleChosen","actorSettled","actorPositioned","actorAligned","actorHitDone",
           "actorGapValid","actorOwnIdle","actorClockWait","actorSettleTime","actorAimTime",
-          "actorMisses","actorRetryRequested","actorStanceRetries","actorApproachExtra",
+          "actorPass","actorContact","actorMisses","actorRetryRequested","actorStanceRetries","actorApproachExtra",
           "actorClockStall","actorAlignmentOK","alignFails","routeStall","nearMarkerTime"})
         set(a,name,0);
 }
@@ -341,7 +419,25 @@ bool arrived(void* a){
                  <<','<<dir.x<<','<<dir.y<<','<<dir.z<<'\n';
         }
         if(!root||scene::cell(s.actor)!=table)readyToPlay=false;
-        else if(!rack.arrived&&scene::root(s.marker)&&scene::distance(scene::world(root).p,scene::world(scene::root(s.marker)).p)>26)readyToPlay=false;
+        else if(!rack.arrived){
+            if(rack.age>=s.nextArrival){
+                s.nextArrival=rack.age+.18f;
+                const auto distance=call(approachGap,s.actor,s.marker);
+                s.gap=distance.type==1?float(distance.value.number):-1.f;
+                if(s.gap>=0&&(s.bestGap<0||s.gap<s.bestGap-5.f)){
+                    s.bestGap=s.gap;s.progressAt=rack.age;
+                }
+                if(s.gap>65.f&&s.bestGap>=0&&s.recalled<2&&
+                   ((s.gap>s.bestGap+34.f&&rack.age-s.progressAt>.42f)||rack.age-s.progressAt>3.5f)){
+                    auto refreshed=call(renewApproach,s.actor,s.travel,s.marker);
+                    if(refreshed.type==1&&refreshed.value.number){
+                        ++s.recalled;event("repath",i,s.gap);
+                    }
+                    s.progressAt=rack.age;s.bestGap=s.gap;
+                }
+            }
+            if(!(s.gap>=0&&s.gap<35.f))readyToPlay=false;
+        }
     }
     if(rack.age>=rack.nextSample)rack.nextSample=rack.age+.12f;
     if(!readyToPlay){
@@ -356,9 +452,28 @@ bool arrived(void* a){
     }
     return true;
 }
+// A challenge can give the table back to the player without awarding a shot.
+// With two AI seats there is no player to take over. Preserve its stop path.
+void unreachable(void* a){
+    if(guest_turn::humanChallenge(rack.mode,int(num(a,"turn"))))set(a,"actorPass",1);
+    else stop(a,10);
+}
+bool passToPlayer(void* a,unsigned arrayId,int shots,int turn){
+    bool busy=hasHit(a)||num(a,"vrShot")||num(a,"vrPlace")||num(a,"actorContact");
+    bool ending=num(a,"vrEnd")||num(a,"finished")||rack.ended;
+    if(!guest_turn::canYield(rack.mode,turn,rack.shooter,rack.who(true),shots,
+                             rack.lastShot,rack.contact,busy,ending))return false;
+    // Consume the failed idle through its owner before returning the actor.
+    // Calling drive without a retry request could start a new animation.
+    if(num(a,"actorRetryRequested"))call(drive,arrayId);
+    event("pass",rack.shooter,num(a,"actorMisses"));
+    set(a,"turn",0);
+    return true;
+}
 void plan(void* a,void* balls){
     int shots=int(num(a,"shots")),low=int(num(a,"lowest"));
     poolplan::Table board{};
+    board.sizeForWorld(num(a,"fcTableScale"));
     for(int i=0;i<10;i++){
         auto b=arrayIndex(balls,i);if(!b){stop(a,10);return;}
         board[i]={{at(b,0),at(b,1)},{},at(b,4)!=0};
@@ -387,7 +502,7 @@ void plan(void* a,void* balls){
     if(pending.wait_for(std::chrono::seconds(0))!=std::future_status::ready)return;
     auto choice=pending.get();
     if(planningGen!=rack.gen||planningShot!=shots)return;
-    if(!choice.valid()){stop(a,10);return;}
+    if(!choice.valid()){unreachable(a);return;}
     set(a,"nx",choice.direction.x);set(a,"ny",choice.direction.y);
     set(a,"aiSpeed",choice.pace);set(a,"aiTargetBall",low);set(a,"aiPlanned",1);
     event("plan",low,choice.pocket);
@@ -395,7 +510,8 @@ void plan(void* a,void* balls){
         speak(6);
 }
 // Runs inside the standard local nine-ball frame, before its normal shot test.
-// Only the referee advances the ball coordinates, shot count, turn and winner.
+// An unreachable shot may yield a turn. Only the referee advances the
+// ball coordinates, shot count, fouls, score and winner.
 void frame(void* a,unsigned arrayId,void* balls){
     if(!rack.mode||rack.ended||num(a,"equipmentPause"))return;
     if(rack.gen!=unsigned(num(a,"generation"))||num(a,"mode")!=4||num(a,"rules")!=1){stop(a,9);return;}
@@ -407,7 +523,7 @@ void frame(void* a,unsigned arrayId,void* balls){
         rack.nextCheck=rack.age+.45f;
         for(int i=0;i<People;i++)if(rack.includes(i)){
             auto& s=rack.seats[i];
-            auto ok=call(lease,s.actor,s.travel,3,0);
+            auto ok=call(lease,s.actor,s.travel,4,0);
             if(ok.type!=1||!ok.value.number){stop(a,9);return;}
             if(!s.watching&&rack.age>=s.nextLook&&!(rack.shooter==i&&num(a,"aiPlanned"))){
                 auto face=call(lease,s.actor,s.travel,5,i==Sunny?1:0);
@@ -419,7 +535,9 @@ void frame(void* a,unsigned arrayId,void* balls){
     if(num(a,"actorFollow")>.03&&num(a,"actorHitDone"))return;
     if(num(a,"actorHitDone")&&shots>rack.lastShot)clearStroke(a);
     if(num(a,"moving")||num(a,"shotPending")||num(a,"finished"))return;
-    if(rack.lastShot!=shots){
+    if(num(a,"actorPass")&&passToPlayer(a,arrayId,shots,turn))turn=0;
+    if(rack.lastShot!=shots||rack.turn!=turn){
+        const bool newShot=rack.lastShot!=shots;
         if(rack.shooter>=0&&rack.shooter!=rack.who(turn!=0)){
             // Let a shooter finish their line at the rail before walking away.
             rack.returning=rack.shooter;
@@ -430,7 +548,7 @@ void frame(void* a,unsigned arrayId,void* balls){
         rack.begin=rack.age;rack.noMotion=0;rack.blocked={};
         event("turn",rack.shooter,num(a,"lowest"));
         if(shots)rack.release=rack.age+.44f;
-        banterForTurn(shots,previous,turn);
+        if(newShot)banterForTurn(shots,previous,turn);
         if(rack.shooter<0){call(note,8);return;}
         auto s=rack.seats[rack.shooter];
         setForm(a,"opponentRef",s.actor);setForm(a,"actorMarker",s.marker);
@@ -445,20 +563,7 @@ void frame(void* a,unsigned arrayId,void* balls){
         rack.returning=-1;
     }
     if(rack.shooter<0)return;
-    if(rack.waitForHand){
-        auto root=scene::root(rack.seats[rack.shooter].actor);
-        auto hand=root?scene::find(root,"Bip01 R Hand"):nullptr;
-        // Stopping the idle itself publishes a new hand once. Ignore
-        // that transition and require movement after the blend settles.
-        if(!hand)return;
-        if(rack.age-rack.stoppedAt<.25f){rack.handPoint=scene::world(hand).p;return;}
-        if(scene::distance(scene::world(hand).p,rack.handPoint)<.25f)return;
-        rack.waitForHand=false;
-        rack.release=rack.age;
-        set(a,"aiWait",0);
-        event("resumed",rack.shooter);
-    }
-    if(rack.age-rack.release>44){stop(a,10);return;}
+    if(rack.age-rack.release>44&&!num(a,"actorStarted")){unreachable(a);return;}
     if(!num(a,"aiPlanned")){plan(a,balls);return;}
     set(a,"aiWait",num(a,"aiWait")+dt);
     if(replan(a,dt))return;
@@ -468,30 +573,6 @@ void frame(void* a,unsigned arrayId,void* balls){
         call(remember,rack.seats[rack.shooter].actor,form(a,"actorIdle"));
         event("stance",rack.shooter,num(a,"actorGridD"));
     }
-}
-// FNV may keep advancing the idle clock while the off-screen skeleton is
-// culled. Never infer a hit from that clock. Let the owned idle stop, wait
-// for the hand to resume real motion and re-address the unchanged white.
-bool lostPose(void* a,unsigned arrayId,Form* actor,float time,float prior){
-    if(rack.shooter<0||num(a,"actorHitDone")||num(a,"moving")||num(a,"shotPending"))return false;
-    auto root=scene::root(actor);
-    auto hand=root?scene::find(root,"Bip01 R Hand"):nullptr;
-    if(!hand)return false;
-    auto pos=scene::world(hand).p;
-    if(!prior||scene::distance(pos,rack.handPoint)>.02f){
-        rack.handPoint=pos;rack.handChanged=time;
-    }
-    if(time<=5.1f||time-rack.handChanged<.48f)return false;
-    auto misses=num(a,"actorMisses"),extra=num(a,"actorApproachExtra");
-    set(a,"actorRetryRequested",1);set(a,"actorReady",0);set(a,"actorGapValid",0);
-    call(drive,arrayId);
-    set(a,"actorMisses",misses);set(a,"actorApproachExtra",extra);
-    set(a,"actorClockWait",0);set(a,"actorClockStall",0);
-    rack.stoppedAt=rack.age;
-    rack.waitForHand=true;
-    event("unseen",rack.shooter,time-rack.handChanged);
-    call(note,11);
-    return true;
 }
 void contact(void* a){
     if(!rack.mode||rack.ended||rack.shooter<0||rack.contact==rack.lastShot||!num(a,"actorContact")||

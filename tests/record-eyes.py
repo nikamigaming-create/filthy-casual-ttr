@@ -14,6 +14,7 @@ import struct
 import subprocess
 import time
 import sys, threading, wave
+from eye_pipe import EyePipe
 import numpy as np
 
 parser = argparse.ArgumentParser()
@@ -23,13 +24,22 @@ parser.add_argument('--seconds', type=float, default=30)
 parser.add_argument('--audio', action='store_true', help='Record the default WASAPI output loopback with this take.')
 parser.add_argument('--lossless', action='store_true', help='Lossless RGB for temporal pixel analysis, not sharing.')
 parser.add_argument('--encoder', choices=('libx264', 'h264_nvenc', 'h264_qsv', 'h264_amf'), default='libx264')
+parser.add_argument('--busy',action='store_true',help='Use above-normal priority for this encoder process')
 parser.add_argument('--fps', type=int, default=30)
+parser.add_argument('--threads', type=int, default=0, choices=range(0,33), help='Bound software encoder threads for concurrent QA. Zero lets ffmpeg choose.')
 parser.add_argument('--max-kbps', type=int, default=0,
                     help='Constrain the libx264 or h264_nvenc VBV for bounded long takes.')
 parser.add_argument('--eye', choices=('stereo', 'left', 'right'), default='stereo',
                     help='Keep both eyes for QA or select one complete compositor eye for a showcase.')
 parser.add_argument('--stop-file', type=pathlib.Path, help='Finish cleanly and save metadata when this file appears.')
+parser.add_argument('--source-check',action='store_true',
+                    help='Include downsampled, pre-encode eye luminance in the private frame log.')
 args = parser.parse_args()
+if args.source_check:
+    import base64, cv2
+    if args.seconds*args.fps>3000 or args.audio:
+        raise SystemExit('Source check is for short silent takes')
+    cv2.setNumThreads(1)
 if not 0 < args.seconds <= 1200 or not 1 <= args.fps <= 60:
     raise SystemExit('Bounded recording: up to 20 minutes at 1-60 fps')
 if args.out.suffix.lower() != '.mp4':
@@ -38,6 +48,29 @@ args.out.parent.mkdir(parents=True, exist_ok=True)
 ready_path = args.out.with_suffix('.ready.json')
 ready_path.unlink(missing_ok=True)
 header = struct.Struct('<8I3Q2I')
+# Optional frame provenance in the unused tail of the v2 mapping. It is
+# covered by the same sequence counter as the pixels.
+trace_layout = struct.Struct('<2I4Q2qQ32f')
+optics_layout = struct.Struct('<20f')
+
+def pose_record(values,frame,optics):
+    if values[0]!=0x50584643:
+        return None
+    if (values[1] not in (1,2) or values[2]!=frame or not 0<values[4]<=values[5] or not values[3]
+            or values[6]!=values[7] or values[6]<=0 or not np.isfinite(values[9:]).all()):
+        raise RuntimeError('Mismatched final-eye pose transaction')
+    row=dict(epoch=values[3],selected=values[4],latest=values[5],xrDisplayNs=values[6],
+             xrSampleNs=values[7],misses=values[8],
+             lagRad=values[9],projectionRad=list(values[10:12]))
+    for i,k in enumerate(('head','left','right','local')):
+        row[k]=list(values[13+i*7:20+i*7])
+    if values[1]==2:
+        if not np.isfinite(optics).all() or optics[19]:
+            raise RuntimeError('Optics trace requires the complete, unaltered eye')
+        row.update(displayFovRad=list(optics[:8]),submittedFovRad=list(optics[8:16]),
+                   renderMarginDeg=optics[16],clearance=list(optics[17:19]))
+    return row
+
 source_name = 'private simulator final composited stereo'
 transport_version = 2
 shared = mmap.mmap(-1, 32*1024*1024,
@@ -60,8 +93,10 @@ def sample():
                 continue
             raise RuntimeError('Invalid final-eye video header')
         pixels = shared[header.size:header.size+stride*height]
+        tail=trace_layout.unpack(shared[-trace_layout.size:]) if args.source_check else None
+        optics=optics_layout.unpack(shared[-trace_layout.size-optics_layout.size:-trace_layout.size]) if tail else None
         if struct.unpack('<I', shared[:4])[0] == h[0]:
-            return h, pixels
+            return h, pixels, pose_record(tail,h[8],optics) if tail else None
     return None
 
 def stopped():
@@ -98,8 +133,10 @@ def selected(pixels):
     # Send only the chosen eye down the pipe. Same pixels, half the traffic.
     if output_width == width:
         return pixels
-    rows = np.frombuffer(pixels, np.uint8).reshape(height, width, 4)
-    return rows[:, eye_offset:eye_offset+output_width].tobytes()
+    # Copy entire rows instead of serializing individual color components
+    # from a strided view. The pipe can consume a contiguous buffer directly.
+    rows = np.frombuffer(pixels, np.uint8).reshape(height, width*4)
+    return memoryview(np.ascontiguousarray(rows[:, eye_offset*4:(eye_offset+output_width)*4])).cast('B')
 
 
 ffmpeg = shutil.which('ffmpeg')
@@ -142,10 +179,14 @@ try:
             ffmpeg, '-hide_banner', '-loglevel', 'warning', '-y', '-f', 'rawvideo',
             '-pixel_format', 'bgra', '-video_size', f'{output_width}x{height}', '-framerate',
             str(args.fps), '-i', 'pipe:0', '-an', *encoding,
+            *(['-threads',str(args.threads)] if args.threads else []),
             '-movflags', '+faststart', str(pending)
-        ], stdin=subprocess.PIPE, creationflags=subprocess.CREATE_NO_WINDOW)
-        start = time.perf_counter()
+        ], stdin=subprocess.PIPE, creationflags=subprocess.CREATE_NO_WINDOW |
+            (subprocess.ABOVE_NORMAL_PRIORITY_CLASS if args.busy else 0))
+        queue=None
         try:
+            if args.busy:queue=EyePipe(process,output_width*height*4)
+            start = time.perf_counter()
             ready_path.write_text(json.dumps(dict(startQpcSeconds=start,audioStartQpcSeconds=audio_start,pid=args.pid)))
             for index in range(round(args.seconds*args.fps)):
                 if stopped():
@@ -163,21 +204,34 @@ try:
                         if incoming[8]!=previous[0][8]:break
                         time.sleep(.0006)
                 current = sample()
-                h, pixels = current if current is not None else previous
+                h, pixels, transaction = current if current is not None else previous
                 if not fresh(h):
                     raise RuntimeError('Final-eye compositor stopped sending frames')
                 if h[3:5] != (width, height):
                     raise RuntimeError('Final-eye frame dimensions changed during the take')
-                process.stdin.write(selected(pixels))
+                selected_eye = selected(pixels)
+                if args.source_check:
+                    bgra = np.frombuffer(selected_eye,np.uint8).reshape(height,output_width,4)
+                    down = cv2.resize(bgra,(192 if args.eye=='stereo' else 96,96),interpolation=cv2.INTER_AREA)
+                    raw_luma = cv2.cvtColor(down,cv2.COLOR_BGRA2GRAY)
+                if queue:queue.push(selected_eye)
+                else:process.stdin.write(selected_eye)
                 records.append(dict(frame=index, wallSeconds=time.perf_counter()-start,
                                     sourceFrame=h[8], sourceQpc=h[9], qpcFrequency=h[10],
                                     layers=h[11], projectionViews=h[12],
                                     repeated=index > 0 and h[8] == previous[0][8],
                                     readRetryExhausted=current is None))
-                previous = (h, pixels)
+                if args.source_check:
+                    records[-1]['luma96']=base64.b64encode(raw_luma.tobytes()).decode('ascii')
+                    if bool(transaction)!=bool(first[2]) or (transaction and transaction['epoch']!=first[2]['epoch']):
+                        raise RuntimeError('Pose session changed during recording')
+                    if transaction:records[-1]['transaction']=transaction
+                previous = (h, pixels, transaction)
         finally:
             try:
-                process.stdin.close()
+                try:
+                    if queue:queue.finish()
+                finally:process.stdin.close()
             finally:
                 try:
                     code = process.wait(timeout=30)
@@ -194,9 +248,11 @@ finally:
     shared.close()
 
 meta = dict(pid=args.pid, source=source_name, transportVersion=transport_version, eye=args.eye,
+            encoder='libx264rgb' if args.lossless else args.encoder,
             audio=args.audio,lossless=args.lossless,audioStartOffsetSeconds=(audio_start-start if audio_start else None),
             audioErrors=audio_error, width=output_width, height=height, fps=args.fps,
             encodedFrames=len(records), wallSeconds=time.perf_counter()-start,
+            peakQueue=queue.peak if queue else 0,
             repeatedFrames=sum(r['repeated'] for r in records), ffmpegExit=code, frames=records)
 args.out.with_suffix('.json').write_text(json.dumps(meta, indent=2))
 print(json.dumps({k:v for k,v in meta.items() if k != 'frames'}))

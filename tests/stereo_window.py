@@ -49,6 +49,25 @@ def pixels(frames,require_motion=True):
     return movement
 
 
+def display_pixels(frames):
+    """Catch a frozen world or the old black right/bottom margins in either eye."""
+    import numpy as np
+    movement=pixels(frames)
+    for i in (0,1):
+        eye=frames[:,:,i,:]
+        for edge in (eye[:,24:96,88:104],eye[:,96:112,22:90]):
+            if np.max(edge.std(axis=(1,2)))<2:
+                raise RuntimeError(f'Blank display edge in eye {i}')
+    return movement
+
+
+def check_display(clip):
+    import numpy as np
+    result=subprocess.run(['ffmpeg','-v','error','-i',str(clip),'-vf','scale=224:120',
+                           '-pix_fmt','gray','-f','rawvideo','-'],stdout=subprocess.PIPE,timeout=24,check=True)
+    print('Stereo movement',display_pixels(np.frombuffer(result.stdout,dtype=np.uint8).reshape(-1,120,2,112)),flush=True)
+
+
 def bottle_indices(meta,marks):
     # Match each full tilt, replacement, and empty tilt to the corresponding
     # composed stereo frame. The runtime and Stopwatch share Windows QPC.

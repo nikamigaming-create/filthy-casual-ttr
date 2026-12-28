@@ -78,6 +78,7 @@ enum HandleType : uint8_t {
     HT_SWAPCHAIN = 4,
     HT_ACTIONSET = 5,
     HT_ACTION = 6,
+    HT_HAND_TRACKER = 7,
 };
 
 constexpr uint64_t make_handle(HandleType type, uint32_t index, uint32_t gen) {
@@ -147,6 +148,9 @@ struct Rig {
     Pose grip[2];   // 0 = left, 1 = right
     Pose aim[2];
     bool handValid[2];
+    bool gripLost[2]; // Independent loss of grip while the aim ray still tracks.
+    bool indexValid[2];
+    Vec3 indexInAim[2]; // Optional XR_EXT_hand_tracking fixture, metres from the aim origin.
     bool handFollowsHead[2];
     Vec3 handOffset[2];   // head-local (right, up, forward) when following
     float aimTrimPitch[2];
@@ -186,13 +190,14 @@ constexpr uint32_t kStepStarveMsDefault = 30000;
 constexpr uint32_t kIdleMaxMsDefault = 20000;
 
 struct Pacing {
-    PaceMode mode;
-    double   hz;
-    uint32_t credits;          // Step: frames granted but not yet consumed
-    uint32_t starveMs;
-    bool     starveAdvance;    // on starvation: grant one frame (default) or hold
-    uint32_t idleBlockMs;      // >0: xrWaitFrame stalls this long per call
-    uint32_t idleMaxMs;
+    // The command thread can change pace while a frame is blocked.
+    std::atomic<PaceMode> mode;
+    std::atomic<double> hz;
+    std::atomic<uint32_t> credits;          // Step: frames granted but not yet consumed
+    std::atomic<uint32_t> starveMs;
+    std::atomic<bool> starveAdvance;    // on starvation: grant one frame (default) or hold
+    std::atomic<uint32_t> idleBlockMs;      // >0: xrWaitFrame stalls this long per call
+    std::atomic<uint32_t> idleMaxMs;
 };
 
 // ---------------------------------------------------------------------------

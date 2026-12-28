@@ -3,11 +3,20 @@
 #include "../eyebot/wrist_frame.hpp"
 #include "../eyebot/camera_menu.hpp"
 #include "../eyebot/command_text.hpp"
+#include "../enclave-vr/radio_navigation.hpp"
 #include <cassert>
 #include <cstdio>
 #include <cstring>
 
 int main() {
+    assert(field_radio::dismisses("  Back.  ")&&field_radio::dismisses("EXIT.")&&field_radio::dismisses("Never mind."));
+    assert(!field_radio::dismisses("Back to the base!")&&!field_radio::dismisses("Call for backup."));
+    assert(!field_radio::dismisses("Close formation")&&!field_radio::dismisses("Cancel my order"));
+    field_radio::WristRequest request;
+    assert(!request.ended(0));
+    request.begin();assert(!request.ended(2)&&request.ended(0)&&!request.ended(0));
+    request.begin();assert(!request.ended(2)&&!request.ended(-1)&&!request.ended(2)&&request.ended(0));
+    request.begin();assert(!request.ended(4)&&!request.ended(1)&&request.ended(0));
     assert(eyebot::commandNote("Alpha Squad\r\nActive Units: ")=="Alpha Squad");
     assert(eyebot::commandNote("  Alpha Squad\r\nActive Units: 4 ")=="Alpha Squad  Active Units: 4");
     assert(eyebot::commandNote("Active Units: %d")=="Choose a radio command.");
@@ -58,6 +67,8 @@ int main() {
         // The wrist position sliders have no meaning on the head strap.
         val.light.headMount = true;
         auto worn = build(cap, val, fc_settings::TabLight);
+        assert(strcmp(worn.view.rows[0].label,"Headlamp")==0);
+        assert(strcmp(l.view.rows[0].label,"Wrist flashlight")==0);
         assert(worn.view.count == 6 && strcmp(worn.view.rows[1].value, "HEAD") == 0);
         val.light.headMount = false;
     }
@@ -97,6 +108,11 @@ int main() {
         assert(w.rowIds[4] == RowId::CrashStrength);
         assert(w.rowIds[5] == RowId::SandboxOverride);
         assert(w.rowIds[6] == RowId::SandboxSupply);
+        assert(w.view.rows[6].kind==fc_settings::Unavailable&&!strcmp(w.view.rows[6].value,"LOCKED"));
+        auto sandbox=val;
+        sandbox.sandboxOverride=true;
+        auto unlocked=build(cap,sandbox,fc_settings::TabWorld);
+        assert(unlocked.view.rows[6].kind==fc_settings::Action&&!strcmp(unlocked.view.rows[6].value,"GRANT"));
 
         auto c = build(cap, val, fc_settings::TabComfort);
         assert(c.view.activeTab == 2);
@@ -171,18 +187,18 @@ int main() {
         Capabilities cap{};
         cap.hasPool=true;
         auto w=build(cap, LiveValues{}, fc_settings::TabWorld);
-        assert(w.view.count==3&&w.rowIds[0]==RowId::OpenPool&&w.rowIds[1]==RowId::SandboxOverride&&w.rowIds[2]==RowId::SandboxSupply);
+        assert(w.view.count==1&&w.rowIds[0]==RowId::OpenPool);
     }
     {
         Capabilities cap{};
         cap.hasHeavyThrows=true;
         LiveValues live{};
         auto world=build(cap,live,fc_settings::TabWorld);
-        assert(world.view.count==3&&world.rowIds[0]==RowId::HeavyThrows&&world.rowIds[1]==RowId::SandboxOverride);
+        assert(world.view.count==1&&world.rowIds[0]==RowId::HeavyThrows);
         assert(strcmp(world.view.rows[0].value,"OFF")==0);
         live.throwMode=1;
         world=build(cap,live,fc_settings::TabWorld);
-        assert(world.view.count==4&&world.rowIds[1]==RowId::ThrowImpact);
+        assert(world.view.count==2&&world.rowIds[1]==RowId::ThrowImpact);
         assert(!strcmp(world.view.rows[0].value,"STOCK")&&!strcmp(world.view.rows[1].value,"FIRM"));
         live.throwMode=2;
         live.hardImpact=true;
@@ -248,14 +264,20 @@ int main() {
         using namespace eyebot::camera_menu;
         assert(choices(standby,false,false,0).index(7107)==1);
         assert(choices(parked,false,false,0).index(7107)==3);
+        assert(choices(flight,false,false,0).index(7109)<0);
+        assert(choices(parked,false,false,0).index(7109)==4);
         assert(choices(captured,false,false,0).index(7105)<0);
         assert(choices(saved,false,false,0).index(7106)<0);
         assert(choices(exporting,false,false,0).count==1);
         assert(choices(standby,true,false,0).rows[0].id==7110);
         assert(choices(standby,true,true,2).rows[0].id==7110);
+        const auto oneFull=choices(saved,true,false,1,false);
+        assert(oneFull.index(7112)<0&&oneFull.index(7110)==0&&oneFull.index(7113)==1);
+        assert(choices(saved,true,false,1,true).index(7112)==0);
+        assert(choices(saved,true,false,2,false).index(7112)==0);
         for(auto status:{standby,launch,flight,parked,recording,captured,saved,exporting})
-            for(int clips:{0,1,2})for(bool library:{true,false})for(bool confirm:{true,false}){
-                auto list=choices(status,library,confirm,clips);
+            for(int clips:{0,1,2})for(bool library:{true,false})for(bool confirm:{true,false})for(bool arm:{true,false}){
+                auto list=choices(status,library,confirm,clips,arm);
                 assert(list.count>=1&&list.count<=5);
                 for(int i=0;i<list.count;++i){
                     assert(list.index(list.rows[i].id)==i);

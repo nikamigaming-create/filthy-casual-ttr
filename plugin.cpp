@@ -33,6 +33,9 @@
 #include "native_worldmag_recovery.hpp"
 #include "reload_trace_adapter.hpp"
 #include "scene_adapter.hpp"
+#include "held_middle.hpp"
+#include "memory_notice.hpp"
+#include "slow_frame.hpp"
 #include "controls_book_visual.hpp"
 #include "wheel_preview.hpp"
 #include "field_rig_debug.hpp"
@@ -60,6 +63,7 @@
 #include "ttr118_wrist_light_adapter.hpp"
 #include "ttr120_rt_head_shadow.hpp"
 #include "holster_layer_120.hpp"
+#include "shoulder_span.hpp"
 #include "field_menu_model.hpp"
 #include "settlement-vr/base_manifest.hpp"
 #include "presentation_adapter.hpp"
@@ -88,7 +92,7 @@ namespace {
  std::string featurePath;ULONGLONG featureInputAt=0;
  bool nativeReloadCaptured=false,nativeReloadManual=false;
  uint32_t playModules=0,installedFieldModules=0;
- bool fieldMenu=false,fieldGround=false,fieldFlight=false,fieldHolsters=false,fieldLightInstalled=false,fieldSettlements=false,fieldTroops=false,fieldEyebot=false,fieldPool=false;
+ bool fieldMenu=false,fieldGround=false,fieldFlight=false,fieldRide=false,fieldHolsters=false,fieldLightInstalled=false,fieldSettlements=false,fieldTroops=false,fieldEyebot=false,fieldPool=false;
  fc_base::Manifest baseManifest{};
  unsigned cabinSeat(char* text,unsigned size,int command){
   auto m=GetModuleHandleW(L"FilthyCasualVehicles.dll");
@@ -152,6 +156,14 @@ namespace {
  fc_settings::Page settingsPage=fc_settings::Home;std::atomic<int> settingsHover{-1};
  std::atomic_bool wristSettings=false,wristSettingsPresented=false;
  bool usingWristSettings(){return wristSettings.load()&&wristSettingsPresented.load();}
+ // The camera, clip library and other device tabs own the same controls.
+ // Check both when sampling a hold and again before dispatching a queued edge.
+ bool deviceInputOwned(){
+  if(usingWristSettings())return true;
+  auto host=GetModuleHandleW(L"FilthyCasualNativeSettings.dll");
+  auto owns=host?reinterpret_cast<bool(__cdecl*)()>(GetProcAddress(host,"FC_WristOwnsFieldInput")):nullptr;
+  return owns&&owns();
+ }
  int wristFeaturePage=0;
  fc_features::Selection wristFeatures;
  std::string wristSettingsStatus;
@@ -173,6 +185,7 @@ namespace {
  bool tutorialEnabled=false,tutorialDataLoaded=false,tutorialInserted=false,tutorialAttached=false;
  ULONGLONG tutorialVisualRetry=0;
  tutorial_data::Database tutorialWeapons;std::string tutorialError,tutorialEditor;
+ reload_tutorial::ManualGuide manualGuide;
  reload_tutorial::Step tutorialStep=reload_tutorial::Step::Hidden;
  reload_tutorial::Mechanism tutorialMechanism=reload_tutorial::Mechanism::Generic;
  bool tutorialAnchorValid=false;scene::Vec tutorialAnchor{},tutorialAnchorEye{};
@@ -218,7 +231,22 @@ namespace {
  Vec foodMouthPoint{};
  std::atomic<bool> stickyAidButtons{false};
  bool pendingAid=false,aidDropPending=false;ULONGLONG aidDeadline=0;
+ // An in-flight drop belongs to one character and one world reference.
+ // Re-resolve the ID on the game thread before using its address again.
+ struct AidDrop {
+  u32 id=0;
+  Form *address=nullptr,*base=nullptr,*owner=nullptr;
+  Form* resolve(Form* player)const{
+   if(!id||!base||!player||player!=owner)return nullptr;
+   auto ref=static_cast<Form*>(physical_reload_adapter::lookup(id));
+   if(!ref||ref!=address||ref->id!=id||(ref->flags&0x820))return nullptr;
+   return physical_reload_adapter::referenceBase(ref)==base?ref:nullptr;
+  }
+ } pendingDrop{},suspendedDrop{},reclaimedDrop{};
+ ULONGLONG aidConfirmAt=0;
  Item pendingWeapon;int pendingHand=-1,pendingStage=0;ULONGLONG pendingAt=0;
+ Script* releaseWheelCue=nullptr;Script* restoreWheelCue=nullptr;
+ ULONGLONG wheelDeadline=0;u32 wheelFrom=0;bool cueReleased=false;
  u32 selectedWeaponID=0;ULONGLONG redrawAfter=0;
  Script *dialogueTarget=nullptr,*dialoguePartner=nullptr,*combatDisabled=nullptr,*playerDead=nullptr,*killCameraQuery=nullptr,*firstPersonQuery=nullptr;
  bool replayHeadEnabled=true,replayHeadProbe=false;
@@ -390,6 +418,20 @@ namespace {
   getDimension=compile("dimensions","ref item\nbegin function {item}\nSetFunctionValue (GetObjectDimensions X item + GetObjectDimensions Y item + GetObjectDimensions Z item)\nend");
   initWristHousingScripts();
   equip=compile("equip or consume","ref item\nint weapon\nbegin function {item,weapon}\nif player.GetItemCount item > 0\nplayer.EquipItemAlt item 0 1\nif weapon\nplayer.SetWeaponOut 1\nendif\nSetFunctionValue 1\nelse\nSetFunctionValue 0\nendif\nend");
+  if(ttr_field::v131Selected()){
+   releaseWheelCue=compile("stow blocked pool cue",R"(begin function {}
+if eval player.IsWeaponOut == 0 && (player.GetEquippedObject 5) == (StringToRef "00004346") && (player.GetItemCount (StringToRef "00004346")) > 0
+    player.UnequipItem (StringToRef "00004346") 0 1
+    SetFunctionValue 1
+endif
+end)");
+   restoreWheelCue=compile("recover blocked pool cue",R"(begin function {}
+if eval player.IsWeaponOut == 0 && (player.GetEquippedObject 5) == 0 && (player.GetItemCount (StringToRef "00004346")) > 0
+    player.EquipItem (StringToRef "00004346") 0 1
+    SetFunctionValue 1
+endif
+end)");
+  }
   notice=compile("notice","string_var text\nbegin function {text}\nMessageExAlt 2 \"%z\" text\nSetFunctionValue 1\nend");
   getInventoryRefs=compile("owned item instances","ref item\nbegin function {item}\nSetFunctionValue (player.GetInvRefsForItem item)\nend");
   // Selected refs are already in the player cell. MoveTo queues relocation and
@@ -705,7 +747,7 @@ namespace {
   bool glass(){return feature(fc_features::Glass);}
   Form* held(){return static_cast<Form*>(build_adapter::grabbedItem());}
   Form* lookup(unsigned id){return static_cast<Form*>(physical_reload_adapter::lookup(id));}
-  bool handedOver(unsigned id){return weaponTransition&&pendingAid&&aidDropPending&&selectedRef&&selectedRef->id==id;}
+  bool handedOver(unsigned id){return pendingDrop.id==id||suspendedDrop.id==id;}
   void trace(Form* ref,bool held){
    auto root=scene::root(ref);auto b=bottle_impact_adapter::body(root);auto wp=scene::world(root).p;auto rp=scene::field<Vec>(ref,0x30);Vec hp{};unsigned mt=0;if(b){hp=scene::field<Vec>(b,0x120);mt=scene::field<unsigned char>(b,0xE8);}log("BOTTLE POSE ref=%08X held=%d root=%.3f %.3f %.3f refpos=%.3f %.3f %.3f body=%p hk=%.3f %.3f %.3f motion=%u nodeflags=%08X collision=%04X local=%.3f %.3f %.3f",ref->id,held,wp.x,wp.y,wp.z,rp.x,rp.y,rp.z,b,hp.x,hp.y,hp.z,mt,scene::field<unsigned>(root,0x30),scene::field<void*>(root,0x1C)?scene::field<unsigned short>(scene::field<void*>(root,0x1C),0xC):0,scene::local(root).p.x,scene::local(root).p.y,scene::local(root).p.z);
   if(held&&build_adapter::inventory120){
@@ -728,14 +770,32 @@ namespace {
   p={};
  }
  void clearPreviews(){for(auto& p:previews)clearPreview(p);}
- void forgetHeldAid(){held_pose_adapter::pending=false;stickyAidButtons=false;mouthGate.reset();mouthDistance=-1;heldFood=false;aidHand=-1;aidGripLatch=false;aidDropPending=false;selectedRef=nullptr;heldAid={};}
+ void forgetHeldAid(){held_pose_adapter::pending=false;stickyAidButtons=false;mouthGate.reset();mouthDistance=-1;heldFood=false;aidConfirmAt=0;aidHand=-1;aidGripLatch=false;aidDropPending=false;pendingDrop={};selectedRef=nullptr;heldAid={};}
+ void beginAidDrop(Form* ref,Form* player){
+  pendingDrop={ref->id,ref,heldAid.form,player};
+  aidDropPending=true;
+ }
+ void returnAidDrop(const AidDrop& drop,Form* player){
+  auto ref=drop.resolve(player);
+  if(!ref){log("AID RETURN skipped stale or inactive ref=%08X",drop.id);return;}
+  // Stowing a native grab and activating a loose item are mutually exclusive.
+  // Never add a copy, even if a mod intercepts the activation.
+  const bool held=build_adapter::grabbedItem()==ref;
+  const bool sent=held ? build_adapter::stowSelectedGrab(player,ref) : number(takeRef,ref)==1;
+  log("AID RETURN ref=%08X held=%d requested=%d",drop.id,held,sent);
+  if(sent)reclaimedDrop=drop;
+ }
+ void resetAidForLoad(){
+  suspendedDrop={};reclaimedDrop={};forgetHeldAid();
+  pendingStage=0;pendingWeapon={};weaponTransition=false;pendingAid=false;
+ }
  namespace robot_repair {void cancel();}
  void clearAid(){
   robot_repair::cancel();
   if(aidHand>=0){
    if(heldAid.id==0x15169)build_adapter::clearStim(playerForm());
+   else if(aidDropPending)returnAidDrop(pendingDrop,playerForm());
    else if(selectedRef&&build_adapter::grabbedItem()==selectedRef)build_adapter::stowSelectedGrab(playerForm(),selectedRef);
-   else if(selectedRef&&aidDropPending)number(takeRef,selectedRef);
   }
   forgetHeldAid();
  }
@@ -746,18 +806,99 @@ namespace {
    if(arrays->get(e.value.array,key,first)&&first.type==2&&first.value.form)result=inventoryRef(first.value.form->id);release(first);}
   release(e);return result&&result->type==item&&result->container==playerForm()?result:nullptr;
  }
+ std::atomic<ULONGLONG> poseAt[2]{};
+ bool trackedHand(int hand){
+  const auto at=poseAt[hand].load();
+  return at&&GetTickCount64()-at<250;
+ }
+ struct PickupReach {
+  int slot=0;
+  float distance=1e6f;
+  bool blocked=false,valid=false;
+ };
+ PickupReach pickupReach(){
+  PickupReach reach;
+  if(!ttr_field::v131Selected()||!fieldHolsters||!holster_layer_120::initialized)return reach;
+  const Vec grip=physical_reload_adapter::gripPoint(1);
+  workshop_native_holsters::Layout slotsNow{};
+  const float norm=scene::distance(grip,{});
+  if(!std::isfinite(norm)||norm<=.01f||!workshop_native_holsters::read(slotsNow))return reach;
+  reach.valid=true;
+  for(unsigned i=0;i<8;++i){
+   if(!slotsNow.enabled[i])continue;
+   Vec center{};
+   // No enabled slots is safe. An unreadable active slot is not clearance.
+   if(!workshop_native_holsters::volume(i,slotsNow,center,playerForm())){
+    reach.valid=false;continue;
+   }
+   const float d=scene::distance(grip,center);
+   const auto preview=holster_layer_120::previewReach(slotsNow,i);
+   // Selecting food adds a native grip. The saved Diamond slot can take
+   // that grip back even 14.2 cm from its center after a head turn.
+   // Leave room for the object as well as the palm. This only delays the
+   // handoff and never changes the player's native holster configuration.
+   const float radius=std::max(preview,.165f*69.99125f);
+   if(!std::isfinite(d)||!std::isfinite(radius)){reach.valid=false;continue;}
+   if(d<reach.distance){reach.slot=int(i)+1;reach.distance=d;}
+   if(d<=radius)reach.blocked=true;
+  }
+  return reach;
+ }
+ void pickupTrace(const char* phase){
+  if(!ttr_field::v131Selected()||!GetEnvironmentVariableA("SEATED_TEST_DIR",nullptr,0))return;
+  const auto reach=pickupReach();
+  log("AID TRACE %s id=%08X slot=%d cm=%.2f latch=%d hand=%d same=%d",phase,heldAid.id,reach.slot,
+      reach.slot?reach.distance/.6999125f:-1.f,int(aidGripLatch.load()),build_adapter::grabbedHand(),int(build_adapter::grabbedItem()==selectedRef));
+ }
+ struct PickupGuard {
+  ULONGLONG start=0,clearAt=0;
+  bool prompted=false;
+ } pickupGuard;
+ // Never suppress native holsters or manufacture a replacement item. The
+ // player keeps the original in inventory while the right grip is in a slot.
+ bool cancelPickup(const char* message){
+  pickupGuard={};pendingWeapon={};pendingStage=0;pendingAid=false;weaponTransition=false;
+  tell(message,true);return true;
+ }
+ bool waitForHolster(const Input& current,ULONGLONG now){
+  if(!ttr_field::v131Selected())return false;
+  // Even a touch by the left hand transfers to the right. Never queue
+  // a drop that could catch the player by surprise on tracking recovery.
+  if(!trackedHand(1))
+   return cancelPickup("Right hand tracking lost. Item kept in inventory.");
+  if(!pendingWeapon.form||pendingWeapon.form->type!=47||
+     pendingWeapon.id==0x15169||pendingWeapon.powerCell||!fieldHolsters)return false;
+  const bool pressed=current.h[1].secondary&&!previous.h[1].secondary;
+  const auto reach=pickupReach();
+  if(reach.blocked||!reach.valid){
+   if(!pickupGuard.start)pickupGuard.start=now;
+   pickupGuard.clearAt=now+165;
+  }
+  if(!pickupGuard.start)return false;
+  if(pressed||now-pickupGuard.start>=4000||build_adapter::grabbedHand()==1||build_adapter::stimHand()==1)
+   return cancelPickup("Selection canceled. Item kept in inventory.");
+  if(reach.valid&&!reach.blocked&&now>=pickupGuard.clearAt){pickupGuard={};return false;}
+  if(!pickupGuard.prompted&&now-pickupGuard.start>=270){
+   pickupGuard.prompted=true;
+   tell(reach.valid?"Move right hand clear of holster. B cancels.":"Waiting for holster position. B cancels.",true);
+  }
+  return true;
+ }
  bool holdAid(const Item& item){
+  // TTWVR requires squeeze before grabSelected, including the first
+  // grip sample after grabbing. Only publish it once the slot is clear.
   heldAid=item;aidHand=1;aidGripLatch=true;
   // All native ingestibles use their normal inventory-use effect. Food flags
   // describe subcategories, not whether a selected consumable may be used.
   mouthGate.reset();mouthDistance=-1;heldFood=item.form&&item.form->type==47&&item.id!=0x15169;
   if(item.id==0x15169){if(!build_adapter::selectStim(playerForm())){forgetHeldAid();return false;}log("NATIVE STIM selected right count=%.0f",number(getCount,item.form));return true;}
   auto instance=ownedInstance(item.form);if(!instance){clearAid();return false;}
-  double count=number(getCount,item.form);selectedRef=static_cast<Form*>(build_adapter::dropOneAid(playerForm(),item.form,instance->extra));
-  if(selectedRef){instance->removed=true;aidDropPending=true;}
+  auto owner=playerForm();double count=number(getCount,item.form);selectedRef=static_cast<Form*>(build_adapter::dropOneAid(owner,item.form,instance->extra));
+  if(selectedRef){instance->removed=true;beginAidDrop(selectedRef,owner);}
   if(number(getCount,item.form)!=count-1){clearAid();return false;}
   if(!selectedRef){log("NATIVE AID drop could not resolve new reference; item remains in world");clearAid();return false;}
   auto palm=scene::palm(scene::root(playerForm()),1);number(moveRef,selectedRef,bits(palm.x),bits(palm.y),bits(palm.z));
+  pickupTrace("drop");
   log("NATIVE AID dropped %08X ref=%08X for right hand",item.id,selectedRef->id);return true;
  }
  // An ordinary game-owned empty reference, handed to native TTR once. No
@@ -812,7 +953,7 @@ namespace {
  bool placeDrinkForPickup(Form* ref){
   auto root=scene::root(ref);
   if(!root||!bottle_impact_adapter::body(root))return false;
-  const auto palm=scene::palm(scene::root(playerForm()),1);
+  const auto palm=scene::palm(scene::root(playerForm()),1)-held_middle::offset(root);
   if(number(moveRef,ref,bits(palm.x),bits(palm.y),bits(palm.z))!=1)return false;
   root=scene::root(ref);
   if(!root||!settleForPickup(ref,root))return false;
@@ -837,7 +978,7 @@ namespace {
   // Use the same staged native pickup as selecting an ordinary inventory item:
   // publish squeeze ownership before grabbing, and allow the new 3D to load.
   heldAid={};heldAid.form=base;heldAid.id=base->id;heldAid.name=string(getName,base);
-  trackBottle(ref);selectedRef=ref;lastEmptyBottle=ref->id;aidHand=1;aidGripLatch=true;aidDropPending=true;heldFood=false;
+  trackBottle(ref);selectedRef=ref;lastEmptyBottle=ref->id;aidHand=1;aidGripLatch=true;beginAidDrop(ref,player);heldFood=false;
   // As soon as the replacement has a body, stage it in the captured frame.
   // Dropping it at the palm for 150 ms first lets it fall or hit the player.
   pendingWeapon=heldAid;pendingAid=true;pendingStage=3;pendingAt=GetTickCount64()+(heldPose?0:150);aidDeadline=pendingAt+2000;weaponTransition=true;
@@ -898,6 +1039,7 @@ namespace {
   // Give TTWVR a native holster frame before replacing its held scene object.
   // Arming draw before EquipItemAlt can be cancelled by the original mod's
   // weapon-change cleanup, especially when switching hands at the same time.
+  pickupGuard={};
   weaponHand=-1;number(holster);pendingWeapon=chosen;pendingAid=!weapon;pendingHand=hand;pendingStage=1;pendingAt=GetTickCount64()+100;weaponTransition=true;
  }
  void selectNone(){
@@ -946,7 +1088,9 @@ let piece := GetFormFromMod "Filthy Casual Buttercup.esp" "000806"
 if eval piece && player.GetItemCount piece == 0
  player.AddItem piece 1 1
 endif
-player.AuxVarSetFlt "_FCButtercupBuilt" 1
+if eval piece
+ player.AuxVarSetFlt "_FCButtercupBuilt" 1
+endif
 SetFunctionValue 1
 end)FC");
   if(!GetModuleHandleW(L"FilthyCasualVehicles.dll"))return;
@@ -1213,6 +1357,7 @@ end)FC");
    pendingWeapon={bookForm,bookForm->id,"Kupo's Controls","FilthyCasual\\controls-book.nif",1,1.f};
    // The book is already equipped. Wait for one native holster transition,
    // then draw left, without re-equipping and holstering it a second time.
+   wheelFrom=bookForm->id;cueReleased=false;wheelDeadline=now+820;
    pendingHand=0;pendingAid=false;pendingStage=2;pendingAt=now+100;weaponTransition=true;
    clearAid();weaponHand=-1;number(holster);log("BOOK route to native left hand");return;
    }
@@ -1266,6 +1411,82 @@ end)FC");
   auto m=GetModuleHandleW(L"FilthyCasualPool.dll");
   auto fn=m?reinterpret_cast<bool(__cdecl*)()>(GetProcAddress(m,"FC_PoolActive")):nullptr;
   return fn&&fn();
+ }
+ // Inventory membership only means that the engine received a request.
+ // Observe both the selected slot and the native draw before announcing it.
+ void updateWheelWeapon(ULONGLONG now){
+  Element equipped{},out{};
+  const bool readable=call(getEquipped,equipped)&&
+      (equipped.type==2||(equipped.type==1&&equipped.value.number==0.))&&
+      call(weaponOut,out)&&out.type==1;
+  const u32 id=equipped.type==2&&equipped.value.form?equipped.value.form->id:0;
+  const bool drawn=out.type==1&&out.value.number!=0;
+  release(equipped);release(out);
+  auto finish=[&](bool ok){
+   if(ok){
+    log("TOUCH DRAW confirmed %08X hand=%d",id,pendingHand);
+    tell("Equipped: "+pendingWeapon.name);
+   }else{
+    log("TOUCH DRAW refused %08X held=%08X out=%d valid=%d stage=%d",pendingWeapon.id,id,drawn,readable,pendingStage);
+    weaponHand=-1;selectedWeaponID=0;
+    // Only restore a cue removed by this request to an unchanged empty
+    // slot. Never replace the player's new selection or draw a fallback.
+    if(cueReleased&&readable&&!id&&!drawn&&!atPool()&&restoreWheelCue)number(restoreWheelCue);
+    tell("Could not draw "+pendingWeapon.name,true);
+   }
+   weaponTransition=false;pendingWeapon={};cueReleased=false;wheelFrom=0;wheelDeadline=0;
+  };
+  if(!readable||!pendingWeapon.form||number(playerDead)!=0){finish(false);return;}
+  auto submit=[&](){
+   const double sent=id==pendingWeapon.id?1:number(equip,pendingWeapon.form,0);
+   log("TOUCH EQUIP %08X hand=%d result=%.0f already=%d",pendingWeapon.id,pendingHand,sent,id==pendingWeapon.id);
+   if(!sent){finish(false);return;}
+   // In 1.3.1 the native favorite restore can briefly equip the requested
+   // pistol, then revert to the previous cue on the next animation tick.
+   pendingStage=2;pendingAt=now+((wheelFrom==0x4346&&!cueReleased)?260:100);wheelDeadline=now+720;
+  };
+  if(pendingStage==1){
+   wheelFrom=id;cueReleased=false;
+   if(id==0x4346&&atPool()&&id!=pendingWeapon.id){finish(false);return;}
+   submit();return;
+  }
+  if(pendingStage==4){
+   if(!id&&!drawn&&!atPool()){submit();return;}
+   if((id&&id!=0x4346)||drawn||now>=wheelDeadline||atPool())finish(false);
+   return;
+  }
+  if(pendingStage==2){
+   if(id!=pendingWeapon.id){
+    if(id&&id!=wheelFrom){finish(false);return;}
+    if(now<wheelDeadline)return;
+    // A stowed stock pool cue can block both EquipItem and EquipItemAlt.
+    // Retry it once only if it is still the original selection, outside
+    // a rack. Prize cues and quest gear are never force-unequipped.
+    if(ttr_field::v131Selected()&&!cueReleased&&!drawn&&id==0x4346&&wheelFrom==id&&
+       !atPool()&&releaseWheelCue&&restoreWheelCue&&number(getCount,pendingWeapon.form)>0&&
+       number(releaseWheelCue)==1){
+     log("TOUCH CUE waiting for empty slot");
+     cueReleased=true;pendingStage=4;pendingAt=now+60;wheelDeadline=now+720;
+    }else finish(false);
+    return;
+   }
+   weaponHand=pendingHand;selectedWeaponID=pendingWeapon.id;
+   if(bookForm&&id==bookForm->id)bookRouted=true;
+   redrawAfter=now+1000;
+   log("Draw request: %s",build_adapter::requestHandDraw(pendingHand));
+   number(draw);pendingStage=5;pendingAt=now+((wheelFrom==0x4346&&!cueReleased)?175:65);wheelDeadline=now+1550;
+   return;
+  }
+  if(pendingStage==5&&!cueReleased&&!drawn&&id==0x4346&&id==wheelFrom&&id!=pendingWeapon.id&&
+     ttr_field::v131Selected()&&!atPool()){
+   // Only the original stowed cue may take the bounded retry path.
+   weaponHand=-1;selectedWeaponID=0;
+   pendingStage=2;pendingAt=wheelDeadline=now+80;return;
+  }
+  if(pendingStage==5&&id==pendingWeapon.id){
+   if(drawn)finish(true);
+   else if(now>=wheelDeadline)finish(false);
+  }else finish(false);
  }
  bool mountedVehicle(){
   auto m=GetModuleHandleW(L"FilthyCasualVehicles.dll");
@@ -1423,6 +1644,9 @@ end)FC");
  #include "equipment_wheels.hpp"
  void open(int hand){
   if(!feature(hand==1?fc_features::Weapons:fc_features::Consumables))return;
+  if(!hand&&ttr_field::v131Selected()&&!trackedHand(1)){
+   tell("Right hand tracking lost. Reopen the aid wheel when ready.",true);return;
+  }
   robot_repair::cancel();
   if(openHand>=0)close();items.clear();auto player=playerForm();auto root=scene::root(player);if(!root)return;
   Vec head;if(!pos("Bip01 Head",1,head))return;wheelHead=head;wheelRoot=scene::world(root).p;wheelBasis=scene::world(root);wheelBasis.scale=1;wheelCell=scene::cell(player);
@@ -1620,8 +1844,8 @@ end)FC");
    strcpy_s(v.title,"HOLSTER LAYOUTS");
    const auto sel=holster_layer_120::store.selected;
    pages::add(v,"Layout",holster_layer_120::layoutName(sel),fc_settings::Number,"Pick a slot, then load it or save your current positions.");
-   pages::add(v,"Load profile",holster_layer_120::store.profile[sel].saved?"SAVED":"PRESET",fc_settings::Action,"Apply the selected layout and any saved equipment favorites.");
-   pages::add(v,"Save current","SAVE",fc_settings::Action,"Store Kupo's current 8 holster positions and favorites in this slot.");
+   pages::add(v,"Load profile",holster_layer_120::store.profile[sel].saved?"SAVED":"PRESET",fc_settings::Action,"Empty both hands to load a layout. Your favorites stay assigned.");
+   pages::add(v,"Save current","SAVE",fc_settings::Action,"Save the eight holster positions and preview setting in this slot.");
    pages::add(v,"Hover previews",holster_layer_120::previewsEnabled?"ON":"OFF",fc_settings::Toggle,"Briefly show the item miniature when your hand reaches a slot.");
    pages::add(v,"Edit markers",workshop_native_holsters::markersVisible()?"ON":"OFF",fc_settings::Toggle,"Toggle Kupo's numbered holster markers.");
    break;
@@ -1733,7 +1957,7 @@ end)FC");
     break;
    case R::LightMount:
     if(select||direction){
-     lightCfg.headMount=!lightCfg.headMount;wrist_light::cordSwing.ready=false;saveLight();
+     lightCfg.headMount=direction?direction>0:!lightCfg.headMount;wrist_light::cordSwing.ready=false;saveLight();
      wristSettingsStatus=lightCfg.headMount?"Lamp on your head. Look to aim.":"Lamp on your wrist. Point to aim.";
     }
     break;
@@ -1937,19 +2161,19 @@ end)FC");
      if(WritePrivateProfileStringA("Sandbox","Override",next?"1":"0",settingsPath)){
       sandboxOverride=next;
       if(sandboxFreeBuild)number(sandboxFreeBuild,bits(float(next?1:0)));
-      wristSettingsStatus=next?"Sandbox override ON (free build + Buttercup).":"Sandbox override OFF (organic play).";
+      wristSettingsStatus=next?"Sandbox on. Supplies unlocked.":"Sandbox off. Supplies locked.";
       log("SANDBOX override=%d",next?1:0);
      }else wristSettingsStatus="Could not save sandbox setting.";
     }
     break;
    case R::SandboxSupply:
-    if(select){
+    if(select&&sandboxOverride){
      bool any=false;
      if(sandboxSupplyScript&&number(sandboxSupplyScript)>0)any=true;
 #ifdef FC_ARCHERY
      if(bowplay::grantSupply())any=true;
 #endif
-     wristSettingsStatus=any?"Sandbox supply granted (gear, Buttercup, scrap).":"Load a save first.";
+     wristSettingsStatus=any?"Added supplies for installed modules.":"Load a save first.";
      log("SANDBOX supply granted=%d",any?1:0);
     }
     break;
@@ -2181,10 +2405,43 @@ end)FC");
   auto node=scene::find(scene::root(playerForm()),"FC_Tutorial");
   bool ok=node&&tutorial_visual::bind(node);log("TUTORIAL visual insert=%d attach=%d bind=%d",tutorialInserted,tutorialAttached,ok);return ok;
  }
+ // Only the completed rig owns these transforms. A detached magazine can
+ // still be named ##Clip, even after it has fallen through the world. Never
+ // use the clip's current position as the receiving socket.
+ bool guideAtWell=false;
+ scene::Vec guideWell{},guideHand{};
+ void drawWellGuide(){
+  guideAtWell=false;
+  if(!build_adapter::inventory120||!tutorialRig||!tutorialWeapon||!tutorialWeapon->mag.present||
+     !tutorialForm||!manualGuide.empty||manualGuide.weapon!=tutorialForm||
+     (tutorialStep!=reload_tutorial::Step::FetchAmmo&&tutorialStep!=reload_tutorial::Step::InsertMagazine))return;
+  const auto& part=tutorialWeapon->mag;
+  const int hand=build_adapter::drawnWeaponHand();
+  if(hand!=0&&hand!=1)return;
+  auto wrist=scene::find(tutorialRig,hand?"Bip01 R Hand":"Bip01 L Hand");
+  if(!wrist)return;
+  auto frame=scene::find(wrist,"Weapon");
+  if(!frame)frame=scene::find(tutorialRig,"Weapon");
+  if(!frame)return;
+  const auto& handle=tutorialWeapon->handle;
+  // Only accept the drawn model with a known, attached moving part.
+  auto witness=handle.present?scene::find(frame,handle.node.c_str()):scene::find(frame,part.node.c_str());
+  if(!witness)return;
+  const auto f=scene::world(frame);
+  const auto palm=scene::world(wrist).p;
+  const auto centre=tutorial_adapter::position(frame,part.face);
+  if(!(f.scale>.1f&&f.scale<3.f&&scene::distance(f.p,palm)<24.f&&
+       scene::distance(centre,palm)<36.f&&scene::distance(scene::world(witness).p,f.p)<75.f*f.scale))return;
+  tutorial_visual::box(0,centre,std::clamp(part.spread*.78f,1.7f,3.5f)*f.scale,f);
+  guideAtWell=tutorial_visual::shown==12;
+  guideWell=centre;guideHand=palm;
+ }
  void drawTutorial(){
   if(tutorialStep==reload_tutorial::Step::Hidden){tutorial_visual::hide();return;}
   if(!tutorial_visual::pin.node||!tutorialRig)return;
   tutorial_visual::begin();auto& r=tutorialNative.reload;
+  guideAtWell=false;
+  if(!tutorialNative.valid)drawWellGuide();
   if(tutorialNative.valid&&tutorialWeapon){
    auto frame=scene::world(r.weaponRoot);
    auto point=[&](tutorial_data::Vec p){return tutorial_adapter::position(r.weaponRoot,p);};
@@ -2278,7 +2535,7 @@ end)FC");
   }
   if(!want)clearTutorialVisual();
   tutorialEnabled=want;
-  tutorialStep=reload_tutorial::Step::Hidden;tutorialForm=0;tutorialWeapon=nullptr;tutorialEditor.clear();
+  manualGuide={};tutorialStep=reload_tutorial::Step::Hidden;tutorialForm=0;tutorialWeapon=nullptr;tutorialEditor.clear();
   if(!usingWristSettings())tell(tutorialEnabled?"Tutorial ON / Manual reload":"Weapon tutorial OFF",true);
  }
  void tickTutorial(){
@@ -2291,8 +2548,13 @@ end)FC");
   if(!visible){tutorialStep=reload_tutorial::Step::Hidden;tutorial_visual::hide();return;}
   Element e;Form* weapon=nullptr;if(call(getEquipped,e)&&e.type==2)weapon=e.value.form;release(e);
   if(!number(weaponOut))weapon=nullptr;
+  // Keep the road and table clear. A drawn weapon can still request
+  // its tutorial, and the user's setting survives both transitions.
+  if((!weapon&&mountedVehicle())||atPool()){
+   tutorialStep=reload_tutorial::Step::Hidden;tutorialAnchorValid=false;tutorial_visual::hide();return;
+  }
   if(tutorialForm!=(weapon?weapon->id:0)){
-   tutorialAnchorValid=false;tutorialStep=reload_tutorial::Step::Hidden;
+   manualGuide={};tutorialAnchorValid=false;tutorialStep=reload_tutorial::Step::Hidden;
    tutorialForm=weapon?weapon->id:0;tutorialEditor=weapon?tutorial_data::key(string(tutorialEditorQuery,weapon)):"";
    auto i=tutorialWeapons.find(tutorialEditor);tutorialWeapon=i==tutorialWeapons.end()?nullptr:&i->second;
    log("TUTORIAL weapon=%08X editor=%s mapped=%d",tutorialForm,tutorialEditor.c_str(),tutorialWeapon!=nullptr);
@@ -2307,6 +2569,26 @@ end)FC");
   tutorialMechanism=reload_tutorial::mechanism(tutorialWeapon,state);
   auto next=reload_tutorial::choose(tutorialWeapon,state);
   Input tutorialInput;{std::lock_guard<std::mutex> lock(inputMutex);tutorialInput=input;}
+  if(build_adapter::inventory120){
+   const int gun=build_adapter::drawnWeaponHand();
+   const bool known=gun==0||gun==1;
+   const bool button=known?tutorialInput.h[gun].primary:(tutorialInput.h[0].primary||tutorialInput.h[1].primary);
+   const bool firing=known?tutorialInput.h[gun].trigger>.25f:
+     tutorialInput.h[0].trigger>.25f||tutorialInput.h[1].trigger>.25f;
+   const bool spare=known&&tutorialInput.h[1-gun].active&&tutorialInput.h[1-gun].grip>.55f;
+   const bool modern=ttr_field::v131Selected();
+   const bool tracked=known&&(!modern||(tutorialInput.headValid&&trackedHand(1-gun)));
+   bool reached=!modern;
+   if(modern&&tracked&&spare&&!manualGuide.gripping){
+    auto world=physical_reload_adapter::gripPoint(1-gun);
+    if(scene::distance(world,{})>.01f){
+     auto p=physical_reload_adapter::trackingPoint(world);
+     const auto d=p-tutorialInput.head;
+     reached=reload_tutorial::supplyReach(d.x,-d.y,d.z);
+    }
+   }
+   next=manualGuide.observe(next,state,tutorialMechanism,tutorialForm,GetTickCount64(),button,firing,spare,reached,tracked);
+  }
   const bool cyclingControls=tutorialInput.h[0].trigger>.55f||tutorialInput.h[1].trigger>.55f||
    ((tutorialInput.h[0].primary||tutorialInput.h[1].primary)&&(tutorialInput.h[0].grip>.55f||tutorialInput.h[1].grip>.55f));
   next=reload_tutorial::settle(tutorialStep,next,cyclingControls);
@@ -2329,6 +2611,10 @@ end)FC");
   out<<",\"tutorialCardAnchor\":["<<anchor.x<<","<<anchor.y<<","<<anchor.z<<"]";
 
   out<<",\"tutorial\":{\"enabled\":"<<(tutorialEnabled?"true":"false")<<",\"visualElements\":"<<tutorial_visual::shown<<",\"metadataCount\":"<<tutorialWeapons.size()
+     <<",\"wellGuide\":"<<(manualGuide.empty?"true":"false")<<",\"guideRounds\":"<<manualGuide.last
+     <<",\"socketVisible\":"<<(guideAtWell&&tutorial_visual::shown>12?"true":"false")
+     <<",\"socketHandUnits\":"<<(guideAtWell?scene::distance(guideWell,guideHand):0.f)
+     <<",\"socketWorld\":["<<guideWell.x<<","<<guideWell.y<<","<<guideWell.z<<"]"
      <<",\"weapon\":"<<tutorialForm<<",\"editor\":"<<std::quoted(tutorialEditor)<<",\"step\":\""<<reload_tutorial::name(tutorialStep)
      <<"\",\"card\":"<<std::quoted(reload_tutorial::card(tutorialStep,tutorialMechanism))<<",\"valid\":"<<(tutorialNative.valid?"true":"false")<<",\"chamberKnown\":"<<(tutorialNative.chamberKnown?"true":"false")
      <<",\"chambered\":"<<(tutorialNative.chambered?"true":"false")<<",\"parts\":[";
@@ -2440,7 +2726,10 @@ end)FC");
   featureMenu=true;heightMenu=true;featureInputAt=GetTickCount64()+300;
  }
  void applyFeatures(uint32_t mask){
-  uint32_t old=featureMask.exchange(mask&fc_features::allowedMask);
+  // Legacy feature INIs do not own flight or riding. Preserve the explicit
+  // installer choices when an unrelated preference is applied.
+  mask=(mask&fc_features::allowedMask)|(addonSessionMask&~fc_features::allowedMask);
+  uint32_t old=featureMask.exchange(mask);
   if((old^mask)&fc_features::vehicleMask){
    const auto vehicles=GetModuleHandleW(L"FilthyCasualVehicles.dll");
    using Notify=void(__cdecl*)(bool,bool,bool);
@@ -2503,15 +2792,35 @@ end)FC");
   featureView.restart=fc_features::restartNeeded(featureSelection.pending,addonSessionMask);
  }
  void tickInventory(const Input& current,Form* player,void* root,bool usable,ULONGLONG now){
+  const bool suspend=featureMenu||controlsEditor.load()||heightMenu||bookActive;
+  if(aidDropPending&&(!usable||suspend||(ttr_field::v131Selected()&&!trackedHand(1))||
+     !pendingDrop.resolve(player))){
+   // Cancel the synthetic squeeze immediately. During a pause retain only
+   // identity, never an instruction to grab on a later frame.
+   suspendedDrop=pendingDrop;
+   forgetHeldAid();
+   pickupGuard={};pendingWeapon={};pendingStage=0;pendingAid=false;weaponTransition=false;
+   pendingControl=-1;
+  }
+  if(suspendedDrop.id&&usable&&!suspend){
+   const auto drop=suspendedDrop;
+   suspendedDrop={}; // Activate may re-enter. Return at most once.
+   if(loaded&&root&&player==drop.owner){
+    returnAidDrop(drop,player);
+    tell("Pickup interrupted. Check inventory.",true);
+   }
+   previous=current;return;
+  }
   robot_repair::tick(root,now,usable&&!featureMenu&&!controlsEditor.load()&&!heightMenu&&
                      !bookActive&&!weaponTransition&&!selectorOpen,current);
   if(featureMenu){if(!usable){featureMenu=false;heightMenu=false;std::lock_guard<std::mutex> lock(featureMutex);featureView.visible=0;}else featureTick(current,now);previous=current;return;}
   if(controlsEditor.load()){mouthGate.reset();pendingControl=-1;previous=current;return;}
   int wristAction=-1;
   int action=pendingControl.exchange(-1);
+  if(action>=0&&deviceInputOwned())action=-1;
   if(selectorOpen||heightMenu||weaponTransition||action>=0)mouthGate.reset();
   if(usable&&!selectorOpen&&!heightMenu&&!weaponTransition)wristAction=action;
-  if(!usable){mouthGate.reset();stickyAidButtons=false;redrawAfter=now+250;if(selectorOpen)close();if(aidDropPending)forgetHeldAid();heightMenu=false;weaponTransition=false;pendingWeapon={};previous=current;return;}
+  if(!usable){mouthGate.reset();stickyAidButtons=false;redrawAfter=now+250;if(selectorOpen)close();pickupGuard={};pendingStage=0;pendingAid=false;heightMenu=false;weaponTransition=false;pendingWeapon={};previous=current;return;}
   if(wristAction>=0){
    log("HOLD CONTROL action=%d",action);
    if(wristAction==wrist_controls::Weapons)open(1);
@@ -2531,6 +2840,7 @@ end)FC");
    if(build_adapter::setSeatedPouch(wantPouch,pouchForward,pouchSide,pouchBelow,.8f)&&pouchApplied!=wantPouch){pouchApplied=wantPouch;log("SEATED POUCH: %s",pouchApplied?"native torso anchor applied":"native position restored");}
   }
   if(weaponTransition){
+   if(pendingAid&&pendingStage==1&&waitForHolster(current,now)){previous=current;return;}
    if(now>=pendingAt){
     if(pendingAid){
      if(pendingStage==1){
@@ -2540,11 +2850,11 @@ end)FC");
       }
       else if(!holdAid(pendingWeapon)){weaponTransition=false;tell("Could not hold "+pendingWeapon.name+". Check your hands.",true);}
       else if(pendingWeapon.id==0x15169){weaponTransition=false;tell("Stimpak ready in right hand");}
-      // The published squeeze can make the game grab the drink by itself. Hold
-      // it at the palm from the first tick, or it is caught wherever it fell to.
+       // Place the object on the first native pickup frame, before gravity
+       // can move it out of the hand.
       else {pendingStage=3;pendingAt=now+(build_adapter::inventory120?1:150);aidDeadline=now+2000;}
      }else{
-      const bool preservePose=held_pose_adapter::pending;
+       const bool preservePose=held_pose_adapter::pending;
       Vec head;
       int result=0;
       // Some items never settle. Take those as they lie rather than drop them.
@@ -2558,25 +2868,19 @@ end)FC");
         const bool ok=held_pose_adapter::align120(selectedRef,change);
         log("EMPTY BOTTLE adjusted=%d ref=%08X delta=%.3f %.3f %.3f",ok,selectedRef->id,change.x,change.y,change.z);
        }
-       aidDropPending=false;weaponTransition=false;held_pose_adapter::pending=false;
+       aidDropPending=false;pendingDrop={};held_pose_adapter::pending=false;
        if(current.h[1].grip>.65f)aidGripLatch=false;
-       stickyAidButtons=aidGripLatch.load();
-       log("NATIVE AID handoff %08X result=%d",heldAid.id,result);tell(heldAid.name+" in right hand");
+       stickyAidButtons=aidGripLatch.load();weaponTransition=false;
+       log("NATIVE AID handoff %08X result=%d",heldAid.id,result);
+       pickupTrace("grab");
+       if(ttr_field::v131Selected()&&heldFood&&aidGripLatch)aidConfirmAt=now+200;
+       else tell(heldAid.name+" in right hand");
       }
       else if(now>=aidDeadline){clearAid();weaponTransition=false;tell("Could not hold item. Check your inventory.",true);}
       else if(preservePose){pendingAt=now+1;}
       else {pendingAt=now+(build_adapter::inventory120?1:100);auto palm=scene::palm(root,1);number(moveRef,selectedRef,bits(palm.x),bits(palm.y),bits(palm.z));}
      }
-    }else if(pendingStage==1){
-     // A holstered copy is already equipped. Do not enqueue a second native
-     // equip/unequip transaction for the same item; only request its draw.
-     Element currentEquipped;u32 currentID=0;
-     if(call(getEquipped,currentEquipped)&&currentEquipped.type==2&&currentEquipped.value.form)currentID=currentEquipped.value.form->id;
-     release(currentEquipped);
-     double result=currentID==pendingWeapon.id?1:number(equip,pendingWeapon.form,0);
-     number(holster);log("TOUCH EQUIP %08X hand=%d result=%.0f already=%d",pendingWeapon.id,pendingHand,result,currentID==pendingWeapon.id);
-     if(!result){weaponTransition=false;tell("Weapon could not be equipped");}else{pendingStage=2;pendingAt=now+100;}
-    }else{weaponHand=pendingHand;selectedWeaponID=pendingWeapon.id;if(bookForm&&pendingWeapon.id==bookForm->id)bookRouted=true;redrawAfter=now+1000;log("Draw request: %s",build_adapter::requestHandDraw(pendingHand));number(draw);weaponTransition=false;tell("Equipped: "+pendingWeapon.name);pendingWeapon={};}
+    }else updateWheelWeapon(now);
    }previous=current;return;
   }
   // A deliberate fresh squeeze takes over from the selector's convenience
@@ -2605,13 +2909,18 @@ end)FC");
   if(heightMenu){settingsTick(current,now);previous=current;return;}
   if(b&&selectorOpen){close();tell("Selector closed");previous=current;return;}
   if(selectorOpen){
+   if(!openHand&&ttr_field::v131Selected()&&!trackedHand(1)){
+    close();tell("Right hand tracking lost. Aid wheel closed.",true);previous=current;return;
+   }
    if(wheelXRValid&&current.headValid&&scene::distance(current.head,wheelXRHead)>1.2f){close();tell("Selector dismissed");previous=current;return;}
    if(!wheelCarrier&&l.x*l.x+l.y*l.y>.16f){close();tell("Selector dismissed");previous=current;return;}
    if(wheelCarrierLost||(wheelCarrier?!mountedVehicle():(scene::cell(player)!=wheelCell||scene::distance(scene::world(root).p,wheelRoot)>settings.walkAway))){close();tell("Selector dismissed");previous=current;return;}
    Vec head;if(!pos("Bip01 Head",1,head)||scene::distance(head,wheelHead)>settings.walkAway){close();tell("Selector dismissed");previous=current;return;}
    if(a||x){int pages=std::max(1,int((items.size()+slots-1)/slots));page=(page+(a?1:pages-1))%pages;if(!buildPage())close();previous=current;return;}
    int pick=-1,hand=-1;float nearest=settings.reach;
-   for(int h=0;h<2;h++){Vec hp;if(!pos(h?"Bip01 R Hand":"Bip01 L Hand",1,hp))continue;
+   for(int h=0;h<2;h++){
+    if(ttr_field::v131Selected()&&!trackedHand(h))continue;
+    Vec hp;if(!pos(h?"Bip01 R Hand":"Bip01 L Hand",1,hp))continue;
     Vec points[3]{hp,scene::palm(root,h),hp};if(auto tip=scene::find(root,h?"Bip01 R Finger12":"Bip01 L Finger12"))points[2]=scene::world(tip).p;
     for(int i=0;i<previewCount;i++){auto& preview=previews[i];auto node=preview.pin.node;if(!node)continue;float distance=1e20f;for(auto point:points)distance=std::min(distance,preview.mesh.empty()?scene::distance(point,scene::world(node).p):scene::touchDistance(preview.mesh,point));
      if(distance>settings.reach+.7f)touchMustLeave[h][i]=false;
@@ -2622,9 +2931,14 @@ end)FC");
    if(pick>=0&&now-openedAt>180&&now-touchSince>=70){if(pick==capSlot)selectNone();else selectItem(page*slots+pick);}
   }else if(aidHand>=0){
    bool held=heldAid.id==0x15169?build_adapter::stimHand()==1:build_adapter::grabbedItem()==selectedRef;
-   if(!held)forgetHeldAid();
-   else if(aidGripLatch&&r.grip>.65f){aidGripLatch=false;stickyAidButtons=false;mouthGate.reset();log("Aid grip: native control resumed");}
+   if(!held){
+    if(aidConfirmAt){pickupTrace("early loss");tell("Pickup lost. Move clear of the holster and try again.",true);}
+    forgetHeldAid();
+   }else if(aidGripLatch&&r.grip>.65f){aidConfirmAt=0;aidGripLatch=false;stickyAidButtons=false;mouthGate.reset();log("Aid grip: native control resumed");}
    else if(aidGripLatch&&heldAid.id!=0x15169){
+    if(aidConfirmAt&&now>=aidConfirmAt){
+     aidConfirmAt=0;pickupTrace("held");tell(heldAid.name+" in right hand");
+    }
     stickyAidButtons=true;
     if(a||x){if(build_adapter::stowSelectedGrab(player,selectedRef)){forgetHeldAid();tell("Item returned to inventory");}else mouthGate.reset();}
     else if(feature(fc_features::Mouth)) {
@@ -2644,6 +2958,7 @@ end)FC");
   previous=current;
  }
 
+ memory_notice::Notice memoryNotice;
  void tick(){
   updateSeatContext();
   native_worldmag_recovery::tick(feature(fc_features::Magazines)&&ready&&loaded&&gestureGameplayAllowed&&!selectorOpen&&!heightMenu&&!weaponTransition&&!controlsEditor);
@@ -2669,6 +2984,10 @@ end)FC");
    if(seedButtercup)number(seedButtercup);
    if(sandboxOverride&&sandboxFreeBuild)number(sandboxFreeBuild,bits(1.f));
   }bool usable=root&&number(getMenu)==0&&now-current.time<500&&current.h[0].active&&current.h[1].active;
+  if(usable&&memoryNotice.due(now,memory_notice::freeMegabytes)){
+   log("MEMORY low: %u MB left",memory_notice::freeMegabytes());
+   tell("Memory is nearly full. Save now, then close other games and apps.",true);
+  }
   if(beamRig&&beamRig!=root)clearBeam();
   const bool dead=number(playerDead)!=0;
   kill_camera_head::enabled=false;
@@ -2948,6 +3267,14 @@ end)FC");
      using Debug=void(__cdecl*)(char*,unsigned);auto layer=GetModuleHandleW(L"SeatedInput.dll");auto debug=layer?reinterpret_cast<Debug>(GetProcAddress(layer,"SC_LabelDebug")):nullptr;
      if(debug){char json[512]{};debug(json,sizeof(json));state<<",\"speakerNameCrop\":"<<json;}}
     state<<",\"nativeGripPoints\":[";for(int h=0;h<2;h++){auto p=physical_reload_adapter::gripPoint(h);if(h)state<<",";state<<"["<<p.x<<","<<p.y<<","<<p.z<<"]";}state<<"]";
+    {
+     auto& fit=shoulder_span::player;
+     state<<",\"shoulderFit\":{\"measured\":"<<fit.measured<<",\"samples\":"<<fit.samples<<",\"corrections\":"<<fit.corrections
+          <<",\"observed\":"<<fit.observed<<",\"stage\":"<<fit.stage<<",\"pre\":["<<fit.before[0]<<','<<fit.before[1]
+          <<"],\"postCount\":"<<fit.postCount<<",\"rejected\":"<<fit.rejected<<",\"residual\":"<<fit.residual
+          <<",\"offsets\":["<<fit.offsets[0]<<','<<fit.offsets[1]
+          <<"],\"host\":"<<ttr_field::v131Selected()<<",\"loaded\":"<<loaded<<",\"ready\":"<<ready<<"}";
+    }
     state<<",\"nativeGripTracking\":[";for(int h=0;h<2;h++){auto p=physical_reload_adapter::trackingPoint(physical_reload_adapter::gripPoint(h));if(h)state<<",";state<<"["<<p.x<<","<<p.y<<","<<p.z<<"]";}state<<"]";
     state<<",\"physicalParts\":[";bool firstPart=true;
     for(const auto& m:physicalMags){auto ref=physical_reload_adapter::lookup(m.refID);auto root=ref?scene::root(ref):nullptr;if(!root||!m.attached||(m.fullModel?m.visual!=root:scene::parent(m.visual)!=root))continue;
@@ -2968,6 +3295,12 @@ end)FC");
     auto engineGrab=scene::field<Form*>(playerForm(),0x638);state<<",\"engineGrabRef\":"<<(engineGrab?engineGrab->id:0);
     auto grab=static_cast<Form*>(build_adapter::grabbedItem());auto grabRoot=scene::root(grab);
     state<<",\"nativeStimHand\":"<<build_adapter::stimHand()<<",\"nativeGrabHand\":"<<build_adapter::grabbedHand()<<",\"nativeGrabRef\":"<<(grab?grab->id:0)<<",\"nativeGrabBase\":"<<(grab&&scene::field<Form*>(grab,0x20)?scene::field<Form*>(grab,0x20)->id:0)<<",\"nativeGrabScale\":"<<(grabRoot?scene::world(grabRoot).scale:0)<<",\"aidGripLatch\":"<<(aidGripLatch?"true":"false");
+    auto returned=reclaimedDrop.resolve(playerForm());
+    state<<",\"aidReclaimedRef\":"<<reclaimedDrop.id
+         <<",\"aidReclaimedLive\":"<<(returned&&scene::root(returned)?"true":"false")
+         <<",\"aidReclaimPending\":"<<(suspendedDrop.id?"true":"false");
+    state<<",\"aidWaiting\":"<<(weaponTransition&&pendingAid&&pendingStage==1&&pickupGuard.start?"true":"false")
+         <<",\"aidPrompted\":"<<(weaponTransition&&pendingAid&&pendingStage==1&&pickupGuard.prompted?"true":"false");
     if(grabRoot&&(heldFood||(lastEmptyBottle&&grab->id==lastEmptyBottle))){
      scene::Transform grip{};
      if(held_pose_adapter::grip(grip)){
@@ -2989,6 +3322,25 @@ end)FC");
          <<",\"initial\":["<<bc.initial[0].load()<<","<<bc.initial[1].load()<<"],\"overlap\":["<<bc.overlap[0].load()<<","<<bc.overlap[1].load()<<"]}";
     state<<",\"bookGrab\":["<<bookDropHand<<","<<bookGrabAttempts<<","<<bookGrabResult<<","<<bookGripDistance<<","<<bookPalmDistance<<"]";
     state<<",\"bookHoldingHand\":"<<bookState.hand<<",\"nativeWeaponHand\":"<<build_adapter::drawnWeaponHand();
+    if(fieldHolsters){
+     const auto& probe=holster_layer_120::probe;
+     state<<",\"holsters\":{\"enabled\":"<<holster_layer_120::previewsEnabled<<",\"phase\":"<<probe.phase
+          <<",\"slot\":"<<holster_layer_120::hover.slot+1<<",\"favorite\":"<<probe.favorite
+          <<",\"preview\":"<<holster_layer_120::miniatureModel<<",\"orb\":"<<(holster_layer_120::orb?1:0)
+          <<",\"presented\":"<<holster_layer_120::presented;
+     if(holster_layer_120::presented){
+      auto center=physical_reload_adapter::trackingPoint(holster_layer_120::previewPoint);
+      state<<",\"icon\":["<<center.x<<","<<center.y<<","<<center.z<<"]";
+     }
+     state<<",\"slots\":[";
+     for(int i=0;i<8;++i){
+      if(i)state<<",";
+      if(!(probe.available&(1<<i))){state<<"null";continue;}
+      auto point=physical_reload_adapter::trackingPoint(probe.center[i]);
+      state<<"["<<point.x<<","<<point.y<<","<<point.z<<"]";
+     }
+     state<<"]}";
+    }
     {native_worldmag_recovery::WorldRef refs[256]{};unsigned count=native_worldmag_recovery::readWorldRefs(refs,256);
      state<<",\"nativeWorldMags\":[";
      for(unsigned i=0;i<count;i++){const auto& r=refs[i];if(i)state<<",";
@@ -3077,12 +3429,12 @@ end)FC");
   if(m->type==DeferredInit){init();initBook();initEmptyEvents();log("WRIST LIGHT adapter %s",wrist_light::install()?"installed":"REFUSED");tutorialPublished=native_pose_dispatch::subscribe(kill_camera_head::restore,publishTutorial);log("SPRINT adapter %s",sprint_adapter::install()?"installed":"REFUSED");log("RELOAD TRACE %s",reload_trace_adapter::install());log("PHYSICAL RELOAD %s",installPhysicalParts());log("FINGERS %s",(finger_adapter::skeletal=querySkeletal,finger_adapter::install(queryGesture)));log("PRESENTATION %s",presentation_adapter::install(true));return;}
   if(m->type==NewGame||m->type==PreLoadGame||m->type==ExitMenu||exitToDesktop(m->type)){wheelEquipment::editor={};resetBookForLoad();}
   // xNVSE Serialization.cpp sends the boolean value cast to void*, not a pointer.
-  if(m->type==PostLoadGame){loaded=m->data!=nullptr;if(loaded)warmBook();log("PostLoadGame loaded=%d",loaded);return;}
+  if(m->type==PostLoadGame){loaded=m->data!=nullptr;if(loaded)warmBook();else resetAidForLoad();log("PostLoadGame loaded=%d",loaded);return;}
   if(m->type==NewGame||m->type==PreLoadGame||m->type==ExitMenu||exitToDesktop(m->type)){kill_camera_head::enabled=false;kill_camera_head::requested=false;kill_camera_head::external=false;replayHeadProbe=false;kill_camera_head::restore();emptyFlagDirty=true;lamp_shadow_renderer::gameplay=false;++lamp_shadow_renderer::generation;sprintState.suspend();sprint_adapter::factor=1.f;sprintAt=0;sprintNoticeUntil=0;wristSettings=false;wristSettingsStatus.clear();settingsPage=fc_settings::Home;settingsNav={};lightRestorePending=m->type==PreLoadGame&&lightWasOn;lightRestoreAt=0;if(m->type!=PreLoadGame)lightWasOn=false;clearBeam();wrist_light::player=nullptr;wrist_light::gameplay=false;native_worldmag_recovery::reset();}
-  if(m->type==NewGame){clearPhysicalMags();clearWrist();loaded=true;forgetHeldAid();log("NewGame");return;}
+  if(m->type==NewGame){clearPhysicalMags();clearWrist();loaded=true;resetAidForLoad();log("NewGame");return;}
   // Native TTWVR owns held-item save/load and teardown. Only discard addon
   // pointers here; never activate/stow a native object during lifecycle events.
-  if(m->type==PreLoadGame||m->type==ExitMenu||exitToDesktop(m->type)){featureMenu=false;for(auto& e:emptyEvents)number(e.read);{std::lock_guard<std::mutex> lock(featureMutex);featureView.visible=0;}clearBottleImpacts();lastEmptyBottle=0;clearTutorialVisual();tutorialStep=reload_tutorial::Step::Hidden;tutorialForm=0;tutorialWeapon=nullptr;clearPhysicalMags();clearWrist();enabled=false;gestureGameplayAllowed=false;weaponHand=-1;selectedWeaponID=0;weaponTransition=false;pendingWeapon={};if(selectorOpen)close();forgetHeldAid();heightMenu=false;loaded=false;return;}
+  if(m->type==PreLoadGame||m->type==ExitMenu||exitToDesktop(m->type)){manualGuide={};featureMenu=false;for(auto& e:emptyEvents)number(e.read);{std::lock_guard<std::mutex> lock(featureMutex);featureView.visible=0;}clearBottleImpacts();lastEmptyBottle=0;clearTutorialVisual();tutorialStep=reload_tutorial::Step::Hidden;tutorialForm=0;tutorialWeapon=nullptr;clearPhysicalMags();clearWrist();enabled=false;gestureGameplayAllowed=false;weaponHand=-1;selectedWeaponID=0;weaponTransition=false;pendingWeapon={};if(selectorOpen)close();resetAidForLoad();heightMenu=false;loaded=false;return;}
   if(m->type==MainLoop){testMailbox();core_perf::Scope timing;if(core_perf::enabled&&loaded&&feature(fc_features::Bottles))++core_perf::emptyPolls;tickEmptyEvents();tick();if(loaded){tickPhysicalMags();tickTutorial();}}
  }
  const ttr_rt::Layout* rayTracingLayout=nullptr;
@@ -3098,13 +3450,42 @@ end)FC");
    if(selectedWeaponID==bookForm->id){weaponHand=-1;selectedWeaponID=0;}
   }
  }
+ // Two minutes without a button or stick starts the game's idle camera. In VR nobody sees it, but the game
+ // refuses to open the Pip-Boy until it ends. The game does not read this setting from FalloutPrefs.ini.
+ void keepIdleCameraOff(){
+  Element none;
+  call(compile("idle camera off","begin function {}\nSetNumericINISetting \"bDisableAutoVanityMode:General\" 1\nend"),none);
+  release(none);
+  const auto isOff=number(compile("idle camera setting","GetNumericINISetting \"bDisableAutoVanityMode:General\"",true));
+  log("IDLE CAMERA %s",isOff==1?"off":"STILL ON");
+ }
+ // Listen on the same game thread that supplied the player. Query the
+ // current root again on each side of the native pose, and drop the token
+ // when leaving play. Never retain a bone or call NVSE inside the callback.
+ thread_local Form* fitPlayer=nullptr;
+ thread_local void* fitRoot=nullptr;
+ bool fitSubscribed=false;
+ bool trackedArms(){return trackedHand(0)&&trackedHand(1);}
+ int liveSeatContext(){
+  auto module=GetModuleHandleW(L"FilthyCasualVehicles.dll");
+  auto query=module?reinterpret_cast<int(__cdecl*)()>(GetProcAddress(module,"FC_SeatContext")):nullptr;
+  return query?query():0;
+ }
+ void sampleShoulders(bool post){
+  if(!fitPlayer||!fitRoot||!ready||!loaded||!ttr_field::v131Selected()||!trackedArms())return;
+  auto root=scene::root(fitPlayer);
+  if(root==fitRoot&&!liveSeatContext()&&!mountedVehicle())shoulder_span::player.observe(root,post);
+ }
+ void beforeShoulders(){sampleShoulders(false);}
+ void afterShoulders(bool finished){if(finished)sampleShoulders(true);}
  void fieldInventoryMessage(Message* m){
 #ifdef FC_ARCHERY
   if(!bowplay::installed)
 #endif
-  if(!playModules&&!fieldMenu&&!fieldGround&&!fieldFlight&&!fieldHolsters&&!fieldSettlements&&!fieldTroops&&!fieldEyebot&&!fieldPool)return;
+  if(!playModules&&!fieldMenu&&!fieldGround&&!fieldFlight&&!fieldRide&&!fieldHolsters&&!fieldSettlements&&!fieldTroops&&!fieldEyebot&&!fieldPool)return;
   if(m->type==DeferredInit){
    init();
+   keepIdleCameraOff();
    initButtercup();
    playable_races::init();
    playable_races::fullSize=GetPrivateProfileIntA("Races","FullSizeMutant",1,settingsPath)!=0;
@@ -3118,7 +3499,7 @@ end)FC");
     const bool panels=GetPrivateProfileIntA("Presentation","StableWorldPanels",1,settingsPath)!=0;
     presentation_adapter::enabled=panels;floating_hud_adapter::enabled=panels;
    }
-   if(fieldHolsters)log("TTR %s holster layer %s",ttr_field::is130()?"1.3":"1.2",holster_layer_120::init(scripts)?"ready":"unavailable");
+   if(fieldHolsters)log("TTR %s holster layer %s",ttr_field::is130()?"1.3":"1.2",holster_layer_120::init(scripts,insert,removeNode,attach,detach)?"ready":"unavailable");
    if(feature(fc_features::Fingers)){
     finger_adapter::skeletal=querySkeletal;
     log("TTR %s fingers %s",ttr_field::is130()?"1.3":"1.2",finger_adapter::install(queryGesture));
@@ -3128,16 +3509,18 @@ end)FC");
   if(m->type==PreLoadGame||m->type==ExitMenu||exitToDesktop(m->type)||m->type==NewGame||m->type==PostLoadGame)bowplay::clear();
 #endif
   if(m->type==NewGame||m->type==PostLoadGame)loaded=m->type==NewGame||m->data!=nullptr;
+  if(m->type==PostLoadGame&&!loaded)resetAidForLoad();
   // Never mutate the retiring character's equipment in PreLoadGame.
   if(m->type==PreLoadGame)bookInterruptedLoad=loaded&&ready&&bookActive&&build_adapter::inventory120;
   if(m->type==NewGame||m->type==ExitMenu||exitToDesktop(m->type)||(m->type==PostLoadGame&&!loaded))
    bookInterruptedLoad=false;
   if(m->type==PreLoadGame||m->type==ExitMenu||exitToDesktop(m->type)||m->type==NewGame){
    robot_repair::reset(exitToDesktop(m->type));
+   fitPlayer=nullptr;fitRoot=nullptr;shoulder_span::player.clear();
    playable_races::reset();
    sandboxSynced=false;
    enabled=false;gestureGameplayAllowed=false;pendingControl=-1;weaponHand=-1;selectedWeaponID=0;
-   weaponTransition=false;pendingWeapon={};forgetHeldAid();heavy_game::reset();clearBottleImpacts();holster_layer_120::clearPreview();clearTutorialVisual();tutorialStep=reload_tutorial::Step::Hidden;tutorialForm=0;tutorialWeapon=nullptr;resetBookForLoad();if(selectorOpen)close();heightMenu=false;wristSettings=false;
+   resetAidForLoad();heavy_game::reset();clearBottleImpacts();holster_layer_120::clearPreview();clearTutorialVisual();tutorialStep=reload_tutorial::Step::Hidden;tutorialForm=0;tutorialWeapon=nullptr;resetBookForLoad();if(selectorOpen)close();heightMenu=false;wristSettings=false;
    if(m->type!=NewGame)loaded=false;
   }
   if(m->type==MainLoop&&ready&&!loaded&&consoleApi){
@@ -3157,6 +3540,7 @@ end)FC");
   if(m->type!=MainLoop||!ready||!loaded)return;
   testMailbox();
   core_perf::Scope timing;
+  slow_frame::Watch watch("core",[](const char* format,const char* part,double ms){log(format,part,ms);});
   auto now=GetTickCount64();
   Input current;{std::lock_guard<std::mutex> lock(inputMutex);current=input;}
   auto player=playerForm();auto root=scene::root(player);
@@ -3168,7 +3552,15 @@ end)FC");
   const bool tracked=root&&now-current.time<500&&current.h[0].active&&current.h[1].active;
   const bool inMenu=root&&number(getMenu)!=0;
   const bool usable=tracked&&!inMenu;
-  if(root)playable_races::tick(now,inMenu,current,tracked,seatContext==0&&!mountedVehicle()&&!atPool());
+  fitPlayer=nullptr;fitRoot=nullptr;
+  if(root){
+   const bool onFoot=liveSeatContext()==0&&!mountedVehicle();
+   if(ttr_field::v131Selected()&&onFoot&&tracked&&trackedArms()&&number(playerDead)==0){
+    if(!fitSubscribed)fitSubscribed=native_pose_dispatch::subscribe(beforeShoulders,afterShoulders);
+    if(fitSubscribed){fitPlayer=player;fitRoot=root;}
+   }
+   playable_races::tick(now,inMenu,current,tracked,onFoot&&!atPool());
+  }
   // Finish the temporary hold before menu input suspension.
   if(inMenu)putReaderAway();
   // The 1.2 field loop runs independently of the legacy speaker update.
@@ -3227,8 +3619,12 @@ end)FC");
   finger_adapter::physicalBookHand=usable&&feature(fc_features::Book)&&bookForm&&grabbedBook&&isBookRef(grabbedBook)?build_adapter::grabbedHand():-1;
  }
  void __cdecl ttrRtMessage(Message* m){
+#ifdef FC_FLASHLIGHT_FRAME
+  if(m->type==MainLoop)testMailbox();
+#else
   fieldInventoryMessage(m);
-  if(m->type==DeferredInit&&wrist_light::config.enabled&&feature(fc_features::Light)){
+#endif
+  if(m->type==DeferredInit&&feature(fc_features::Light)){
    getPlayer=compile("player","player",true);getMenu=compile("menu","MenuMode",true);
    initWristHousingScripts();
    log("TTR %s RT wrist emitter %s",rayTracingLayout->version,ttr118_wrist_light::install(GetModuleHandleW(L"TTWVR.dll"),*rayTracingLayout,log)?"installed":"refused");
@@ -3254,6 +3650,14 @@ end)FC");
   }else if(m->type==MainLoop&&ttr118_wrist_light::updateNative&&getPlayer&&getMenu){
    const bool inMenu=number(getMenu)!=0;
    ttr118_wrist_light::menuOpen=inMenu;
+   if(!wrist_light::config.enabled){
+    if(beamRig||ttr118_wrist_light::emitter){
+     ttr118_wrist_light::restore();
+     clearBeam();
+    }
+    lastWristCell=nullptr;wristLightWasOn=false;wristLightRestoreAt=0;
+    return;
+   }
    if(inMenu){
     if(wrist_light::beamPin.node)scene::field<unsigned>(wrist_light::beamPin.node,0x30)|=1u;
    }else{
@@ -3292,8 +3696,9 @@ extern "C" __declspec(dllexport) u32 __cdecl SC_Input(const char* name,int hand,
  static std::atomic<bool> announced{false};if(!announced.exchange(true))log("OpenXR input bridge connected");
  bool active=(kind&8)!=0;kind&=7;
  if(!strncmp(name,"fc_diag:",8)){log("GESTURE XR %s result=%d",name+8,int(x));return 0;}
+ if(!strcmp(name,"fc_pose")){poseAt[hand]=active?GetTickCount64():0;return 0;}
  if(!strcmp(name,"fc_controls")){
-  auto now=GetTickCount64();int action=holdState.update(unsigned(x),now,active,enabled&&!selectorOpen&&!heightMenu&&!weaponTransition&&!controlsEditor&&!usingWristSettings(),false);
+  auto now=GetTickCount64();int action=holdState.update(unsigned(x),now,active,enabled&&!selectorOpen&&!heightMenu&&!weaponTransition&&!controlsEditor&&!deviceInputOwned(),false);
   static unsigned lastMask=~0u,events=0;if(unsigned(x)!=lastMask&&events++<100){lastMask=unsigned(x);log("SHORTCUT mask=%u active=%d enabled=%d action=%d",unsigned(x),active,int(enabled.load()),action);}
   controlsActive=active;if(action>=0&&!(controlsOverrides.load()&(1u<<action)))pendingControl=action;return 0;
  }
@@ -3343,10 +3748,19 @@ extern "C" __declspec(dllexport) bool __cdecl NVSEPlugin_Load(const NVSE* nvse){
  log("SeatedControls 1.8.0-beta.4-rc.3; runtime %08X; nvse %u",nvse->runtime,nvse->version);
  if(!scripts||!arrays||!messaging||!inventoryRef)return false;
  auto image=build_adapter::heldModule();
+#ifdef FC_FLASHLIGHT_FRAME
+ if(image)return false;
+#endif
  if(!image){
   auto ttr=GetModuleHandleW(L"TTWVR.dll");
   const auto ttrBuild=build_adapter::identifyTTWVR(ttr);
   if(const auto* layout=ttr_rt::layout(ttrBuild)){
+#ifdef FC_FLASHLIGHT_FRAME
+   if(ttrBuild!=build_adapter::TtrBuild::V131)return false;
+   readSettings();
+   featureMask=fc_features::bit(fc_features::Light);
+   log("Standalone flashlight: TTWVR owns OpenXR and upscaling");
+#else
    readSettings();readFeatures();
    if(build_adapter::fieldBuild(ttrBuild)){
     for(int id:{fc_features::Weapons,fc_features::Consumables,fc_features::Fingers,fc_features::Remapping,fc_features::Reload,fc_features::Tutorial,fc_features::Book,fc_features::Presentation}){
@@ -3359,6 +3773,7 @@ extern "C" __declspec(dllexport) bool __cdecl NVSEPlugin_Load(const NVSE* nvse){
     fieldMenu=GetFileAttributesA((gameDirectory+"Data\\NVSE\\Plugins\\FilthyField\\FilthyMenu.ini").c_str())!=INVALID_FILE_ATTRIBUTES;
     fieldGround=GetFileAttributesA((gameDirectory+"Data\\NVSE\\Plugins\\FilthyField\\GroundVehicles.ini").c_str())!=INVALID_FILE_ATTRIBUTES;
     fieldFlight=GetFileAttributesA((gameDirectory+"Data\\NVSE\\Plugins\\FilthyField\\VertibirdFlight.ini").c_str())!=INVALID_FILE_ATTRIBUTES;
+    fieldRide=GetFileAttributesA((gameDirectory+"Data\\NVSE\\Plugins\\FilthyField\\CreatureRiding.ini").c_str())!=INVALID_FILE_ATTRIBUTES;
     fieldHolsters=GetFileAttributesA((gameDirectory+"Data\\NVSE\\Plugins\\FilthyField\\HolsterLayer.ini").c_str())!=INVALID_FILE_ATTRIBUTES;
     fieldSettlements=GetFileAttributesA((gameDirectory+"Data\\NVSE\\Plugins\\FilthyField\\Settlements.ini").c_str())!=INVALID_FILE_ATTRIBUTES;
     fieldTroops=GetFileAttributesA((gameDirectory+"Data\\NVSE\\Plugins\\FilthyField\\TroopCommand.ini").c_str())!=INVALID_FILE_ATTRIBUTES;
@@ -3375,15 +3790,19 @@ extern "C" __declspec(dllexport) bool __cdecl NVSEPlugin_Load(const NVSE* nvse){
 #else
     constexpr bool archeryLoaded=false;
 #endif
-    if(archeryLoaded||playModules||fieldMenu||fieldGround||fieldFlight||fieldHolsters||fieldSettlements||fieldTroops||fieldEyebot||fieldPool){
+    if(archeryLoaded||playModules||fieldMenu||fieldGround||fieldFlight||fieldRide||fieldHolsters||fieldSettlements||fieldTroops||fieldEyebot||fieldPool){
      if(!build_adapter::enableInventory120(ttr)||!enableInputLayer())return false;
      const bool lampInstalled=
       GetFileAttributesA((gameDirectory+"Data\\NVSE\\Plugins\\FilthyField\\Flashlight.ini").c_str())!=INVALID_FILE_ATTRIBUTES ||
       GetFileAttributesA((gameDirectory+"Data\\meshes\\FilthyCasual\\WristLamp.nif").c_str())!=INVALID_FILE_ATTRIBUTES;
      fieldLightInstalled=lampInstalled;
      installedFieldModules=playModules;
-     featureMask=((lampInstalled&&wrist_light::config.enabled)?(featureMask.load()&fc_features::bit(fc_features::Light)):0u)|playModules;
+     // The marker controls availability. Enabled is a live preference,
+     // including on the next boot when the player left the lamp disabled.
+     featureMask=(lampInstalled?fc_features::bit(fc_features::Light):0u)|playModules;
      addonSessionMask=(fieldGround?fc_features::bit(fc_features::Driving):0u)|
+                      (fieldFlight?fc_features::bit(fc_features::Flight):0u)|
+                      (fieldRide?fc_features::bit(fc_features::Riding):0u)|
                       (fieldSettlements?fc_features::bit(fc_features::Workshop):0u)|
                       (fieldTroops?fc_features::bit(fc_features::Command):0u)|
                       (fieldPool?fc_features::bit(fc_features::Pool):0u);
@@ -3391,15 +3810,20 @@ extern "C" __declspec(dllexport) bool __cdecl NVSEPlugin_Load(const NVSE* nvse){
      log("TTR %s field gameplay mask %08X addons %08X",ttr_field::is130()?"1.3":"1.2",playModules,addonSessionMask);
     }
    }
+#endif
    rayTracingLayout=layout;
    if(!messaging->listen(nvse->getPluginHandle(),"NVSE",ttrRtMessage))return false;
+#ifndef FC_FLASHLIGHT_FRAME
    log("TTR %s alternate DLSS output copy %s",layout->version,ttr118_dlss::useNativeCopy(ttr,*layout)?"installed":"refused");
-   if(wrist_light::config.enabled&&feature(fc_features::Light))
+#endif
+   if(feature(fc_features::Light))
     log("TTR %s native RT beam %s",layout->version,ttr118_wrist_cone::install(ttr,*layout,log)?"installed":"refused");
+#ifndef FC_FLASHLIGHT_FRAME
    if(layout->rtSceneWalkCall)
     log("TTR %s RT head shadow %s (enabled=%d)",layout->version,
         ttr120_rt_head_shadow::install(ttr,*layout,log)?"installed":"refused",
         ttr120_rt_head_shadow::enabled.load()?1:0);
+#endif
    return true;
   }
   if(!build_adapter::headsetLoaded()){
@@ -3444,7 +3868,14 @@ extern "C" __declspec(dllexport) void __cdecl SC_Head(float x,float y,float z){s
 extern "C" __declspec(dllexport) unsigned __cdecl SC_UIState(){return (uiEpoch.load()<<2)|(selectorOpen.load()?1:0)|(heightMenu.load()?2:0);}
 
 extern "C" __declspec(dllexport) void __cdecl SC_ControlsState(unsigned modal,unsigned overrides){controlsEditor=modal!=0;controlsOverrides=feature(fc_features::Remapping)?overrides:0;}
-extern "C" __declspec(dllexport) void __cdecl SC_ControlAction(int action){if(action==5){if(!controlsEditor.load()&&comfortGameplayAt.load()&&GetTickCount64()-comfortGameplayAt.load()<200)++walkRequest;return;}if(action>=0&&action<=4&&!controlsEditor.load())pendingControl=action;}
+extern "C" __declspec(dllexport) void __cdecl SC_ControlAction(int action){
+ if(controlsEditor.load()||deviceInputOwned())return;
+ if(action==5){
+  if(comfortGameplayAt.load()&&GetTickCount64()-comfortGameplayAt.load()<200)++walkRequest;
+  return;
+ }
+ if(action>=0&&action<=4)pendingControl=action;
+}
 
 extern "C" __declspec(dllexport) bool __cdecl FC_NativePoseOwner(){return native_pose_dispatch::original!=nullptr;}
 extern "C" __declspec(dllexport) bool __cdecl FC_NativePoseSubscribe(native_pose_dispatch::Callback before,native_pose_dispatch::Completed after){return native_pose_dispatch::local(before,after);}

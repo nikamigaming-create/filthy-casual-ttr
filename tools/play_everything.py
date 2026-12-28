@@ -1,5 +1,5 @@
-"""Stage, verify, and launch FC Everything 1.3 (All + Archery + EZ-PZ + The Waste)
-and FC Core Plus 1.3 (All + Archery + EZ-PZ without The Waste) on a checked 1.3 host."""
+"""Stage, verify, and launch FC Everything 1.3 (All + Archery + EZ-PZ + The Long Haul)
+and FC Core Plus 1.3 (All + Archery + EZ-PZ without The Long Haul) on a checked 1.3 host."""
 import argparse
 import hashlib
 import json
@@ -7,6 +7,7 @@ import os
 import shutil
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import fc_session
@@ -211,6 +212,35 @@ def managed_updates(manifest, sources, expected):
     return changes
 
 
+def pool_scripts():
+    """The table's own rules, Sunny's movement and her plugin, regenerated from source on every install.
+
+    The equipment scripts stay with the installed equipment plugin they were made for.
+    """
+    subprocess.run([sys.executable, "-B", str(ROOT / "pool-vr/prepare.py")], check=True, capture_output=True)
+    sys.path.insert(0, str(ROOT / "pool-vr"))
+    from sunny_stakes import allow_prize_cues
+    made = ROOT / "build/pool-vr/mod/NVSE/user_defined_functions/FilthyCasualPool"
+    ship = ROOT / "build/pool-vr/ship"
+    ship.mkdir(exist_ok=True)
+    result = {"Filthy Casual Pool.esp": ROOT / "build/pool-vr/mod/Filthy Casual Pool.esp"}
+    rules = ("SunnyTick", "MatchPhysics", "Start", "Close", "StoreCue", "Init", "ReleaseSunny",
+             "BindScripts", "StateDefaults", "PlanCandidate", "PlanBall", "FallbackOpponent",
+             "Running", "ResetProps", "Tick", "ChooseMode", "SunnyTopic", "OpponentAvailable",
+             "NineRack", "NineResolve", "SnookerLegal", "SnookerPaint", "SnookerRack",
+             "SnookerResolve", "SnookerRespot")
+    for name in rules:
+        script = made / (name + ".txt")
+        if name in ("SunnyTick", "MatchPhysics", "Start", "Close", "StoreCue", "Init", "ReleaseSunny"):
+            text = script.read_text(encoding="utf-8")
+            if name == "Start":
+                text = allow_prize_cues(text)
+            script = ship / script.name
+            script.write_text(text, encoding="ascii")
+        result["NVSE/user_defined_functions/FilthyCasualPool/" + script.name] = script
+    return result
+
+
 def generated_updates(expected=None, *, with_waste=False, keep_road=False):
     if expected is None:
         expected = {}
@@ -223,9 +253,11 @@ def generated_updates(expected=None, *, with_waste=False, keep_road=False):
         "FilthyCasualVehicles/FilthyCasualVehiclesInput.dll": "vehicle-vr",
         "FilthyCasualEnclave.dll": "enclave-vr", "FilthyCasualSettlements.dll": "settlement-vr",
     }
-    files = managed_updates(base.manifest, {
-        "NVSE/Plugins/" + key: build / folder / Path(key).name for key, folder in dlls.items()
-    }, expected)
+    sources = {"NVSE/Plugins/" + key: build / folder / Path(key).name for key, folder in dlls.items()}
+    sources.update(pool_scripts())
+    guard_post = "FilthyCasual/Forts/GuardPost.txt"
+    sources["NVSE/user_defined_functions/" + guard_post] = ROOT / "native-scripts" / guard_post
+    files = managed_updates(base.manifest, sources, expected)
     if with_waste and not keep_road:
         from wastes.crosscountry.installer import files as road_files
         roads = road_files()
@@ -235,6 +267,10 @@ def generated_updates(expected=None, *, with_waste=False, keep_road=False):
     for rel in (CORE, INPUT):
         files[ARCHERY_MOD / rel] = (build / "archery/Data" / rel).read_bytes()
     files[EZPZ_MOD / PETE] = (build / "easy-pete" / PETE).read_bytes()
+    for src in sorted((ROOT / "pool-vr/guests").glob("Guest*.txt")):
+        dst = EZPZ_MOD / "NVSE/user_defined_functions/FilthyCasualPool" / src.name
+        expected[dst] = existing(dst)
+        files[dst] = src.read_bytes()
     # Easy Pete stays human without his own model and textures.
     for part in ("meshes", "textures"):
         for src in sorted((build / "easy-pete" / part).rglob("*")):
@@ -413,10 +449,33 @@ def check_profile(with_waste: bool, proposed=None):
     print(f"Verified {name}: {len(active)} active mods, TTWVR {base.ttr_host.REVISION}, local saves & settings.", flush=True)
 
 
+def warn_crowded_card(limit=5500):
+    """Other games and jobs filling the graphics card push pictures into this 32-bit game's own memory until it dies."""
+    try:
+        from room import Card
+        card = Card()
+        used, others = card.now(0)["card"], card.others(0)
+    except (ImportError, OSError, KeyError, ValueError):
+        return
+    if used < limit:
+        return
+    print(f"\nWARNING: {used / 1024:.1f} GB of graphics memory is already in use. The game can run out of memory and crash.")
+    names = {}
+    for line in subprocess.run(["tasklist", "/fo", "csv", "/nh"], capture_output=True, text=True).stdout.splitlines():
+        part = line.strip('"').split('","')
+        if len(part) > 1 and part[1].isdigit():
+            names[int(part[1])] = part[0]
+    for mb, pid in others[:6]:
+        print(f"  {mb / 1024:.1f} GB  {names.get(pid, 'unknown')}")
+    print("Close other games and jobs first if you can. Starting anyway in 15 seconds.\n", flush=True)
+    time.sleep(15)
+
+
 def play_profile(with_waste: bool):
     name = profile_name(with_waste)
     dst_profile = base.mo / "profiles" / name
     check_profile(with_waste)
+    warn_crowded_card()
     with fc_session.headset():
         base.idle()
         env = {k: v for k, v in os.environ.items() if not k.upper().startswith(

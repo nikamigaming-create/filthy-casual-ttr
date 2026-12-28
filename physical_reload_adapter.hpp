@@ -242,6 +242,8 @@ inline const char* install(Commit,Recover){
  return "disabled: TTR 7EB72860 owns native world magazines";
 }
 
+// Only call on a verified in-world TESObjectREFR.
+inline void* referenceBase(void* ref){return ref ? scene::field<void*>(ref,0x20) : nullptr;}
 inline void* lookup(unsigned id){
  struct Entry{Entry* next;unsigned key;void* data;};
  struct Map{void* vt;unsigned buckets;Entry** table;unsigned count;};
@@ -445,7 +447,9 @@ inline scene::Vec gripPoint(int hand){
  if(b){
   const bool v120=build_adapter::inventory120!=nullptr;
   auto manager=reinterpret_cast<void*(__cdecl*)()>(b+(v120?ttr_field::get().manager:0x141CDu))();
-  if(manager)reinterpret_cast<bool(__thiscall*)(void*,bool,bool,scene::Vec*,float*)>(b+(v120?ttr_field::get().grip:0x70ACB0u))(manager,hand!=0,false,&point,rotation);
+  if(!manager)return {};
+  const bool ok=reinterpret_cast<bool(__thiscall*)(void*,bool,bool,scene::Vec*,float*)>(b+(v120?ttr_field::get().grip:0x70ACB0u))(manager,hand!=0,false,&point,rotation);
+  if(ttr_field::v131Selected()&&!ok)return {};
  }
  return point;
 }

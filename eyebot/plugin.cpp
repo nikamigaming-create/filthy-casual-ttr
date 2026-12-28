@@ -90,6 +90,7 @@ std::string qaDirectory;
 eyebot::UserControls controls;
 bool recorderInstalled = !settingsOnly;
 std::vector<double> qaMainLoopMs;
+ULONGLONG nextBindAttempt=0;
 bool controlScripts = false, controlsBound = false, showCommands = false, summonRequested = false;
 uint64_t showDeadline = 0;
 uint32_t authoredDeviceId = 0;
@@ -97,6 +98,8 @@ eyebot::WristPage wrist;
 std::atomic_bool wristReady = false;
 bool wristBound = false, wristDeployPending = false, deployRequested = false;
 bool returnToBuild = false;
+ULONGLONG returnToRadioUntil=0;
+ULONGLONG radioExitHintUntil=0;
 std::atomic_bool pilotActive = false;
 eyebot::flight::LiftControl liftControl;
 std::atomic_bool wristInputAvailable = false, wristInputOpen = false;
@@ -145,6 +148,12 @@ uint32_t pilotFrames = 0;
 std::atomic<unsigned> wristInputEdges = 0;
 std::atomic<uint64_t> stickTime[2]{};
 std::atomic<float> stick[2][2]{};
+
+void pausePilot() {
+    pilotActive = false;
+    for (auto &sample : stickTime) sample = 0;
+    liftControl.clearSamples();
+}
 bool positioned = false;
 scene::Vec parkOrigin{};
 float flightYaw = 0.f, flightPitch = 0.f;
@@ -319,6 +328,8 @@ uint64_t microseconds() {
 
 void reset() {
     returnToBuild = false;
+    returnToRadioUntil=0;
+    radioExitHintUntil=0;
     closeWrist();
     wristDeployPending = positioned = false;
     wristInputAvailable = false;
@@ -768,8 +779,12 @@ void showWristStill(const std::filesystem::path& source) {
     if (!error) wrist.preview(*gameConsole, std::string("RobCoEyebot/") + previewFile.filename().string());
 }
 
-void closeDeviceSettings() {
+void closeDeviceSettings(bool changingPage) {
     if(deviceEditor)editorCommand(fc_settings::EditorClose,deviceView);
+    // A page transition abandons a queued rack change. Normal Pip-Boy
+    // dismissal must keep the request for the next live game frame.
+    if(changingPage&&deviceSettings&&poolPageOpen)
+        settingsCommand(fc_settings::DeviceBack,0,0,&deviceView);
     if(deviceSettings)settingsCommand(fc_settings::DeviceClose);
     poolPageOpen=equipmentOpen=false;
     visibleButtons=0;activeSubTabCount=0;compactSettings=false;
@@ -790,14 +805,14 @@ void closeWrist(bool restoreCategory) {
     wristHardware.setSelected(false);
     fullFilthyPageState=0;
     fullPageGripArmed=0;pointedButton=0;visibleButtons=0;activeSubTabCount=0;compactSettings=false;
-    closeDeviceSettings();
+    closeDeviceSettings(false);
     voiceOpen = settlementOpen = classicOpen = false;
     voice.cancel();
     wrist.close(*gameConsole);
     if(wrist.independent())eyebot::full_page::close();
     if(restoreCategory)eyebot::native_tabs::leaveWorn();
     eyebot::native_tabs::selection=eyebot::native_tabs::Selection::Stock;
-    pilotActive = false;
+    pausePilot();
     wristInputOpen = false;
     liveWristOpen = false;
     nativeWristReady = false;
@@ -814,7 +829,7 @@ uint8_t filthyPages(){
     if(!settingsOnly)return 0;
     uint8_t mask=pages::bit(pages::General);
     if(onArm&&classicReady&&classicPip.present(GetTickCount64()))mask|=pages::bit(pages::Classic);
-    if(recorderInstalled)mask|=pages::bit(pages::Eyebot);
+    if(recorderInstalled&&controlsBound)mask|=pages::bit(pages::Eyebot);
     if(equipment.present())mask|=pages::bit(pages::Equipment);
     if(auto pool=poolSettingsProvider();pool&&pool(fc_settings::DeviceRead,0,0,nullptr,0))mask|=pages::bit(pages::Pool);
     return mask;
@@ -862,8 +877,22 @@ void publishWristImage(const char* status, const char* help, const char* clip) {
     }
 }
 
+const char* cameraStatus();
 void highlightWrist() {
     wrist.highlight(*gameConsole, wristSelection);
+    if (!qaDirectory.empty()) {
+        // Also report stick-only focus changes to the isolated QA process.
+        // Never include filenames, frames or player information.
+        static unsigned serial=0;
+        const auto menu=eyebot::camera_menu::choices(cameraStatus(),wrist.library,wrist.confirming,unsigned(library.size()),onArm);
+        std::ofstream trace(qaDirectory+"\\eyebot-controls.json");
+        trace<<"{\"pid\":"<<GetCurrentProcessId()<<",\"serial\":"<<++serial
+             <<",\"arm\":"<<int(onArm)<<",\"state\":"<<int(replay.state())
+             <<",\"selection\":"<<wristSelection<<",\"library\":"<<int(wrist.library)
+             <<",\"confirm\":"<<int(wrist.confirming)<<",\"clips\":"<<library.size()<<",\"rows\":[";
+        for(int i=0;i<menu.count;++i)trace<<(i?",":"")<<menu.rows[i].id;
+        trace<<"]}\n";
+    }
     if (onArm) {
         std::lock_guard<std::mutex> lock(wristImageMutex);
         wristImage.selection = wristSelection;
@@ -885,7 +914,7 @@ const char* cameraStatus(){
     }
 }
 std::vector<int> eyebotVisibleButtons() {
-    const auto menu=eyebot::camera_menu::choices(cameraStatus(),wrist.library,wrist.confirming,unsigned(library.size()));
+    const auto menu=eyebot::camera_menu::choices(cameraStatus(),wrist.library,wrist.confirming,unsigned(library.size()),onArm);
     std::vector<int> buttons;
     for(int i=0;i<menu.count;++i)buttons.push_back(menu.rows[i].id);
     return buttons;
@@ -894,7 +923,14 @@ std::vector<int> eyebotVisibleButtons() {
 void refreshWrist() {
     if(deviceSettings)return;
     using eyebot::State;
-    if(wrist.library)library=eyebot::clips::list(clipDirectory());
+    if(wrist.library){
+        const auto pending=wrist.confirming&&libraryIndex<library.size()?library[libraryIndex]:std::filesystem::path{};
+        library=eyebot::clips::list(clipDirectory());
+        if(wrist.confirming&&(libraryIndex>=library.size()||pending!=library[libraryIndex])){
+            wrist.showConfirmation(*gameConsole,false);
+            wristSelection=eyebot::WristPage::Back;
+        }
+    }
     const auto visible = eyebotVisibleButtons();
     if (std::find(visible.begin(), visible.end(), wristSelection) == visible.end() && !visible.empty())
         wristSelection = visible.front();
@@ -904,22 +940,24 @@ void refreshWrist() {
         const auto label = library.empty() ? std::string("[ CLIP LIBRARY - EMPTY ]") :
             "[ CLIP " + std::to_string(libraryIndex + 1) + " / " + std::to_string(library.size()) + " ]";
         const auto stem = library.empty() ? std::string() : library[libraryIndex].stem().string();
-        wrist.label(*gameConsole, "Page/Status", label);
+        wrist.layoutLibrary(*gameConsole,eyebot::camera_menu::choices(cameraStatus(),true,wrist.confirming,unsigned(library.size()),onArm));
+        wrist.label(*gameConsole, "Page/Status", wrist.confirming?"[ DELETE THIS CLIP? ]":label);
         wrist.label(*gameConsole, "Page/Controls", library.empty() ? "Recorded MP4 takes will appear here." : stem);
-        wrist.label(*gameConsole, "Page/FeedLabel", onArm?"CLIP PLAYBACK":"SAVED CLIP PREVIEW");
+        wrist.label(*gameConsole, "Page/ButtonGuide", wrist.confirming ? "A Confirm    B Cancel" :
+                    library.empty() ? "B Back to camera" : "Stick Select    A Confirm    B Camera");
+        wrist.label(*gameConsole, "Page/FeedLabel", library.empty()?"NO CLIPS":onArm?"CLIP PLAYBACK":"PREVIEW / PLAY ON WRIST");
         auto still = library.empty() ? std::filesystem::path{} : library[libraryIndex];
         if (!still.empty()) still.replace_extension(L".dds");
         showWristStill(still);
         if(onArm&&!library.empty()&&!wrist.confirming)clipPlayer.play(library[libraryIndex]);
         else clipPlayer.stop();
-        publishWristImage(label.c_str(), "Saved recordings", stem.c_str());
+        publishWristImage(wrist.confirming?"[ DELETE THIS CLIP? ]":label.c_str(), "Saved recordings", stem.c_str());
         highlightWrist();
         return;
     }
     const auto state = replay.state();
     const char* status = cameraStatus();
     const char* help = "Launch the Eyebot beside you to frame shots or record color MP4s.";
-    const char* deployText = "LAUNCH EYEBOT";
     const char* feedText = "VIEWFINDER MONITOR";
     switch (state) {
         case State::Off:
@@ -928,8 +966,8 @@ void refreshWrist() {
             }
             break;
         case State::Placed:
-            help = "L-Stick Move  |  R-Stick Aim  |  LT/RT Altitude. Park when framed.";
-            feedText = "LIVE LENS FEED";
+            help = "L Move   R Aim   L Trigger Up   R Trigger Down";
+            feedText = onArm ? "LIVE LENS FEED" : "PREVIEW / LIVE ON WRIST";
             break;
         case State::Parked:
             help = "Camera locked in place. Start Recording or Snap a photo.";
@@ -937,7 +975,6 @@ void refreshWrist() {
             break;
         case State::Recording:
             help = "Close Pip-Boy to play. Return here and Stop Recording when done.";
-            deployText = "STOP RECORDING";
             feedText = "RECORDING ACTIVE";
             break;
         case State::Review:
@@ -952,7 +989,9 @@ void refreshWrist() {
     }
     wrist.label(*gameConsole, "Page/Status", status);
     wrist.label(*gameConsole, "Page/Controls", help);
-    wrist.layoutEyebot(*gameConsole, visible.data(), visible.size(), deployText, feedText);
+    wrist.label(*gameConsole, "Page/ButtonGuide", state==State::Placed ?
+                "A or B Park    X Photo" : "Stick Select    A Confirm    B Back to FILTHY");
+    wrist.layoutEyebot(*gameConsole, eyebot::camera_menu::choices(status,false,false,0,onArm), feedText);
     publishWristImage(status, help);
     highlightWrist();
 }
@@ -996,7 +1035,8 @@ void pilot(Form* device, Form* player, float seconds, uint64_t now) {
         return value;
     };
     Element hit{};
-    if (!eyebot::flight::advance(axis, liftControl.axis(now), heading, seconds,
+    const float lift = liftControl.axis(now);
+    if (!eyebot::flight::advance(axis, lift, heading, seconds,
                                  parkOrigin, p, flightYaw, flightPitch, cast, hit)) return;
     scripts->call(wrist.shift, nullptr, nullptr, nullptr, 6, device, floatBits(p.x), floatBits(p.y),
         floatBits(p.z), floatBits(flightYaw), floatBits(flightPitch));
@@ -1010,7 +1050,11 @@ void pilot(Form* device, Form* player, float seconds, uint64_t now) {
                    << axis[0] << ',' << axis[1] << ',' << axis[2] << ',' << axis[3]
                    << "],\"hitType\":" << int(hit.type) << ",\"hit\":" << hit.value.number
                    << ",\"target\":[" << p.x << ',' << p.y << ',' << p.z
-                   << "],\"yaw\":" << flightYaw << "}\n";
+                   << "],\"yaw\":" << flightYaw << ",\"lift\":" << lift;
+            const auto real=scene::field<scene::Vec>(device,0x30);
+            const auto angles=scene::field<scene::Vec>(device,0x24);
+            output << ",\"actual\":[" << real.x << ',' << real.y << ',' << real.z
+                   << "],\"actualYaw\":" << angles.z * 57.2957795f << ",\"at\":" << now << "}\n";
         }
     }
 }
@@ -1308,12 +1352,24 @@ void showSettlement() {
         strcpy_s(view.note,"X/Y picks a piece. Hold LT for categories. A reviews. Trigger confirms.");
     }else if(settlementView==SettlementView::Troops){
         strcpy_s(view.title,"TROOP COMMAND");
+        if(!onArm){
+            if(returnToRadioUntil&&GetTickCount64()<=returnToRadioUntil){
+                row("Tap left trigger","CLOSE");
+                strcpy_s(view.note,"Close with LT. Raise wrist, hold R trigger and tap R grip for FILTHY. B cancels.");
+            }else{
+                row("Open on wrist","RESUME");
+                strcpy_s(view.note,"Orders need live play. Press A, then tap the left trigger to close.");
+            }
+        }else{
         for(unsigned i=0;i<crewPage.count;++i)row(crewPage.rows[i].name,crewPage.rows[i].role);
         if(crewOffset)row("Previous page","OPEN");
         if(crewOffset+crewPage.count<crewPage.total)row("Next page","OPEN");
         if(!view.count){row("Command radio","OPEN");row("Move a marker","OPEN");}
-        if(crewPage.count)strncpy_s(view.note,eyebot::commandNote(crewPage.note).c_str(),_TRUNCATE);
+        if(crewPage.count&&GetTickCount64()<radioExitHintUntil)
+            strcpy_s(view.note,"Choose Exit or finish the current radio request.");
+        else if(crewPage.count)strncpy_s(view.note,eyebot::commandNote(crewPage.note).c_str(),_TRUNCATE);
         else strcpy_s(view.note,"Call a squad or point to a new marker location.");
+        }
     }else if(settlementView==SettlementView::Orders){
         strncpy_s(view.title,crewName.c_str(),_TRUNCATE);
         if(companyGuard){row("Place guard post","AIM");row("Resume fort duty","ORDER");}
@@ -1333,7 +1389,7 @@ void showSettlement() {
 }
 bool openSettlement() {
     if(!settlementDesk(0))return false;
-    if(deviceSettings)closeDeviceSettings();
+    if(deviceSettings)closeDeviceSettings(true);
     settlementOpen=true;wristSettingsInput=true;
     settlementRow=0;settlementView=SettlementView::Home;
     wrist.settingsDisplay(*gameConsole,true);showSettlement();return true;
@@ -1355,6 +1411,19 @@ void browseFactions(SettlementView view){
         strcpy_s(crewPage.note,"Faction directory unavailable.");
     showSettlement();
 }
+// Never abandon a live command behind an unrelated tab. In particular,
+// “Back to the base!” is an order and must never be a fallback for B.
+bool leaveTroopPage(){
+    if(!settlementOpen||settlementView!=SettlementView::Troops)return true;
+    if(onArm&&!fieldMode(6)){
+        radioExitHintUntil=GetTickCount64()+3500;
+        showSettlement();
+        return false;
+    }
+    if(returnToRadioUntil){returnToRadioUntil=0;returnToBuild=false;}
+    radioExitHintUntil=0;
+    return true;
+}
 void selectFilthyPage(pages::FilthyPage page);
 void backSettlement() {
     if(settlementView==SettlementView::Blueprints&&shelves.back()){settlementRow=0;showSettlement();return;}
@@ -1373,7 +1442,7 @@ void backSettlement() {
     }
     if(settlementView==SettlementView::Home){if(settingsOnly)selectFilthyPage(pages::General);else closeWrist();return;}
     if(settlementView==SettlementView::Orders){readCrew(SettlementView::Roster);return;}
-    if(settlementView==SettlementView::Troops){fieldMode(6);settlementView=SettlementView::Home;settlementRow=0;showSettlement();return;}
+    if(settlementView==SettlementView::Troops){if(!leaveTroopPage())return;settlementView=SettlementView::Home;settlementRow=0;showSettlement();return;}
     settlementView=settlementView==SettlementView::Jobs?SettlementView::Orders:SettlementView::Home;
     settlementRow=0;showSettlement();
 }
@@ -1509,6 +1578,18 @@ void activateSettlement(unsigned row) {
     }
     if(settlementView==SettlementView::Troops){
         settlement_crew::Page result;
+        // Native order quests only advance during GameMode. Never start a
+        // request behind the paused full Pip-Boy. Hand it to the live wrist.
+        if(!onArm){
+            if(wrist.open&&fullPipboyReady&&wrist.selected){
+                // A generic CloseActiveMenu can strand TTWVR in MenuMode with
+                // no active category. Let its normal left-trigger exit own this.
+                returnToRadioUntil=GetTickCount64()+30000;
+                returnToBuild=true;
+                showSettlement();
+            }
+            return;
+        }
         if(!crewPage.count)fieldMode(row==1?4:3);
         else if(row<crewPage.count){fieldMenu(crewOffset,int(crewPage.rows[row].id),result);settlementRow=0;crewOffset=0;}
         else if(row==crewPage.count&&crewOffset){crewOffset-=settlement_crew::Rows;settlementRow=0;}
@@ -1541,7 +1622,7 @@ void activateSettlement(unsigned row) {
             }
             if(label=="Who's Who"){settlementView=SettlementView::DirectoryIndex;settlementRow=0;showSettlement();return;}
             if(label=="Rival factions"){settlement_crew::Page outcome;crewAction(settlement_crew::TogglePolicy,0,outcome);showSettlement();return;}
-            if(label=="Troop command"&&fieldMode(2)){settlementView=SettlementView::Troops;crewPage={};crewOffset=settlementRow=0;showSettlement();}
+            if(label=="Troop command"&&(!onArm||fieldMode(2))){settlementView=SettlementView::Troops;crewPage={};crewOffset=settlementRow=0;showSettlement();}
         }
         return;
     }
@@ -1577,13 +1658,14 @@ void activateSettlement(unsigned row) {
 
 void selectFilthyPage(pages::FilthyPage page){
     if(deviceEditor||page==activeFilthyPage()||!(filthyPages()&pages::bit(page)))return;
-    closeDeviceSettings();
+    if(!leaveTroopPage())return;
+    closeDeviceSettings(true);
     if(voiceOpen)voice.cancel();
-    if(settlementOpen&&settlementView==SettlementView::Troops)fieldMode(6);
     settlementOpen=false;
     voiceOpen=false;
     classicOpen=false;
-    pilotActive=false;
+    pausePilot();
+    if(wrist.library)clipPlayer.stop();
     wrist.showLibrary(*gameConsole,false);
     if(page==pages::Classic){
         classicOpen=true;
@@ -1631,7 +1713,7 @@ void cycleWristTabs(int direction=1){
         voice.cancel();
         if(openSettlement())return;
     } else if(deviceSettings){
-        closeDeviceSettings();
+        closeDeviceSettings(true);
         if (showVoiceTab()) return;
     }else if(openDeviceSettings())return;
     wrist.settingsDisplay(*gameConsole,false);refreshWrist();
@@ -1659,7 +1741,7 @@ void deviceAction(unsigned command,int row=0,int direction=0){
     }
     if(view.page==fc_settings::WristEyebot){
         settingsCommand(fc_settings::DeviceBack,0,0,&view);
-        if(recorderInstalled){rememberPage(deviceView,row);selectFilthyPage(pages::Eyebot);return;}
+        if(recorderInstalled&&controlsBound){rememberPage(deviceView,row);selectFilthyPage(pages::Eyebot);return;}
         strncpy_s(view.note,"Enable RobCo Eyebot.esp in MO2 to use the Eyebot recorder.",_TRUNCATE);
     }
     if(view.page==fc_settings::WristSettlement&&!settlementOpen){
@@ -1756,6 +1838,14 @@ struct WristFocusProof {
     ~WristFocusProof(){
         if(qaDirectory.empty())return;
         static unsigned previous=~0u;
+        static int lastPilot=-1;
+        const int pilotState=(pilotActive.load()?2:0)|(wristInputOpen.load()?1:0);
+        if(pilotState!=lastPilot){
+            std::ofstream out(qaDirectory+"\\eyebot-pilot.json");
+            out<<"{\"pid\":"<<GetCurrentProcessId()<<",\"at\":"<<GetTickCount64()
+               <<",\"pilot\":"<<(pilotState>>1)<<",\"input\":"<<(pilotState&1)<<"}\n";
+            if(out)lastPilot=pilotState;
+        }
         const auto owner=unsigned(eyebot::native_tabs::selection.load());
         const auto page=wrist.open?unsigned(activeFilthyPage()):0u;
         const auto menu=wrist.selected?unsigned(wrist.selected->id):0u;
@@ -1814,13 +1904,13 @@ void tickWrist() {
             if (wristInputOpen.exchange(navigating) != navigating) {
                 wristSettingsInput = navigating && (deviceSettings||settlementOpen||classicOpen) && !deviceEditor;
                 if(deviceSettings)settingsCommand(fc_settings::DevicePresent,0,navigating?1:0);
-                if(!navigating){deviceNavigation={};wristInputEdges=0;settingsAt=0;settingsStickDrain=false;}
+                if(!navigating){pausePilot();deviceNavigation={};wristInputEdges=0;settingsAt=0;settingsStickDrain=false;}
             }
             if(liveWristOpen.exchange(live)!=live){
                 if(!live){
                     nativeWristReady=false;
                     nativeWrist.reset();
-                    pilotActive=false;
+                    pausePilot();
                     wrist.lastTick=0;
                     wristInputEdges=0;
                 }
@@ -1877,6 +1967,7 @@ void tickWrist() {
     voice.poll(voiceOpen && wrist.open);
     if(tabRequest>=eyebot::native_tabs::exitWornBase){
         const int fullId=fullPipboyReady&&wrist.selected?wrist.selected->id:0;
+        if(deviceSettings&&poolPageOpen)closeDeviceSettings(true);
         if(wrist.independent()){
             eyebot::native_tabs::finishExit(tabRequest,false,fullId);
             closeWrist(false);
@@ -1938,7 +2029,7 @@ void tickWrist() {
                     settlementRow=fc_settings::moveRow(settlementRow,move,deviceView.count);
                     showSettlement();
                 }else if((edges&2)&&settlementRow<deviceView.count)activateSettlement(settlementRow);
-                if(settlementOpen&&settlementView==SettlementView::Troops){
+                if(onArm&&settlementOpen&&settlementView==SettlementView::Troops){
                     if(fieldMode(5)){
                         if(onArm){returnToBuild=true;closeWrist();}
                         else enterFieldFromBuild();
@@ -1956,7 +2047,7 @@ void tickWrist() {
             tickDeviceSettings(edges,now);
         } else {
         int adjust=0;
-        const int move=wrist.open&&!pilotActive?browseDirection(now,adjust):0;
+        const int move=wrist.open&&wristInputOpen&&!pilotActive?browseDirection(now,adjust):0;
         if ((edges & 1)||move) {
             if (!wrist.open) dispatchWrist(Button::Tab);
             else if (pilotActive) dispatchWrist(Button::Stay);
@@ -2003,8 +2094,9 @@ void tickWrist() {
             if (wrist.open&&!deviceSettings) refreshWrist();
         }
     }
-    const bool move = wrist.open && !deviceSettings && !voiceOpen && !settlementOpen && !classicOpen && !wrist.library && replay.state() == eyebot::State::Placed && positioned;
-    pilotActive = move;
+    const bool move = wrist.open && wristInputOpen.load() && !deviceSettings && !voiceOpen && !settlementOpen && !classicOpen && !wrist.library && replay.state() == eyebot::State::Placed && positioned;
+    if(move)pilotActive=true;
+    else if(pilotActive.load())pausePilot();
     if (move && wrist.lastTick) {
         const float seconds = std::min(float(now - wrist.lastTick) * .001f, .06f);
         if (seconds > 0.f) pilot(device, player, seconds, now);
@@ -2067,8 +2159,15 @@ void dispatchWrist(eyebot::WristPage::Button command) {
                 if (settingsOnly) closeWrist();
                 else refreshWrist();
             }else if(returnToBuild){
+                const bool shortcut=returnToRadioUntil!=0;
+                const bool request=onArm&&shortcut&&GetTickCount64()<=returnToRadioUntil;
+                returnToRadioUntil=0;
                 returnToBuild=false;
-                openSettlement();
+                if((!shortcut||request)&&openSettlement()&&request&&fieldMode(2)){
+                    settlementView=SettlementView::Troops;
+                    crewPage={};crewOffset=settlementRow=0;
+                    showSettlement();
+                }
             }else if(filthyPages()&pages::bit(pages::Classic))selectFilthyPage(pages::Classic);
             if(settingsOnly && !onArm && !qaDirectory.empty()){
                 const auto ms=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-start).count();
@@ -2077,7 +2176,7 @@ void dispatchWrist(eyebot::WristPage::Button command) {
         }
         return;
     }
-    if (!wrist.open || (settingsOnly && !controlsBound && !deviceSettings && !deviceEditor && !voiceOpen && !settlementOpen && !poolPageOpen && !classicOpen)) return;
+    if (!wrist.open) return;
     if(settingsOnly&&command>=B::GeneralSubtab&&command<=B::EquipmentSubtab){
         selectFilthyPage(static_cast<pages::FilthyPage>(pages::General+command-B::GeneralSubtab));
         return;
@@ -2146,15 +2245,21 @@ void dispatchWrist(eyebot::WristPage::Button command) {
         }
         return;
     }
-    if(!controlsBound)return;
+    // Losing an optional recorder cannot trap the player on its page.
+    if(!controlsBound&&command!=B::Back)return;
+    // A hidden row or a queued click from before confirmation is inert.
+    if(wrist.library&&command!=B::Back&&
+       eyebot::camera_menu::choices(cameraStatus(),true,wrist.confirming,unsigned(library.size()),onArm).index(command)<0)return;
     if (command == B::Back) {
         if (wrist.library && wrist.confirming) {
             wrist.showConfirmation(*gameConsole, false);
             wristSelection = B::Trash;
         } else if (wrist.library) {
+            clipPlayer.stop();
             wrist.showLibrary(*gameConsole, false);
+            wristSelection=B::Clips;
             showWristStill({});
-        } else if(pilotActive){dispatchWrist(B::Stay);return;}
+        } else if(pilotActive&&controlsBound){dispatchWrist(B::Stay);return;}
         else if(settingsOnly){selectFilthyPage(pages::General);return;}
         else closeWrist();
     } else if (wrist.library) {
@@ -2165,7 +2270,7 @@ void dispatchWrist(eyebot::WristPage::Button command) {
         } else if (command == B::Trash && !library.empty()) {
             wrist.showConfirmation(*gameConsole, true);
             wristSelection = B::Back;
-            highlightWrist();
+            refreshWrist();
             return;
         } else if (command == B::ConfirmTrash && wrist.confirming && !library.empty()) {
             clipPlayer.stop();
@@ -2416,6 +2521,7 @@ end
         case NewGame:
             reset();
             controlsBound = false;
+            nextBindAttempt=0;
             authoredDeviceId = 0;
             loaded = (incoming->type == NewGame || incoming->data != nullptr) &&
                      getPlayer && (settingsOnly ? wristReady.load() : getCell && getReferences && menuMode);
@@ -2481,14 +2587,15 @@ end
                     renderTake(replay.frames()[replay.frames().size()/2].timeUs);
                 }
             }
-            if ((controlScripts && !controlsBound) || showCommands) {
+            if ((controlScripts && !controlsBound && GetTickCount64()>=nextBindAttempt) || showCommands) {
                 const auto menu = call(menuMode);
                 if (menu.type == 1 && menu.value.number == 0) {
                     if (!controlsBound) {
                         auto stock = form(call(controls.device));
                         if (stock) authoredDeviceId = stock->id;
                         controlsBound = stock && controls.registerForGame(*scripts, form(call(controls.remote)));
-                        if (!controlsBound) controlScripts = false;
+                        if (!controlsBound) nextBindAttempt=GetTickCount64()+3000;
+                        else if(wrist.open)updateFullFilthyTabs();
                     }
                     if (showCommands) populateCommands();
                 }
@@ -2650,7 +2757,7 @@ uint32_t __cdecl wristInput(const char* name, int hand, int kind, float x, float
         }
         if(settingsStickDrain){if(!wristInputOpen || !down)settingsStickDrain=false;else return 1;}
     }
-    if(!pilotActive.load())return 0;
+    if(!pilotActive.load() || !wristInputOpen.load())return 0;
     const bool active = (kind & 8) && std::isfinite(x) && std::isfinite(y);
     stick[hand][0] = active ? std::clamp(x, -1.f, 1.f) : 0.f;
     stick[hand][1] = active ? std::clamp(y, -1.f, 1.f) : 0.f;

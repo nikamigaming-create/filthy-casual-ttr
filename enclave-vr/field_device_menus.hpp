@@ -1,12 +1,13 @@
 #pragma once
 #include "fort_messages.hpp"
+#include "radio_navigation.hpp"
 // Native message choices are presented on the original device's screen.
 // Their original scripts receive the original button index and execute orders.
 namespace field_menus {
 struct Menu {unsigned owner=0,id=0;char title[256]{};char labels[12][160]{};int count=0,selected=0,pending=-1,original[12]{};bool open=false;};
 inline Menu current;inline int reason=0;
 inline void reset(){current={};current.pending=-1;}
-inline bool decode(Form* message,Script* script,Menu& next,std::string* fullBody=nullptr){
+inline bool decode(Form* message,Script* script,Menu& next,std::string* fullBody=nullptr,int destinations=-1){
  reason=1;if(!message||!script)return false;
  struct Link {void* button;Link* next;};
  next.owner=reinterpret_cast<Form*>(script)->id;next.id=message->id;next.pending=-1;
@@ -22,7 +23,12 @@ inline bool decode(Form* message,Script* script,Menu& next,std::string* fullBody
  int originalIndex=0;for(auto n=reinterpret_cast<Link*>(reinterpret_cast<char*>(message)+0x30);n&&next.count<12&&originalIndex<32;n=n->next,++originalIndex){
   if(!n->button)continue;
   // Preserve native eligibility and original indices for hidden choices.
-  if(scene::field<void*>(n->button,8)){
+  // The original command script consumes indexes 0..4 for destinations
+  // and 5 for cancel, even if only a single colour is active. Evaluate its
+  // exact quest conditions with the live script variables when available.
+  if(destinations>=0&&originalIndex<5){
+   if(!(destinations&(1<<originalIndex)))continue;
+  }else if(scene::field<void*>(n->button,8)){
    bool allowed=false;auto player=*reinterpret_cast<Form**>(0x11DEA3C);
    if(!reinterpret_cast<bool(__thiscall*)(void*,Form*,Form*,bool*,bool)>(0x680C60)(reinterpret_cast<char*>(n->button)+8,player,nullptr,&allowed,false)||!allowed)continue;
   }
@@ -31,8 +37,8 @@ inline bool decode(Form* message,Script* script,Menu& next,std::string* fullBody
  }
  next.open=true;reason=0;return true;
 }
-inline bool capture(Form* message,Script* script){
- Menu next;if(!decode(message,script,next)||!next.count)return false;
+inline bool capture(Form* message,Script* script,int destinations=-1){
+ Menu next;if(!decode(message,script,next,nullptr,destinations)||!next.count)return false;
  current=next;return true;
 }
 inline unsigned ownerObject(Form* object){return object&&!(object->flags&0x4000)?object->id:0;}
@@ -72,8 +78,7 @@ inline bool captureFortBox(char* formatted,Script* script,Form* object){
 }
 inline void choose(int index){if(current.open&&index>=0&&index<current.count){current.pending=current.original[index];current.open=false;}}
 inline bool back(){if(!current.open)return false;for(int i=0;i<current.count;i++){
- std::string s=current.labels[i];std::transform(s.begin(),s.end(),s.begin(),[](unsigned char c){return char(tolower(c));});
- if(s.find("cancel")!=s.npos||s.find("back")!=s.npos||s.find("exit")!=s.npos||s.find("close")!=s.npos||s.find("never mind")!=s.npos){choose(i);return true;}}
+ if(field_radio::dismisses(current.labels[i])){choose(i);return true;}}
  return false;
 }
 }

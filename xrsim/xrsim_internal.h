@@ -75,11 +75,13 @@ struct SimAction {
 // rig rather than to whatever the control thread happened to be doing.
 struct FrameSnapshot {
     uint64_t index = 0;
+    uint64_t epoch = 0;
     XrTime displayTime = 0;
     XrDuration displayPeriod = 0;
     Rig rig{};
     Pose localOrigin = pose_identity();  // moved by `recenter`
     Pose headWorld = pose_identity();
+    float verticalRenderMarginDeg = 0;
     Pose gripWorld[2] = {pose_identity(), pose_identity()};
     Pose aimWorld[2] = {pose_identity(), pose_identity()};
     XrSessionState state = XR_SESSION_STATE_UNKNOWN;
@@ -117,6 +119,15 @@ struct Globals {
     uint32_t focusThrottleMs = 0;
 
     std::atomic<uint32_t> hapticPulses{0};
+    // A host vibration and a layer vibration can land between two JSON
+    // snapshots. Preserve a bounded per-hand history in QPC order.
+    struct Vibration {
+        uint32_t index{}, code{};
+        int64_t qpc{}, duration{};
+    };
+    static constexpr unsigned kVibrations = 8;
+    std::mutex vibrationMutex;
+    Vibration vibrations[2][kVibrations]{};
     std::atomic<uint32_t> handPulses[2]{};
     std::atomic<uint32_t> lastVibration[2]{}; // high bytes ms, low byte amplitude / 255
     std::atomic<uint32_t> stateWriteHz{20};
@@ -175,6 +186,9 @@ bool space_pose(const SimSpace& space, const FrameSnapshot& snap, Pose& out, boo
 // The published snapshot (xrsim_frame.cpp).
 const FrameSnapshot& snapshot();
 void snapshot_copy(FrameSnapshot& out);
+enum class PoseQuery { View, Space, Submission };
+bool snapshot_at(XrTime time, FrameSnapshot& out, PoseQuery query,
+                 uint64_t* latest = nullptr, float* angularLag = nullptr);
 void snapshot_set_rig(const Rig& rig);
 void recenter_local_space();
 void actions_set_profile(const char* name);
@@ -187,6 +201,8 @@ struct FrameGate {
     std::atomic<bool> open{false};
     std::atomic<uint32_t> discarded{0};
     std::atomic<uint32_t> outOfOrder{0};
+    std::atomic<uint64_t> exact[3]{}, misses[3]{};
+    std::atomic<uint64_t> retired{0}, wrongEpoch{0}, behind{0};
 };
 extern FrameGate g_gate;
 
@@ -229,6 +245,8 @@ struct SimLayer {
 struct SimSubmission {
     uint64_t frameIndex = 0;
     XrTime displayTime = 0;
+    uint64_t latestSnapshot = 0;
+    float headLagRadians = 0;
     XrEnvironmentBlendMode blend = XR_ENVIRONMENT_BLEND_MODE_OPAQUE;
     uint32_t layerCount = 0;
     SimLayer layers[kMaxLayers];

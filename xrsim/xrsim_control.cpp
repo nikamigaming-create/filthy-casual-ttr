@@ -20,13 +20,17 @@
 // `head rot 90 0 0` re-applying at boot looks exactly like a camera bug.
 
 #include "xrsim_internal.h"
+#include "xrsim_human.h"
 
+#include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <cstdlib>
 #include <io.h>
 #include <share.h>
 #include <string>
+#include <vector>
 #include <thread>
 
 namespace xrsim {
@@ -101,6 +105,40 @@ Pose camera_orbit_pose(const CameraOrbit& o, uint64_t nowMs) {
     return p;
 }
 Motion g_handMotion[2];
+
+// A whole performance: head, both hands, squeezes, triggers and touches sampled
+// ahead of time (tests/human.py) and played on the frame clock. Separate `to`
+// commands start and stop from rest, which no person does.
+struct ActSample { float t; Pose head, hand[2]; float squeeze[2], trigger[2]; int touch; };
+struct Act {
+    std::vector<ActSample> samples;
+    size_t at = 0;
+    bool active = false;
+    uint64_t startMs = 0;
+    Pose head, hand[2];      // where everything was, blended away over the first moments
+};
+Act g_act;
+bool g_human = false;
+Limb g_limb[3];              // head, left, right
+bool load_act(const char* path, std::vector<ActSample>& out) {
+    FILE* f = nullptr;
+    if (fopen_s(&f, path, "r") || !f) return false;
+    char line[1024];
+    bool good = true;
+    while (good && fgets(line, sizeof(line), f)) {
+        float v[26]; int touch = 0, used = 0; const char* p = line;
+        for (float& x : v) { int n = 0; if (sscanf_s(p, "%f%n", &x, &n) != 1 || !std::isfinite(x)) { good = false; break; } p += n; }
+        if (!good || sscanf_s(p, "%d%n", &touch, &used) != 1) { good = false; break; }
+        ActSample a; a.t = v[0]; a.touch = touch;
+        auto pose = [&v](int i) { Pose q = pose_identity(); q.p = v3(v[i], v[i+1], v[i+2]); q.q = Quat{v[i+3], v[i+4], v[i+5], v[i+6]}; return q; };
+        a.head = pose(1); a.hand[0] = pose(8); a.hand[1] = pose(15);
+        for (int h = 0; h < 2; ++h) { a.squeeze[h] = v[22+h]; a.trigger[h] = v[24+h]; }
+        if (!out.empty() && a.t <= out.back().t) good = false;
+        out.push_back(a);
+    }
+    fclose(f);
+    return good && out.size() > 1;
+}
 
 // `head orbit`
 struct Orbit {
@@ -277,6 +315,7 @@ void apply_line(const char* line) {
 
     // --- head ---------------------------------------------------------------
     if (a.is(0, "head")) {
+        if (!a.is(1, "to")) g_limb[0].live = false;
         if (a.is(1, "pos")) {
             rig.head.p = v3(a.f(2), a.f(3), a.f(4));
         } else if (a.is(1, "rot")) {
@@ -305,6 +344,7 @@ void apply_line(const char* line) {
             g_headMotion.to.q = quat_from_ypr(deg2rad(a.f(5)), deg2rad(a.f(6)), deg2rad(a.f(7)));
             g_headMotion.startMs = now_ms();
             g_headMotion.durMs = a.u(8, 500);
+            if (g_human) { g_limb[0].to(0, g_headMotion.from, g_headMotion.to, g_headMotion.startMs, g_headMotion.durMs); g_headMotion.active = false; }
         } else if (a.is(1, "orbit")) {
             g_orbit.active = true;
             g_orbit.degPerSec = a.f(2, 30.0f);
@@ -319,10 +359,26 @@ void apply_line(const char* line) {
         return;
     }
 
+    if (a.is(0, "human")) { g_human = a.is(1, "on"); for (Limb& l : g_limb) l = Limb{}; return; }
+    // act <file> | act stop
+    if (a.is(0, "act")) {
+        g_act.active = false;
+        for (Limb& l : g_limb) l.live = false;
+        if (a.is(1, "stop")) return;
+        std::vector<ActSample> samples;
+        if (!load_act(a.s(1), samples)) { set_error("cannot read the performance '%s'", a.s(1)); return; }
+        g_act.samples.swap(samples);
+        g_act.at = 0; g_act.head = rig.head; g_act.startMs = now_ms(); g_act.active = true;
+        for (int h = 0; h < 2; ++h) { g_act.hand[h] = rig.grip[h]; g_handMotion[h].active = false; rig.handFollowsHead[h] = false; }
+        g_headMotion.active = g_orbit.active = false;
+        return;
+    }
+
     // --- hands --------------------------------------------------------------
     if (a.is(0, "hand")) {
         const int h = hand_arg(a, 1);
         if (h < 0) { set_error("hand needs l or r, got '%s'", a.s(1)); return; }
+        if (!a.is(2, "to") && !a.is(2, "curve")) g_limb[1 + h].live = false;
 
         if (a.is(2, "grip") || a.is(2, "aim")) {
             const bool isAim = a.is(2, "aim");
@@ -345,6 +401,16 @@ void apply_line(const char* line) {
         } else if (a.is(2, "offset")) {
             // forward, right, up - the order the mod's own vrhands pos uses
             rig.handOffset[h] = v3(a.f(4), a.f(5), -a.f(3));
+        } else if (a.is(2, "index")) {
+            // Move the synthetic index tip independently of the grip and aim.
+            if (a.is(3,"off")) { rig.indexValid[h]=false; return; }
+            const auto v=v3(a.f(3),a.f(4),a.f(5));
+            if (!(v3_len(v)>.005f && v3_len(v)<.35f)) {
+                set_error("hand index needs aim-local x y z in metres or off");
+                return;
+            }
+            rig.indexInAim[h]=v;
+            rig.indexValid[h]=true;
         } else if (a.is(2, "aimtrim")) {
             rig.aimTrimPitch[h] = a.f(3);
             rig.aimTrimYaw[h] = a.f(4);
@@ -355,6 +421,8 @@ void apply_line(const char* line) {
             rig.aimTrimPitch[h] = a.f(4);
         } else if (a.is(2, "valid")) {
             rig.handValid[h] = !a.is(3, "off");
+        } else if (a.is(2, "gripvalid")) {
+            rig.gripLost[h] = a.is(3, "off");
         } else if (a.is(2, "to") || a.is(2, "curve")) {
             // hand <h> to grip|aim <x> <y> <z> <yaw> <pitch> <roll> <ms>
             //
@@ -384,6 +452,7 @@ void apply_line(const char* line) {
             m.to.q = quat_from_ypr(deg2rad(a.f(7)), deg2rad(a.f(8)), deg2rad(a.f(9)));
             m.startMs = now_ms();
             m.durMs = a.u(10, 500);
+            if (g_human && !isAim && !m.curved) { g_limb[1 + h].to(1 + h, m.from, m.to, m.startMs, m.durMs); m.active = false; }
         } else {
             set_error("unknown hand subcommand '%s'", a.s(2));
         }
@@ -396,6 +465,8 @@ void apply_line(const char* line) {
             rig.grip[h] = fresh.grip[h];
             rig.aim[h] = fresh.aim[h];
             rig.handValid[h] = true;
+            rig.gripLost[h] = false;
+            rig.indexValid[h] = false;
             rig.handFollowsHead[h] = true;
             rig.handOffset[h] = fresh.handOffset[h];
             rig.aimTrimPitch[h] = fresh.aimTrimPitch[h];
@@ -647,7 +718,7 @@ void apply_line(const char* line) {
         g_headMotion.active = false;
         g_spectatorMotion.active = false;
         g_handMotion[0].active = g_handMotion[1].active = false;
-        g_orbit.active = false;
+        g_orbit.active = g_act.active = g_human = false;
         g.pacing.mode = PaceMode::Free;
         g.pacing.hz = 90.0;
         g.pacing.idleBlockMs = 0;
@@ -671,8 +742,8 @@ void apply_line(const char* line) {
     if (a.is(0, "status")) {
         XRSIM_LOG("xrsim: status frame=%llu state=%s pace=%d hz=%.1f credits=%u",
                   static_cast<unsigned long long>(snapshot().index),
-                  session_state_name(current_session_state()), static_cast<int>(g.pacing.mode),
-                  g.pacing.hz, g.pacing.credits);
+                  session_state_name(current_session_state()), static_cast<int>(g.pacing.mode.load()),
+                  g.pacing.hz.load(), g.pacing.credits.load());
         return;
     }
 
@@ -716,9 +787,37 @@ void write_state_json() {
     fprintf(f, "  \"endFrames\": %llu,\n", static_cast<unsigned long long>(g_gate.ended.load()));
     fprintf(f, "  \"frameOpen\": %s,\n", g_gate.open.load() ? "true" : "false");
     fprintf(f, "  \"framesDiscarded\": %u,\n", g_gate.discarded.load());
+    fprintf(f, "  \"poseEpoch\": %llu,\n", static_cast<unsigned long long>(snap.epoch));
+    fprintf(f, "  \"poseExact\": [%llu,%llu,%llu],\n", g_gate.exact[0].load(), g_gate.exact[1].load(), g_gate.exact[2].load());
+    fprintf(f, "  \"poseMisses\": [%llu,%llu,%llu],\n", g_gate.misses[0].load(), g_gate.misses[1].load(), g_gate.misses[2].load());
+    fprintf(f, "  \"poseRetired\": %llu, \"poseWrongEpoch\": %llu, \"poseBehind\": %llu,\n",
+            g_gate.retired.load(), g_gate.wrongEpoch.load(), g_gate.behind.load());
+    // Copy before formatting so the runtime never waits for a state file.
+    Globals::Vibration recent[2][Globals::kVibrations]{};
+    uint32_t counts[2]{}, last[2]{};
+    {
+        std::lock_guard<std::mutex> lock(g.vibrationMutex);
+        for (unsigned h = 0; h < 2; ++h) {
+            counts[h] = g.handPulses[h].load();
+            last[h] = g.lastVibration[h].load();
+            for (unsigned i = 0; i < Globals::kVibrations; ++i)
+                recent[h][i] = g.vibrations[h][i];
+        }
+    }
     fprintf(f, "  \"hapticPulses\": %u, \"handPulses\": [%u, %u], \"lastVibration\": [%u, %u],\n",
-            g.hapticPulses.load(), g.handPulses[0].load(), g.handPulses[1].load(),
-            g.lastVibration[0].load(), g.lastVibration[1].load());
+            g.hapticPulses.load(), counts[0], counts[1], last[0], last[1]);
+    fprintf(f, "  \"vibrations\": [");
+    for (unsigned h = 0; h < 2; ++h) {
+        fprintf(f, "%s[", h ? ", " : "");
+        const auto n = counts[h] < Globals::kVibrations ? counts[h] : Globals::kVibrations;
+        for (unsigned i = 0; i < n; ++i) {
+            const auto& pulse = recent[h][(counts[h]-n+i) % Globals::kVibrations];
+            fprintf(f, "%s[%u,%u,%lld,%lld]", i ? "," : "", pulse.index, pulse.code,
+                    (long long)pulse.qpc, (long long)pulse.duration);
+        }
+        fprintf(f, "]");
+    }
+    fprintf(f, "],\n");
     fprintf(f, "  \"endsOutOfOrder\": %u,\n", g_gate.outOfOrder.load());
     fprintf(f, "  \"sessionState\": \"%s\",\n", session_state_name(snap.state));
     fprintf(f, "  \"sessionRunning\": %s,\n", session_is_running() ? "true" : "false");
@@ -734,9 +833,9 @@ void write_state_json() {
     fprintf(f, "  \"paceMode\": \"%s\",\n",
             g.pacing.mode == PaceMode::Step ? "step"
                                             : (g.pacing.mode == PaceMode::Turbo ? "turbo" : "free"));
-    fprintf(f, "  \"refreshHz\": %.2f,\n", g.pacing.hz);
-    fprintf(f, "  \"stepsPending\": %u,\n", g.pacing.credits);
-    fprintf(f, "  \"idleBlockMs\": %u,\n", g.pacing.idleBlockMs);
+    fprintf(f, "  \"refreshHz\": %.2f,\n", g.pacing.hz.load());
+    fprintf(f, "  \"stepsPending\": %u,\n", g.pacing.credits.load());
+    fprintf(f, "  \"idleBlockMs\": %u,\n", g.pacing.idleBlockMs.load());
     fprintf(f, "  \"eventsDropped\": %u,\n", events_dropped());
     fprintf(f, "  \"ipdMm\": %.2f,\n", r.ipdM * 1000.0f);
     fprintf(f, "  \"fovDeg\": {\"l\": %.2f, \"r\": %.2f, \"u\": %.2f, \"d\": %.2f},\n",
@@ -750,10 +849,10 @@ void write_state_json() {
         float y, p, rr;
         quat_to_ypr(snap.gripWorld[h].q, y, p, rr);
         fprintf(f, "  \"hand%s\": {\"pos\": [%.4f, %.4f, %.4f], \"ypr\": [%.2f, %.2f, %.2f], "
-                   "\"valid\": %s, \"followsHead\": %s},\n",
+                   "\"valid\": %s, \"gripValid\": %s, \"followsHead\": %s},\n",
                 h == 0 ? "L" : "R", snap.gripWorld[h].p.x, snap.gripWorld[h].p.y,
                 snap.gripWorld[h].p.z, rad2deg(y), rad2deg(p), rad2deg(rr),
-                r.handValid[h] ? "true" : "false", r.handFollowsHead[h] ? "true" : "false");
+                r.handValid[h] ? "true" : "false", (r.handValid[h] && !r.gripLost[h]) ? "true" : "false", r.handFollowsHead[h] ? "true" : "false");
     }
 
     fprintf(f, "  \"controls\": {\"a\": %s, \"b\": %s, \"x\": %s, \"y\": %s, \"menu\": %s, "
@@ -940,6 +1039,23 @@ void control_apply_pending() {
         g_dirty = true;
     }
 
+    if (g_act.active) {
+        const auto& s = g_act.samples;
+        const float t = static_cast<float>(nowMs - g_act.startMs);
+        while (g_act.at + 2 < s.size() && s[g_act.at + 1].t <= t) ++g_act.at;
+        const ActSample &x = s[g_act.at], &y = s[g_act.at + 1];
+        const float u = std::clamp((t - x.t) / (y.t - x.t), 0.f, 1.f), in = ease_smooth(std::clamp(t / 260.f, 0.f, 1.f));
+        g_staging.head = pose_lerp(g_act.head, pose_lerp(x.head, y.head, u), in);
+        for (int h = 0; h < 2; ++h) {
+            g_staging.grip[h] = pose_lerp(g_act.hand[h], pose_lerp(x.hand[h], y.hand[h], u), in);
+            g_staging.squeeze[h] = x.squeeze[h] + (y.squeeze[h] - x.squeeze[h]) * u;
+            g_staging.trigger[h] = x.trigger[h] + (y.trigger[h] - x.trigger[h]) * u;
+            for (int k = 0; k < 4; ++k) g_staging.touch[h][k] = (y.touch >> (h * 4 + k)) & 1;
+        }
+        if (t >= s.back().t) g_act.active = false;
+        g_dirty = true;
+    }
+
     for (int h = 0; h < 2; ++h) {
         Motion& m = g_handMotion[h];
         if (!m.active) continue;
@@ -966,6 +1082,22 @@ void control_apply_pending() {
         g_dirty = true;
     }
 
+    if (g_human && !g_act.active) {
+        for (int i = 0; i < 3; ++i) g_limb[i].at(i, nowMs, i ? g_staging.grip[i - 1] : g_staging.head);
+        Rig shown = g_staging;
+        shown.head = alive(shown.head, 0, nowMs);
+        for (int h = 0; h < 2; ++h) if (!shown.handFollowsHead[h]) shown.grip[h] = alive(shown.grip[h], 1 + h, nowMs);
+        // Fingers close over a few frames, not between two of them.
+        static float squeezed[2][2]{}; static uint64_t last = 0;
+        const float step = std::min(1.f, static_cast<float>(nowMs - last) / 55.f); last = nowMs;
+        for (int h = 0; h < 2; ++h) for (int k = 0; k < 2; ++k) {
+            float &now = squeezed[k][h], &out = k ? shown.trigger[h] : shown.squeeze[h];
+            now += std::clamp(out - now, -step, step); out = now;
+        }
+        g_dirty = false;
+        snapshot_set_rig(shown);
+        return;
+    }
     if (!g_dirty) return;
     g_dirty = false;
     // The frame path owns the snapshot rig; this is the single write.

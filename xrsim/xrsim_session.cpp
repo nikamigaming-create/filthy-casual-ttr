@@ -426,7 +426,7 @@ bool space_pose(const SimSpace& space, const FrameSnapshot& snap, Pose& out, boo
         SimAction* act = nullptr;
         if (space.actionIndex < kMaxActions) act = action_get_by_index(space.actionIndex);
         const bool isAim = act && (act->control == VC_POSE_AIM_L || act->control == VC_POSE_AIM_R);
-        if (!snap.rig.handValid[h]) {
+        if (!snap.rig.handValid[h] || (!isAim && snap.rig.gripLost[h])) {
             tracked = false;
             out = pose_identity();
             return false;
@@ -454,7 +454,7 @@ bool space_pose(const SimSpace& space, const FrameSnapshot& snap, Pose& out, boo
     }
 }
 
-static XrResult impl_LocateSpace(XrSpace space, XrSpace baseSpace, XrTime,
+static XrResult impl_LocateSpace(XrSpace space, XrSpace baseSpace, XrTime time,
                                  XrSpaceLocation* location) noexcept {
     if (!location) return XR_ERROR_VALIDATION_FAILURE;
     SimSpace* a = space_get(space);
@@ -462,7 +462,7 @@ static XrResult impl_LocateSpace(XrSpace space, XrSpace baseSpace, XrTime,
     if (!a || !b) return XR_ERROR_HANDLE_INVALID;
 
     FrameSnapshot snap;
-    snapshot_copy(snap);
+    if (!snapshot_at(time,snap,PoseQuery::Space)) return XR_ERROR_TIME_INVALID;
 
     Pose pa, pb;
     bool trackedA = true, trackedB = true;

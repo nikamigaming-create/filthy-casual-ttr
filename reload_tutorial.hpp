@@ -4,6 +4,57 @@ namespace reload_tutorial {
 enum class Step {Hidden,ChooseWeapon,Unmapped,Automatic,Ready,RemoveMagazine,FetchAmmo,InsertMagazine,CycleAction,LoadRounds,MovingPart};
 enum class Mechanism {Generic,Magazine,Cell,Charger,Slide,Bolt,ChargingHandle,Cylinder,Gate,BreakAction,Pump,Lever};
 struct State {int weaponType=-1,reloadAnimation=-1;bool visible=false,weapon=false,manual=false,chamberKnown=false,chambered=false;int rounds=0,capacity=0,installed=-1,installedRounds=0,held=0;};
+// Newer hosts own the magazine and expose no insertion diagnostics here.
+// Follow a deliberate eject and the game's round count. No weapon writes,
+// stale addresses or claims about slide position from a lone chambered shot.
+// 1.3.1 does not expose magazine ownership. A squeeze is a plausible
+// pickup gesture only when it starts in reach below the eyes. Use live
+// tracking space so this also follows seated height and recentering.
+inline bool supplyReach(float dx,float below,float dz){
+ return below>=.11f&&below<=1.f&&dx*dx+dz*dz<=.7f*.7f;
+}
+struct ManualGuide {
+ unsigned weapon=0;
+ int last=-1;
+ unsigned long long request=0,refill=0;
+ int remaining=0;
+ bool primary=false,empty=false,gripping=false,fromSupply=false;
+ Step observe(Step original,const State& s,Mechanism kind,unsigned id,unsigned long long now,
+              bool eject,bool shooting,bool offGrip,bool reach=true,bool tracked=true){
+  const bool removable=kind==Mechanism::Magazine||kind==Mechanism::Slide||
+      kind==Mechanism::Bolt||kind==Mechanism::ChargingHandle||kind==Mechanism::Cell;
+  if(!id||!removable||!s.visible||!s.weapon||!s.manual||s.installed>=0||
+     s.capacity<=1||s.rounds<0||original==Step::Unmapped){
+   *this={};return original;
+  }
+  if(weapon!=id){*this={};weapon=id;last=s.rounds;primary=eject;}
+  if(!offGrip||!tracked)fromSupply=false;
+  else if(!gripping)fromSupply=reach;
+  gripping=offGrip;
+  if(eject&&!primary&&!shooting)request=now;
+  primary=eject;
+  if(shooting||now<request||now-request>700)request=0;
+  // During an eject, TTWVR may briefly publish nominal capacity again.
+  // Keep the chamber count until the new value survives the transition.
+  if(empty){
+   if(s.rounds<=remaining){remaining=s.rounds;refill=0;}
+   else if(!refill||now<refill)refill=now;
+   else if(now-refill>=340){empty=false;refill=0;}
+  }
+  // An ignored eject can leave a single chambered round unchanged.
+  // Only the already-dry path needs the timed hint with no count change.
+  if(s.rounds<=1&&request&&(last>s.rounds||(last==0&&s.rounds==0&&now-request>=160))){
+   empty=true;request=refill=0;remaining=s.rounds;
+  }
+  // Removing a loaded magazine by hand can leave one in the chamber.
+  // Single shots and the usual one-round decrement never imply ejection.
+  if(!empty&&s.rounds<=1&&last-s.rounds>1&&!shooting&&offGrip&&tracked){
+   empty=true;remaining=s.rounds;refill=0;fromSupply=true;
+  }
+  last=s.rounds;
+  return empty?(fromSupply?Step::InsertMagazine:Step::FetchAmmo):original;
+ }
+};
 inline Mechanism mechanism(const tutorial_data::Weapon* w,const State& s){
  if(!w){
   // Generalize to every firearm by FNV weaponType (3..8) and reloadAnimation.

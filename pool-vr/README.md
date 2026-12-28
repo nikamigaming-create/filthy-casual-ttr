@@ -6,16 +6,18 @@ Physical pool at the Prospector Saloon for KUPOkinz's **A Tale of Two Realities 
 
 ## Taking a shot
 
-Start a rack at the Prospector Saloon table or challenge Sunny. During the match, open Filthy on the Pip-Boy or Wrist-Boy and select Pool. The first row shows whose turn it is. Use **Next game** to choose eight-ball, nine-ball or saloon six-red snooker. Use **Play with** to choose practice, Sunny, trick shots, or two people sharing one headset. Select **Start new rack** twice to change games or **End match** twice to leave.
+Start a rack at the Prospector Saloon table or challenge Sunny. During the match, open **FILTHY → WORLD → Pool match** on the Pip-Boy or Wrist-Boy. Keep the other hand near the wrist screen while using the buttons. The first row shows whose turn it is. Use **Next game** to choose eight-ball, nine-ball or saloon six-red snooker. Use **Play with** to choose practice, Sunny, trick shots, or two people sharing one headset. Select **Start new rack** twice to change games or **End match** twice to leave.
 
 In six-red snooker, pot a red, then a colour. The first colour struck serves as the nomination. After the last red and its bonus colour, clear yellow, green, brown, blue, pink and black in order. The page shows points and the ball on. The saloon game uses the existing table and its ball-in-hand placement. Tournament free-ball and foul-and-miss rulings need a referee and are outside this ruleset.
 
-Shot mode defaults to Easy. The page also has switches for the trick-shot planner and for writing and erasing on the wall board.
+New profiles default to Physical. Existing preferences stay in effect. The page also has switches for the trick-shot planner and for writing and erasing on the wall board.
 
-Draw the pool cue, keep your right hand at the butt and put your left hand farther forward on the shaft. Hold the left trigger and keep the bridge in contact through impact.
+Draw the pool cue, keep your right hand at the butt and put your left hand farther forward on the shaft. Pull the left trigger halfway to plant the bridge. Keep it held through impact.
 
-- In **Physical**, aim with both hands, click the right stick or press the right trigger to lock the line, and slide the rear hand forward to strike the ball.
+- In **Physical**, aim with both hands and move the rear hand through the white. To hold the angle, squeeze the left trigger fully. B returns to free aim. Ease back to half pressure before squeezing again. Turn **Front trigger lock** off in **Pool match** if you want the full left trigger range for free aim. A right stick click or right trigger tap can also lock the line. Release the left trigger to leave the stance. Leave room for a short forward stroke along the shaft before contact. A stalled frame, a sideways sweep or settling the tip on the white should never add power.
 - In **Easy**, aim the tip just behind the cue ball. Squeeze and release the right trigger. A gentle partial pull gives a soft shot. A quick full pull gives a harder shot.
+
+**Cue feedback** is on by default. A short pulse in the left controller signals a lock. The right controller can give a speed-dependent tap on contact. Switch these extra cues off under **WORLD → Pool match**. The game's own vibrations still work either way and can take priority while you lean or swing. It uses an existing two-hand OpenXR vibration action, allows an occupied hand to finish its current pulse within the original 90 ms window, and drops late or interrupted requests. The game still accepts shots with no vibration device.
 
 Release the left trigger to walk around or reposition. The loose rack cue can be equipped from Weapons for the guided stance.
 
@@ -65,7 +67,7 @@ Turn on Pool VATS under WORLD > Pool match. On your turn, get behind the white b
 
 Move your hands to change the angle. The lines on the cloth predict the cue ball and first object ball for a centered, medium-speed strike. A red path warns of a scratch. Releasing the bridge clears the lines.
 
-In Physical mode, lock the line with the right trigger, pull back and stroke through the white ball. In Easy mode, squeeze and release the right trigger while braced. Both modes require contact. The guide cannot move the cue or take a shot.
+In Physical mode, pull back and stroke through the white ball. For a fixed line, squeeze the left trigger fully or tap the right trigger or right stick. In Easy mode, squeeze and release the right trigger while braced. Both modes require contact. The guide cannot move the cue or take a shot.
 
 ## Playing
 
@@ -73,7 +75,7 @@ In Physical mode, lock the line with the right trigger, pull back and stroke thr
 - **Local 2-Player (Share Headset)** lets two people take turns on one headset under the selected rules. Online TTR matches still need synchronization and testing on two clients.
 - Four spare cues stand in a wooden rack against the wall beside the jukebox. Pull one from the open-front slots using normal grab or gravity-glove controls.
 - Use TTR's normal **Take** action on a racked cue to put it in **Weapons**. Previously stored miscellaneous cues convert one-for-one to the original Pool Cue weapon. Select it normally or through Filthy Casual TTR's weapon wheel.
-- Hold the cue at the rear with your right hand. Rest your left hand on the shaft ahead of the grip and keep its trigger held through impact. You can brace on the felt or rail. Lifting that hand or releasing its trigger cancels the shot. In **Physical**, lock the line with the right trigger and slide your right hand forward. In **Easy**, address the white and squeeze and release the right trigger. The cue holds its follow-through while your bridge stays in place.
+- Hold the cue at the rear with your right hand. Rest your left hand on the shaft ahead of the grip and keep its trigger held through impact. You can brace on the felt or rail. Release the left trigger to leave the stance. In **Physical**, slide your right hand forward to strike. A full left trigger pull, right trigger tap or right stick click locks the line. In **Easy**, address the white and squeeze and release the right trigger. The cue holds its follow-through while your bridge stays in place.
 - The normal weapon selection and holster state remain owned by TTR. A deliberate right squeeze releases Filthy Casual TTR's convenience hold back to native controls. Leaving pool keeps your selected weapon.
 - Filthy Casual TTR's wheels remain available during pool: hold the opposite **thumb-rest sensor** and double-tap the wheel-side thumb rest. Right is weapons, left is consumables. B closes an open wheel before it can leave the match. Native dialogue keeps its own button presses.
 - Find the cue chalk and ball-return tray on the lower scoreboard shelf. Cue, chalk, triangle and balls use native equipment pickup. During a match, a disturbed live ball must return to its original spot before play resumes.

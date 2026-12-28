@@ -1,0 +1,81 @@
+int rival
+ref tableRef
+ref other
+int tier
+array_var card
+ref cue
+ref capsRef
+int money
+int cueBefore
+int capsBefore
+int claim
+begin function {rival, tableRef, other, tier}
+    SetFunctionValue 0
+    if eval tableRef == 0 || other == 0 || (player.GetDead) || player.IsInCombat
+        return
+    endif
+    if eval (player.GetParentCell) != (tableRef.GetParentCell) || tableRef.GetDisabled || other.GetDead || other.GetDisabled || other.IsInCombat
+        return
+    endif
+    let card := ar_Construct StringMap
+    if eval (Call (CompileScript "FilthyCasualPool/TourCard.txt") card rival tier) != 1
+        return
+    endif
+    if eval other != (card["actor"]) || (card["tier"]) != tier
+        return
+    endif
+    if eval (Call (CompileScript "FilthyCasualPool/TourStop.txt") tableRef) != (card["stop"])
+        return
+    endif
+    if eval (other.GetParentCell) != (tableRef.GetParentCell)
+        return
+    endif
+    if eval (card["active"]) != 1
+        return
+    endif
+    let claim := Call (CompileScript "FilthyCasualPool/TourRecord.txt") rival tier 0
+    if eval claim < 0
+        return
+    endif
+    let money := card["caps"]
+    let cue := card["cue"]
+    let capsRef := StringToRef "0000000F"
+    if eval cue == 0 || capsRef == 0 || money <= 0
+        return
+    endif
+    if eval claim >= 2
+        MessageEx "Rematch won. You already collected this prize."
+        SetFunctionValue 2
+        return
+    endif
+    let capsBefore := player.GetItemCount capsRef
+    let cueBefore := player.GetItemCount cue
+    if eval claim == 0
+        if eval cueBefore == 0
+            player.AddItem cue 1 1
+            if eval (player.GetItemCount cue) != 1
+                MessageEx "Prize not delivered. Check your inventory."
+                return
+            endif
+        endif
+        let claim := Call (CompileScript "FilthyCasualPool/TourRecord.txt") rival tier 1
+    endif
+    if eval claim != 1
+        return
+    endif
+    player.AddItem capsRef money 1
+    if eval (player.GetItemCount capsRef) != capsBefore + money
+        MessageEx "Caps not delivered. Your cue is safe."
+        return
+    endif
+    let claim := Call (CompileScript "FilthyCasualPool/TourRecord.txt") rival tier 2
+    if eval claim != 2
+        return
+    endif
+    if eval cueBefore
+        MessageEx "%z defeated. %g caps. You already own the cue." (card["name"]) money
+    else
+        MessageEx "%z defeated. Won %g caps and %z!" (card["name"]) money (card["title"])
+    endif
+    SetFunctionValue 1
+end

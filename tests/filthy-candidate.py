@@ -18,8 +18,7 @@ def sha(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 def sunny_hash():
-    source=(root/'pool-vr/prepare.py').read_text(encoding='utf8')
-    body=source.split("write('SunnyTick.txt',"+chr(39)*3,1)[1].split(chr(39)*3,1)[0]
+    body=(root/'pool-vr/SunnyTick.txt').read_text(encoding='utf8')
     return hashlib.sha256(body.encode('ascii')).hexdigest()
 
 common = ('--compact --reduced --raster --sync-test --wrist-candidate '

@@ -38,6 +38,7 @@ ULONGLONG markerConfirmUntil=0;
 Script *browseCityPlan{}, *assignPost{}, *postName{}, *restoreDrawDuringGrip{};
 char guardCaption[64]{};
 bool postNeedsGripUp=false,leavingBuilderForDraw=false,wristHadFocus=false;
+field_radio::WristRequest wristRequest{};
 Form* postingGuard{};
 std::atomic<bool> postInput{false};
 Script *freeCityPlace{}, *freeCityBrowse{};
@@ -52,7 +53,7 @@ float distance=800;bool confirm=false,command=false;ULONGLONG polled=0,lastTick=
 Script *getState{},*getDistance{},*getMenu{},*getPlayer{},*radio{},*options{},*markers{},*cancel{},*getWeapon{},*startWorkshop{},*getBuildRange{},*getYaw{},*getPitch{};Form* player{};
 ULONGLONG physicalUntil=0;int physicalAction=-1,pendingMode=0;
 void log(const char* s){if(logFile){fprintf(logFile,"%s\n",s);fflush(logFile);}}
-Element call(Script* s){Element e;if(s)scripts->call(s,nullptr,nullptr,&e,0);return e;}
+Element call(Script* s){Element e{};if(s)scripts->call(s,nullptr,nullptr,&e,0);return e;}
 double number(Script* s){auto e=call(s);double n=e.type==1?e.value.number:0;if(e.type==3&&e.value.string)build_adapter::freeGameString(e.value.string);return n;}
 bool checkFooting(Form* preview,bool fresh,ULONGLONG now){
  if(!fresh&&now<placement.nextSupportCheck)return placement.hasFooting;
@@ -101,6 +102,16 @@ void traceFortMenu(const char* action,unsigned source,unsigned subject){
  static const bool tracing=GetEnvironmentVariableA("SEATED_TEST_DIR",nullptr,0)!=0;
  if(tracing){char line[144];sprintf_s(line,"Forts %s source=%08X subject=%08X queued=%zu",action,source,subject,fort_messages::inbox.messages.size());log(line);}
 }
+Script* destinationMask=nullptr;
+int markerDestinations(Form* message,Script* script){
+ if(!source(script,0x25C14)||!destinationMask||!message||
+    message->id!=((modIndex<<24)|0x2A781))return -1;
+ auto e=call(destinationMask);
+ if(e.type!=1||!(e.value.number>=0&&e.value.number<=31))return -1;
+ const int mask=int(e.value.number);
+ if(GetEnvironmentVariableA("SEATED_TEST_DIR",nullptr,0)){char detail[80];sprintf_s(detail,"Command destination flags %02X",mask);log(detail);}
+ return mask;
+}
 template<int I> bool __cdecl query(ARGS){unsigned start=*offset;
  auto scriptForm=reinterpret_cast<Form*>(script);
  const unsigned localScript=scriptForm?scriptForm->id&0xFFFFFF:0;
@@ -130,7 +141,7 @@ template<int I> bool __cdecl query(ARGS){unsigned start=*offset;
   }}
  }
  if constexpr(I==5){if(deviceScript){Form* msg=nullptr;float arguments[9]{};log("Device ShowMessage intercepted");unsigned parsed=*offset;
-  if(reinterpret_cast<Extract>(scripts->extract)(params,data,&parsed,script,events,&msg,&arguments[0],&arguments[1],&arguments[2],&arguments[3],&arguments[4],&arguments[5],&arguments[6],&arguments[7],&arguments[8])&&msg&&field_menus::capture(msg,script)){*offset=parsed;*result=1;if(commandPage)selected=true;return true;}
+  if(reinterpret_cast<Extract>(scripts->extract)(params,data,&parsed,script,events,&msg,&arguments[0],&arguments[1],&arguments[2],&arguments[3],&arguments[4],&arguments[5],&arguments[6],&arguments[7],&arguments[8])&&msg&&field_menus::capture(msg,script,markerDestinations(msg,script))){*offset=parsed;*result=1;if(commandPage)selected=true;return true;}
  }}
  if constexpr(I==6){if(deviceScript&&field_menus::current.owner==scriptForm->id){*result=field_menus::current.pending;field_menus::current.pending=-1;return true;}}
  if constexpr(I==5){if(deviceScript){char detail[100];sprintf_s(detail,"ShowMessage fallback device=%d captureReason=%d",int(deviceScript),field_menus::reason);log(detail);}}
@@ -185,7 +196,7 @@ void nextGuard(bool backwards){
  Element next{};scripts->call(assignPost,nullptr,nullptr,&next,5,postingGuard,backwards?4:3,0,0,0);
  selectGuard(next.type==2?next.value.form:nullptr);
 }
-void reset(){listFocus=false;wristHadFocus=leavingBuilderForDraw=false;postingGuard=nullptr;postInput=false;field_menus::reset();placement.reset();placing=false;confirmUntil=0;confirmStage=0;markerConfirmUntil=0;builderQueries=markerQueries=0;field_device::reset();physicalUntil=0;physicalAction=-1;pendingMode=0;selected=false;markerMode=false;gameplay=false;confirm=command=targetValid=false;targetRef=nullptr;player=nullptr;lastTick=0;
+void reset(){listFocus=false;wristRequest={};wristHadFocus=leavingBuilderForDraw=false;postingGuard=nullptr;postInput=false;field_menus::reset();placement.reset();placing=false;confirmUntil=0;confirmStage=0;markerConfirmUntil=0;builderQueries=markerQueries=0;field_device::reset();physicalUntil=0;physicalAction=-1;pendingMode=0;selected=false;markerMode=false;gameplay=false;confirm=command=targetValid=false;targetRef=nullptr;player=nullptr;lastTick=0;
  std::lock_guard<std::mutex> guard(mutex);memset(values,0,sizeof(values));memset(inputAt,0,sizeof(inputAt));memset(poses,0,sizeof(poses));memset(previous,0,sizeof(previous));}
 void tick(){auto now=GetTickCount64();if(now-polled<16)return;polled=now;
  auto e=call(getPlayer);player=e.type==2?e.value.form:nullptr;gameplay=player&&number(getMenu)==0;
@@ -233,7 +244,24 @@ void tick(){auto now=GetTickCount64();if(now-polled<16)return;polled=now;
  if(weaponDrawn)selected=false;
  if(postingGuard&&building)selectGuard(nullptr);
  field_device::tick(player,(building||postingGuard)?1:(selected?2:0),gameplay,weaponDrawn);
- auto state=int(number(getState));bool marking=(state&1)!=0;markerMode=marking;if(state&14)selected=true;if(marking)selected=true;
+ // A missing quest or failed script read must never count as a valid
+ // zero. Preserve wrist ownership until a real menu completion.
+ Element sample{};
+ const bool ok=getState&&scripts->call(getState,nullptr,nullptr,&sample,0);
+ const bool valid=ok&&sample.type==1&&std::isfinite(sample.value.number)&&sample.value.number>=0&&sample.value.number<=15&&
+                  sample.value.number==int(sample.value.number);
+ const int state=valid?int(sample.value.number):-1;
+ if(sample.type==3&&sample.value.string)build_adapter::freeGameString(sample.value.string);
+ const bool marking=valid?(state&1)!=0:markerMode.load();
+ markerMode=marking;
+ if(valid&&state)selected=true;
+ // The live radio used the right trigger and grip to *open* the wrist.
+ // Release them when the chosen order completes, so a second request can
+ // start. Never drop an active marker or a direct apparel command.
+ if(wristRequest.ended(state)){
+  selected=false;confirm=command=false;markerConfirmUntil=0;
+  log("Wrist order complete, native input restored");
+ }
  {static int old=-999;int diagnostic=state+100*int(gameplay.load())+1000*int(selected.load());if(old!=diagnostic){char msg[160];sprintf_s(msg,"state=%d gameplay=%d selected=%d player=%p",state,int(gameplay.load()),int(selected.load()),player);log(msg);old=diagnostic;}}
  if(building&&(field_device::wristHost||field_screen::live)){
   auto pointer=reinterpret_cast<settlement_ui::Pointer>(GetProcAddress(settlement,"FC_SettlementPointer"));
@@ -403,7 +431,11 @@ void tick(){auto now=GetTickCount64();if(now-polled<16)return;polled=now;
  }
  if(building&&press[1]&&field_screen::page){field_screen::page=0;press[1]=false;}
  if(building&&press[1]){confirmUntil=0;physicalAction=1;physicalUntil=now+1600;}
- if(!building&&press[1]){markerConfirmUntil=0;number(cancel);selected=false;confirm=command=false;log("Command mode cancelled; native input restored");}
+ if(!building&&press[1]){
+  markerConfirmUntil=0;number(cancel);selected=false;confirm=command=false;wristRequest={};
+  if(modIndex<255&&(field_menus::current.owner>>24)==modIndex)field_menus::reset();
+  log("Command mode cancelled, native input restored");
+ }
  else if(!building&&!field_device::wristHost&&!marking&&press[2])number(radio);
  else if(!building&&!field_device::wristHost&&!marking&&press[3])number(options);
  else if(!building&&!field_device::wristHost&&!marking&&press[4])number(markers);
@@ -445,6 +477,14 @@ unsigned featureMaster(const char* feature,const char* query){
 void prepareCommand(){
  modIndex=featureMaster("Command","GetModIndex \"EnclaveCommanderNV.esm\"");
  if(modIndex==255)return;
+ // Enclave Commander radio message 02A781 uses GetQuestVariable on
+ // J3XVertibirdMarkerQuest variables 24 through 28, each equal to 1.
+ destinationMask=scripts->expression(
+     "(J3XVertibirdMarkerQuest.iMarkerRedInGame == 1) + "
+     "2 * (J3XVertibirdMarkerQuest.iMarkerBlueInGame == 1) + "
+     "4 * (J3XVertibirdMarkerQuest.iMarkerGreenInGame == 1) + "
+     "8 * (J3XVertibirdMarkerQuest.iMarkerBlackInGame == 1) + "
+     "16 * (J3XVertibirdMarkerQuest.iMarkerYellowInGame == 1)");
  getCommandMarker=scripts->expression("J3XVertibirdMarkerQuest.activemarker");
  getDistance=scripts->expression("J3XVertibirdMarkerQuest.distance");
  getState=scripts->compile("begin function {}\nSetFunctionValue ((J3XVertibirdMarkerQuest.activemarker != 0) + 2 * (GetQuestRunning J3XRadioMenu) + 4 * (GetQuestRunning J3XMarkerMoveMenu) + 8 * (GetQuestRunning J3XOPMenu))\nend");
@@ -548,9 +588,12 @@ extern "C" __declspec(dllexport) bool __cdecl FC_WristFieldMode(int action){
  if(action==0)return true;
  if(action==5)return markerMode.load();
  if(action==7)return (buildingMode.load()||postInput.load())&&field_device::wristHost;
- if(action==6){field_menus::back();return true;}
+ if(action==6){
+  if(!field_menus::current.open)return true;
+  return (field_menus::current.owner>>24)==modIndex&&field_menus::back();
+ }
  field_device::wristHost=true;
- if(action!=1)selected=true;
+ if(action==3||action==4){wristRequest.begin();selected=true;}
  if(action==3)number(radio);
  if(action==4)number(markers);
  return true;

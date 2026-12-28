@@ -1,4 +1,5 @@
 """Game-thread menu actions and tracked controller beats for the private race test."""
+import re
 import json
 import math
 import time
@@ -37,7 +38,21 @@ class Scene:
         self.ttr,self.xr,self.state,self.expr,self.core,self.take,self.await_play=ttr,xr,state,expr,core,take,await_play
 
     def go(self,*lines):
-        for line in lines:self.ttr(line)
+        for line in lines:
+            hour=re.fullmatch(r'set gamehour to ([\d.]+)',line.strip().lower())
+            if hour:self.clock(float(hour[1]))
+            else:self.ttr(line)
+
+    def clock(self,hour):
+        """Forward only, two hours at a time. Going back a day in one jump overflows the game's
+        task queue and it dies at 00877C6D. A player's clock never runs backwards."""
+        left=(hour-self.expr('GetCurrentTime'))%24
+        if left>23.7:return
+        while left>2:
+            left-=2
+            self.ttr(f'set GameHour to {(hour-left)%24:.3f}')
+            time.sleep(1.2)
+        self.ttr(f'set GameHour to {hour%24:.3f}')
 
     def pose(self,*lines,delay=.3):
         self.xr(*lines)
@@ -89,6 +104,9 @@ class Scene:
         scenes=runpy.run_path(str(self.root/'tests/picture_scenes.py'))
         if method.startswith('_'):raise ValueError(method)
         scenes[method](self,*args)
+
+    def audit(self,method,*args):
+        runpy.run_path(str(self.root/'tests/installer_cases.py'))['run'](self,method,*args)
 
     def fawkes(self,*args):
         runpy.run_path(str(self.root/'tests/fawkes_ride.py'))['run'](self,*args)

@@ -78,8 +78,7 @@ def stage_payload(mod,options):
         rest.parent.mkdir(parents=True,exist_ok=True)
         shutil.copyfile(root/'eyebot/scripts/Classic/Rest.txt',rest)
     if '--pool-candidate' in options:
-        source=(root/'pool-vr/prepare.py').read_text(encoding='utf8')
-        script=source.split("write('SunnyTick.txt',"+chr(39)*3,1)[1].split(chr(39)*3,1)[0]
+        script=(root/'pool-vr/SunnyTick.txt').read_text(encoding='utf8')
         (mod/'NVSE/user_defined_functions/FilthyCasualPool/SunnyTick.txt').write_text(script,encoding='ascii')
         shutil.copyfile(root/'build/pool-vr/FilthyCasualPool.dll',mod/'NVSE/Plugins/FilthyCasualPool.dll')
     if '--candidate' in options:
@@ -175,6 +174,12 @@ def run(cold=None):
         if hashlib.sha256(qa.read_bytes()).hexdigest()!=os.environ['FC_QA_EXPECTED_ARCHIVE']:
             raise RuntimeError('Candidate archive changed before staging')
     native=Path(sys.argv[1])
+    private_native=os.getenv('FC_PACKAGE_ISOLATED_NATIVE')=='1'
+    if private_native and (native.resolve()!=root/'work/package-qa/native/FalloutNV'
+                           or os.getenv('FC_QA_PACKAGE')!='1' or os.getenv('FC_QA_PRIVATE_VFS')!='1'
+                           or profile.resolve()!=root/'work/package-qa/profiles/FC Private Playtest'
+                           or '--package-probe' not in sys.argv):
+        raise RuntimeError('Expected the private package and its own native directory')
     inbox=native/'NVVR-cmd.txt'
     if inbox.exists():raise RuntimeError('Busy native console')
     for proc in ('FalloutNV.exe','ModOrganizer.exe'):
@@ -225,7 +230,7 @@ def run(cold=None):
             raise RuntimeError('Expected checked headset slot')
         stocked_files=[profile/'saves'/('FC_Stocked.'+ext) for ext in ('fos','nvse')]
         stocked_digests=[candidate['digest'](path) for path in stocked_files]
-    else:
+    elif '--package-probe' not in sys.argv:
         prepare()
     if '--qa-only' in sys.argv and os.environ.get('FC_QA_EXPECTED_DLLS'):
         if os.environ.get('FC_QA_EXPECTED_XRSIM'):
@@ -383,6 +388,14 @@ end
         # Film takes only. The game renders this frame itself, so nothing is cropped.
         if '--qa-only' not in sys.argv or '--two-games' in sys.argv:raise ValueError('Widescreen is for private film takes')
         os.environ['FC_XRSIM_DELIVERY']='3'
+    if os.getenv('FC_QA_FULL_RENDER')=='1':
+        if not (os.getenv('FC_QA_FRAME_TEST') and os.getenv('FC_PACKAGE_ISOLATED_NATIVE')=='1'
+                and '--package-probe' in sys.argv and '--qa-only' in sys.argv and
+                not set(sys.argv)&{'--compact','--widescreen','--two-games','--half-eye'}):
+            raise ValueError('Unexpected full-render configuration')
+        # Only vary native rendering. The final display lens and output eye
+        # resolution are unchanged for the paired comparison.
+        os.environ.pop('FC_XRSIM_DELIVERY',None)
     eye_size={'1':(1032,1104),'2':(774,828),'3':(1920,1080)}.get(os.environ.get('FC_XRSIM_DELIVERY'),(2064,2208))
     print('Simulator recommended eye',*eye_size,flush=True)
     # The plugin accepts a test path only if it exists at startup.
@@ -392,8 +405,12 @@ end
         os.environ['FC_PROFILE_DIR']=str(profile)
         os.environ.pop('FC_TEST_CONFIG',None)
     else:
-        with zipfile.ZipFile(qa) as archive:
-            (session/'playtest.ini').write_bytes(archive.read('Flashlight/NVSE/Plugins/SeatedControls.ini'))
+        if '--package-probe' in sys.argv:
+            chosen=mod/'NVSE/Plugins/SeatedControls.ini'
+            (session/'playtest.ini').write_bytes(chosen.read_bytes() if chosen.is_file() else b'')
+        else:
+            with zipfile.ZipFile(qa) as archive:
+                (session/'playtest.ini').write_bytes(archive.read('Flashlight/NVSE/Plugins/SeatedControls.ini'))
         if '--enable-wheel-markers' in sys.argv or '--no-wheel-markers' in sys.argv:
             value=b'1' if '--enable-wheel-markers' in sys.argv else b'0'
             with (session/'playtest.ini').open('ab') as prefs:
@@ -403,47 +420,66 @@ end
             local=session/'FilthyField'
             local.mkdir()
             for file in ('Height.ini','Grip.ini','Walking.ini'):
-                shutil.copyfile(mod/'NVSE/Plugins/FilthyField'/file,local/file)
+                setting=mod/'NVSE/Plugins/FilthyField'/file
+                if setting.is_file() or '--package-probe' not in sys.argv:
+                    shutil.copyfile(setting,local/file)
             os.environ['FC_PROFILE_DIR']=str(session)
     if '--crew' in sys.argv or '--passengers' in sys.argv:
         if not c.windll.kernel32.WritePrivateProfileStringW('Driving','BringCompanions','1',str(session/'playtest.ini')):
             raise RuntimeError('Private passenger option failed')
-    if '--match-film' in sys.argv or ('--saloon' in sys.argv and '--manual' in sys.argv):
+    if '--package-probe' in sys.argv and os.getenv('FC_QA_LIGHT_OFF')=='1':
+        if not c.windll.kernel32.WritePrivateProfileStringW('WristLight','Enabled','0',str(session/'playtest.ini')):
+            raise RuntimeError('Could not switch off the private lamp')
+    if ('--match-film' in sys.argv or ('--saloon' in sys.argv and '--manual' in sys.argv)
+        or ('--package-probe' in sys.argv and os.getenv('FC_QA_PHYSICAL')=='1')):
         (session/'playtest.ini.pool.ini').write_text('[Pool]\nEasyShot=0\nShotPlanner=1\n')
+    elif '--package-probe' in sys.argv and os.getenv('FC_QA_EASY')=='1':
+        (session/'playtest.ini.pool.ini').write_text('[Pool]\nEasyShot=1\nShotPlanner=1\n')
     if '--lamp-long' in sys.argv or '--lamp-max' in sys.argv:
         if not ('--qa-only' in sys.argv and '--private-cases' in sys.argv and cases==['flashlight-reach']):
             raise ValueError('Long range is a dedicated private lamp check')
         span='50.0' if '--lamp-max' in sys.argv else '30.0'
         if not c.windll.kernel32.WritePrivateProfileStringW('WristLight','RangeMetres',span,str(session/'playtest.ini')):
             raise RuntimeError('Could not select long lamp range')
-    files=[mo/'ModOrganizer.ini',native/'TTWVR.state',native/'TTWVR.log',native/'TTWVR-prev.log',game/'SeatedControls.log',game/'FilthyCasualPool.log']
+    files=[mo/'ModOrganizer.ini',native/'RendererInfo.txt',native/'TTWVR.state',native/'TTWVR.log',native/'TTWVR-prev.log',game/'SeatedControls.log',game/'FilthyCasualPool.log']
+    if private_native:files.remove(mo/'ModOrganizer.ini')
     if headset_smoke:
         files.extend(profile/rel for rel in (*candidate['local_settings'],'FilthyCasualPool.ini'))
     if mode:
         driving=mod/'NVSE/Plugins/FilthyCasualVehicles.ini'
         files.append(driving)
     peers='--two-games' in sys.argv
-    support_check='--support-check' in sys.argv
+    package_pair=peers and '--package-probe' in sys.argv and os.getenv('FC_QA_PACKAGE')=='1'
+    if package_pair and (os.getenv('FC_QA_PAIR_131')!=os.getenv('FC_VAULT_MODE') or
+            not os.getenv('FC_QA_PAIR_131') or os.getenv('FC_QA_PRIVATE_VFS')!='1'):
+        raise RuntimeError('Use the current private pair driver')
+    support_check='--support-check' in sys.argv or ('--package-probe' in sys.argv and
+                  (mod/'NVSE/Plugins/000_FilthyCasualsSupport.dll').is_file())
     support_log=game/'FilthyCasuals-Support.log'
     if support_check:
-        if peers or '--private-cases' not in sys.argv:raise ValueError('Use --support-check with one private client')
+        if (peers and not package_pair) or not {'--private-cases','--package-probe'} & set(sys.argv):raise ValueError('Use --support-check with one private client')
         files.append(support_log)
     prefs=profile/'FalloutPrefs.ini'
     table_probe={}
-    if '--archery' in sys.argv:
+    if '--package-probe' in sys.argv:
+        import races_qa
+    elif '--archery' in sys.argv:
         import archery_qa
         table_probe.update(archery_qa.stage(root,profile,mod,None if '--races' in sys.argv else cold))
         if '--races' in sys.argv:
             import races_qa
             races_qa.stage(root,profile,mod,table_probe)
-    if '--the-waste' in sys.argv:
+    if '--the-long-haul' in sys.argv:
         import waste_playtest
         table_probe.update(waste_playtest.stage(root,profile,mod,table_probe))
     if '--combined-slot' in sys.argv:
         if not {'--archery','--races','--qa-only','--core-candidate','--pool-candidate',
                 '--candidate','--wrist-candidate'}<=set(sys.argv) or peers or pete or cold and '--races-probe' in sys.argv:
             raise ValueError('Single private 1.3 combined candidate only')
-        races_qa.combined(root,profile,mod,table_probe,'--the-waste' in sys.argv)
+        races_qa.combined(root,profile,mod,table_probe,'--the-long-haul' in sys.argv)
+    if '--ringers' in sys.argv:
+        import ringers_qa
+        table_probe.update(ringers_qa.stage(root,profile,mod,table_probe))
     if '--guard-check' in sys.argv and '--sample-views' in sys.argv:
         probe=counter.with_name('FCQAGuard.txt')
         if probe.exists():raise RuntimeError('Occupied guard probe')
@@ -481,16 +517,16 @@ end
         # Keep game sound enabled and restore the private INI after each run.
         audio_ini=profile/'FalloutCustom.ini'
         table_probe[audio_ini]=audio_ini.read_bytes().replace(b'bMultiThreadAudio=1',b'bMultiThreadAudio=0')
-    if peers and os.environ.get('FC_VAULT_MODE')=='pool':
+    if peers and not package_pair and os.environ.get('FC_VAULT_MODE')=='pool':
         import runpy
         stage=runpy.run_path(str(root/'pool-vr/pool_globals.py'))['stage']
         pool_fixture=stage(mod)
         table_probe.update(pool_fixture)
-    if peers and os.environ.get('FC_VAULT_MODE') in ('crew','truck','horse','plane'):
+    if peers and not package_pair and os.environ.get('FC_VAULT_MODE') in ('crew','truck','horse','plane'):
         table_probe[counter]=(root/'tests/fixtures/FCQACountPiece.txt').read_bytes()
         table_probe[counter.with_name('FCQATruck.txt')]=(root/'tests/fixtures/FCQATruck.txt').read_bytes()
     scenario=os.environ.get('FC_VAULT_MODE') if peers else None
-    if scenario in ('horse','plane'):
+    if not package_pair and scenario in ('horse','plane'):
         if scenario=='horse':
             esp='Filthy Casual Buttercup.esp'
             source=root/'build/vehicle-vr/buttercup'
@@ -511,7 +547,7 @@ end
             path=profile/name
             if esp in path.read_text(encoding='utf-8-sig'):raise RuntimeError('Already installed')
             table_probe[path]=path.read_bytes()+b'\r\n'+esp.encode()+b'\r\n'
-    if '--widescreen' in sys.argv and '--flight' not in sys.argv:
+    if '--widescreen' in sys.argv and '--flight' not in sys.argv and '--package-probe' not in sys.argv:
         # Film sessions reach the Vertibird without the whole flight test.
         if aircraft.exists():raise RuntimeError(aircraft)
         table_probe[aircraft]=(old/'mods/FC QA City construction/NVSE/user_defined_functions/FCVertibirdTest.txt').read_bytes()
@@ -522,7 +558,7 @@ end
     files.extend(table_probe)
     if peers:files.append(prefs)
     if (peers and os.environ.get('FC_VAULT_MODE')) or '--qa-only' in sys.argv:
-        slots=['autosave']
+        slots=['autosave','FC_BareTry']
         if peers:
             slots.extend(('TTWVR_MP_FCOne__Courier','TTWVR_MatchReturn','TTWVR_Host_FCOne'))
         for stem in slots:
@@ -584,12 +620,23 @@ end
     if reduced:
         render.parent.mkdir(parents=True,exist_ok=True)
         config=(dll.parent/'TTWVR/TTWVR.ini').read_bytes()
+        if '--package-probe' in sys.argv and os.getenv('FC_QA_FLASHLIGHT')=='1' and os.getenv('FC_QA_FLASHLIGHT_RT')=='1':
+            config=config.replace(b'Ray Tracing=Off',b'Ray Tracing=On')
+            if b'Ray Tracing=On' not in config or '--raster' in sys.argv:
+                raise RuntimeError('Expected ray tracing in private flashlight fixture')
         if '--archery' in sys.argv:
             config=config.replace(b'Resolution=150%',b'Resolution=100%')
         if '--no-dlss' in sys.argv:
             config=config.replace(b'Upscaler=DLSS',b'Upscaler=Off')+b'\r\n[DLSS]\r\nbEnabled=0\r\n'
         if '--hands-only' in sys.argv:
             config=config.replace(b'Full Body=On',b'Full Body=Off')
+        if '--package-probe' in sys.argv and '--widescreen' not in sys.argv:
+            config=config.replace(b'Frame Gen=On',b'Frame Gen=Off').replace(b'Fov Render=75%',b'Fov Render=100%')
+            if '--compact' in sys.argv:
+                config=config.replace(b'Resolution=100%',b'Resolution=75%')
+        if package_pair or (os.getenv('FC_TOUR_QA') and os.getenv('FC_QA_MP_LOG')=='1'):
+            config+=b'\r\n[General]\r\niLogLevel=3\r\n'
+            if b'Voice=Off' not in config:raise RuntimeError('Verify disabled voice before running a pair')
         if '--widescreen' in sys.argv:
             # 1.3.1 always draws a 4:3 screen of 2944 x 2208 and always upscales.
             # Spend the graphics memory on real detail, never on invented frames.
@@ -607,7 +654,14 @@ end
             path.write_bytes(data)
         if '--combined-slot' in sys.argv:
             races_qa.order_private_plugins(profile,mod,saved)
-        if peers:
+        if package_pair:
+            # The private VFS helper runs the pair driver directly.
+            import re
+            if profile.resolve()!=root/'work/package-qa/profiles/FC Private Playtest':
+                raise RuntimeError('No copied profile')
+            prefs.write_bytes(re.sub(rb'(?im)^(bSaveOn\w+=)1\b',rb'\g<1>0',saved[prefs]))
+            os.environ['FC_QA_PEERS']='2'
+        elif peers:
             if not (profile/'saves/FC_Stocked.fos').is_file():raise RuntimeError('Requires existing private fixture')
             # One MO2 session owns both children. The helper runs inside its VFS.
             ini=mo/'ModOrganizer.ini'
@@ -627,6 +681,7 @@ end
         pi=launch()
     except BaseException:
         for p in (mo/'ModOrganizer.ini',prefs,*table_probe) if peers else table_probe:
+            if private_native and p==mo/'ModOrganizer.ini':continue
             if saved[p] is None:p.unlink(missing_ok=True)
             else:p.write_bytes(saved[p])
         restore_dirs()
@@ -640,7 +695,7 @@ end
         if peers:
             report=session/'peers.txt'
             prev=''
-            for _ in range(750 if os.environ.get('FC_VAULT_MODE') else 540):
+            for _ in range(1800 if package_pair else 750 if os.environ.get('FC_VAULT_MODE') else 540):
                 if (session/'record-pair').exists() and not (session/'rolling').exists():
                     from pair_capture import record
                     try:record(root,session)
@@ -656,6 +711,29 @@ end
                     prev=data
                 if k.WaitForSingleObject(handle,500)==0 or (session/'done').exists():break
             if report.exists():print(report.read_text(errors='replace')[len(prev):],flush=True)
+            if package_pair:
+                source=session/'network-result.json'
+                if not (session/'done').exists() or not source.is_file():
+                    raise RuntimeError('Pair ended without a diagnostic result')
+                evidence=json.loads(source.read_text())
+                if evidence.get('archive')!=os.environ['FC_QA_EXPECTED_ARCHIVE'] or evidence.get('mode')!=scenario:
+                    raise RuntimeError('Wrong network result')
+                # Keep the filmed take and the gameplay exercise independent.
+                # A failed camera, scratch or rejoin attempt cannot displace
+                # the other run's receipt. Both have a fixed current slot.
+                kind=scenario
+                if scenario=='coop' and os.getenv('FC_PAIR_EYES')=='1':kind='coop-film'
+                if scenario=='pool' and os.getenv('FC_QA_PAIR_REMATCH')=='1':kind='pool-rematch'
+                if scenario=='pool' and os.getenv('FC_QA_PAIR_SCRATCH')=='1':kind='pool-scratch'
+                if scenario=='pool' and kind=='pool' and os.getenv('FC_QA_PAIR_SITE','1')!='1':
+                    kind='pool-away'
+                target=root/'work/release-audit'/('pair-'+kind+'.json')
+                if target.resolve()!=target:raise RuntimeError('Unexpected receipt path')
+                target.write_text(json.dumps(evidence,indent=2))
+                if not evidence.get('passed'):raise RuntimeError('Network action failed')
+                print('Gameplay result',scenario,'passed. Exit check', (session/'done').read_text(),flush=True)
+                if (session/'done').read_text()!='pass':raise RuntimeError('Peer exit check failed')
+                return
             # A measured gameplay exchange is reviewable even if a process
             # subsequently crashes on exit. Retain the real exit results.
             proof=session/'vault.json'
@@ -696,7 +774,7 @@ end
                 (session/'vault.json').replace(target.with_suffix('.json'))
             return
         # Optional worlds add minutes to a cold load. Giving up early strands the staged profile.
-        for _ in range(900 if os.environ.get('FC_WASTE_WORLDS') else 300):
+        for _ in range(3650 if '--package-probe' in sys.argv else 900 if os.environ.get('FC_WASTE_WORLDS') else 300):
             if state().get('sessionRunning'):
                 live=True
                 break
@@ -749,16 +827,94 @@ end
             ttr(f'WriteStringToFile "{marker_file.as_posix()}" 0 "%g" (GetActiveMenuMode)')
             time.sleep(.7)
             print('House start menu',marker_file.read_text().strip() if marker_file.is_file() else 'unavailable',flush=True)
+        if os.environ.get('FC_QA_STOCK_RELOADS'):
+            # None of our plugins answer here, so the game itself says when it is back in play.
+            mode=session/'stock-mode.txt'
+            changes=os.environ.get('FC_QA_STOCK_PREPARE')
+            if changes:
+                # Start somewhere, change something, then reload that instead: 'coc Cell; command; command'.
+                first,*rest=(line.strip() for line in changes.split(';'))
+                ttr(first)
+                time.sleep(20)
+                for line in ('CloseAllMenus',*rest):
+                    ttr(line)
+                    time.sleep(1)
+                initial='FC_BareTry'
+                ttr('save '+initial)
+                time.sleep(4)
+                print('PREPARED',changes,(profile/'saves'/(initial+'.fos')).stat().st_size,flush=True)
+            if os.environ.get('FC_QA_STOCK_EDGE'):
+                import runpy
+                runpy.run_path(str(root/'work/bench/edge.py'))['look'](ttr,xr,pid)
+            for n in range(int(os.environ['FC_QA_STOCK_RELOADS'])):
+                ttr('load '+os.environ.get('FC_QA_STOCK_SAVE',initial))
+                time.sleep(11)
+                mode.unlink(missing_ok=True)
+                for _ in range(40):
+                    if k.WaitForSingleObject(game_handle,0)==0:raise RuntimeError(f'Game exited on stock load {n+1}')
+                    ttr(f'WriteStringToFile "{mode.as_posix()}" 0 "%g" (GetActiveMenuMode)')
+                    time.sleep(.5)
+                    if mode.is_file() and mode.read_text().strip()=='0':break
+                else:raise RuntimeError('Timed out on a stock load')
+                print('STOCK LOADED',n+1,flush=True)
+            ttr('qqq')
+            raise RuntimeError('Stock reloads finished')
+        control_probe='--package-probe' in sys.argv and os.getenv('FC_QA_ROUTE')=='control'
+        if control_probe:
+            import installer_qa
+            if installer_qa.CONTROL_START=='title':
+                marker=session/'stock-title.txt'
+                for _ in range(36):
+                    if k.WaitForSingleObject(game_handle,0)==0:raise RuntimeError('Control closed before the title menu')
+                    time.sleep(.65)
+                    ttr(f'WriteStringToFile "{marker.as_posix()}" 0 "%g" (GetActiveMenuMode)')
+                    time.sleep(.32)
+                    if marker.is_file() and marker.read_text().strip()=='1013':break
+                else:raise RuntimeError('The control never reached title')
+                installer_qa.check_control(pid)
+                print('CONTROL TITLE',pid,'1013',flush=True)
+                return
+            if installer_qa.CONTROL_START=='fresh':initial='FC_Fresh'
         ttr('load '+initial)
+        if control_probe:
+            import headset_candidate, installer_qa
+            mode=session/'stock-mode.txt'
+            time.sleep(11)
+            for _ in range(60):
+                if k.WaitForSingleObject(game_handle,0)==0:raise RuntimeError('Game exited on control load')
+                ttr(f'WriteStringToFile "{mode.as_posix()}" 0 "%g" (GetActiveMenuMode)')
+                time.sleep(.5)
+                if mode.is_file() and mode.read_text().strip()=='0':break
+            else:raise RuntimeError('Timed out loading the control game')
+            mods=installer_qa.check_control(pid)
+            print('CONTROL LOADED',initial,mods,flush=True)
+            xr('head to 0 1.25 0 32 -14 0 1050')
+            time.sleep(5)
+            xr('head to 0 1.15 0 0 -18 0 1050')
+            time.sleep(4)
+            if '--pause-quit' in sys.argv:
+                from pause_quit import check
+                def query(text):
+                    if text=='GetActiveMenuMode':
+                        mode.unlink(missing_ok=True)
+                        ttr(f'WriteStringToFile "{mode.as_posix()}" 0 "%g" (GetActiveMenuMode)')
+                        time.sleep(.3)
+                        return float(mode.read_text().strip()) if mode.is_file() else None
+                    if not text.startswith('WriteStringToFile "'):raise RuntimeError(text)
+                    ttr(text)
+                    time.sleep(.25)
+                    return 1
+                check(session,ttr,query,lambda _:None,lambda ms:k.WaitForSingleObject(game_handle,ms)==0,'--return-first' in sys.argv)
+            return
         def await_play():
             (session/'addon-state.json').unlink(missing_ok=True)
             time.sleep(11)
-            for _ in range(42):
+            for _ in range(385 if '--package-probe' in sys.argv else 42):
                 if k.WaitForSingleObject(game_handle,0)==0:raise RuntimeError('Game exited on load')
                 if not (session/'game-command.txt').exists():(session/'game-command.txt').write_text('sc_state')
                 time.sleep(.65)
                 if state('addon-state.json').get('menu')==0:return
-            raise RuntimeError('Timed out loading gameplay')
+            raise RuntimeError(f"Timed out loading gameplay, last state={str(state('addon-state.json'))[:320]}")
         await_play()
         print('core',str(state('addon-state.json'))[:330],flush=True)
         if state('addon-state.json').get('menu')!=0:raise RuntimeError('Save not in gameplay')
@@ -815,6 +971,8 @@ end
                             stereo_window.review(clip)[0]!=20):
                         raise RuntimeError('Incomplete stereo feed for '+label)
                     print('Stereo view',label,'20 distinct pairs',flush=True)
+                    if label=='flashlight-start':
+                        stereo_window.check_display(clip)
                 subprocess.run(['ffmpeg','-loglevel','error','-y','-i',str(clip),'-vf','fps=1,scale=1640:-2,tile=1x2','-frames:v','1',str(session/(label+'.jpg'))],check=True,timeout=15)
                 if ('--archery' in sys.argv and label.startswith('archery-')) or os.environ.get('FC_REVIEW_SHEETS')=='1' and label in {
                         'parity-wrist','parity-reading','parity-full','parity-controller','cockpit','cockpit-jean','cockpit-grip',
@@ -841,7 +999,12 @@ end
             queries=expression if many else (expression,)
             if many and ('--races' not in sys.argv or not 1<=len(queries)<=16 or
                          len(set(queries))!=len(queries) or
-                         any(not q.startswith(('Get','player.Get','player.Is','player.HasPerk','ModelHasBlock'))
+                         any((not q.startswith(('Get','player.Get','player.Is','player.HasPerk','ModelHasBlock')) and
+                              not (os.getenv('FC_TOUR_QA') and re.fullmatch(
+                                r'(?:\(GetFormFromMod "Fallout(?:3|NV)\.esm" "[0-9A-F]{6}"\)\.'
+                                r'(?:GetParentCell|GetDead|GetDisabled|IsInCombat|GetCurrentAIPackage|GetCurrentStablePackage|'
+                                r'GetSitting|GetDialogueTarget|GetIsGhost|GetSleeping|GetUnconscious|GetShouldAttack player|GetPos [XYZ])'
+                                r'|PlayerRef\.AuxVarGetFlt "_FC_TourWon[0-9]{3}_[012]")',q)))
                              or '\n' in q or '\r' in q for q in queries)):
                 raise ValueError('Expected distinct private read-only race queries')
             # The native reader consumes and deletes the inbox on sight.
@@ -863,16 +1026,16 @@ end
             # longer than the ordinary inbox timeout. Let that one read
             # finish so the craft probe can report the stall, close the menu
             # and reject it on latency without overwriting a pending command.
-            diagnostic=(expression=='GetActiveMenuMode' and '--the-waste' in sys.argv
+            diagnostic=(expression=='GetActiveMenuMode' and '--the-long-haul' in sys.argv
                         and os.getenv('FC_WASTE_CASE','').startswith(('craft','stockcraft','baselinecraft')))
             # A cell load can defer inbox processing past the ordinary 8 s.
             # Wait for the single response and record the latency. Never
             # reissue a command while a world or its terrain is loading.
-            transition='--the-waste' in sys.argv and expression in (
+            transition='--the-long-haul' in sys.argv and expression in (
                 'player.GetAngle Z','player.GetParentWorldspace','player.GetParentCell',
                 'GetGlobalValue FCWLock','GetActiveMenuMode')
             read_start=time.monotonic()
-            for _ in range(1125 if diagnostic else 500 if transition else 100):
+            for _ in range(1125 if diagnostic else 500 if transition else 375):    # A busy computer can take half a minute over a new place.
                 time.sleep(.08)
                 with log.open('rb') as f:
                     f.seek(offset)
@@ -897,7 +1060,7 @@ end
         elif '--archery' in sys.argv:
             archery_qa.check(root,session,pid,ttr,xr,state,expr,core,take,await_play,cold)
             return
-        if '--the-waste' in sys.argv and '--races' not in sys.argv:
+        if '--the-long-haul' in sys.argv and '--races' not in sys.argv:
             waste_playtest.check(root,session,pid,ttr,xr,state,expr,core,take,await_play,cold)
             if '--pause-quit' not in sys.argv:return
         if pete:
@@ -4241,7 +4404,7 @@ end
                 print(f'Game exit 0x{exit_code.value:08X} forced={forced} clean={clean_exit}',flush=True)
                 if '--qa-only' in sys.argv and '--private-cases' in sys.argv and 'eyebot-native-capture' in cases:
                     print('Eyebot timing',state('eyebot-perf.json'),flush=True)
-                if '--qa-only' in sys.argv and not menu_baseline and (game/'SeatedControls.log').is_file():
+                if '--qa-only' in sys.argv and not menu_baseline and os.getenv('FC_QA_ROUTE')!='control' and (game/'SeatedControls.log').is_file():
                     for entry in (game/'SeatedControls.log').read_text(errors='replace').splitlines()[-30:]:
                         if 'Shadow cleanup message=' in entry:print(entry[entry.index('Shadow cleanup message='):],flush=True)
             except OSError:pass
@@ -4267,7 +4430,7 @@ end
             try:support_data=support_log.read_bytes()
             except OSError:pass
         for p,data in saved.items():
-            if p.name=='FilthyCasualPool.log' and p.exists():
+            if p.name=='FilthyCasualPool.log' and live and p.exists() and p.read_bytes()!=data:
                 try:print([l for l in p.read_text(errors='replace').splitlines() if 'FAILED' in l or 'Initialize:' in l or 'Native cue contact' in l][:12])
                 except OSError:pass
             if data is not None:p.write_bytes(data)
@@ -4332,7 +4495,9 @@ end
             else:
                 raise RuntimeError('Gameplay completed without a clean exit')
 if __name__=='__main__':
-    if len(sys.argv)<2 or sys.argv[1].startswith('-') or not Path(sys.argv[1]).is_dir():
+    staging_native=(os.getenv('FC_PACKAGE_ISOLATED_NATIVE')=='1' and '--package-probe' in sys.argv
+                    and len(sys.argv)>1 and Path(sys.argv[1])==root/'work/package-qa/native/FalloutNV')
+    if len(sys.argv)<2 or sys.argv[1].startswith('-') or not (staging_native or Path(sys.argv[1]).is_dir()):
         sys.exit('Usage: python tests/private-playtest.py "<Documents/My Games/FalloutNV>" --headset-smoke --qa-only [--review]')
     if '--headset-smoke' in sys.argv:
         if sys.argv[2:] not in (['--headset-smoke','--qa-only'],['--headset-smoke','--qa-only','--review']):
@@ -4346,6 +4511,11 @@ if __name__=='__main__':
             candidate['check']()
             profile,mod=candidate['profile'],candidate['mod']
             run()
+    elif '--package-probe' in sys.argv:
+        import fc_session, installer_qa
+        with fc_session.simulator(), installer_qa.fixture(profile,mod) as package:
+            profile,mod,qa=package
+            run()
     elif '--archery' in sys.argv and '--private-cases' not in sys.argv:
         if not {'--qa-only','--core-candidate'}<=set(sys.argv) or '--two-games' in sys.argv or ttr_host.VERSION!='1.3':
             raise ValueError('Use single-player 1.3 private QA')
@@ -4358,7 +4528,7 @@ if __name__=='__main__':
                 stocked_restart.run_twice(run,profile,marker,session)
             elif '--archery-starter' in sys.argv:archery_qa.launch(run,root,profile,mod,marker,session)
             else:run()
-    elif '--the-waste' in sys.argv and '--private-cases' not in sys.argv:
+    elif '--the-long-haul' in sys.argv and '--private-cases' not in sys.argv:
         sys.path.insert(0,str(root/'tools'))
         import fc_session, waste_playtest
         with fc_session.simulator():
@@ -4374,7 +4544,7 @@ if __name__=='__main__':
         stocked_restart.run_twice(run,profile,marker,session)
     elif '--private-cases' in sys.argv or '--saloon-recipe' in sys.argv:
         cases=['saloon-recipe'] if '--saloon-recipe' in sys.argv else sys.argv[sys.argv.index('--private-cases')+1].split(',')
-        if set(sys.argv)&{'--race-case','--archery','--the-waste','--races'}:
+        if set(sys.argv)&{'--race-case','--archery','--the-long-haul','--races'}:
             # These cases can use the initial save without reloading a human
             # over the selected appearance in the middle of the test.
             allowed={'center-cap','field-roundtrip','bottle-handoff','flashlight-reach','field-movement',

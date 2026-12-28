@@ -7,6 +7,7 @@ Every take is staged live and checked against game state before it is kept.
 """
 import json
 import math
+import runpy
 import time
 from contextlib import contextmanager
 from pathlib import Path
@@ -19,6 +20,9 @@ GOODSPRINGS='WastelandNV -18 0'
 
 
 LIGHT='1280 960'  # For checks. Film-size eyes leave a big world too little of the game's 4 GB.
+RATE=24
+
+
 def _ready(q,size='1920 1440'):
     if q.session.resolve()!=q.root.resolve()/'work/private-playtest':
         raise ValueError('Requires the private simulator')
@@ -26,8 +30,10 @@ def _ready(q,size='1920 1440'):
     q.kbps=28000
     q.silence_ok=True
     q.video_mode='mono'
-    q.xr('capture size '+size,'capture lens '+FRAME,'fov eye l '+LENS,'fov eye r '+LENS)
+    q.xr('capture size '+size,'capture lens '+FRAME,'fov eye l '+LENS,'fov eye r '+LENS,'human on')      # Move like a person. Scenes that measure turn it off.
+    print('Step ready',flush=True)
     _shut(q)
+    print('Step menus shut',flush=True)
 
 
 def _shut(q):
@@ -36,8 +42,13 @@ def _shut(q):
         try:q.expr('GetActiveMenuMode')
         except RuntimeError:time.sleep(1)
         else:break
-    for _ in range(5):
-        if q.expr('GetActiveMenuMode') not in (1002,1003,1023):return
+    for _ in range(12):
+        menu=q.expr('GetActiveMenuMode')
+        if menu==1001:      # A box nobody answered. Say what it was, then answer it.
+            print('Message left up',repr(q.expr('GetUIStringAlt "MessageMenu/NOGLOW_BRANCH/MM_MessageText/string"')),flush=True)
+            q.xr('input clear');q.pose(f'btn a press {q.held(140)}',delay=1);continue
+        if menu==1036:q.go('CloseAllMenus');time.sleep(1);continue
+        if menu not in (1002,1003,1023):return
         # The player's own way out. Closing every menu at once with the map up brings the game down.
         q.xr('trigger l .99')
         time.sleep(.3)
@@ -72,7 +83,7 @@ def _orbit(q,yaw,back,up,seconds,*,at=(0,1.15,0),tilt=0,sway=.35):
 
 
 def _film(q,name,seconds,motion,sound):
-    """24 frames a second, like the pictures it is dressed as."""
+    """24 frames a second, like the pictures it is dressed as, unless RATE says otherwise."""
     import importlib
     import waste_film
     importlib.reload(waste_film)      # A live session keeps the first copy it loaded.
@@ -81,7 +92,7 @@ def _film(q,name,seconds,motion,sound):
     waste_film.BIN.mkdir(parents=True,exist_ok=True)
     for old in waste_film.BIN.glob(name+'.*'):old.unlink()      # A failed take must not leave the last one in its place.
     # The recorder checks for a whole number of frames.
-    waste_film.shot(q,name,math.ceil(seconds*2)/2,motion,rate=24,sound=sound)
+    waste_film.shot(q,name,math.ceil(seconds*2)/2,motion,rate=RATE,sound=sound)
 
 
 def _steady(q,floor=40,limit=28):
@@ -124,16 +135,10 @@ def _wait(seconds):return lambda:time.sleep(max(0,seconds))
 
 
 def _clock(q,hour):
-    """Only ever forward, two hours at a time. Setting the clock back makes the game
-    catch every character up on a whole day at once. That overflows its fixed task
-    queue and it dies at 00877C6D."""
-    q.go('set TimeScale to 1')  # Hold the light still while filming.
-    left=(hour-q.expr('GetCurrentTime'))%24
-    if left<.05 or left>23.7:return  # A few minutes past the mark looks the same.
-    while left>.01:
-        left-=min(2,left)
-        q.go(f'set GameHour to {(hour-left)%24:.3f}')
-        time.sleep(1.2)
+    """Hold the light still while filming."""
+    q.go('set TimeScale to 1')
+    if abs((hour-q.expr('GetCurrentTime')+12)%24-12)>.05:q.go(f'set GameHour to {hour}')
+    time.sleep(.6)
 
 
 def _settle(q,hour,*,weapon=False,scale=1):
@@ -160,11 +165,13 @@ def _settle(q,hour,*,weapon=False,scale=1):
 def _outside(q,hour):
     """Walk out into Goodsprings at the right time of day. Set the clock indoors."""
     if q.expr('player.IsInInterior'):
+        print('Step leaving the house',flush=True)
         _clock(q,hour)
         time.sleep(1)
         q.go('player.MoveTo 0010636F -74 -913 58')
         time.sleep(7)
         q.dismiss()
+        print('Step outside',flush=True)
 
 
 def _open_ground(q):
@@ -343,6 +350,10 @@ def showdown(q):
 def sunny_break(q):
     """Sunny breaks. The camera starts in the player's seat of the action, low on the felt."""
     _ready(q)
+    q.xr('human off')      # A cue tip is placed to the millimetre.
+    if not q.expr('player.IsInInterior'):
+        q.go('player.MoveTo 00107D7B 187 0 -24')
+        time.sleep(4)
     q.xr('head pose 0 1.18 0 17 -11 0','hand l grip pose -.27 .66 -.22 -8 57 -4','hand r grip pose .26 .68 -.24 10 48 7')
     q.go('PlayerRef.AuxVarSetFlt "*_FC_PoolRequest" 6')
     for _ in range(160):
@@ -483,14 +494,17 @@ def deathclaw(q,base='0001CF7C'):
 CARS={'jeep':'008966','roadster':'00E6BC','chase':'00C8AC','deathcar':'007B0B'}
 
 
-def drive(q,kind='roadster'):
+def drive(q,kind='roadster',*,course='open'):
     """Hands on the real rim from the driver's seat, then a chase camera falls back to the hills."""
+    if course not in ('open','lake'):raise ValueError(course)
     _ready(q)
+    _outside(q,17.9)
     _settle(q,17.9)
     (q.session/'ground-radio.json').unlink(missing_ok=True)
     car=q.expr(f'player.PlaceAtMe (GetFormFromMod "UmDrivingVIIIb.esp" "{CARS[kind]}") 1 220 0')
     if not isinstance(car,str) or not car.startswith('FF'):raise RuntimeError(car)
     time.sleep(1.5)
+    if course=='lake':q.go(car+'.SetAngle Z 91')
     q.go(car+'.AddItem (GetFormFromMod "UmDrivingVIIIb.esp" "000AE0") 1000',car+'.Activate player 1')
     for _ in range(40):
         time.sleep(.5)
@@ -498,7 +512,7 @@ def drive(q,kind='roadster'):
     else:raise RuntimeError('Never took the seat')
     d=q.state('vehicle-state.json')
     if d.get('car')!=int(car,16):raise RuntimeError('Wrong car')
-    q.pose('head pose 0 1.17 .03 0 -19 0',delay=.6)
+    q.pose('head to 0 1.17 .03 0 -19 0 1150',delay=1.32)
     time.sleep(6) # the seat prompt leaves by itself
     def rim(turn,ms):
         a=math.radians(turn)
@@ -513,9 +527,9 @@ def drive(q,kind='roadster'):
         time.sleep(1.05)
         q.xr('grip l 1','grip r 1')
         time.sleep(.5)
-        q.xr('trigger r .7','head to 0 1.18 .02 -7 -14 0 1400')
+        q.xr('trigger r .262' if course=='lake' else 'trigger r .7','head to 0 1.18 .02 -7 -14 0 1400')
         time.sleep(1.8)
-        rim(9,700)
+        rim(12 if course=='lake' else 9,700)
         q.xr('head to 0 1.17 .02 6 -16 0 1200')
         time.sleep(1.3)
         rim(0,600)
@@ -525,9 +539,9 @@ def drive(q,kind='roadster'):
         _shoot(q,'drive-'+kind,7,pull_away)
         if q.state('vehicle-state.json').get('grabbed')!=[1,1]:raise RuntimeError('Hands left the wheel')
         def onward():
-            q.xr('trigger r .8')
+            q.xr('trigger r .207' if course=='lake' else 'trigger r .8')
             time.sleep(2.4)
-            rim(-7,700)
+            rim(-12 if course=='lake' else -7,700)
             time.sleep(1.2)
             rim(0,700)
             time.sleep(2)
@@ -684,6 +698,33 @@ def bow(q):
     print('Arrow',shot,flush=True)
 
 
+def archer(q,shots='3',seed='1',views='eye,side'):
+    """Shoot like somebody who shoots: one unbroken performance, arrow after arrow, nothing staged between them."""
+    human=_tools(q,'human');_ready(q);_outside(q,17.2);_settle(q,17.2);a=_range(q);a.visit();a.carry(0)
+    person,marks,tail=human['archer'](int(shots),int(seed));print('ARCHER',person.check(tail),flush=True);long=person.end+tail
+    q.pose('head pose 0 1.14 0 0 -4 0','hand l grip pose -.05 1.0 -.6 0 40 0','hand r grip pose .27 .8 -.24 0 40 0',delay=1)
+    f=a.doc()['forward'];facing=-math.degrees(math.atan2(-f[0],f[1]));print('Turning to the targets',round(facing),flush=True)      # The targets are north.
+    play=person.write(q.session/'act.txt',tail,facing)
+    def go(log):
+        def run():
+            before=a.doc();q.xr(play);t0=time.monotonic();n=0;said=set()
+            while time.monotonic()-t0<long:
+                d=a.doc();t=time.monotonic()-t0
+                if d:
+                    if d['state'] not in said or d['released']!=before['released']+n:said.add(d['state']);log.append((round(t,2),d['state'],round(d['charge'],2),d['released']-before['released'],d['last'],d.get('resetBy') if d['state']=='neutral' else ''));n=d['released']-before['released']
+                    if d['state']=='ready' and n:said={'ready'}
+                time.sleep(.03)
+            end=a.doc();print('ARROWS',end['released']-before['released'],'of',len(marks),'last',end['last'],'dropped',end.get('resets',0)-before.get('resets',0),end.get('resetBy'),flush=True)
+        return run
+    ahead=lambda y:(-.2*math.sin(math.radians(facing)),y,-.2*math.cos(math.radians(facing)))
+    for view in views.split(','):
+        q.pose('input clear',f'head pose 0 1.14 0 {2+facing:.1f} -10 0',*('hand %s grip pose %.3f %.3f %.3f %.1f %.1f %.1f'%(k,x*math.cos(math.radians(facing))+z*math.sin(math.radians(facing)),y,z*math.cos(math.radians(facing))-x*math.sin(math.radians(facing)),w+facing,u,v) for k,(x,y,z,w,u,v) in (('l',human['REST_L']),('r',human['REST_R']))),'grip r 0',delay=1)
+        log=[];cam=dict(eye={},side=dict(yaw=(62+facing,48+facing),back=(2.5,2.2),up=(.25,.15),at=ahead(.95)),front=dict(yaw=(150+facing,163+facing),back=(2.4,2.1),up=(.2,.1),at=ahead(1.0)))[view]
+        try:_shoot(q,'archer-'+view,math.ceil(long),go(log),**cam)
+        finally:
+            q.xr('act stop','grip r 0');print('SHOTS',view,log,flush=True)
+
+
 def crossbow(q,w=2):
     """The heavy one. Haul the string back by hand, drop the bolt in, fire."""
     _ready(q)
@@ -791,8 +832,9 @@ def easy_pete(q):
     q.go('player.MoveTo 0010634A 83 -3 0')
     time.sleep(4)
     q.go('EasyPeteRef.EvaluatePackage')
-    for _ in range(30):
+    for n in range(130):
         if q.expr('EasyPeteRef.GetSitting')==3:break
+        if n%30==29:print('Waiting for Pete',q.expr('EasyPeteRef.GetSitting'),round(q.expr('player.GetDistance EasyPeteRef')),q.expr('EasyPeteRef.GetDisabled'),q.expr('EasyPeteRef.IsInCombat'),flush=True)
         time.sleep(.55)
     else:raise RuntimeError('Pete is not in his chair')
     # Stand in front of him and a little to one side, then turn the body, not only the head, to face him.
@@ -976,6 +1018,7 @@ def size(q,scale='1.2',eye='1.60'):
             _shoot(q,'check-size-'+tag,1.5,lambda:q.xr(f'hand r to grip .26 {1.30+up} -.42 -10 88 18 900'),yaw=(196,196),back=(4.6,4.6),up=(.1,.1),at=(.6,1.05,0),sway=0,sound=False)
     finally:
         if isinstance(ref,str) and ref.startswith('FF'):q.go(ref+'.Disable')
+        q.change(0)      # A take that fails must not leave a mutant for the next scene.
 
 
 def lamppose(q,mode='wrist'):
@@ -1005,6 +1048,7 @@ def headlamp(q,body='0'):
     q.command('sc_lamp_head')
     q.go('TogglePipBoyLight 1')
     time.sleep(2)
+    q.dismiss()
     try:
         q.pose('head pose 0 1.60 0 0 -12 0','hand l grip pose -.24 1.05 -.24 0 30 0','hand r grip pose .26 .95 -.2 0 30 0',delay=1)
         print('Lamp',{k:q.core().get(k) for k in ('headLamp','lampLens')},q.core().get('wristLight',{}).get('cordNodes'),flush=True)
@@ -2015,6 +2059,7 @@ def my_shot(q,takes='pool-eye,pool-low',race='0'):
     importlib.reload(pool_tracking)
     from pool_tracking import prepare_stroke,RetryAddress
     _ready(q)
+    q.xr('human off')      # A cue tip is placed to the millimetre.
     if ',' in takes:      # A fresh rack for every take.
         for name in takes.split(','):my_shot(q,name,race)
         return
@@ -2505,10 +2550,10 @@ def crew(q):
 
 
 def waste(q,region='2'):
-    """The Waste from the air. Needs a session opened with --the-waste."""
+    """The Long Haul from the air. Needs a session opened with --the-long-haul."""
     _ready(q)
-    m=int(q.expr('GetModIndex "FCTheWaste.esp"'))
-    if not 0<m<255:raise RuntimeError('Open the session with --the-waste')
+    m=int(q.expr('GetModIndex "FCTheLongHaul.esp"'))
+    if not 0<m<255:raise RuntimeError('Open the session with --the-long-haul')
     r=int(region)
     q.go(f'player.MoveTo {(m<<24)|(r<<16)|8:08X} 0 136 11')
     time.sleep(6)
@@ -2870,7 +2915,7 @@ def chart(q,key='FCF2',goal='',label='map'):
     print('Town in the frame at size',ui(sheet+'width'),'after',n,'pushes, off by',[round(v,1) for v in off],flush=True)
     _still(q,label+'-town')
     before,hour=get('GetPCMiscStat "Locations Discovered"') if False else 0,get('GameHour')
-    ways=(('A',f'btn a press {q.held(160)}'),('trigger',f'trigger r pull {q.held(160)}'),('X',f'btn x press {q.held(160)}'),('stick',f'btn rstick press {q.held(160)}'))
+    ways=(('A',f'btn a press {q.held(160)}'),('trigger',f'trigger r pull {q.held(160)}'),('X',f'btn x press {q.held(160)}'),('stick',f'click r press {q.held(160)}'))
     for name,way in ways:
         try:q.pose(way,delay=1.4)
         except Exception as e:
@@ -3305,9 +3350,8 @@ def _farewell(q,town,who,info=None):
             best=min(range(len(first)),key=lambda n:0 if any((x:=town.first(t,who)) and x['bye'] for t in first[n]['to']) else 1)
         print('  leaving by row',best,flush=True);_press(q,best);info=_heard(q,first,first[best])
     return q.expr('GetActiveMenuMode')!=1009
-def chat(q,who,*picks):
-    """Walk up to somebody and talk. Each pick is a piece of the reply to choose, _ for spaces; 'still' takes a picture, 'list' only reads, 'leave' walks off."""
-    _ready(q,LIGHT);q.go('SetNumericGameSetting iXPBase 90000')  # A level-up screen would stop the test.
+def _approach(q,who,near=95):
+    """Stand before somebody of Junktown, ready to talk. Answers the conversations and the greeting to expect."""
     ref='FCF1Who_'+who;town=_junktown();mode=lambda:q.expr('GetActiveMenuMode')
     if mode()==1009:
         _farewell(q,town,who)
@@ -3315,10 +3359,13 @@ def chat(q,who,*picks):
     if float(q.expr(f'player.GetDistance {ref}'))>400:
         q.go(f'player.MoveTo {ref} 0 0 8');time.sleep(6)
     q.dismiss();print('Near',who,'dead',q.expr(ref+'.GetDead'),'at',round(q.expr(f'{ref}.GetDistance player')),'loaded',q.expr(ref+'.HasLoaded3D'),flush=True)
-    yaw=q.expr(ref+'.GetAngle Z');r=math.radians(yaw);q.go(f'player.MoveTo {ref} {math.sin(r)*95:.0f} {math.cos(r)*95:.0f} 4');time.sleep(2);_face(q,(yaw+180)%360,2)
+    yaw=q.expr(ref+'.GetAngle Z');r=math.radians(yaw);q.go(f'player.MoveTo {ref} {math.sin(r)*near:.0f} {math.cos(r)*near:.0f} 4');time.sleep(2);_face(q,(yaw+180)%360,2)
     q.pose('head pose 0 1.62 0 0 -4 0',delay=.6);q.dismiss()
     from wastes.classic.build import MASTERS
     member=town.named['FCF1Is_'+who];hello=[i for i in town.infos[0xc8] if any(c[2]==71 and c[3]==member for c in i['when'])];_now(q,town,hello);info=town.first(0xc8,who)
+    return town,info
+def _converse(q,who,town,info,picks,leave=True):
+    ref='FCF1Who_'+who;mode=lambda:q.expr('GetActiveMenuMode')
     q.expr(ref+'.Activate player')
     for _ in range(24):
         time.sleep(.25)
@@ -3331,7 +3378,7 @@ def chat(q,who,*picks):
         said=str(q.expr(f'GetUIString "{TALK}DM_SpeakerText/string"') or '');print('SAYS',said[:160],'as expected' if info and info['said'][-1].startswith(said.strip()[:100]) else ('NOT AS EXPECTED',info and info['said'][-1][:90]),flush=True)
         _now(q,town,[i for t in info['to'] for i in town.infos[t]]);rows=[(town.dials[t][1],n) for t in info['to'] if (n:=town.first(t,who))]
         for n,(t,_) in enumerate(rows):print('   ',n,t[:110],flush=True)
-        if pick is None:return _farewell(q,town,who,info)
+        if pick is None:return _farewell(q,town,who,info) if leave else 'talked'
         if pick=='list':continue
         if pick=='still':_still(q,'chat-'+who);continue
         if pick=='leave':return _farewell(q,town,who,info)
@@ -3340,6 +3387,35 @@ def chat(q,who,*picks):
         print('PICK',got,rows[got][0][:110],flush=True);_press(q,got);info=_heard(q,[i for _,i in rows],rows[got][1])
         if info is not rows[got][1]:print('Wrong row',flush=True);return False
     time.sleep(1);return True
+def chat(q,who,*picks):
+    """Walk up to somebody and talk. Each pick is a piece of the reply to choose, _ for spaces; 'still' takes a picture, 'list' only reads, 'leave' walks off."""
+    _ready(q,LIGHT);q.go('SetNumericGameSetting iXPBase 90000')  # A level-up screen would stop the test.
+    town,info=_approach(q,who);return _converse(q,who,town,info,picks)
+def perform(q,who,seconds,*picks):
+    """One unbroken take of a conversation through the player's right eye, with the game's own sound: walk up, talk, pick, hear them out."""
+    ref='FCF1Who_'+who;vital=lambda:{n:q.expr(f'{ref}.{e}') for n,e in dict(dead='GetDead',health='GetAV Health',base='GetBaseAV Health',fights='IsInCombat').items()}
+    print('Before',who,vital(),'hour',q.expr('GetCurrentTime'),flush=True)
+    junkreset(q);_clock(q,13.);_ready(q);q.go('SetNumericGameSetting iXPBase 90000')
+    near=140 if who=='gizmo' else 72;town,info=_approach(q,who,near);print('Ready',who,vital(),'hour',q.expr('GetCurrentTime'),'opens with',info and info['said'],flush=True);seconds=float(seconds);done=[]
+    q.pose('hand l grip pose -.34 .72 .05 0 0 0','hand r grip pose .34 .72 .05 0 0 0',delay=.4)
+    # They may have turned or walked since. Stand before where they are now, and make sure they are what we look at.
+    for _ in range(4):
+        x,y,z,px,py=(float(q.expr(e)) for e in (ref+'.GetPos X',ref+'.GetPos Y',ref+'.GetPos Z','player.GetPos X','player.GetPos Y'));far=math.hypot(x-px,y-py);off=float(q.expr('player.GetHeadingAngle '+ref));seen=q.expr('player.GetLOS '+ref)
+        print('Aim',who,'far',round(far),'off by',round(off),'in sight',seen,'sits',q.expr(ref+'.GetSitting'),'at',[round(v) for v in (x,y,z)],flush=True)
+        good=near-20<far<near+45
+        if good and abs(off)<8 and seen:break
+        if not good or not seen:
+            yaw=math.radians(float(q.expr(ref+'.GetAngle Z')));q.go(f'player.MoveTo {ref} {math.sin(yaw)*(near+6):.0f} {math.cos(yaw)*(near+6):.0f} 4');time.sleep(1);px,py=(float(q.expr('player.GetPos '+c)) for c in 'XY')
+        _face(q,math.degrees(math.atan2(x-px,y-py))%360,1.5)
+    def go():
+        # A person does not stand like a post: a slow lean in, then small shifts of weight.
+        q.xr(f'head to .03 1.61 -.06 -4 1 0 {int(min(seconds,9)*1000)}')
+        done.append(_converse(q,who,town,info,picks,leave=False))
+    _still(q,'act-'+who)
+    try:_shoot(q,'act-'+who,seconds,go)
+    finally:_farewell(q,town,who)
+    print('Performed' if done and done[0]=='talked' else 'NO TALK',who,done,flush=True)
+
 
 def persuade(q,who,name,value):
     """Talk somebody into something: work the replies out from how things stand in the running game, then give them on the talk screen."""
@@ -3473,3 +3549,213 @@ def junkout(q):
         if q.expr('GetActiveMenuMode') not in (1001,1009):break
         q.xr('btn a press 170');time.sleep(1.5)
     print('OUT after',n,'presses, mode',q.expr('GetActiveMenuMode'),flush=True)
+
+
+def _pit(q):
+    """What Dead Ringers says about itself, ten times a second."""
+    from pathlib import Path
+    f=Path(__file__).resolve().parents[1]/'work/private-playtest/dead-ringers.json'
+    for _ in range(40):
+        try:return json.loads(f.read_text())
+        except (OSError,ValueError):time.sleep(.05)
+    raise RuntimeError('Dead Ringers is silent')
+
+
+def _until(q,test,seconds,what):
+    end=time.monotonic()+seconds
+    while time.monotonic()<end:
+        s=_pit(q)
+        if test(s):return s
+        time.sleep(.1)
+    raise RuntimeError(f'{what}: {json.dumps(_pit(q))[:900]}')
+
+
+def _guard(q,ms=180):q.xr(f'hand l to grip -.12 1.02 -.30 0 62 -10 {ms}',f'hand r to grip .13 .99 -.26 0 62 10 {ms}')
+
+
+def _pair(q,a,b):
+    """Two fighters by their number on the roster, ready to go."""
+    for code in (100+a,200+b):q.go(f'player.AuxVarSetFlt "*_FCDRDo" {code}');time.sleep(.45)
+    return _until(q,lambda s:s['stage']==2 and all(p['ready'] for p in s['sides']),14,f'fighters {a} and {b}')
+
+
+def pit(q,step='all',first=0,last=41):
+    """Dead Ringers: in, up into the rig, arms and all. Steps: go, arms, bout, roster <first> <last>."""
+    if step in ('all','go'):
+        _ready(q,LIGHT);q.go('coc FCDRPitCell');time.sleep(4);s=_until(q,lambda s:s['stage']>=1,25,'never saw the pit');print('PIT',s['ground'],flush=True)
+        q.xr('head pose 0 1.15 0 0 -25 0');_guard(q);s=_until(q,lambda s:all(p['ready'] for p in s['sides']),25,'fighters');print('FIGHTERS',[(p['who'],p['arm'],p['hip']) for p in s['sides']],flush=True)
+        if s['stage']==1:q.go('player.AuxVarSetFlt "*_FCDRDo" 1');_until(q,lambda s:s['stage']==2,10,'rig')
+        q.xr('grip l 1','grip r 1','trigger l 1','trigger r 1','thumbrest l 1','thumbrest r 1');time.sleep(4);_still(q,'pit-rig')
+        # From the side, as nobody in the rig ever sees it.
+        with _crane(q):
+            for n,(yaw,back,up) in enumerate(((60,2.7,1.1),(150,2.7,1.2))):_orbit(q,yaw,back,up,1,at=(0,-0.57,-3.07),sway=0);time.sleep(1.5);_still(q,f'pit-side{n}')
+    if step in ('all','arms'):
+        # Does the fighter do what the hands do? Compare both, chest by chest, over a few poses.
+        for name,l,r in (('guard',(-.12,1.02,-.30),(.13,.99,-.26)),('left out',(-.10,1.02,-.62),(.13,.99,-.22)),('right out',(-.12,1.02,-.20),(.08,1.02,-.64)),('both up',(-.22,1.45,-.25),(.22,1.45,-.25)),('wide',(-.62,1.0,-.15),(.62,1.0,-.15)),('low',(-.2,.62,-.25),(.2,.62,-.25))):
+            q.xr('hand l to grip {} {} {} 0 40 -8 200'.format(*l),'hand r to grip {} {} {} 0 40 8 200'.format(*r));time.sleep(.9);s=_pit(q);f=s['sides'][0];e=s['eye'];a=f['arm']
+            mine=[[round((h[i]-e[i])/40,2) for i in range(3)] for h in s['hands']];theirs=[[round((w[i]-f['head'][i])/a,2) for i in range(3)] for w in f['wrists']];print('ARMS',name,'mine',mine,'theirs',theirs,flush=True);_still(q,'pit-'+name.replace(' ','-'))
+        _guard(q);time.sleep(.4)
+    if step in ('all','swap'):
+        # Punch both pads, then bang the fists together. Pads are found from the rig's own measurements.
+        for side,p in (('l',0),('r',1)):
+            who=_pit(q)['sides'][p]['who'];s=_pit(q);hand=s['hands'][p];g=s['ground'];goal=(g[0]+(50 if p else -50),g[1]-215+31,g[2]+126+86);d=[(b-a)/70 for a,b in zip(hand,goal)];h=q.state()['hand'+side.upper()]['pos']
+            to=(h[0]+d[0],h[1]+d[2],h[2]-d[1]);q.xr(f'hand {side} to grip {h[0]+d[0]*.5:.3f} {h[1]+d[2]*.6:.3f} {h[2]-d[1]*.2:.3f} 0 20 0 220');time.sleep(.3);q.xr('hand {} to grip {:.3f} {:.3f} {:.3f} 0 20 0 150'.format(side,*to));time.sleep(.5);now=_pit(q);print('PAD',side,'off by',round(math.dist(now['hands'][p],goal),1),'swing',now['swing'],'facing',now['facing'],flush=True);_guard(q);time.sleep(.6)
+            print('SWAP',side,who,'->',_pit(q)['sides'][p]['who'],flush=True)
+        _until(q,lambda s:all(p['ready'] for p in s['sides']),15,'swapped fighters')
+    if step in ('all','bout','side'):
+        import random
+        rng=random.Random(11 if step!='side' else 23);s=_pit(q)
+        if s['stage']!=2:_until(q,lambda s:s['stage']==2 and all(p['ready'] for p in s['sides']),25,'ready for a bout')
+        time.sleep(1.6)
+        def fight():
+            time.sleep(1.2);q.xr('hand l to grip -.24 1.0 -.34 0 40 -8 200','hand r to grip .24 1.0 -.34 0 40 8 200');time.sleep(.4);q.xr('hand l to grip -.035 1.0 -.36 0 40 -8 120','hand r to grip .035 1.0 -.36 0 40 8 120');time.sleep(.5);_guard(q);time.sleep(.5)
+            if _pit(q)['stage']!=3:q.go('player.AuxVarSetFlt "*_FCDRDo" 4');print('BOUT started by hand',flush=True)
+            end=time.monotonic()+27;x=0;z=0
+            while time.monotonic()<end:
+                s=_pit(q)
+                if s['stage']==4:print('OVER',[(p['who'],p['down'],[round(v) for v in p['health']]) for p in s['sides']],flush=True);time.sleep(5);break
+                gap=math.dist(s['sides'][0]['pos'][:2],s['sides'][1]['pos'][:2]);z=-.13 if gap>58 else .0;x=rng.choice((-.05,0,.05));q.xr(f'head to {x} 1.15 {z} 0 -25 0 160')
+                kind=rng.choice(('jab','cross','jab','hook','upper')) if s['sides'][1]['health'][0]>38 else 'upper'      # Finish it from below.
+                if kind=='jab':q.xr(f'hand l to grip {-.03+x} 1.09 {-.70+z} 0 20 -8 95');time.sleep(.13);q.xr(f'hand l to grip {-.12+x} 1.02 {-.30+z} 0 62 -10 140');time.sleep(.17)
+                elif kind=='cross':q.xr(f'hand r to grip {.03+x} 1.09 {-.72+z} 0 20 8 100');time.sleep(.14);q.xr(f'hand r to grip {.13+x} .99 {-.26+z} 0 62 10 150');time.sleep(.2)
+                elif kind=='hook':q.xr(f'hand l to grip {-.46+x} 1.04 {-.30+z} 0 30 -50 130');time.sleep(.15);q.xr(f'hand l to grip {.02+x} 1.09 {-.58+z} 0 20 -80 110');time.sleep(.14);q.xr(f'hand l to grip {-.12+x} 1.02 {-.30+z} 0 62 -10 150');time.sleep(.2)
+                else:q.xr(f'hand r to grip {.14+x} .72 {-.26+z} 0 50 8 130');time.sleep(.15);q.xr(f'hand r to grip {.03+x} 1.24 {-.52+z} 0 80 8 110');time.sleep(.14);q.xr(f'hand r to grip {.13+x} .99 {-.26+z} 0 62 10 150');time.sleep(.22)
+            print('PUNCHES',_pit(q)['punches'],flush=True)
+        try:
+            if step!='side':_film(q,'pit-bout',33,fight,True)
+            else:
+                # Labelled as a camera wherever it is shown: nobody in the rig sees this.
+                with _crane(q):
+                    _orbit(q,40,2.4,.55,1,at=(0,-0.42,-3.07),sway=0);time.sleep(1)
+                    def both():_orbit(q,(40,150),2.4,.55,32,at=(0,-0.42,-3.07),sway=0);fight()
+                    _film(q,'pit-side',33,both,True)
+        finally:_guard(q)
+    if step=='roster':
+        # Everybody in turn, fighting, seen by a camera beside the ring.
+        first,last=int(first),int(last);q.go('player.AuxVarSetFlt "*_FCDRDo" 6')
+        with _crane(q):
+            for n in range(first,last,2):
+                try:
+                    s=_pair(q,n,min(n+1,last-1));_orbit(q,(48,68),3.9,.75,8,at=(0,-0.72,-3.07),sway=0);q.go('player.AuxVarSetFlt "*_FCDRDo" 4');_until(q,lambda s:s['stage']==3,5,'bell');time.sleep(2.4)
+                    s=_pit(q);print('PAIR',n,[(p['who'],round(p['arm']),round(p['hip']),[round(v) for v in p['health']]) for p in s['sides']],flush=True);_still(q,f'pit-pair{n:02}');time.sleep(.9);_still(q,f'pit-pair{n:02}b')
+                except RuntimeError as x:print('TROUBLE',n,str(x)[:300],flush=True)
+        q.go('player.AuxVarSetFlt "*_FCDRDo" 6')
+    if step=='eye':
+        # Settling in: up along the cord, down to the fighter, across to the other cage, and a couple of loose jabs.
+        _pair(q,0,1);time.sleep(1)
+        def settle():
+            for pose,ms,rest in (('.02 1.16 0 34 16 0',1500,1.7),('0 1.15 0 6 -20 0',1500,2.0),('0 1.15 -.02 0 -8 0',1200,1.8)):q.xr(f'head to {pose} {ms}');time.sleep(rest)
+            q.xr('head to 0 1.15 0 0 -25 0 900')
+            for side,x in (('l',-.03),('r',.03),('l',-.03)):
+                q.xr(f'hand {side} to grip {x} 1.09 -.66 0 20 0 170');time.sleep(.2);_guard(q,260);time.sleep(.5)
+        q.silence_ok=True      # nobody has hit anybody yet
+        try:_film(q,'pit-eye',10,settle,True)
+        finally:q.silence_ok=False
+    if step=='ring':
+        # Seven seconds of any two of them, from a camera beside the ring. Say so wherever it is shown.
+        a,b=int(first),int(last);q.go('player.AuxVarSetFlt "*_FCDRDo" 6')
+        try:
+            with _crane(q):
+                _pair(q,a,b);_orbit(q,(44,44),2.9,.62,1,at=(0,-0.67,-3.07),sway=0);time.sleep(1)
+                def bell():_orbit(q,(44,84),(2.9,2.6),.62,10,at=(0,-0.67,-3.07),sway=.2);time.sleep(.5);q.go('player.AuxVarSetFlt "*_FCDRDo" 4')
+                _film(q,f'pit-ring-{a}-{b}',9,bell,True)
+        finally:q.go('player.AuxVarSetFlt "*_FCDRDo" 6')
+    if step=='pop':
+        # Straight to the punch that does it.
+        a,b=int(first),int(last);q.go('player.AuxVarSetFlt "*_FCDRDo" 6');q.go('player.AuxVarSetFlt "*_FCDRDo" 8')
+        try:
+            with _crane(q):
+                _pair(q,a,b);_orbit(q,(46,46),2.3,.72,1,at=(0,-0.52,-3.07),sway=0);time.sleep(1)
+                def bell():_orbit(q,(46,76),2.3,.72,14,at=(0,-0.52,-3.07),sway=.2);q.go('player.AuxVarSetFlt "*_FCDRDo" 4');time.sleep(1.2);q.go('player.AuxVarSetFlt "*_FCDRDo" 7')
+                _film(q,f'pit-pop-{a}-{b}',12,bell,True)
+        finally:q.go('player.AuxVarSetFlt "*_FCDRDo" 6');q.go('player.AuxVarSetFlt "*_FCDRDo" 8')
+    if step=='cord':
+        # The whole cable from outside, and what the pilot sees of it: hanging, fighting, and pulled out by a knockout.
+        q.go('player.AuxVarSetFlt "*_FCDRDo" 6');_pair(q,int(first),int(last));time.sleep(1);_still(q,'pit-cord-eye')
+        with _crane(q):
+            _orbit(q,(75,35),3.6,1.5,20,at=(0,-.22,-1.9),sway=0);time.sleep(1);_still(q,'pit-cord-idle');q.go('player.AuxVarSetFlt "*_FCDRDo" 4');_until(q,lambda s:s['stage']==3,5,'bell')
+            for n in range(3):time.sleep(.7);_still(q,f'pit-cord-{n}')
+            q.go('player.AuxVarSetFlt "*_FCDRDo" 7');_until(q,lambda s:any(p['down'] for p in s['sides']),60,'a knockout')
+            for n in range(3):_still(q,f'pit-cord-out{n}')
+        q.go('player.AuxVarSetFlt "*_FCDRDo" 6')
+    if step=='load':
+        # Fighters ``first`` to ``last`` come and go, 120 pairs of them. Models load while others are taken away.
+        few=range(int(first),int(last)+1)
+        for n in range(120):
+            _pair(q,few[n%len(few)],few[(n*7+len(few)//2)%len(few)])
+            if n%20==19:print('LOADED',first,'to',last,n+1,'pairs',flush=True)
+    if step=='stress':
+        # Knockout after knockout, both fighters on the machine. Glass jaws, so that it takes minutes and not an hour.
+        q.go('player.AuxVarSetFlt "*_FCDRDo" 6');time.sleep(.4);q.go('player.AuxVarSetFlt "*_FCDRDo" 8');done=0
+        if _pit(q)['stage']==3:q.go('player.AuxVarSetFlt "*_FCDRDo" 7');_until(q,lambda s:s['stage']==4,60,'the bout before this')
+        for n in range(16):
+            _until(q,lambda s:s['stage']==2 and all(p['ready'] for p in s['sides']),30,'next pair');time.sleep(.3)
+            q.go('player.AuxVarSetFlt "*_FCDRDo" 4');_until(q,lambda s:s['stage']==3,6,'bell')
+            q.go('player.AuxVarSetFlt "*_FCDRDo" 7');s=_until(q,lambda s:s['stage']==4,60,'a knockout');done+=1
+            print('KNOCKOUT',done,[p['who'] for p in s['sides']],flush=True)
+        q.go('player.AuxVarSetFlt "*_FCDRDo" 6')
+
+
+# ---- How long can you play? ----------------------------------------------
+
+def soak(q,kinds='idle,film,race,robot,travel,film,idle'):
+    """Do one thing over and over and see what the game does not give back. Read after everything unused is dropped."""
+    room=runpy.run_path(str(q.root/'tools/room.py'));h=room['K'].OpenProcess(0x410,False,q.pid);base=[None]
+    def left(tag):
+        q.go('pcb');time.sleep(3)
+        r=room['look'](h);base[0]=base[0] or r
+        print('ROOM %-12s free %4d (%+d since the start), largest piece %4d, private %4d'%(tag,r['free'],r['free']-base[0]['free'],r['largest'],r['private']),flush=True)
+    _ready(q);_outside(q,14);_settle(q,14);left('start')
+    def film():_film(q,'check-soak',4,lambda:_hold(),False)
+    def travel():
+        for ref in ('06027FB9 5934 -1707 12','0010636F -74 -913 58'):
+            q.go('player.MoveTo '+ref);time.sleep(7);q.dismiss()
+    acts=dict(idle=lambda:time.sleep(12),film=film,race=lambda:(q.change(2),time.sleep(1),q.dismiss(),q.change(0),time.sleep(1),q.dismiss()),
+              robot=lambda:(q.change(3),time.sleep(1),q.dismiss(),q.change(0),time.sleep(1),q.dismiss()),travel=travel)
+    for kind in kinds.split(','):
+        for n in range(3):
+            try:acts[kind]()
+            except RuntimeError as x:print('Trouble',kind,str(x)[:120],flush=True);_shut(q)
+            left(f'{kind} {n+1}')
+    for line in room['table'](h):print('ROOM',line,flush=True)
+
+
+# ---- Scenes in files of their own ----
+
+def _from_file(name):
+    """Loaded fresh each time, so a scene can be rewritten while the game runs."""
+    import sys
+    for module in ('pool_table','pool_person'):sys.modules.pop(module,None)
+    return runpy.run_path(str(Path(__file__).resolve().parent/(name+'.py')))
+
+
+def pool_game(q,*options):_from_file('pool_scenes')['pool_game'](q,*options)
+
+
+def pool_lean(q):_from_file('pool_scenes')['pool_lean'](q)
+
+
+def pool_long_think(q):_from_file('pool_scenes')['pool_long_think'](q)
+
+
+def pool_walk_out(q,*options):_from_file('pool_scenes')['pool_walk_out'](q,*options)
+
+
+
+
+def pool_die(q,*a):_from_file('pool_scenes')['pool_die'](q,*a)
+
+
+def pool_pockets(q):_from_file('pool_scenes')['pool_pockets'](q)
+
+
+def pool_seat(q,*a):_from_file('pool_scenes')['pool_seat'](q,*a)
+def pool_reload(q,*a):_from_file('pool_scenes')['pool_reload'](q,*a)
+
+
+def pool_bump(q):_from_file('pool_scenes')['pool_bump'](q)
+
+
+def play(q,*parts):
+    """The long playthrough, part by part: tests/playthrough.py."""
+    _from_file('playthrough')['play'](q,*parts)

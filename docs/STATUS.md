@@ -22,6 +22,17 @@ Each is a mod of its own and works without the VR mod. In the headset the bottle
 * **Shared rules.** `empty_drinks.inl` and `fragile_bottles.inl` were cut out of `plugin.cpp` unchanged, and the headset core
   uses the same files. It builds. The headset checks have not run since.
 
+## December 28 | Regular standalone flashlight headset profile
+
+`Play Filthy Flashlight 1.3.1.cmd` selects the separate MO2 profile
+`Filthy Flashlight 1.1.0 - TTWVR 1.3.1` and Virtual Desktop for this process.
+The installed files matched the published ZIP. Load Flashlight_Goodsprings,
+a private copy with the 18 TTW masters. No headset acceptance. The independent
+Frame diagnostic is not installed. Its Windows simulator FSR checks passed
+at 100% and 150% before exit crashes. 125% repeated frames, 175% failed to
+launch through MO2. The remaining sweep was stopped for the headset test.
+No Steam Frame result. The reported renderer initialization failure is unresolved.
+
 ## December 28 | Playable races in the flat game
 
 A race is chosen once, at the start of a game: at the Reflectron, or at the Gene Projector on Tale of Two Wastelands. When
@@ -41,6 +52,23 @@ what a body can do: a super mutant's height and starter armor, a robot's repair.
   to a mutant indoors. Only the game's own window was watched, by scripts: nobody has played it.
 * **Not seen yet.** A race that goes to the headset simulator and back, and the headset race suites after this change.
 * The models are made on this PC from the game's own files, so the races are in no package.
+
+## December 28 | Standalone Filthy Flashlight 1.1.0 for TTWVR 1.3.1
+
+[Public playtest](https://github.com/nikamigaming-create/filthy-casual-ttr/releases/tag/filthy-flashlight-v1.1.0).
+Run `python -B tools/package_flashlight_131.py` with the published Core playtest 1 ZIP in the current Core output slot.
+The 58 files match the flashlight-only selection with replacement installation notes. GitHub verified SHA-256
+`d6b880320e7558e607862dcf84fbbd0e551e2054ee517bec2e3ed9b642c99a76`.
+Downloaded that ZIP from GitHub and checked the loaded DLLs in the private TTWVR 1.3.1 simulator.
+At night outside Goodsprings the lamp case passed with RT off (575 stereo pairs) and on (566).
+Both runs matched 19 of 19 renderer samples. Both crashed on exit with 0xC0000005 after the checks.
+Cause unknown. No physical headset test. Captures retired. See `docs/FLASHLIGHT-131.md` for controls.
+To repeat, download the ZIP into `build/flashlight-download`, set FC_TTR_VERSION=1.3, FC_TTR_REVISION=1.3.1,
+FC_QA_PLAYER=1, FC_QA_FLASHLIGHT=1, FC_QA_ROUTE=custom, FC_QA_CHOICES=Flashlight, FC_QA_SILENT=1 and
+FC_QA_FLASHLIGHT_RT=0 or 1. Run `python -B tests/installer_qa.py --isolated` and in the same Windows session
+run `python -B tests/installer_checks.py "core outdoors night"` then
+`python -B tests/installer_take.py flash131-lamp lamp --eye stereo --seconds 65 --fps 16 --kbps 4800 --encoder h264_nvenc --busy --source-check`.
+End the private game with `python -B tests/picture_director.py close`.
 
 ## December 28 | Astr0's Funhouse, pinball tables (`pinball/`)
 
@@ -84,6 +112,285 @@ They now load and do nothing in the flat game. A TTWVR build they do not know is
 `python -B tests/check-headset-parts-flat.py` loads each plugin both ways without the game and passes. A real flat start
 with the headset set (`--play`) has not been seen yet.
 
+## December 27 | Paused after Sunny Smiles
+
+[Private checklist](../outputs/FC-QA-Terminal/Start.html) · [Sunny match](../outputs/FC-QA-Terminal/Sunny.json) · [Video review](../outputs/FC-QA-Terminal/Video-review.html)
+
+TTWVR 1.3.1, full private kit `579241d294`. The reader has 35 passes, three flags and three open. Easy mode won against Sunny on shot 16, paid 150 caps and one Sunny's Regular Cue, retained 200 health and preserved the prize through a save, reload and two abandoned rematches. The first-win result still needs its in-game mark. Next test the awarded cue against a practice target and back on the felt. A fresh game needs another real win. Trudy was disabled by the story.
+
+Two local clients passed the three-shot exchange and rejoin, independent controls on retry and a truck drive. One earlier session lost the host during play. Keep the shared action check open for rejoining and shooting, scratch placement, Megaton, the bike and two-seat video. Keep the wall cue, intermittent aid wheel and canceled guest rack flagged. The guest fix remains separate. The Roadster still flickers. The trim mapping experiment is ready for an isolated test. The [stereo excerpt](../outputs/FC-QA-Terminal/Scratch-stereo.mp4) uses an experimental simulator. No physical headset sign-off.
+
+Screened all 374 videos and reviewed selected frames. The current pages have 46 cleared and 69 held. The full library has 111 cleared and 263 held. The one-pixel scan identified a pulsing left edge in the old field tour. Run `python -B tests/video_review.py --screen --publish` after replacing footage.
+
+## December 27 | Core VR playtest for TTWVR 1.3.1
+
+[Core installer and test results](../outputs/FC-Core-1.3.1/Start.html) &middot; [Player guide](CORE-131.md) &middot; [ZIP checksum](../outputs/FC-Core-1.3.1/SHA256.txt)
+
+The standalone Core ZIP begins with SHA-256 `88e54e7aed`. It includes 15 choices, three Custom pages and no game plugins. Quick start installs eight choices. Expanded adds manual reload guides, a reload switch and hand-to-mouth use. Seated height, walking response, grip pressure and empty bottles are opt-in. Two independent checks evaluated all 32,768 checkbox combinations. Seven native MO2 installs matched their expected file sets. All 96 preview checks passed.
+
+The [in-game Core results](../outputs/FC-Core-1.3.1/Runtime.json) cover 29 Quick start actions, 14 Expanded and 10 Custom. Fifty passed on the first try. Three passed on a repeat. A second hand over a holster interfered with preview, the sprint ran into scenery and the turn test expected the optional reader. The harness now leaves room for the sprint and checks Core turning with the native hand state. With a common starting point, walking, running, full stick and sprint measured 102, 398, 411 and 524 game units per second. Both repeated drinks returned one empty each on Custom. The first reach brought the bottle into the left eye. The [shorter approach](../outputs/FC-Core-1.3.1/Empty-stereo.mp4) brought the rim near the mouth and kept both views clear in the reviewed frames. Check real reach, overlap, controller feel and comfort before a headset sign-off.
+
+Core uses the player modules of the local installer below. The full installer includes local-only equipment even when Quick start is selected. Keep that installer, both Tour archives, the RobCo terminal and the Roadside import private. Never merge either edition over the other. The archived game actions and their results belong only to the exact package named in each report.
+
+## December 27 | TTWVR 1.3.1 private candidate
+
+The [current simulator sheet](../outputs/FC-QA-Terminal/Start.html) shows the live count and a short route for the eventual comfort check. At 37 marks the sheet held 34 passes and three flags. The loose wall cue after a tracking pause, the intermittent aid selection and a canceled guest rack remain under review. A fresh Diamond layout test completed six consecutive pickups across center, arc, head turn and left approaches. The earlier failed run did not record whether the wheel was open on both samples.
+
+Use the [picture review](../outputs/FC-QA-Terminal/Video-review.html) for all video links. It matches decisions to the SHA-256 of each recording. A usable recording confirms only the visible action. Held or older footage cannot sign off a later build. A simulator-only trial requests three extra vertical degrees above and below the display for reprojection. Four separate wrist and lamp takes had full projection coverage in all 3,060 samples. The physical headset runtime was unchanged.
+
+* A dry lake test turned the Roadster 352 degrees with the left stick and cleared both seat flags. A fresh stereo run turned 354 degrees and exited with both eyes covered in all 657 pairs. The camera still turned abruptly entering and leaving. The narrow trim below the wheel shimmered in the original and decoded frames. Keep both drives off the viewing list. In a [steep-bank measurement](../outputs/FC-QA-Terminal/Roadster-slope.json), the car slid 7.77 units sideways and 30.53 down over 1.015 s after commanded speed reached zero.
+* Chet won one game at the Prospector. Three more racks on the same full local ZIP stopped without a result. The latest stopped after ten shots. All retained 200 health, 1,500 caps and one house cue. Easy Pete won a separate 11-shot rack with no prize paid. In practice one native stroke put the white in a pocket. A 153 ms A press placed it on the same turn and the shot count stayed at one. The separate guest turn update is under test. Keep results separate by build.
+* On this pass the Vertibird landed, the Bighorner released the seat and both construction previews canceled after a single placement. A guard remained at the post after leaving the area and returning. The isolated client hung during Exit Game after the final press and required the harness timeout. The 200 protected files matched after cleanup. This was a simulator session.
+
+The [local VR field kit](../outputs/FC-QA-Terminal/Local.html) is an alternative to installing the private packages one by one. It includes full Custom, Powered, the locally imported Roadside content and the RobCo Filthy QA Terminal. Use one isolated profile and do not upload the ZIP. The [comparison with the running simulator](../outputs/FC-QA-Terminal/Local-match.json) checked all 1,189 extracted files between frames 4,760 and 4,801 in process 41084. All 13 plugins loaded in order. The four diagnostic scripts and the temporary render override were checked separately and left outside the ZIP. The [input record](../outputs/FC-QA-Terminal/Local-install.json) lists the prerequisites and exact build hashes.
+
+Use the [local loadout record](../outputs/FC-QA-Terminal/Loadout.json). SHA-256 prefixes are `02bd3f3acd` for the Filthy Casuals installer, `3fafe7dc9f` for the standard Tour, `57e67e8141` for Powered, `75a74f38d0` for the optional reader and `c8736df26f` for the local Roadside import. Choose one Tour. Use the [private QA procedure](QA-131.md) and [controller guide](CONTROLS-131.md).
+
+* The offline installer check covered 5,145 scenarios and 4,503 distinct file sets. All 989 archive members matched. The checked set loads 15 DLLs and 13 plugins. The 46 local motorcycle placements require the owned inputs. Native MO2 installed all ten selections without file differences, including 940 files across seven pages in full Custom.
+* The stereo rack exercise and the six other menu paths passed a second review on the 1.3.1 simulator. A repeated confirmation, Back and a tab change each retained the original rack. End Match, eight-ball restart, full six-red and wrist six-red worked. Both six-red routes kept 200 health, retained the cue and made one shot. Two recordings of test events had duplicate labels and were superseded.
+* Keep [loose wall cues](../outputs/FC-QA-Terminal/Wall-cues.html) on hold. All four props passed a left glove → shared → right grip handoff and shot. Both a 1.25 s stall and loss of the left grip blocked a held squeeze through the ball. A repeat missed after rearming. With no hand movement in XR, a separate pause shifted the rendered right palm by 339 mm with a prop and 0 mm in the empty-hand control. Two used references later had no available pose. No result implies automatic rack return.
+* Retesting is in progress. When the full Pip-Boy is up, rack changes wait for the next live frame after the player closes it. Pressing Back, switching FILTHY pages, repeating the action or moving to another row cancels it. This build separates grip tracking from aim, returns interrupted pickups by their original reference, and requires a new squeeze after broken tracking at the table. The radio hands off to the wrist through the normal left-trigger exit. Manual reload highlights the receiving well and ignores an empty high squeeze. The off-table cue uses its own feedback queue. A fresh left-trigger press is required after a long stall.
+* [Headless PoolVR comparison](../outputs/FC-QA-Terminal/PoolVR.html) on this exact set remains on hold. There were 50 controller attempts, 46 complete passes and 47 physical contacts. All 50 preserved health. Both calibrated ten-shot solver tests passed. In the open-source comparison, measuring hand speed at the first crossing put 47 of 47 launches within 5% (largest difference 4.48%). The original sample times gave 12 of 47, finer steps 27 of 47 and first crossing with fixed speed 25 of 47. Keep every method and the four incomplete attempts. See [reproduction steps](../tests/pool_physics/README.md).
+* Hold public release. Physical comfort, touch accuracy and vibration strength still need headset review. Results for other hashes do not count toward this set. A crash can still occur on exit after gameplay.
+## December 26 | 1.3.1 playtest handoff
+
+Open [the local playtest card](../outputs/FC-Pool-Tour/Start-here.html) for the two packages, dependencies, a 41-check run sheet, local notes, and a report download. [The installer review](../outputs/FC-1.3.1-Review/index.html) and [Table Tour gallery](../outputs/FC-Pool-Tour/index.html) cover different builds. Use only the matching files in [QA-131](QA-131.md). No physical headset sign-off or multiplayer acceptance.
+
+* The Terminal installer passed ten selection scenarios in a disposable MO2 2.5.2 instance. The XR simulator covered both Pip-Boys, the editor, wheels, headlamp, fingers, book, drink, Eyebot, and physical cue input. The review retains failed attempts. Recheck crafting, the archery transition, and the remaining field features.
+* The separate local Table Tour test adds room-aware table menus, named opponents and first-win prizes. The catalog lists 81 challengers and 83 prize entries at 25 of the 30 active stops, across 40 tables. The extra three catalog records belong to the disabled Brass Lantern proposal. Scheduling, quest state and travel still matter.
+* The last build passed initialization and 120 script checks. Colin reached the Megaton table and struck the white. Three Megaton award routines rejected the wrong recipient and a second payout. At the range a tracked swing with Gob's Under the Bar Cue reduced a test target from 170 to 157.2 health. The fixture issued the cue. The gallery counts nine direct award tests across builds and no completed first-win proof.
+* The physical run against Gob reached seven shots before the avatar's bridge lost support repeatedly. Investigate contact near the rail, possible hit effects, visibility, stalls, and full win through rematch. An opponent previously lost a turn after walking in circles. The new path check uses supported corners and measures real progress. Retest the problem position on hardware.
+* A paired test on an earlier overlay confirmed the host port but could not confirm the password. No join followed. Both clients reported offline. Keep networking unverified. The headset run, full opponent coverage, commercial pool comparison, field modules, and network sync remain open. Shutdown faults are recorded separately.
+* The short silent preview opens outside each location. It shows three players, a prize menu and an equipped cue. It is simulator footage from development builds. The gallery tracks missing footage. The normal profile and saves were left alone.
+
+## December 24 | One build, and pool played to the end, in progress
+
+Simulator only, on the installed FC Core Plus 1.3 and TTWVR 1.3.1. No headset pass.
+
+* **One build.** `python -B tools/current.py build` makes and checks every part,
+  `python -B tools/current.py install` puts it into FC Core Plus 1.3 and refreshes the
+  installer. Older packages and launchers are gone from the project folder.
+* **Fixed, pool never regenerated its scripts.** Installs carried the new program with
+  scripts from December 19. The install now regenerates the five the table's rules and
+  Sunny's movement need. That also ships the pocket-mouth rule: a ball that slipped past
+  a pocket could count as off the table.
+* **Fixed, Sunny did nothing while you looked away.** The game stops moving bodies
+  nobody can see, so her cue never arrived and the game closed after 45 seconds. Her
+  stroke now counts unseen. Seen working in the game.
+* **Fixed, Sunny judged her distance from a marker that was a frame late,** took a spot
+  as reached when it was not, and tried again on the furniture.
+* **Fixed, a blocked rail ended your game.** Three places closed the match when Sunny had
+  nowhere to stand. She now tries a straight shot at another legal ball, a kick off a
+  cushion, then a tap from each rail. With none of those she passes the turn.
+* **Fixed, the table pushed you away.** The rail stopped the body and TTWVR keeps the eyes
+  with it, so leaning in stopped the eyes 116 cm from the middle of the table. With a
+  match on and the cue out, the table now lets the body through while the left stick is
+  at rest. Measured again: 57 cm, back to the same spot, and solid afterwards.
+* **Fixed, a picked-up bottle floated over the fingers.** Its middle now sits in the palm.
+  Installed. Not reviewed on film yet.
+* **Fixed, the Pip-Boy could stay shut.** Two minutes without a button or stick
+  starts Fallout's idle camera. Nobody sees it in VR, but the game refuses to open the
+  Pip-Boy until it ends. In a stuck game its timer read 120.03 of 120 seconds. The
+  launcher's `bDisableAutoVanityMode=1` stands in `FalloutPrefs.ini`, where the game does
+  not read it: the live value was 0. The core add-on now sets it at start
+  (`keepIdleCameraOff` in `plugin.cpp`). Proven in the game: after 135 seconds without input,
+  with the timer at 169.7, the Pip-Boy opened.
+* **Fixed, Sunny froze the game while she thought.** Planning her shot with seven balls left
+  held the main thread for 2.1 seconds. The search now skips resting balls and gives up on a
+  shot once it has failed (0.4 to 0.6 s, same choice on 2,400 shots and 56 plans), and it runs
+  on a thread of its own (`pool-vr/sunny_plan.hpp`). In the game no pool frame came near that
+  again. `slow_frame.hpp` writes "SLOW FRAME" in the log for any frame our code holds over 4 ms.
+* **Fixed, the cue could go in backwards.** Squeezing the bridge hand with the cue held
+  upright and leaning back a little turned its butt to the white (`bridgeDirectionSign`).
+  In the game the test player has since potted two balls in a row with it.
+* **Fixed, brushing anybody with the cue started a fight.** To the game a cue is a melee
+  weapon that hits on contact. One swing through Sunny mid-match: attacker the player, weapon
+  the pool cue, 4.6 damage, Sunny in combat. That closed the match, and twice she killed the
+  player. With only the opponent protected, her dog Cheyenne ended a match the same way at
+  19:22 (10 damage from her, then Sunny joined in). Now nobody in the saloon can be hit from the
+  start of a match until the cue is put away (`pool-vr/truce.hpp`), and every load lifts it.
+  Seen in the game: a cue swept through Sunny and Cheyenne, no hit, no fight, and both
+  normal again once the cue was put away.
+* **Fixed, a game could end on Sunny's animation.** At 7 balls to 3, with only the eight left
+  for her, her follow-through ended 0.007 seconds before the code expected it and the match
+  closed. Now a ball she has hit counts, one she has missed is another stance, and after two
+  misses she passes the turn (`strokeLost` in `pool-vr/plugin.cpp`). Not yet seen in the game.
+* **Open, one crash leaving the saloon mid-game,** at `TTWVR.dll+112764` on a damaged free
+  list. Not reproduced in about 15 more walk-outs.
+* **Open, an old picture shows at the edge of the view.** Seconds after leaving the saloon, a fast head turn
+  showed a strip of the saloon's jukebox at the right edge, with faint smears of it further in
+  (`check-lamp-eye`, 24 December). The recorder clears its canvas every frame, so it comes from the
+  game's own picture. One try without our plugins filmed only black, so it is still not known
+  whether they have a part in it.
+* **Fixed, a game against Easy Pete or Chet stopped by itself.** There were three causes:
+  - If the player looked away, Fallout stopped moving the guest and the guest code cancelled the shot
+    without end. Guests now follow the rule Sunny already had (`unseen_stroke.hpp`): the shot is played
+    whether or not it is watched.
+  - Game time runs 30 times faster than real time, so guests left for lunch in the middle of a match.
+    They are now called back to the table (`GuestSeat.txt`, action 4).
+  - Sunny sometimes has a word with a guest, and a guest in a conversation ended the match. It carries on.
+  Played on the installed build: Chet won a whole game in 15 shots, the player beat Easy Pete in 16.
+* **Fixed, Fallout crashed after a death or a load,** at `FalloutNV 004EFFEF`,
+  called from `TTWVR.dll+30B5EF`. It could happen to anyone who had played pool. The mod made the
+  mark Sunny walks to with `PlaceAtMe` and left it in the save. Its address then got written over
+  a live part of the player's body or first-person weapon. Every crash dump holds that same mark.
+  It happens even with all our plugins switched off, because the mark is in the save. Saves without
+  one loaded 90 times cleanly. Saves with one crashed within 1 to 18 loads.
+  The marks are now authored in `Filthy Casual Pool.esp` (`MARKS` in `pool-vr/prepare.py`), and
+  old ones are cleared on load (`ForgetMarks`). Why Fallout or TTWVR makes the bad write is not known.
+  On the installed build the player died in the middle of a match 20 times in a row and came back
+  each time. Before the fix the same test crashed on the seventh.
+  The starting save in the headset profiles had such a mark. It is replaced.
+  The fault itself is the VR host's. With none of our plugins running, a clean save given one plain
+  `player.PlaceAtMe XMarker 1` crashed at the same address on its seventh load, and the overwritten
+  slot held that marker.
+  The same save with a sandbag instead of the mark loaded 40 times without a crash. Company guards
+  therefore get a sandbag as their post (`GuardPost.txt`). That change is built, not yet played.
+  **Open:** marking an old mark for deletion does not heal its save. One such save still crashed on
+  its eighteenth load, so a player who has already played pool should start from an earlier save.
+* **Playthrough filmed (25 December 2026, simulator, not a headset).** `outputs/T4WVR-Playthrough.mp4`, cut by
+  `tools/playthrough_cut.py` from single takes of hands, guns, drink, bow, pool, Buttercup, robot, mutant, lamp and car.
+  The hands, robot, mutant and bow takes are from earlier on 24 December, before the last pool and guard changes.
+  The raiders in the gunfight are held still. A hand still holding something cannot take the wheel or press the gas.
+  **Open:** the drink disappears for a moment as it turns into the empty. A whole snooker frame, the bow with a
+  closed hand, and the guard post with its sandbag have not been played.
+* **Test saves replaced.** The private profile now uses saves made on 24 December. The crashing ones
+  are kept there as `FC_Old_*`.
+* **Fixed, the physics shield never worked.** A match should keep a flying ball or the cue from
+  hurting the player. It wrote `fPhysicsDamage1`, a setting the game does not have. It now raises
+  `fPhysicsDamageSpeedMin` for the match and puts it back. Whether this caused the deaths is not
+  known. Seen in the game: the limit rises to 100000 for the match
+  and is back at 150 after a death.
+* **Passed, one full game of eight-ball,** racked to the last ball on the installed build:
+  20 shots over 12 minutes, Sunny won 8 to 3, right winner and board, no miscues, no crash,
+  no fight.
+* **Passed, one full game of nine-ball.** Sunny won it on the fifth shot by sinking the nine.
+  The rule only allows that after hitting the lowest ball first without a foul.
+* **Fixed, "Play Pool" hung over every shot.** The mod has always tried to hide it, through a
+  HUD path that does not exist. TTWVR draws it from the table's own text, so a live match now
+  blanks that text and puts it back afterwards (`hideTablePrompt`). A small X mark stays, and
+  the button still opens the table's menu. Seen blank in a live match on the installed build.
+* **Memory:** when other programs fill the 12 GB graphics card, up to 1 GB of the game's
+  textures move into its own 32-bit memory and it can die outdoors. Fallout then has
+  under 420 MB left. A notice is built in, but has not been seen on screen yet.
+* **Buttercup** call and ride passed. The tests' hands and head now move from the neck
+  and shoulder, miss a little and correct, and never repeat an idle sway.
+
+## December 25 | Dead Ringers: creatures, coiled cords, cages, work in progress
+
+Simulator only, TTWVR 1.3.1. **No headset has been near it.** Not packaged or released.
+
+* **Roster.** 40 creatures and robots and 20 people. `docs/DEAD-RINGERS.md` lists who is
+  left out.
+* **Spikes from brahmin and nightstalkers, fixed in the pit.** The game's skin shader has
+  room for 18 bones a batch. These two bring 26, and whatever hangs from the last place is
+  drawn at the player's eye. It shows on a brahmin that just stands there, too.
+  `dead-ringers/skin_batches.hpp` moves those corners to the parent bone. Whether brahmin
+  in the open Mojave show it in a headset has not been looked at.
+* **Cords.** Coiled, glowing, elastic. They follow every fighter, bulge with each punch
+  and drop back to the cage when a fighter goes down.
+* **Cages** stand 54 units higher, so a pilot sees over their own fighter's shoulders.
+  Suits, cages, gloves, pads and packs are blue against red.
+* **Side to side.** Everybody keeps to their own end. Nobody can cross over. The line they
+  fight along is turned 35 degrees from the cages, so a pilot sees both fighters.
+* **Everybody can reach everybody.** One fighter could back off to where the other was not
+  allowed to follow, and tall ones swung over the heads of small ones: in 24 of 560
+  pairings somebody landed next to nothing in a minute. Now one may step up as far as the
+  other steps back, tall ones bend down, and arms that have blocked too much stop nothing
+  for 1.1 seconds. The bodies test holds every third pairing to it.
+* **Not explained.** In one long session of eleven bouts the fighters stopped moving
+  while the bout went on. It did not happen again. The plugin's log says `STILL` and
+  what was missing if it does.
+
+## December 24 | Dead Ringers, work in progress
+
+Power armour pit fights: your arms drive one person on the sand and a bot drives the
+other. See `docs/DEAD-RINGERS.md`. Not packaged or released. Simulator only, on
+TTWVR 1.3.1. **No headset has been near it.**
+
+* **Seen in the simulator.** Boarding turns the view square to the ring. The fighter
+  follows both hands in six test poses. Both pads swap fighters. Banging the fists
+  together starts a bout. Punches land, bleed and knock heads off, and the next pair
+  comes in. 20 quick machine-against-machine knockouts in a row plus two full bouts ran
+  in one session without a crash.
+* **Fixed on the way.** Deleting a beaten fighter while the game still used the body
+  brought it down twice. Bodies are now hidden, and deleted after you leave the pit.
+  The blood spray whited out the screen, power armour needs training the pilot may not
+  have, and a frame can be posed more than once, which spoiled hand speeds.
+* **Built, not seen in the game yet.** Blue and red corners with arm straps, the pop-up
+  head, and guards that tire. Arms no longer come off, by request.
+* **Not seen yet.** The lever on
+  the back of the rig (tests board by command), leaving the rig, the crowd cheering,
+  haptics.
+* **Shared pose hook** now takes eight add-ons instead of four. Core, Enclave, Pool and
+  Vehicles are rebuilt and have to ship together. The simulator exits with the known
+  0xC0000005 on quit.
+
+## December 24 | Shake-out of the installed headset files, in progress
+
+Simulator only, `FC_QA_INSTALLED=1`, on FC Core Plus 1.3 and TTWVR 1.3.1.
+
+* **Worked:** weapon and aid wheels, wrist lamp, drinking, mutant size and lamp
+  rows, nightstalker ride (3,513 units), and three arrows in one unbroken take.
+* **Head lamp** ran without errors. Its footage has not been reviewed.
+* **One crash out of memory**, about a minute into the first run, in the graphics
+  layer at `ttwvr_dxvk_d3d9.dll+F9B8E`. A 64 MB request failed with 9 GB of video
+  memory free. Not reproduced: the next two runs kept 680 MB and 1.1 GB free. Cause
+  unknown. Turning into a mutant takes about 400 MB for 20 seconds.
+* **Memory gauge:** `python -B tools/room.py watch work/room.csv`. Reads only.
+* **Fawkes crash was a test fault.** His test set the clock back, the known crash at
+  00877C6D. `race_scenes.py` now only ever moves the clock forward.
+* **Bow fix, proven in the simulator, not installed.** Opening the fingers takes
+  about 75 ms and the hand is already moving by then, which turned the shot up to 2.5
+  degrees. The arrow now leaves on the aim held before the fingers opened. The bow
+  also needs more than four bad readings in a row, not one slow frame, before it drops
+  an arrow. In the game: six arrows in two unbroken takes scored 10, 8, 10, 10, 10,
+  10 at 6 m with none dropped. Offline: 40,562 checks pass. No headset pass yet.
+* **Also filmed and working:** Fawkes ride, mutant beside a mutant, head lamp cord,
+  robot's eye view, Sunny's break, Easy Pete.
+* **Still to pass:** Buttercup, crossbow, fingers, robot repair, gunfight, cars,
+  Eyebot, robot walk. Crossbow, cars, Eyebot and robot walk ran, but their
+  recordings missed the frame rate limit. The others were blocked by menus or
+  message boxes left open.
+* **Open: memory falls over a session.** In ten minutes of mixed play free address
+  space went from 1,569 to 345 MB and little came back. `picture_scenes.py soak`
+  repeats one activity at a time to find which one keeps it. No long session until
+  this is understood.
+* **Runs that ended early on December 24 at 11:10 were not crashes.** Another
+  session closed the game to restart Steam. Exit code 0xFFFFFFFF with no dump is
+  an outside kill.
+* **Bow hand looks open from the side** in that footage. The test performer never
+  squeezed the left controller. It does now; not filmed again yet. A player who does
+  not squeeze will probably see the same open hand.
+
+## December 24 | Installer with locked entries, and hands that move like a person's
+
+* **Installer.** `python -B tools/installer.py` writes
+  `outputs/Filthy-Casuals-1.3.1-Installer.zip`: 31 choices and nine locked entries
+  that carry no files. The Waste moved to locked. The bows, robot Pete and Saloon
+  Nine are now in it. 497 selections resolve without a clash, and everything ticked
+  equals the installed 1.3.1 headset files. Not yet opened in Mod Organizer.
+* **Not in it: playable races, Buttercup and the motorcycle.** Their models are
+  reshaped from the game's own, so they may only be built on the player's machine.
+  That builder does not exist yet for players. The headset slot does have them.
+* **The Waste for testing** still comes from `Filthy-Casuals-TTR-1.3-Playtest.zip`,
+  whose plugins predate 1.3.1.
+* **Simulator hands.** `human on` turns every `to` into an overlapping, curved reach
+  with breathing and sway (`xrsim/xrsim_human.h`, `tests/human-motion.cpp`). `act`
+  plays a whole performance written by `tests/human.py`. Simulator only. It changes
+  nothing a player installs.
+* **`FC_QA_INSTALLED=1`** makes a private session run the installed headset files.
+* **Checks.** 64 of 64 standalone, plus ABI, slots, races, checklist and candidate.
+* **Dead Ringers.** 16 more knockouts, all with the head going up first, no crash.
+  The filmed bout failed when the recorder lost the picture. Corners look right.
+  Arm straps are mostly hidden by bulky armour.
+
+## December 24 | Gizmo's desk, work in progress
+
+* The rebuilt Fallout 1 world passes its people, talk and record checks. In the
+  simulator Gizmo sits at his desk, faces the player and talks. His face is burnt out by the
+  light, his jowls read as a collar, and the room is bare. Not good enough yet.
+
 ## December 24 | One shared cast for OpenNV and T4WVR, work in progress
 
 Clothes, named people and made voices now come from one core in the OpenNV
@@ -98,9 +405,20 @@ repository (see `docs/T4WVR.md`). This mod's own tables are gone.
   scholar was named Nicole.
 * **Voices.** 118 lines are original recordings and 622 are quick stand-ins with
   the shared casting. No studio recordings yet: the PC had too little free memory.
+* **Faces, sizes and health.** `python -m wastes.classic.skin <world>` makes the small
+  skin picture New Vegas expects for every person, with wrinkles, brows and stubble
+  carried over from the 1997 portrait for the seven who have one. People heavier than the
+  face sliders allow get a head and a suit of their own (`wastes/classic/bulk.py`; Gizmo
+  first). Nobody starts with less than 40 base health any more: 24 people had none or
+  next to none. All are made on the player's machine. Drawn and checked in the files
+  only: **not yet seen in the game or a headset.**
+* **Moods and gestures.** Junktown's lines now carry the old scripts' own note of
+  how a reply is taken: 131 pleased, 129 angry, the rest even. 1,781 have a
+  gesture, most of them Doc Morbid's nods. The talk, record and people checks
+  pass again. Not yet seen in the game.
 * **Not done.** OpenNV does not read the named people yet, and the new file there
   is not committed. The Fallout 2 world has not been rebuilt. Weapons are still
-  New Vegas ones. Gizmo's body is taller but not fat.
+  New Vegas ones.
 * **Not checked:** the game, the simulator or a headset with this build.
 
 ## December 24 | Junktown talks and plays, work in progress
@@ -3673,7 +3991,7 @@ in work/menu-access. Global OpenXR registry unchanged.
 User explicitly requested VD-only startup: OVRService and OVRLibraryService now
 Stopped/Disabled; Virtual Desktop Start with Windows checked, Streamer running,
 VD service Automatic/Running. Meta remains installed. Startup before-state kept
-in C:/Users/nbrys/Documents/Codex/2026-11-07/ho/vr-startup-before.json.
+in Documents/Codex/2026-11-07/ho/vr-startup-before.json.
 Seated-game.cmd and Play Vehicles Test.cmd now select bundled 32-bit VDXR only
 for their child process; global OpenXR registration is unchanged.
 

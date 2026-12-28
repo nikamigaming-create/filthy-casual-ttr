@@ -762,7 +762,8 @@ static XrResult impl_GetActionStatePose(XrSession session, const XrActionStateGe
     const Rig& rig = committed_rig();
     const auto control=subaction_control(*a,info->subactionPath);
     const int hand = (control == VC_POSE_GRIP_R || control == VC_POSE_AIM_R) ? 1 : 0;
-    const bool live = inputs_live() && control_is_pose(control) && rig.handValid[hand];
+    const bool grip = control == VC_POSE_GRIP_L || control == VC_POSE_GRIP_R;
+    const bool live = inputs_live() && control_is_pose(control) && rig.handValid[hand] && (!grip || !rig.gripLost[hand]);
     state->type = XR_TYPE_ACTION_STATE_POSE;
     state->isActive = live ? XR_TRUE : XR_FALSE;
     return XR_SUCCESS;

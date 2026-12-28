@@ -23,6 +23,8 @@
 #include "contact_frame.hpp"
 #include "grip_attachment.hpp"
 #include "drive_input.hpp"
+#include "motorcycle_drive.hpp"
+#include "bike_geometry.hpp"
 #include "arcade_drive.hpp"
 #include "flight_gimbal.hpp"
 #include "drive_trace.hpp"
@@ -42,11 +44,15 @@
 #include "animation_probe.hpp"
 #include "seated_animation.hpp"
 #include "ride_challenge.hpp"
+#include "selection.hpp"
 #include "../glass_effects.hpp"
 namespace {
 constexpr unsigned DrivingMode=1,FlightMode=2,BighornerMode=4,DeathclawMode=8;
 std::atomic<unsigned> controlsAvailable{0},requestedModes{DrivingMode|BighornerMode|DeathclawMode};
 unsigned installedModes=0;
+static_assert(DrivingMode==vehicle_selection::car&&FlightMode==vehicle_selection::aircraft&&
+              (BighornerMode|DeathclawMode)==vehicle_selection::riding);
+unsigned selectedTravel=vehicle_selection::flags(true,true,true);
 bool inputDrain[2][6]{},menuHeld[2][6]{};
 std::atomic<bool> nativeMenu{true};
 std::atomic<bool> roadMessage{false};
@@ -54,7 +60,19 @@ Script* getActiveMenu{};
 float bighornerChallengeSeconds=creature_ride::bighornerDefaultSeconds,deathclawChallengeSeconds=creature_ride::deathclawDefaultSeconds;
 Arrays* rideArrays{};bool drivingFeature=true,flightFeature=false;bool rideEnabled=false,bighornerEnabled=false,deathclawEnabled=false;std::atomic<bool> ridingDeathclaw{false};std::atomic<bool> riding{false},rideMountReady{false};
 Scripts* scripts{};FILE* file{};std::mutex lock;
-struct Hand {float grip=0,trigger=0,sx=0,sy=0;bool b=false,x=false,stick=false,valid=false,gripClaim=false,triggerClaim=false;ULONGLONG time=0,poseAt=0,rimPressAt=0;};Hand hands[2];
+struct Hand {float grip=0,trigger=0,sx=0,sy=0;bool b=false,x=false,stick=false,valid=false,gripClaim=false,triggerClaim=false;ULONGLONG time=0,poseAt=0,rimPressAt=0;bike_drive::Inputs bike{};};Hand hands[2];
+// A fresh pose does not mean the runtime returned a fresh action. Drop
+// individual channels on the snapshot. The callback requires neutral before
+// a missing channel can resume. Never synthesize a press from tracking.
+void freshActions(Hand (&sample)[2],ULONGLONG now){
+ for(auto& h:sample){
+  const auto bits=h.bike.mask(now);
+  if(!(bits&1)){h.grip=0;h.gripClaim=false;h.rimPressAt=0;}
+  if(!(bits&2)){h.trigger=0;h.triggerClaim=false;}
+  if(!(bits&4))h.sx=h.sy=0;
+  if(!(bits&8))h.stick=false;
+ }
+}
 std::atomic<bool> cameraAnchorReady{false};float cameraAnchorZ=0,mountedYawOffset=0;bool mountedYawReady=false;scene::Vec mountedEyeOffset{};mounted_frame::Mat mountedStageHeading=mounted_frame::identity();
 std::atomic<bool> active{false};bool loaded=false,ready=false,exitWas=false,reverseWas=false;Form* car{};Form* player{};Form* supported{};Form* flightBase{};Form* flightScript{};float flightHeading=0;std::atomic<bool> flying{false};float flightX=0,flightY=0;unsigned flightButtons=0;
 scene::Vec earlyRaw[2]{};
@@ -139,6 +157,7 @@ void* mountedCarrier(void* root){
  // axes. Its root, like the stock car, supplies the forward/up camera frame.
  return fitted?fitted:(riding?nullptr:root);
 }
+namespace motorcycles {inline int family();}
 bool mountedEye(void* root,void* body,void* seat,scene::Vec& point){
  if(auto eye=scene::find(body,eyeName())){point=scene::world(eye).p;return true;}
  if(riding||!root||!body||!seat)return false;
@@ -148,7 +167,8 @@ bool mountedEye(void* root,void* body,void* seat,scene::Vec& point){
  if(!flying&&carModel){
   const auto id=carModel->form;
   scene::Vec eye{};
-  if(!strcmp(id,"00ABE5"))eye={0,29,94};
+  if(int bike=motorcycles::family())eye=bike_fit::seats[bike-1].eye;
+  else if(!strcmp(id,"00ABE5"))eye={0,29,94};
   else if(!strcmp(id,"00B482"))eye={0,12,105};
   else if(!strcmp(id,"00D4D8"))eye={0,5,114};
   else if(auto fit=cabin_geometry::find(id))eye=fit->eye;
@@ -273,6 +293,7 @@ void ensureSeatedPose(){
 void solvePassengers(void*,void*);
 #include "bighorner_ride.hpp"
 #include "cabin_seat.hpp"
+#include "motorcycle_frame.hpp"
 std::atomic<unsigned> publicationCalls{0},publicationApplied{0};DWORD mainThread=0;thread_local unsigned char* guardedPlayer=nullptr;thread_local unsigned char savedMountedControls=0;thread_local bool publicationCommitted=false;
 bool anchorPublication(void* actor,scene::Vec& origin){
  if(GetCurrentThreadId()!=mainThread||actor!=player||!guardedPlayer||!car)return false;
@@ -536,7 +557,6 @@ void endPublication(){
   auto vehicleRoot=scene::root(car);auto body=mountedCarrier(vehicleRoot),seat=scene::find(vehicleRoot,seatName());
   bool solvedDriver=false;
   const bool wheelDriver=build_adapter::inventory120&&!flying&&!riding&&stockWheel.root==vehicleRoot&&stockWheel.pivot;
-  if(build_adapter::inventory120&&!flying&&!riding&&!wheelDriver)measureGroundGrip(scene::root(player),vehicleRoot);
   if(body){publishedUICarrier=scene::world(body);publishedUINode=body;}
   if(seated_animation::apply(scene::root(player),body,seat,riding,cabin_seat::current.units())){if(riding)spreadRideLegs();else if(!flying)knee_steering::apply(scene::root(player),body,scene::find(vehicleRoot,"FCSteeringWheel"),kneeDriving,steering);}
   else if(riding&&ridingSpecies&&!ridingSpecies->shoulderSeat&&!buttercup::isHorse(ridingSpecies)&&sitAstride(scene::root(player),body))spreadRideLegs();
@@ -560,7 +580,12 @@ void endPublication(){
      pivot=basis.p+scene::rotate(basis,contact)*basis.scale+scene::rotate(frame,cabin_seat::current.units());
     }
    }
-   passenger_ik::rider(scene::root(player),frame,pivot,false,car->id);
+   if(motorcycles::family()){
+    const bool freeArms=!nativeMenu&&!cabin_seat::editing&&!weaponVisible&&!handOccupied[0]&&!handOccupied[1];
+    motorcycles::seatDriver(scene::root(player),vehicleRoot,frame,seat,freeArms);
+    solvedDriver=motorcycles::riderLinked;
+   }
+   else passenger_ik::rider(scene::root(player),frame,pivot,false,car->id);
   }
   // The native torso can take another frame to settle after boarding.
   // Only correct a live, unoccupied palm against its same-publication target.
@@ -590,7 +615,7 @@ void endPublication(){
   if(body&&!riding&&build_adapter::inventory120){
    // TTR must retain the complete arm chain for weapons, held objects,
    // stimpaks and menu pointing. The steering solve is for free hands.
-   if((flying||wheelDriver)&&seat&&seated_animation::hipSeat==seat&&!nativeMenu&&
+   if((flying||(wheelDriver&&!motorcycles::family()))&&seat&&seated_animation::hipSeat==seat&&!nativeMenu&&
       !cabin_seat::editing&&!weaponVisible&&!handOccupied[0]&&!handOccupied[1]){
     auto basis=scene::world(body);
     scene::Vec eye{};
@@ -600,7 +625,10 @@ void endPublication(){
      solvedDriver=pilot_pose::publish(scene::root(player),seat,basis,grabbed,goals,flying?nullptr:&eye);
     }
    }
-   if(!flying)tire_roll::publish(vehicleRoot,carModel,steering);
+   if(!flying){
+    tire_roll::publish(vehicleRoot,carModel,steering);
+    motorcycles::articulate(vehicleRoot);
+   }
    if(!flying&&carModel&&!kneeDriving){
     auto fit=cabin_geometry::find(carModel->form);
     float deck=fit?fit->floor:0.f;
@@ -644,7 +672,7 @@ void endPublication(){
   }
   if(riding&&shoulder_drum::drums.active)playShoulderDrums(vehicleRoot,body,scene::root(player));
   if(riding&&buttercup::isHorse(ridingSpecies))seatPartyRider();
-  if(wheelDriver)measureGroundGrip(scene::root(player),vehicleRoot);
+  if(build_adapter::inventory120&&!riding&&!flying)measureGroundGrip(scene::root(player),vehicleRoot);
   if(!testDir.empty()&&build_adapter::inventory120&&body)sampleCabin(scene::root(player),vehicleRoot,body);
  }else seated_animation::pending={};
  // Seated animation updates the spine and its hidden head descendants.
@@ -814,17 +842,33 @@ void updateDrive(){
  lastDriveDelta=dt;
  auto menu=call(getMenu);bool live=menu.type==1&&menu.value.number==0;
  Hand h[2];{std::lock_guard<std::mutex> guard(lock);h[0]=hands[0];h[1]=hands[1];}
- auto now=GetTickCount64();for(auto& v:h)live=live&&v.valid&&now-v.time<200&&now-v.poseAt<200;
+ auto now=GetTickCount64();freshActions(h,now);for(auto& v:h)live=live&&v.valid&&now-v.time<200&&now-v.poseAt<200;
  wheelHits=0;float normalZ=0;scene::Vec roadNormal{},wheelPoints[4]{},roadPoints[4]{};
- const float rootZ=scene::world(root).p.z;
+ const auto roadFrame=scene::world(root);
+ const float rootZ=roadFrame.p.z;
+ const auto bike=motorcycles::family();
+ const auto* fit=bike?&bike_fit::fits[bike-1]:nullptr;
+ const auto rig=fit?motorcycles::assembly():bike_fit::Assembly{};
+ if(fit){motorcycles::supports=0;motorcycles::gaps[0]=motorcycles::gaps[1]=0;}
  for(int i=0;i<4;i++){
   if(!wheels[i])continue;
   auto p=scene::world(wheels[i]).p;float radius=importedContacts?0:(stockRoadster?(i<2?27.11194f:45.11193f)*scene::world(root).scale:std::clamp(p.z-rootZ,10.f,55.f));
   if(measuredTyres){auto radial=scene::find(wheels[i],radiusNames[i]);if(!radial)return;radius=scene::distance(p,scene::world(radial).p);}
+  // 8b uses Classic helper bones for several frames. Their positions differ
+  // from the fitted hubs. Sample the two articulated wheel centres instead.
+  if(fit){
+   const auto& tyre=i?fit->rear:fit->front;
+   const auto& pose=i?rig.frame:rig.fork;
+   p=roadFrame.p+scene::rotate(roadFrame,pose.at(tyre.centre))*roadFrame.scale;
+   radius=tyre.radius*roadFrame.scale;
+  }
   wheelPoints[i]=p-scene::Vec{0,0,radius};scene::Vec end=p+scene::Vec{0,0,-radius-60},normal{};Form* hit{};
   bool found=road_contacts::ray(p+scene::Vec{0,0,8},end,normal,hit,car,player);
   if(!found)found=road_contacts::landscape(wheelPoints[i],60,end,normal);
-  if(found&&normal.z>.35f){++wheelHits;normalZ+=normal.z;roadNormal=roadNormal+normal;roadPoints[i]=end;}
+  if(found&&normal.z>.35f){
+   ++wheelHits;normalZ+=normal.z;roadNormal=roadNormal+normal;roadPoints[i]=end;
+   if(fit){motorcycles::gaps[i?1:0]=wheelPoints[i].z-end.z;motorcycles::supports|=i?2u:1u;}
+  }
  }
  if(!arcadeOwns){
   if(stockUhmatt&&wheelHits<2)return;
@@ -833,17 +877,29 @@ void updateDrive(){
   for(int i=0;i<4;i++){auto e=callOn(readFrequency,car,driveSequences[i]);savedFrequency[i]=(e.type==1&&std::isfinite(e.value.number)&&e.value.number>0&&e.value.number<=10)?float(e.value.number):0;}
   auto e=callOn(getVar,car,"CruiseControl");savedCruise=e.type==1?float(e.value.number):0;
   e=callOn(getVar,car,"MaxTurnSpeed");savedTurn=e.type==1?float(e.value.number):.6f;
-  driveConfig.wheelbase=std::max(1.f,scene::distance(scene::world(wheels[0]).p,scene::world(wheels[2]).p)/69.99125f);
+  const float span=fit?(fit->front.centre.y-fit->rear.centre.y)*roadFrame.scale:
+       scene::distance(scene::world(wheels[0]).p,scene::world(wheels[2]).p);
+  driveConfig.wheelbase=std::max(1.f,span/69.99125f);
   arcadeOwns=true;driveState={};log("Continuous car handling acquired; native collision retained");
  }
  auto freqBefore=callOn(readFrequency,car,driveSequences[2]);
  float traction=wheelHits>=2?std::clamp(normalZ/float(supports),0.f,1.f):0;
  auto fuel=callOn(getVar,car,"Fuel");
  float pedal=(h[1].triggerClaim?h[1].trigger:0)-(h[0].triggerClaim?h[0].trigger:0);
+ auto band=driveConfig;
+ if(motorcycles::family()){
+  auto& controls=motorcycles::pedals;
+  pedal=controls.effort;
+  band.topSpeed=controls.limit;
+  band.steerDegrees=13.5f;
+  band.reverseSpeed=std::min(1.8f,band.reverseSpeed);
+  band.acceleration*=controls.torque;
+ }
  // Fuel loss removes engine thrust, not braking. Keep the opposite pedal
  // available while coasting downhill or carrying existing momentum.
  if((fuel.type!=1||fuel.value.number<=0)&&pedal*driveState.speed>=0)pedal=0;
- auto result=arcade_drive::step(driveState,driveConfig,pedal,steering,traction,dt,live);
+ auto result=arcade_drive::step(driveState,band,pedal,steering,traction,dt,live);
+ if(motorcycles::family())motorcycles::suspension.step(driveState.speed,result.yawRate,traction,dt,live);
  const auto forward=scene::rotate(scene::world(root),{0,1,0});
  // Require both measured loss of travel and a wall at the leading axle.
  // Braking, changing seats, cresting a ramp or going through a menu cannot
@@ -1122,6 +1178,12 @@ void indexVehicleFamilies(){
   directory.resize(slash);
   for(const auto& family:vehicle_fleet::models){
    if(_stricmp(family.directory,directory.c_str())==0){
+    // A directory may contain several different body skins. Restrict
+    // the opt-in rig to the actual 8b bases qualified for this directory.
+    if(motorcycles::enabled){
+     int kind=motorcycles::modelClass(family.form);
+     if(kind&&bike_fit::qualified(item.value.form->id)!=kind)break;
+    }
     fleetModels.emplace(item.value.form->id,&family);
     break;
    }
@@ -1133,6 +1195,7 @@ void indexVehicleFamilies(){
 }
 // TTR 1.2 ground driving uses the car mod's own seat, script and physics.
 #include "landing_guard.hpp"
+#include "roadside.hpp"
 #include "ground_driving_120.hpp"
 void __cdecl message(Message* m){
  // Both hosts need this, so it comes before the split.
@@ -1200,7 +1263,7 @@ void __cdecl message(Message* m){
 }
 }
 extern "C" __declspec(dllexport) void __cdecl FC_VehicleFeaturesChanged(bool driving,bool flight,bool ride){
- requestedModes=(driving?DrivingMode:0u)|(flight?FlightMode:0u)|((ride||driving||flight)?(BighornerMode|DeathclawMode):0u);
+ requestedModes=vehicle_selection::enabled(selectedTravel,driving,flight,ride);
 }
 extern "C" __declspec(dllexport) bool __cdecl FC_VehicleActive(){return active&&(requestedModes.load()&mountedMode());}
 extern "C" __declspec(dllexport) unsigned __cdecl FC_ButtercupCommand(unsigned request){
@@ -1210,10 +1273,12 @@ extern "C" __declspec(dllexport) unsigned __cdecl FC_ButtercupCommand(unsigned r
 extern "C" __declspec(dllexport) unsigned __cdecl FC_VehicleInput(const char* name,int hand,int kind,float x,float y){
  const unsigned modes=controlsAvailable.load()&requestedModes.load();
  if(!modes||(active&&!(modes&mountedMode()))||!name||hand<0||hand>1)return 0;bool valid=(kind&8)!=0;std::lock_guard<std::mutex> g(lock);auto& h=hands[hand];
- if(!strcmp(name,"vehicle_pose")){h.valid=valid;h.poseAt=GetTickCount64();if(!valid){h.gripClaim=false;h.triggerClaim=false;h.rimPressAt=0;}return 0;}
+ if(!strcmp(name,"vehicle_pose")){h.valid=valid;h.poseAt=GetTickCount64();if(!valid){h.gripClaim=false;h.triggerClaim=false;h.rimPressAt=0;h.bike={};}return 0;}
  int control=!strcmp(name,"squeeze")?0:!strcmp(name,"trigger")?1:!strcmp(name,"primary_click")?2:!strcmp(name,"secondary_click")?3:!strcmp(name,"thumbstick")?4:!strcmp(name,"thumbstick_click")?5:-1;
  if(control<0)return 0;
+ valid=valid&&std::isfinite(x)&&std::isfinite(y);
  bool pressed=valid&&(std::abs(x)>.15f||std::abs(y)>.15f),mounted=active&&!nativeMenu;
+ if(control==2&&hand==0&&motorcycles::enabled&&roadside::button(pressed,valid&&h.valid&&!active))return 1;
  if(control==2)pocket_horse::primary(hand,valid&&x>.5f&&!active&&!nativeMenu&&h.valid);
  // A notice can still be in MenuMode on the frame GetActiveMenuMode
  // drops to zero. Keep only an uninterrupted, previously attached grip
@@ -1228,6 +1293,7 @@ extern "C" __declspec(dllexport) unsigned __cdecl FC_VehicleInput(const char* na
  bool prompt=mounted&&cabin_seat::offer&&control==2&&hand==0;
  if(adjust&&pressed)menuHeld[hand][control]=true;
  if(adjust)logicalValid=valid;
+ h.bike.update(GetTickCount64(),control,logicalValid,x,y);
  bool radioOwns=!adjust&&!prompt&&control==2&&vehicle_radio::input(hand,logicalValid&&x>.5f,mounted&&!riding&&!handOccupied[hand]);
  if(control==0){
   if(!testDir.empty()&&riding&&controlHeld[hand]&&h.grip>=.35f&&(!logicalValid||x<.35f)){
@@ -1277,6 +1343,15 @@ extern "C" __declspec(dllexport) bool __cdecl NVSEPlugin_Load(const NVSE* n){
  rideArrays=static_cast<Arrays*>(n->queryInterface(5));scripts=static_cast<Scripts*>(n->queryInterface(6));commands=static_cast<Table*>(n->queryInterface(3));auto msgs=static_cast<Messaging*>(n->queryInterface(2));
  const auto build=build_adapter::identifyTTWVR(GetModuleHandleW(L"TTWVR.dll"));
  ground120=build_adapter::fieldBuild(build);
+ if(ground120){
+  const std::string field=std::string(n->runtimeDirectory())+"Data\\NVSE\\Plugins\\FilthyField\\";
+  auto has=[&](const char* name){return GetFileAttributesA((field+name).c_str())!=INVALID_FILE_ATTRIBUTES;};
+  const bool drive=has("GroundVehicles.ini"),fly=has("VertibirdFlight.ini"),ride=has("CreatureRiding.ini");
+  motorcycles::enabled=drive&&build==build_adapter::TtrBuild::V131&&has("RoadsideBikes.ini");
+  if(motorcycles::enabled)roadside::read(field);
+  selectedTravel=vehicle_selection::allowed(drive||fly||ride||has("FilthyMenu.ini"),drive,fly,ride);
+  if(!selectedTravel){log("No travel modules selected");return false;}
+ }
  if(ground120&&!build_adapter::enableInventory120(GetModuleHandleW(L"TTWVR.dll")))return false;
  if(!scripts||!commands||!msgs||(!ground120&&build!=build_adapter::TtrBuild::V117))return false;
  wchar_t path[MAX_PATH]{};GetModuleFileNameW(GetModuleHandleW(L"FilthyCasualVehicles.dll"),path,MAX_PATH);auto slash=wcsrchr(path,L'\\');if(!slash)return false;*slash=0;
@@ -1303,11 +1378,11 @@ extern "C" __declspec(dllexport) bool __cdecl FC_NativePoseSubscribe(native_pose
 
 extern "C" __declspec(dllexport) const fc_provider::Provider* __cdecl FC_ControlsProviderV1(){
  static const fc_provider::Mode modes[]={
- {"vehicles.driving","DRIVING","Right trigger accelerates; left trigger brakes/reverses. Left stick or rim grips steer. Release coasts. Drawing a weapon frees both triggers; release before accelerating again.",
- {"Brake / reverse or held-item trigger","Left wheel grip / native grab","Native X","Pause",nullptr,"Accelerate or held-item trigger","Right wheel grip / native grab","Native A","Exit vehicle",nullptr,"Filthy Casuals shortcuts","Steer left","Steer right",nullptr,nullptr,nullptr,nullptr,nullptr,nullptr,"Left thumb-rest touch","Right thumb-rest touch","Weapon wheel","Consumable wheel","Reload mode","Height / settings","Weapon tutorial"}},
+ {"vehicles.driving","VEHICLES","Cars use right gas and left brake. Bikes use right twist and both triggers brake. At rest grip both bars and hold left stick click for Manual or Trigger. Aircraft use both sticks.",
+ {"Brake / clutch / item","Left control grip / grab","Native X","Pause",nullptr,"Gas / bike brake / item","Right control grip / grab","Native A","Exit vehicle",nullptr,"Filthy Casuals shortcuts","Steer left","Steer right",nullptr,nullptr,nullptr,nullptr,nullptr,nullptr,"Left thumb-rest touch","Right thumb-rest touch","Weapon wheel","Consumable wheel","Reload mode","Height / settings","Weapon tutorial"}},
  };
  static const fc_provider::Provider p={sizeof(fc_provider::Provider),1,1,modes,
- +[]()->uint32_t{return controlsAvailable.load();},+[]()->int{return active?0:-1;}};
+ +[]()->uint32_t{return (controlsAvailable.load()&(DrivingMode|FlightMode))?1u:0u;},+[]()->int{return active&&!riding?0:-1;}};
  return &p;
 }
 
@@ -1340,7 +1415,7 @@ extern "C" __declspec(dllexport) unsigned __cdecl FC_CabinSeat(char* text,unsign
  using namespace cabin_seat;
  if(command==0){
   std::lock_guard<std::mutex> g(hudLock);
-  if(hud.empty())return 0;
+  if(hud.empty())return motorcycles::prompt(text,size)?1:0;
   strncpy_s(text,size,hud.c_str(),_TRUNCATE);return 1;
  }
  if(!cabin_seat::ref||!active||!car||car->id!=cabin_seat::ref)return 0;

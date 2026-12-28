@@ -6,11 +6,14 @@
 // presentation transforms, restored before the next native pass. Inventory,
 // controller wrists, arm IK and weapon ownership stay native.
 namespace pool_player_pose {
-struct Context {void* actor=nullptr;void* contactBall=nullptr;void* balls[16]{};bool enabled=false,leftFree=false,diagnostics=false,heldMiscCue=false,poolActive=false;bool shotReady=false;scene::Transform table{};float tableYaw=0;scene::Vec cueBallPos{};bool hasCueBall=false;};
+struct Context {void* actor=nullptr;void* contactBall=nullptr;void* balls[16]{};bool enabled=false,leftFree=false,diagnostics=false,heldMiscCue=false,poolActive=false;bool shotReady=false,delayed=false;scene::Transform table{};float tableYaw=0;scene::Vec cueBallPos{};bool hasCueBall=false;};
 using Query=Context(*)();
 inline Query query=nullptr;
+inline void (*firstDraw)()=nullptr;
 struct Saved {void* node=nullptr;scene::Transform local{};};
 inline Saved saved[31];inline unsigned savedCount=0;inline void* retainedRig=nullptr;
+inline scene::Vec trackedRear{},trackedBridge{},solvedRear{},solvedBridge{};
+inline bool trackedRearValid=false;
 inline pool_visible::Sample sample{};inline uint64_t sequence=0,generation=1;
 inline int64_t frequency=0;inline bool latched=false;
 enum Phase : int { Free, Aim, Locked };
@@ -21,7 +24,7 @@ inline std::atomic<bool> shaftSupported{false};
 inline bool shotFinished=false;
 inline poolcue::FollowThrough follow;
 inline float drawOffset=0;
-inline scene::Vec lockRear{},lockTrackedRear{},lockSolvedOffset{},lockBridge{},lockAxis{},lockUp{};
+inline scene::Vec lockRear{},lockTrackedRear{},lockBridge{},lockAxis{},lockUp{};
 inline void changePhase(Phase next){latched=next!=Free;phase=next;}
 inline void leaveStance(){follow.reset();drawOffset=0;shotFinished=false;shaftSupported=false;changePhase(Free);stanceReady=false;lockClick=false;captureSqueeze=false;}
 inline bool back(){
@@ -34,8 +37,19 @@ inline bool back(){
 inline scene::Transform wristInGrip[2]{};inline void* calibratedRig=nullptr;inline void* calibratedLeaf=nullptr;inline ULONGLONG calibratedAt=0;
 inline bool contactFrame=false,contactApplied=false;
 inline ULONGLONG lastContactAt=0;
-inline void finishStroke(){shotFinished=true;}
+inline poolcue::PlantPose lastPlant{};
+inline void finishStroke(){shotFinished=true;lastPlant={};}
 inline const char* poseState="initial";
+inline unsigned heldLateFrames=0;
+// An over-budget game frame may expire eligibility, and the contact pass
+// refuses any previous wrist calibration older than 150 ms. Suppress the
+// sample and the swing until both hands are paired to a fresh contact.
+inline bool pauseBridge(ULONGLONG now){
+ if(phase.load()==Free||!poolcue::keepLine(now,lastContactAt,bridgeHeld.load(),!shotFinished))return false;
+ sample={};shaftSupported=false;stanceReady=false;captureSqueeze=false;
+ poseState=phase.load()==Locked?"lock-wait":"bridge-wait";++heldLateFrames;
+ return true;
+}
 inline scene::Vec bridgeTableLocal{};
 inline unsigned contactApplications=0,contactRefusals=0,contactPointCount=0,ballContactYields=0;inline char contactRootName[96]{};inline scene::Vec contactLocalLo{},contactLocalHi{};
 inline scene::Transform finalWrists[2]{},gripTargets[2][2]{};inline bool gripValid[2][2]{};
@@ -93,12 +107,11 @@ inline scene::Transform trackedWrist(const scene::Transform& grip,int hand){
  return w;
 }
 inline bool staysLocked(const GripLine& g,float scale){
- // Once locked onto the 1D shot rail, keep the cue glued smoothly along lockAxis
- // across natural VR hand sway (only break if hands pull far away from the shot).
  const auto d=g.rear-lockTrackedRear;
  const auto bridgeTravel=g.bridge-lockBridge;
- return scene::distance(bridgeTravel,lockAxis*dot(bridgeTravel,lockAxis))<22.f*scale&&
-  scene::distance(d,lockAxis*dot(d,lockAxis))<28.f*scale;
+ const poolcue::V axis{lockAxis.x,lockAxis.y,lockAxis.z};
+ return poolcue::onLockedLine({bridgeTravel.x,bridgeTravel.y,bridgeTravel.z},axis,scale)&&
+        poolcue::onLockedLine({d.x,d.y,d.z},axis,scale);
 }
 inline scene::Vec transverseUp(scene::Vec axis,scene::Vec up){
  auto projected=up-axis*dot(axis,up);
@@ -118,7 +131,7 @@ inline GripLine resolvedLine(GripLine g,int mode){
   const float distance=scene::distance(reach,{});
   if(distance>0.001f){
    const auto previous=dot(forward,forward)>.9f?forward:g.axis;
-   const auto towardBridge=reach*(poolcue::bridgeDirectionSign(dot(reach,previous))/distance);
+   const auto towardBridge=reach*(poolcue::bridgeDirectionSign(dot(reach,previous),distance)/distance);
    // Adjacent hands provide no useful aiming baseline. Preserve the tip
    // direction they caught and gain steering gradually as they separate.
    const float spread=poolcue::bridgeAimWeight(distance);
@@ -134,7 +147,6 @@ inline GripLine resolvedLine(GripLine g,int mode){
  return g;
 }
 inline GripLine clearCloth(GripLine g,const Context& c,int mode,float scale){
- (void)mode;
  if(c.table.scale<=.01f||scale<=.01f)return g;
  const float toTip=(strokeGripY-cueTipY)*scale;
  const float cs=std::cos(c.tableYaw),sn=std::sin(c.tableYaw);
@@ -142,6 +154,17 @@ inline GripLine clearCloth(GripLine g,const Context& c,int mode,float scale){
   const auto loc=(p-c.table.p)*(1.f/c.table.scale);
   return scene::Vec{loc.x*cs-loc.y*sn,loc.x*sn+loc.y*cs,loc.z};
  };
+ if(mode==Locked){
+  const float travel=dot(g.rear-lockRear,lockAxis);
+  const float sign=travel>=0.f?1.f:-1.f;
+  const float station=travel>=0.f?toTip:toTip-cueLength*scale;
+  const auto point=toTable(lockRear+lockAxis*station);
+  const poolcue::V along{lockAxis.x*cs-lockAxis.y*sn,lockAxis.x*sn+lockAxis.y*cs,lockAxis.z};
+  const float advance=poolcue::slideClearance({point.x,point.y,point.z},along*sign,std::abs(travel)/c.table.scale);
+  g.rear=lockRear+lockAxis*(sign*advance*c.table.scale);
+  g.axis=lockAxis;
+  return g;
+ }
  // Table coordinates describe the ball centers. Cloth is one radius lower.
  const float feltZ=c.table.p.z+(27.566667f-2.666667f)*c.table.scale;
  const float railTopZ=feltZ+3.2f*c.table.scale;
@@ -163,9 +186,11 @@ inline GripLine clearCloth(GripLine g,const Context& c,int mode,float scale){
  return g;
 }
 inline GripLine presentedLine(const GripLine& raw,const GripLine& tracked,const Context& c,int mode,float scale){
- auto line=resolvedLine(mode==Locked?tracked:raw,mode);
- if(mode==Locked)line.rear=line.rear+(raw.rear-tracked.rear-lockSolvedOffset);
- return clearCloth(line,c,mode,scale);
+ // Contact uses the two calibrated grips. Use those same grips for the
+ // visible shaft while aiming, too. Late wrist collision corrections can
+ // otherwise push a stationary tip across the white by more than 20 cm.
+ // The solved hands still decide whether the shaft is supported.
+ return clearCloth(resolvedLine(mode==Free?raw:tracked,mode),c,mode,scale);
 }
 inline bool holdsLine(const GripLine& hands,const GripLine& line,float scale){
  const auto tip=line.rear+line.axis*((strokeGripY-cueTipY)*scale);
@@ -178,7 +203,7 @@ inline void restore(){
  for(unsigned i=0;i<savedCount;i++)scene::release(saved[i].node);
  savedCount=0;scene::release(retainedRig);retainedRig=nullptr;
 }
-inline void reset(){if(pool_equipment::onOwnerThread())restore();sample={};leaveStance();captureSqueeze=false;calibratedRig=calibratedLeaf=nullptr;calibratedAt=0;lastContactAt=0;++generation;}
+inline void reset(){if(pool_equipment::onOwnerThread())restore();sample={};leaveStance();captureSqueeze=false;calibratedRig=calibratedLeaf=nullptr;calibratedAt=0;lastPlant={};lastContactAt=0;++generation;}
 inline void save(void* node){scene::retain(node);saved[savedCount++]={node,scene::local(node)};}
 inline void before(){if(pool_equipment::onOwnerThread()){restore();contactFrame=true;contactApplied=false;}}
 inline bool fingers(void* wrist,int hand,void** nodes){
@@ -202,8 +227,15 @@ inline void after(bool completed){
  if(!pool_equipment::onOwnerThread())return;
  captureSqueeze=false;
  if(!completed){sample={};poseState="no-native-pass";leaveStance();return;}
+ if(firstDraw)firstDraw();
  sample={};
  const auto c=query?query():Context{};
+ // A late frame can also resume directly in a fully paired pass. Do
+ // this before overwriting lastContactAt or attempting a fresh plant.
+ if(phase.load()!=Free&&bridgeHeld&&!shotFinished&&poolcue::expiredPair(GetTickCount64(),lastContactAt)){
+  waitForRelease=true;leaveStance();lastPlant={};
+ }
+ if(c.delayed&&pauseBridge(GetTickCount64()))return;
  auto rig=c.enabled?scene::root(c.actor):nullptr;
  auto leaf=rig?scene::find(rig,"PoolCue:0"):nullptr;
  if(!leaf){poseState=c.enabled?"no-cue-leaf":"no-cue-context";leaveStance();return;}
@@ -222,24 +254,45 @@ inline void after(bool completed){
   }
  }
  if(!pool_equipment::validPose(rw)||!pool_equipment::validPose(lw)||!pool_equipment::validPose(oldLeaf)){leaveStance();return;}
- if(gripValid[0][0]&&gripValid[0][1]&&pool_equipment::validPose(gripTargets[0][0])&&pool_equipment::validPose(gripTargets[0][1])){
-  // Calibrate once from the native pose before our contact correction owns it.
-  // Relearning from each solved wrist feeds collision displacement back into
-  // the next contact frame, causing the cue/hand to drift and rotate.
-  if(calibratedRig!=rig||calibratedLeaf!=leaf){
-  leaveStance();
+ const bool calibrated=gripValid[0][0]&&gripValid[0][1]&&pool_equipment::validPose(gripTargets[0][0])&&pool_equipment::validPose(gripTargets[0][1]);
+ const auto now=GetTickCount64();
+ poolcue::PlantPose plant{};
+ if(calibrated&&c.poolActive&&c.shotReady&&c.hasCueBall&&!shotFinished){
+  const auto vec3=[](scene::Vec v){return poolcue::V{v.x,v.y,v.z};};
+  plant.ball=vec3(c.cueBallPos);plant.at=now;plant.scale=oldLeaf.scale;
   for(int h=0;h<2;h++){
-   auto& g=gripTargets[0][h];auto& w=finalWrists[h];auto& k=wristInGrip[h];k={};k.scale=w.scale;
-   k.p=scene::inverseRotate(g,w.p-g.p);
-   for(int i=0;i<3;i++)for(int j=0;j<3;j++)for(int n=0;n<3;n++)k.r[i][j]+=g.r[n][i]*w.r[n][j];
+   const auto& g=gripTargets[0][h];
+   plant.point[h]=vec3(g.p);
+   plant.forward[h]=vec3(scene::rotate(g,{0,1,0}));
+   plant.up[h]=vec3(scene::rotate(g,{0,0,1}));
   }
+ }else if(!c.poolActive||!c.shotReady||!c.hasCueBall||shotFinished)lastPlant={};
+ if(calibrated){
+  // The first frame of an equip can still be the shoulder or wheel pose.
+  // Sample the solved sockets again when starting a new stance. Replanting
+  // in place can push a wrist into the rail. Do not feed that displacement
+  // back into calibration. Live hands, clearance and support still gate play.
+  const bool newCue=calibratedRig!=rig||calibratedLeaf!=leaf;
+  if(newCue){leaveStance();lastPlant={};}
+  const bool planting=phase.load()==Free&&bridgeHeld&&!waitForRelease&&c.shotReady&&
+      supported(c,freeLine(rw,lw),lw,rw.scale,false);
+  const bool same=planting&&!newCue&&plant.at&&lastPlant.equivalent(plant)&&
+      scene::distance(trackedWrist(gripTargets[0][0],0).p,lw.p)<=2.24f*plant.scale&&
+      scene::distance(trackedWrist(gripTargets[0][1],1).p,rw.p)<=2.24f*plant.scale;
+  if(newCue||(planting&&!same)){
+   lastPlant={};
+   for(int h=0;h<2;h++){
+    auto& g=gripTargets[0][h];auto& w=finalWrists[h];auto& k=wristInGrip[h];k={};k.scale=w.scale;
+    k.p=scene::inverseRotate(g,w.p-g.p);
+    for(int i=0;i<3;i++)for(int j=0;j<3;j++)for(int n=0;n<3;n++)k.r[i][j]+=g.r[n][i]*w.r[n][j];
+   }
   }
   calibratedRig=rig;calibratedLeaf=leaf;calibratedAt=GetTickCount64();
  }
  if(!pool_equipment::validPose(rw)||!pool_equipment::validPose(lw)||!pool_equipment::validPose(oldLeaf)){leaveStance();return;}
- const auto now=GetTickCount64();
  if(phase.load()!=Free&&!contactApplied&&bridgeHeld){
   poseState="no-cue-contact";stanceReady=false;shaftSupported=false;
+  if(c.poolActive&&c.leftFree&&c.shotReady&&calibrated&&pauseBridge(now))return;
   if(!c.poolActive||!lastContactAt||now-lastContactAt>220)leaveStance();
   else captureSqueeze=phase.load()!=Free;
   return;
@@ -254,7 +307,7 @@ inline void after(bool completed){
  }
  // Native collision may slow the solved wrists at the rail or on the
  // player mesh. Use the same tracked stroke reference in both passes.
- const bool trackedOK=calibratedRig==rig&&gripValid[0][0]&&gripValid[0][1];
+ const bool trackedOK=calibratedRig==rig&&calibrated;
  const auto tracked=trackedOK?freeLine(trackedWrist(gripTargets[0][1],1),trackedWrist(gripTargets[0][0],0)):raw;
  const auto reach=bridge-rear;const float along=dot(reach,raw.axis);
  bridgeDistance=scene::distance(reach,raw.axis*along);
@@ -262,17 +315,24 @@ inline void after(bool completed){
  int mode=phase.load();
  const bool ready=c.shotReady&&supported(c,raw,lw,rw.scale,false);
  if(mode!=Free&&(!bridgeHeld||(!c.shotReady&&!shotFinished&&!follow.hit)))leaveStance();
- else if(mode==Aim&&!supported(c,raw,lw,rw.scale,true))leaveStance();
+ else if(mode==Aim&&(!trackedOK||!supported(c,raw,lw,rw.scale,true)||!supported(c,tracked,lw,rw.scale,true)))leaveStance();
  else if(mode==Locked&&(!trackedOK||!c.leftFree))leaveStance();
- else if(mode==Locked&&(!staysLocked(tracked,rw.scale)||!holdsLine(raw,presentedLine(raw,tracked,c,Locked,oldLeaf.scale),oldLeaf.scale)))leaveStance();
- if(phase.load()==Free&&ready&&bridgeHeld&&!waitForRelease){
+ else if(mode==Locked&&!staysLocked(tracked,rw.scale)){
+  // A detached hand cannot immediately acquire a free stroke while the
+  // same trigger squeeze is still in progress.
+  waitForRelease=true;leaveStance();
+ }
+ else if(mode==Locked&&!holdsLine(raw,presentedLine(raw,tracked,c,Locked,oldLeaf.scale),oldLeaf.scale))leaveStance();
+ if(phase.load()==Free&&ready&&trackedOK&&bridgeHeld&&!waitForRelease&&supported(c,tracked,lw,rw.scale,true)){
   cradleStart=now;forward=raw.axis;changePhase(Aim);
  }
  if(lockClick&&phase.load()==Aim&&raw.blend>=1.f&&c.shotReady&&trackedOK){
   lockClick=false;
   auto aim=presentedLine(raw,tracked,c,Aim,oldLeaf.scale);
-  lockRear=aim.rear;lockTrackedRear=tracked.rear;lockSolvedOffset=raw.rear-tracked.rear;lockBridge=tracked.bridge;lockAxis=aim.axis;lockUp=aim.up;
+  lockRear=aim.rear;lockTrackedRear=tracked.rear;lockBridge=tracked.bridge;lockAxis=aim.axis;lockUp=aim.up;
   changePhase(Locked);
+  if(pool_options::values[pool_options::Feedback])
+   pool_feedback::pending.set(0,pool_feedback::lockPulse,GetTickCount64());
  }
  mode=phase.load();
  stanceReady=ready;
@@ -287,7 +347,7 @@ inline void after(bool completed){
  for(int col=0;col<3;col++){wanted.r[0][col]=axes[col].x;wanted.r[1][col]=axes[col].y;wanted.r[2][col]=axes[col].z;}
  wanted.p=rear-scene::rotate(wanted,{0,strokeGripY,0})*wanted.scale;
  auto weapon=scene::parent(leaf);
- if(!weapon||strcmp(scene::name(weapon),"PoolCue"))weapon=leaf;
+ if(!weapon||(strcmp(scene::name(weapon),"PoolCue")&&strcmp(scene::name(weapon),"FC_PrizeFrame")))weapon=leaf;
  // Move the real weapon hierarchy as one rigid body; derive its correction
  // from the actual leaf/root frames instead of assuming an identity NIF root.
  auto oldRoot=scene::world(weapon);scene::Transform correction{},newRoot{};
@@ -301,7 +361,20 @@ inline void after(bool completed){
  save(weapon);
  if(!scene::setWorld(weapon,newRoot)){restore();leaveStance();return;}
  sample.pose=sample.leafPose=scene::world(leaf);sample.leaf=reinterpret_cast<uintptr_t>(leaf);
- shaftSupported=holdsLine(raw,line,sample.pose.scale);
+ trackedRear=tracked.rear;trackedBridge=tracked.bridge;trackedRearValid=trackedOK;
+ solvedRear=raw.rear;solvedBridge=raw.bridge;
+ // Observe both solved hands separately from the controller transforms.
+ // A collision-displaced wrist cannot shoot a cue that it no longer holds.
+ const auto tip=line.rear+line.axis*((strokeGripY-cueTipY)*sample.pose.scale);
+ shaftSupported=holdsLine(raw,line,sample.pose.scale)&&poolcue::touchingShaft(
+   {raw.rear.x,raw.rear.y,raw.rear.z},{tip.x,tip.y,tip.z},{line.axis.x,line.axis.y,line.axis.z},
+   cueLength*sample.pose.scale,8.4f*sample.pose.scale);
+ if(mode==Aim&&shaftSupported&&plant.at&&raw.blend>=1.f)lastPlant=plant;
+ else if(mode==Locked&&shaftSupported&&lastPlant.equivalent(plant)){
+  // A player may hold a line while sighting. Refresh the time only when
+  // both measured grips still match the original, without moving the anchor.
+  lastPlant.at=now;
+ }
  sample.stamp={generation,++sequence,pool_visible::clock(),sample.leaf,0,0x4346,1};
 }
 // The native contact solver must consume the SAME pool grip as presentation.
@@ -341,7 +414,7 @@ inline bool contactPose(void*& root,scene::Transform& wanted){
  if(!bridgeHeld||(!c.shotReady&&!shotFinished&&!follow.hit))mode=Free;
  if(mode==Aim&&!supported(c,raw,w[0],w[1].scale,true))mode=Free;
  if(mode==Locked&&(!c.leftFree||!staysLocked(raw,w[1].scale)))mode=Free;
- auto line=clearCloth(resolvedLine(raw,mode),c,mode,scene::world(leaf).scale);
+ auto line=presentedLine(raw,raw,c,mode,scene::world(leaf).scale);
  auto rearPoint=line.rear,axis=line.axis,up=line.up;up=transverseUp(axis,up);
  scene::Vec axes[]{unit(scene::cross(axis,up))*(-1),axis*(-1),up};
  auto oldLeaf=scene::world(leaf),oldRoot=scene::world(root);if(!pool_equipment::validPose(oldLeaf)||!pool_equipment::validPose(oldRoot))return false;
@@ -449,11 +522,11 @@ inline bool installContact130(unsigned char* b){
  const unsigned char stride[]={0x69,0xce,0x10,0x57,0,0,0x83,0xc4,4,0x81,0xc1};
  const unsigned char clean[]={0x8b,0x4c,0x24,0x54,0x83,0xc4,0x14};
  const unsigned char prologue[]={0x83,0xec,0x0c,0x53,0x56,0x8b,0xf1};
- const unsigned char sample[]={0xf3,0x0f,0x10,0x80,0xc0,0,0,0};
+ const unsigned char heightSample[]={0xf3,0x0f,0x10,0x80,0xc0,0,0,0};
  if(memcmp(b+point+5,stride,sizeof stride)||memcmp(b+solver+5,clean,sizeof clean)||
     *reinterpret_cast<unsigned char**>(b+point+16)!=b+ttr_field::revision(0x14cee48,0x14d4908,0x179efb8)||
     *reinterpret_cast<unsigned char**>(b+pointTarget+14)!=b+ttr_field::revision(0x14da9f8,0x14e04b8,0x17aab68)||
-    memcmp(b+height+5,prologue,sizeof prologue)||memcmp(b+height+25,sample,sizeof sample))return false;
+    memcmp(b+height+5,prologue,sizeof prologue)||memcmp(b+height+25,heightSample,sizeof heightSample))return false;
  struct Site{unsigned rva,original;void* handler;DWORD old=0;};
  Site sites[]={{point,pointTarget,reinterpret_cast<void*>(&points)},
                {solver,solveTarget,reinterpret_cast<void*>(&solve)},

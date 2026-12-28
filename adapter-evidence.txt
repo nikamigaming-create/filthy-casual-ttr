@@ -1,3 +1,13 @@
+2026-12-28 | Steam Frame flashlight diagnostic, TTWVR 1.3.1 only
+TTWVR.dll 08d04824c55be265f0cc062180d0e3121e2d312826588b35711b3c58deff7908
+FalloutNV.exe 518c87f58a6c4d9826e9ef8fbb7f4213882fa70822675610d45aea2464502a57
+SeatedControls.dll 30772af937ce097fc4f070e985715026a6b20e703ebeae4a8b190043d6a076c7
+build.cmd flashlight-frame, then python -B tools/package_flashlight_131.py --frame
+The x86 test target keeps the existing V131 wrist and native RT beam hooks.
+No changed offsets or calling conventions. It skips the alternate DLSS copy,
+inventory integration, head shadow option and input layer. It does not force
+an upscaler, resolution or RT mode. No Steam Frame hardware acceptance.
+
 2026-12-21 | TTWVR 1.3h4 and TTW 3.4 | x86 candidate
 FalloutNV.exe 518c87f58a6c4d9826e9ef8fbb7f4213882fa70822675610d45aea2464502a57
 TTWVR.dll 06987f465a103dece6ea6664d0e2888df1818ae4f8ec6a042122d217c132820b
@@ -1135,6 +1145,71 @@ with build.cmd has SHA-256
   player leaves a worldspace. vehicle-vr/landing_guard.hpp replaces only that
   call, after checking its bytes, and answers "interior" for a null cell.
   Any other bytes leave the game untouched and log the refusal.
+
+2026-12-26 TTWVR 1.3.1 off-body holster readback
+- x86 TTWVR.dll SHA-256 08D04824C55BE265F0CC062180D0E3121E2D312826588B35711B3C58DEFF7908.
+  native-holster-layout.hpp uses v131Selected and checks both function entries,
+  both relative calls and the caller cleanup before reading a head slot.
+- Layout strides remain 16 for points and 32 for anchors. The host writer
+  emits a head offset only when the bone is negative and offset-valid is set.
+  The per-slot update composes that offset from three floats in metres. Slot
+  numbers 3 and 5 were enabled but moved from the chest to the head while
+  using the Diamond preset on the test character.
+- Head frame is cdecl(player, originOut, forwardOut), two separate Vec3
+  destinations, caller pops 12, plain RET. World point is cdecl(out, local,
+  origin, forward, units), caller pops 20, returns out, plain RET. The frame
+  query reads head position and rotation from the host and uses actor yaw
+  when needed. No new write, detour, input ownership or profile migration.
+- tests/check-ttr13-abi.py resolves both sites from the header and checks
+  the exact installed image, destinations, argument slots and cleanup.
+  Offline checks passed. A live matching miniature, draw and stow are a
+  separate test. No coverage for an unrecognized host.
+
+TTWVR 1.3.1 • upper-arm drift in the field loop
+
+Host SHA-256 08d04824c55be265f0cc062180d0e3121e2d312826588b35711b3c58deff7908
+
+- Uses only the existing native pose dispatcher and single-joint override
+  adapter on the verified x86 build. No new entry point or offset. The
+  original frame callback takes no parameters and uses cdecl. The node
+  release takes one pointer in a four-byte argument slot with caller
+  cleanup. tests/check-ttr13-abi.py checks the argument read, plain
+  return and 20 matching push/call/add sequences in that image.
+- Read both current chains from the live player on the game thread.
+  Require collar, upper arm, forearm and hand with expected scales and
+  lengths. Calibrate translation from both live upper arms. For drift
+  above 0.105 local units release that joint's world override before
+  restoring its measured local translation. Keep rotation and scale.
+  Stop when either tracked pose is lost or a vehicle owns the rider.
+  Never dereference a bone pointer from an earlier observation.
+- The minimal-menu paired route comparison in tests/shoulder_report.py
+  records the largest change from the initial reading. On the installed
+  simulator, 2816b73262 showed 98.43 mm and 0b509f6960 showed 2.23 mm.
+  The successful route had no rejected writes. A separate controller
+  dropout verified suspension and recovery. This does not measure physical
+  hand fit or the behavior of an alternate skeleton.
+
+2026-12-27 | TTWVR 1.3.1 inventory pickup checks | x86 private candidate
+TTWVR.dll 08d04824c55be265f0cc062180d0e3121e2d312826588b35711b3c58deff7908
+FalloutNV.exe 518c87f58a6c4d9826e9ef8fbb7f4213882fa70822675610d45aea2464502a57
+- No adapter offsets or calls changed. The build runs check-ttr13-abi.py
+  to check the existing x86 entry points and caller cleanup. Pickup uses
+  native-holster-layout.hpp for the verified bone and head slot helpers.
+  An immediate return to inventory on b59c5ddba6 occurred at 14.2 cm
+  after turning left with the Diamond layout. New handoffs wait for
+  at least 16.5 cm or the preview radius, whichever is larger. This is a
+  conservative player-side margin, not a measured TTWVR radius. It does
+  not alter the original slot radius or write an anchor.
+- A delayed squeeze experiment on 4bd1252e1e lost even clear acquisitions.
+  Preserve the pre-grab squeeze. The 1.3.1 path waits before dropOneAid
+  and checks the native right-hand identity after grabSelected.
+- The right-hand pose timestamp comes from the existing fc_pose input
+  callback. Invalid or stale tracking cancels a pending new transfer on
+  b59c5ddba6. A failed active anchor read cannot establish clearance.
+  The aid selector also closes on loss of right tracking. Untracked
+  fingers cannot select either wheel. Empty bottles and injectors have
+  distinct handoffs.
+  See docs/QA-131.md for the simultaneous grip and inventory checks.
 
 2026-12-28 | Passengers in the flat game | FalloutNV.exe 1.4.0.525, no TTWVR
 - passengers/frame_hook.hpp takes over one call: 0x8721A4 to 0x8706B0, the

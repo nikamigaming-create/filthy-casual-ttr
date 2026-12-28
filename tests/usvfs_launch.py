@@ -137,6 +137,16 @@ def run_profile(mo_dir: Path, game_dir: Path, profile_name: str, desktop: str | 
     profile_dir = mo_dir / 'profiles' / profile_name
     mods_dir = mo_dir / 'mods'
     overwrite_dir = mo_dir / 'overwrite'
+    package = os.environ.get('FC_QA_PACKAGE') == '1'
+    if package:
+        if (os.environ.get('FC_QA_PRIVATE_VFS') != '1' or profile_name != 'FC Private Playtest'
+                or not (profile_dir/'.fc-private-fixture').is_file() or exe_name != 'nvse_loader.exe'):
+            raise ValueError('Package checks require the private fixture')
+        fixture = Path(__file__).resolve().parents[1]/'work/package-qa'
+        profile_dir = fixture/'profiles'/profile_name
+        overwrite_dir = fixture/'overwrite'
+        if not (profile_dir/'.fc-private-fixture').is_file() or not overwrite_dir.is_dir():
+            raise ValueError('Missing private package fixture')
     data_dir = game_dir / 'Data'
     docs = my_documents_falloutnv()
     local_app = Path(os.environ['LOCALAPPDATA']) / 'FalloutNV'
@@ -164,6 +174,8 @@ def run_profile(mo_dir: Path, game_dir: Path, profile_name: str, desktop: str | 
 
         for mod_name in active_mods(profile_dir):
             mod_path = mods_dir / mod_name
+            if package and mod_name == profile_name:
+                mod_path = fixture/'mods'/profile_name
             if mod_path.is_dir():
                 link_mod_contents(dll, mod_path, data_dir, LINKFLAG_RECURSIVE)
 
@@ -173,11 +185,30 @@ def run_profile(mo_dir: Path, game_dir: Path, profile_name: str, desktop: str | 
             )
 
         settings_text = (profile_dir / 'settings.ini').read_text(encoding='utf-8-sig') if (profile_dir / 'settings.ini').is_file() else ''
+        isolated = os.environ.get('FC_PACKAGE_ISOLATED_NATIVE') == '1'
+        if isolated:
+            if not package or not {'LocalSaves=true','LocalSettings=true'} <= set(settings_text.splitlines()):
+                raise RuntimeError('Native output redirection requires private saves and settings')
+            overlay = fixture/'native'/'FalloutNV'
+            if (overlay.resolve()!=overlay or not (overlay/'TTWVR.state').is_file()
+                    or (docs/'NVVR-cmd.txt').exists() or (overlay/'NVVR-cmd.txt').exists()):
+                raise RuntimeError('Native output redirection is unavailable')
+            flags = LINKFLAG_CREATETARGET | LINKFLAG_RECURSIVE | LINKFLAG_MONITORCHANGES
+            if not dll.usvfsVirtualLinkDirectoryStatic(str(overlay), str(docs), flags):
+                raise RuntimeError('Could not map isolated native state and logs')
+            import re
+            save_paths = [x.strip().rstrip('\\/').lower() for ini in
+                          ('Fallout.ini','FalloutPrefs.ini','FalloutCustom.ini')
+                          for x in re.findall(r'(?im)^\s*slocalsavepath\s*=\s*(.*)$',
+                                (profile_dir/ini).read_text(errors='ignore'))]
+            if set(save_paths)!={'__mo_saves'}:
+                raise RuntimeError('Unknown save path in copied profile')
         if 'LocalSettings=true' in settings_text:
             for ini in ('Fallout.ini', 'FalloutPrefs.ini', 'FalloutCustom.ini', 'GECKCustom.ini', 'GECKPrefs.ini'):
                 src_ini = profile_dir / ini
                 if src_ini.is_file():
-                    dll.usvfsVirtualLinkFile(str(src_ini), str(docs / ini), 0)
+                    mapped = dll.usvfsVirtualLinkFile(str(src_ini), str(docs / ini), 0)
+                    if isolated and not mapped:raise RuntimeError('Private INI not mapped '+ini)
 
         if 'LocalSaves=true' in settings_text:
             saves_dir = profile_dir / 'saves'
@@ -190,7 +221,8 @@ def run_profile(mo_dir: Path, game_dir: Path, profile_name: str, desktop: str | 
         for txt in ('plugins.txt', 'loadorder.txt'):
             src_txt = profile_dir / txt
             if src_txt.is_file():
-                dll.usvfsVirtualLinkFile(str(src_txt), str(local_app / txt), 0)
+                mapped = dll.usvfsVirtualLinkFile(str(src_txt), str(local_app / txt), 0)
+                if isolated and not mapped:raise RuntimeError('Private plugin list not mapped '+txt)
 
         os.environ['SteamAppId'] = '22380'
         exe_path = game_dir / exe_name
@@ -244,8 +276,21 @@ def run_profile(mo_dir: Path, game_dir: Path, profile_name: str, desktop: str | 
         parent_h = k32.OpenProcess(SYNCHRONIZE, False, os.getppid())
         pids = (w.DWORD * 64)()
         idle_ticks = 0
+        delivered = None
         try:
             while True:
+                if isolated:
+                    # The QA runner is outside this process-local MO2 instance.
+                    # A static mount cannot see input files created after launch.
+                    command = overlay/'NVVR-cmd.txt'
+                    try:
+                        st = command.stat()
+                        message = (st.st_ino,st.st_mtime_ns)
+                        if message != delivered and command.resolve()==command and 0<st.st_size<=65536:
+                            if dll.usvfsVirtualLinkFile(str(command), str(docs/command.name), 0):
+                                delivered = message
+                    except FileNotFoundError:
+                        delivered = None
                 count = c.c_size_t(64)
                 ok = dll.usvfsGetVFSProcessList(c.byref(count), pids)
                 active = [pids[i] for i in range(min(count.value, 64))] if ok else []

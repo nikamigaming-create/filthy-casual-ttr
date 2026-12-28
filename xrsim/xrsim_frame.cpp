@@ -17,6 +17,9 @@
 // mid-step gates XR submission only - the game keeps running.
 
 #include "xrsim_internal.h"
+#include "xrsim_history.hpp"
+#include "xrsim_render_margin.hpp"
+#include <cmath>
 
 #include <cstring>
 #include <algorithm>
@@ -32,6 +35,10 @@ namespace {
 
 std::mutex g_snapMutex;
 FrameSnapshot g_snapshot;
+// Guard the bounded history with the snapshot mutex. Session creation holds
+// the session mutex, so it only bumps the epoch and never takes this lock.
+DisplayHistory<FrameSnapshot, 192> g_history;
+std::atomic<uint64_t> g_sessionEpoch{0};
 
 std::mutex g_paceMutex;
 std::condition_variable g_paceCv;
@@ -44,7 +51,8 @@ bool g_paceAbort = false;
 Pose g_localOrigin = pose_identity();
 
 XrDuration period_ns() {
-    const double hz = (g.pacing.hz > 1.0) ? g.pacing.hz : 1.0;
+    const double rate = g.pacing.hz.load();
+    const double hz = rate > 1.0 ? rate : 1.0;
     return static_cast<XrDuration>(1000000000.0 / hz);
 }
 
@@ -53,6 +61,15 @@ void compose_snapshot(FrameSnapshot& snap, const Rig& rig) {
     snap.rig = rig;
     snap.localOrigin = g_localOrigin;
     snap.headWorld = rig.head;
+    // Explicit per-process test setting. No global runtime or player profile
+    // is changed. Keep the physical display FOV immutable in the snapshot.
+    static const float margin=[](){
+        wchar_t v[8]{};
+        if(GetEnvironmentVariableW(L"FC_XRSIM_RENDER_MARGIN",v,8)!=1 ||
+           (v[0]!=L'3' && v[0]!=L'5')) return 0.f;
+        return float(v[0]-L'0');
+    }();
+    snap.verticalRenderMarginDeg=margin;
 
     // Last line of defence on the optics. A zero-extent fov produces a degenerate
     // projection: xrLocateViews hands the mod nonsense and every capture comes
@@ -103,6 +120,33 @@ void snapshot_copy(FrameSnapshot& out) {
     out = g_snapshot;
 }
 
+bool snapshot_at(XrTime time, FrameSnapshot& out, PoseQuery query,
+                 uint64_t* latest, float* angularLag) {
+    const auto kind = static_cast<unsigned>(query);
+    const auto epoch = g_sessionEpoch.load();
+    std::lock_guard<std::mutex> lock(g_snapMutex);
+    const auto result = g_history.find(epoch,time,out);
+    if (result != Lookup::Exact || epoch!=g_sessionEpoch.load()) {
+        if (result==Lookup::Retired) ++g_gate.retired;
+        if (result==Lookup::WrongSession || epoch!=g_sessionEpoch.load()) ++g_gate.wrongEpoch;
+        if (g_gate.misses[kind].fetch_add(1)<4)
+            XRSIM_LOG("xrsim: no exact snapshot query=%u requested=%lld latest=%lld epoch=%llu",
+                      kind,static_cast<long long>(time),static_cast<long long>(g_snapshot.displayTime),
+                      static_cast<unsigned long long>(epoch));
+        return false;
+    }
+    ++g_gate.exact[kind];
+    if (latest) *latest = g_snapshot.index;
+    if (angularLag) {
+        // Counterfactual orientation gap if the most recent pose were used.
+        const auto a = out.headWorld.q, b = g_snapshot.headWorld.q;
+        auto delta=quat_norm(quat_mul(quat_conj(a),b));
+        *angularLag=2.f*std::atan2(std::sqrt(delta.x*delta.x+delta.y*delta.y+delta.z*delta.z),std::abs(delta.w));
+    }
+    if (query==PoseQuery::Submission && out.index!=g_snapshot.index) ++g_gate.behind;
+    return true;
+}
+
 const Rig& committed_rig() { return g_snapshot.rig; }
 
 // The single write of the rig, from the control channel's commit point.
@@ -112,11 +156,13 @@ void snapshot_set_rig(const Rig& rig) {
 }
 
 void recenter_local_space() {
+    const XrSession session = current_session_handle();
     std::lock_guard<std::mutex> lock(g_snapMutex);
     // Yaw and position only. Carrying pitch/roll into the origin would tilt the
     // whole world, which no runtime's recenter does.
     float yaw, pitch, roll;
     quat_to_ypr(g_snapshot.headWorld.q, yaw, pitch, roll);
+    const Pose previous = g_localOrigin;
     g_localOrigin.q = quat_from_ypr(yaw, 0.0f, 0.0f);
     g_localOrigin.p = g_snapshot.headWorld.p;
     XRSIM_LOG("xrsim: recentered LOCAL onto the head (yaw %.1f deg, y %.2f m)", rad2deg(yaw),
@@ -125,10 +171,11 @@ void recenter_local_space() {
     XrEventDataBuffer buf{};
     auto* ev = reinterpret_cast<XrEventDataReferenceSpaceChangePending*>(&buf);
     ev->type = XR_TYPE_EVENT_DATA_REFERENCE_SPACE_CHANGE_PENDING;
+    ev->session = session;
     ev->referenceSpaceType = XR_REFERENCE_SPACE_TYPE_LOCAL;
     ev->changeTime = now_xr_time();
     ev->poseValid = XR_TRUE;
-    ev->poseInPreviousSpace = to_xr(pose_identity());
+    ev->poseInPreviousSpace = to_xr(pose_mul(pose_inverse(previous),g_localOrigin));
     queue_event(buf);
 }
 
@@ -147,7 +194,12 @@ void pacing_grant(uint32_t frames) {
 // an abort flag, xrWaitFrame returned SESSION_LOST, the mod tore the session
 // down, teardown called this again, and the next session died the same way at
 // birth - forever. Waking and aborting are different things.
-void pacing_wake() { g_paceCv.notify_all(); }
+void pacing_wake() {
+    // Pair with the predicate check under the same mutex. A Free command
+    // must wake a credit-less waiter even if no further Step command arrives.
+    std::lock_guard<std::mutex> lock(g_paceMutex);
+    g_paceCv.notify_all();
+}
 
 // Bounded simulator-only measurement. No file writes on the submit thread.
 static std::atomic<bool> measuringGaps{false};
@@ -210,6 +262,7 @@ void pacing_reset_for_new_session() {
     std::lock_guard<std::mutex> lock(g_paceMutex);
     g_paceAbort = false;
     g_nextDisplay = 0;
+    ++g_sessionEpoch;
 }
 
 // ---------------------------------------------------------------------------
@@ -223,6 +276,7 @@ static XrResult impl_WaitFrame(XrSession session, const XrFrameWaitInfo*,
 
     session_pump_state();
     if (!session_is_running()) return XR_ERROR_SESSION_NOT_RUNNING;
+    const uint64_t waitingEpoch=g_sessionEpoch.load();
 
     if (g.hazards.waitFail > 0) {
         --g.hazards.waitFail;
@@ -234,24 +288,26 @@ static XrResult impl_WaitFrame(XrSession session, const XrFrameWaitInfo*,
     // idleMaxMs, because an unbounded stall on the present thread wedged this
     // project's game twice in the field and a test tool must not be able to
     // repeat that.
-    if (g.pacing.idleBlockMs > 0) {
-        const uint32_t ms = (g.pacing.idleBlockMs > g.pacing.idleMaxMs) ? g.pacing.idleMaxMs
-                                                                       : g.pacing.idleBlockMs;
+    const auto idle = g.pacing.idleBlockMs.load();
+    if (idle > 0) {
+        const auto cap = g.pacing.idleMaxMs.load();
+        const uint32_t ms = idle > cap ? cap : idle;
         std::unique_lock<std::mutex> lock(g_paceMutex);
         g_paceCv.wait_for(lock, std::chrono::milliseconds(ms), [] { return g_paceAbort; });
     }
 
     const XrDuration period = period_ns();
 
-    switch (g.pacing.mode) {
+    switch (g.pacing.mode.load()) {
     case PaceMode::Turbo:
         break;
     case PaceMode::Step: {
         std::unique_lock<std::mutex> lock(g_paceMutex);
         if (g.pacing.credits == 0) {
-            const uint32_t timeout = g.pacing.starveMs ? g.pacing.starveMs : kStepStarveMsDefault;
+            const auto configured = g.pacing.starveMs.load();
+            const uint32_t timeout = configured ? configured : kStepStarveMsDefault;
             const bool got = g_paceCv.wait_for(lock, std::chrono::milliseconds(timeout),
-                                               [] { return g.pacing.credits > 0 || g_paceAbort; });
+                                               [] { return g.pacing.mode != PaceMode::Step || g.pacing.credits > 0 || g_paceAbort; });
             if (!got && !g_paceAbort) {
                 if (g.pacing.starveAdvance) {
                     // The walk-away guarantee. An agent that stops sending steps
@@ -307,12 +363,18 @@ static XrResult impl_WaitFrame(XrSession session, const XrFrameWaitInfo*,
 
     {
         std::lock_guard<std::mutex> lock(g_snapMutex);
+        if (waitingEpoch!=g_sessionEpoch.load()) return XR_ERROR_SESSION_LOST;
+        const auto previous=g_snapshot.epoch==waitingEpoch ? g_snapshot.displayTime : XrTime{0};
+        g_snapshot.epoch=waitingEpoch;
         g_snapshot.index = ++g_frameIndex;
         g_snapshot.displayTime = (g.pacing.mode == PaceMode::Free && g_nextDisplay != 0)
                                      ? g_nextDisplay
                                      : now_xr_time() + period;
+        // A pacing mode change can move the target back by one period.
+        g_snapshot.displayTime=std::max(g_snapshot.displayTime,previous+1);
         g_snapshot.displayPeriod = period;
         compose_snapshot(g_snapshot, g_snapshot.rig);
+        if (!g_history.publish(waitingEpoch,g_snapshot)) return XR_ERROR_TIME_INVALID;
         state->type = XR_TYPE_FRAME_STATE;
         state->predictedDisplayTime = g_snapshot.displayTime;
         state->predictedDisplayPeriod = period;
@@ -381,7 +443,9 @@ static XrResult impl_EndFrame(XrSession session, const XrFrameEndInfo* info) noe
     sub.displayTime = info->displayTime;
     sub.blend = info->environmentBlendMode;
     sub.layerCount = 0;
-    snapshot_copy(sub.snap);
+    if (!snapshot_at(sub.displayTime,sub.snap,PoseQuery::Submission,
+                     &sub.latestSnapshot,&sub.headLagRadians))
+        return XR_ERROR_TIME_INVALID;
 
     for (uint32_t i = 0; i < info->layerCount; ++i) {
         const XrCompositionLayerBaseHeader* base = info->layers[i];
@@ -457,7 +521,7 @@ static XrResult impl_LocateViews(XrSession session, const XrViewLocateInfo* info
     if (!base) return XR_ERROR_HANDLE_INVALID;
 
     FrameSnapshot snap;
-    snapshot_copy(snap);
+    if (!snapshot_at(info->displayTime,snap,PoseQuery::View)) return XR_ERROR_TIME_INVALID;
 
     Pose basePose;
     bool baseTracked = true;
@@ -472,7 +536,7 @@ static XrResult impl_LocateViews(XrSession session, const XrViewLocateInfo* info
         views[eye].type = XR_TYPE_VIEW;
         views[eye].next = nullptr;
         views[eye].pose = to_xr(pose_mul(baseInv, eyeWorld));
-        views[eye].fov = to_xr(snap.rig.fov[eye]);
+        views[eye].fov = to_xr(render_fov(snap.rig.fov[eye],snap.verticalRenderMarginDeg));
     }
 
     if (snap.rig.headValid) {

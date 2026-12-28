@@ -198,7 +198,7 @@ inline BuiltPage build(const Capabilities& cap, const LiveValues& val, unsigned 
                 "A switches sit / stand. Left or right adjusts height by 1 cm.");
         }
         if (cap.hasLight)
-            add(RowId::LightEnabled, "Wrist flashlight", onOff(val.light.enabled), fc_settings::Toggle,
+            add(RowId::LightEnabled, val.light.headMount ? "Headlamp" : "Wrist flashlight", onOff(val.light.enabled), fc_settings::Toggle,
                 val.light.headMount ? "Look to aim. Set the beam and color under LIGHT." :
                 "Point your wrist to aim. Set the beam and color under LIGHT.");
         if (cap.hasPlayableRaces && val.playerRace==2)
@@ -230,7 +230,7 @@ inline BuiltPage build(const Capabilities& cap, const LiveValues& val, unsigned 
     case fc_settings::TabLight:
         strcpy_s(v.title, "FILTHY / FLASHLIGHT");
         if (cap.hasLight) {
-            add(RowId::LightEnabled, "Wrist flashlight", onOff(val.light.enabled), fc_settings::Toggle,
+            add(RowId::LightEnabled, val.light.headMount ? "Headlamp" : "Wrist flashlight", onOff(val.light.enabled), fc_settings::Toggle,
                 val.light.headMount ? "Turn on the Pip-Boy light, then look where you want it." :
                 "Turn on the Pip-Boy light, then point your wrist.");
             add(RowId::LightMount, "Lamp worn on", val.light.headMount ? "HEAD" : "WRIST", fc_settings::Toggle,
@@ -301,10 +301,10 @@ inline BuiltPage build(const Capabilities& cap, const LiveValues& val, unsigned 
             add(RowId::HolsterLayout, "Holster layout", val.holsterLayoutName, fc_settings::Number,
                 "A cycles slots. Choose Load layout to apply the selected slot.");
             add(RowId::HolsterLoad, "Load layout", val.holsterProfileSaved ? "SAVED" : "PRESET", fc_settings::Action,
-                "Empty both hands before loading this layout.");
+                "Empty both hands first. Your favorites stay assigned.");
             add(RowId::HolsterSave, "Save current", "SAVE", fc_settings::Action,
-                val.holsterProfileSaved ? "Replace this saved layout with your current positions and favorites." :
-                "Save your eight holster positions and favorites in this slot.");
+                val.holsterProfileSaved ? "Replace this layout with your current positions and preview setting." :
+                "Save all eight holster positions and the preview setting in this slot.");
             add(RowId::HolsterPreviews, "Hover previews", onOff(val.holsterPreviews), fc_settings::Toggle,
                 "Reach for a holster to see what's in it.");
             add(RowId::HolsterMarkers, "Edit markers", onOff(val.holsterMarkers), fc_settings::Toggle,
@@ -396,10 +396,14 @@ inline BuiltPage build(const Capabilities& cap, const LiveValues& val, unsigned 
             add(RowId::CrashStrength, "Crash strength", levels[std::clamp(val.crashStrength, 0, 2)],
                 fc_settings::Number, "Set how far cars slide when hit.");
         }
-        add(RowId::SandboxOverride, "Sandbox override", onOff(val.sandboxOverride), fc_settings::Toggle,
-            "OFF plays organically. ON enables free building and instant Buttercup.");
-        add(RowId::SandboxSupply, "Sandbox supply", "GRANT", fc_settings::Action,
-            "Stock bows, crossbows, ammo, Buttercup parts, and 100 scrap metal.");
+        if (cap.hasSettlements || cap.hasButtercup || cap.hasArchery) {
+            add(RowId::SandboxOverride, "Sandbox override", onOff(val.sandboxOverride), fc_settings::Toggle,
+                "Allow test supplies and free building where installed. Use a test save.");
+            add(RowId::SandboxSupply, "Sandbox supply", val.sandboxOverride?"GRANT":"LOCKED",
+                val.sandboxOverride?fc_settings::Action:fc_settings::Unavailable,
+                val.sandboxOverride?"Add 100 scrap metal and supplies for installed modules.":
+                    "Turn on Sandbox override first. Grants change your inventory.");
+        }
         break;
     }
     return out;

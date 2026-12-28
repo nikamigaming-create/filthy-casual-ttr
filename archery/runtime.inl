@@ -107,9 +107,9 @@ void init(){
  }
  if(auto counter=own(0x848))panel=counter->id;else ok=false;
  if(!ok){log("ARCHERY missing or inactive content. Input unchanged.");return;}
- auto waste=number(scripts->expression("IsModLoaded \"FCTheWaste.esp\""));
+ auto waste=number(scripts->expression("IsModLoaded \"FCTheLongHaul.esp\""));
  for(size_t i=0;i<std::size(sellers);++i){
-  auto& s=sellers[i];if(!waste&&!strcmp(s.mod,"FCTheWaste.esp"))continue;
+  auto& s=sellers[i];if(!waste&&!strcmp(s.mod,"FCTheLongHaul.esp"))continue;
   traders[i]=locate(s.mod,s.id);if(traders[i])++stores;else log("ARCHERY no merchant %s",s.key);
  }
  location=compile("archery location","player.GetInWorldspace WastelandNV",true);
@@ -210,6 +210,8 @@ ULONGLONG last=0,lastReport=0,pressedAt=0,stowAt=0,lastPose=0,checkTime=0,lastSo
 // A long frame or one implausible hand sample is not a dropped string. Hold
 // the rig still for up to this long; a controller that reports loss still resets.
 constexpr ULONGLONG hitch=1000,settle=250;
+// One slow frame can use up all of settle, so also allow this many bad readings in a row.
+constexpr unsigned patience=4;unsigned missed=0;
 unsigned resets=0;const char* resetBy="";
 Launch pending{};
 Event cues[8]{};
@@ -292,14 +294,14 @@ void publish(bool completed){
  auto head=find(root,"Bip01 Head");
  if(!tracked||!head){
   // Nothing moves and nothing can fire while the hand settles.
-  if(!dropped&&lastSolved&&now-lastSolved<settle)return;
+  if(!dropped&&lastSolved&&now-lastSolved<hitch&&(++missed<=patience||now-lastSolved<settle))return;
   if(rig.state!=Wait){++resets;resetBy=head?why:"head";}
   rig.reset();sample.tracked=false;pending={};cueCount=0;show(find(model,"FCA_Quiver"),false);
   for(int k=0;k<5;++k){char key[22];sprintf_s(key,"FCA_Shaft%d",k);show(find(model,key),false);}
   for(int k=0;k<16;++k){char key[16];sprintf_s(key,"FCA_Arc%d",k);show(find(model,key),false);}
   return;
  }
- ++solved;lastSolved=now;
+ ++solved;lastSolved=now;missed=0;
  auto eye=world(head).p;
  auto shoulderA=find(root,"Bip01 L UpperArm"),shoulderB=find(root,"Bip01 R UpperArm");
  Vec along=shoulderA&&shoulderB?world(shoulderB).p-world(shoulderA).p:rotate(world(root),X);
@@ -310,7 +312,7 @@ void publish(bool completed){
  sample.hip=eye+side*20+forward*9-Z*37;
  sample.shoulder=eye+side*18-forward*6-Z*8;
  anchored=look(sample.hip-Z*7.f,forward,unit(Z+side*.22f));
- sample.tracked=true;sample.ammo=remaining>0;
+ sample.tracked=true;sample.ammo=remaining>0;sample.ms=unsigned(now);
  if(pending.item<0){
   Launch launch;
   Event e=rig.step(item,hand,choice,sample,launch);

@@ -127,6 +127,64 @@ def compare(a,b,pairs,first):
 
 def main():
     images=Image('1.3h2',''),Image('1.3h4','h4'),Image('1.3.1','131')
+    # Two one-argument cdecl calls coalesce their stack cleanup. The second
+    # push is the sole player argument to the native wrist light update.
+    light=images[-1]
+    fields=layout("ttr_gameplay_adapter.hpp","v130","131")
+    require({op for _,m,op in light.instructions(fields[0]).values() if m=="ret"}=={""},
+            "1.3.1 manager cdecl return")
+    for field,recv in ((7,"esi, ecx"),(8,"edi, ecx")):
+        ops=[(m,op) for _,m,op in light.instructions(fields[field]).values()]
+        require(("mov",recv) in ops and ("mov","al, 1") in ops and ("xor","al, al") in ops
+                and {op for m,op in ops if m=="ret"}=={"0x10"},
+                ("1.3.1 grip thiscall, four stack arguments, success and failure in AL",field))
+    print("1.3.1 grip and raw grip checked receiver, return value and stack cleanup")
+    entry,site1,site2=layout('ttr_rt_layout.hpp','v130','131')[1:4]
+    for site in (site1,site2):
+        require(light.data[site-7:site-5]==b'\x57\xe8' and light.data[site-1:site+1]==b'\x57\xe8'
+                and site+5+struct.unpack_from('<i',light.data,site+1)[0]==entry
+                and light.data[site+5:site+8]==b'\x83\xc4\x08','Wrist-light caller')
+    body=light.instructions(entry)
+    require({op for _,m,op in body.values() if m=='ret'}=={''}
+            and [op for _,_,op in body.values() if '[ebp +' in op]==['eax, dword ptr [ebp + 8]'],
+            'Wrist-light cdecl player argument and cleanup')
+    print('1.3.1 wrist light checked both callers, player argument and cdecl return')
+    # The vehicle and arm paths both remove a world transform on one joint.
+    # A single pushed argument follows 0x64 bytes of space and a saved EDI.
+    unpin=layout('ttr_gameplay_adapter.hpp','v130','131')[16]
+    body=light.instructions(unpin)
+    require(light.data[unpin:unpin+8]==b'\x83\xec\x64\x33\xc9\x57\x8b\x3d'
+            and {op for _,m,op in body.values() if m=='ret'}=={''}
+            and any(m=='mov' and op=='edx, dword ptr [esp + 0x6c]' for _,m,op in body.values()),
+            'Remove world override argument or return')
+    callers=[m.start() for m in re.finditer(rb'[\x50-\x57]\xe8....\x83\xc4\x04',light.data,re.S)
+             if m.start()+6+struct.unpack_from('<i',m[0],2)[0]==unpin
+             and any(lo<=m.start()<hi-9 for lo,hi in light.code)]
+    require(len(callers)==20,'Check native single-node callers again')
+    print('1.3.1 one-node pose override checked 20 callers, one argument and cdecl cleanup')
+    # Off-body holsters on the current host use the live position and
+    # horizontal forward vector, then convert a three-float local offset.
+    head=header('native-holster-layout.hpp')
+    def constant(key):
+        return int(re.search(r'\b'+key+r'=(0x[0-9a-f]+)',head)[1],16)
+    for name,width in [('headFrame',12),('headPoint',20)]:
+        site=constant(name+'Call131')
+        func=constant(name+'131')
+        require(light.data[site]==0xe8 and
+                site+5+struct.unpack_from('<i',light.data,site+1)[0]==func and
+                light.data[site+5:site+8]==bytes((0x83,0xc4,width)),name+' call cleanup')
+        body=light.instructions(func)
+        require({op for _,m,op in body.values() if m=='ret'}=={''},name+' cdecl return')
+        if name=='headFrame':
+            require({'eax, dword ptr [ebp + 8]','edi, dword ptr [ebp + 0xc]',
+                     'ebx, dword ptr [ebp + 0x10]','xmm4, dword ptr [eax + 0x2c]'}.issubset(
+                    {op for _,m,op in body.values() if m in ('mov','movss')}),'Head frame arguments')
+        else:
+            require({'eax, dword ptr [esp + 0x54]','edx, dword ptr [esp + 0x58]',
+                     'ecx, dword ptr [esp + 0x5c]','eax, dword ptr [esp + 0x60]',
+                     'xmm3, dword ptr [esp + 0x64]'}.issubset(
+                    {op for _,m,op in body.values() if m in ('mov','movss')}),'Head frame point arguments')
+    print('1.3.1 head-relative holsters checked frame, point, arguments and stack cleanup')
     pairs=targets()
     circle,count,latch=arguments(header('stim_grab_adapter.hpp'))
     for n,image in enumerate(images):
