@@ -37,7 +37,7 @@ class Hands {
     bool pulling = false, startHeld = true;
     float pullBegan = 0, restUntil = 0;
 
-    static constexpr float Reach = .16f;                 // how near the hand must be to the plunger's knob, in metres
+    static constexpr float Reach = .20f;                 // how near the hand must be to the plunger's knob, in metres
     static constexpr float LongestPull = .11f;           // how far the hand moves for a full pull
     static constexpr float ShoveSpeed = .7f;             // metres a second
 

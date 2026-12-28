@@ -76,6 +76,7 @@ class Person {
     void* place = nullptr;                     // carries all the rest: where the person stands, how large, how turned
     std::vector<void*> models;                 // the clothes, each with bones of its own
     std::vector<Joint> joints;
+    std::vector<void*> skins;
     void *hat = nullptr, *gun = nullptr;
     bool robot = false;
 
@@ -107,6 +108,10 @@ class Person {
         const auto children = scene::field<void**>(node, 0xA0);
         for (unsigned k = 0; children && k < scene::field<unsigned short>(node, 0xA6); ++k) sort(children[k], false);
     }
+    void light(void* model) {
+        native::meetTheLamps(model);
+        native::everything(model, [this](void* shape) { native::litByTable(shape, robot || std::find(skins.begin(), skins.end(), shape) != skins.end()); });
+    }
     void* wear(Wardrobe& wardrobe, const char* path) {
         void* const model = wardrobe.copy(path);
         if (!model) return nullptr;
@@ -115,8 +120,8 @@ class Person {
         scene::moveParent(model, place);
         scene::release(model);
         native::move(model, transform({}));
-        native::meetTheLamps(model);
-        native::everything(model, [this](void* shape) { native::litByTable(shape, robot); });
+        native::everything(model, [this](void* shape) { if (native::plainSkin(shape)) skins.push_back(shape); });
+        light(model);
         models.push_back(model);
         return model;
     }
@@ -139,9 +144,11 @@ public:
     }
     void undress() {
         for (void* const model : models) scene::moveParent(model, nullptr);
-        models.clear(), joints.clear();
+        models.clear(), joints.clear(), skins.clear();
         hat = gun = nullptr, role = Role::Count;
     }
+
+    void light() { for (void* const model : models) light(model); }
 
     void show(const Actor& a) {
         const bool seen = a.doing != Actor::Doing::Away;
@@ -190,6 +197,7 @@ public:
         wardrobe.clear();
         nextToRead = 0;
     }
+    void light() { for (auto& person : people) person.light(); }
     // Says whether somebody has just put on other clothes.
     bool show(const TableView& view, const Story& story) {
         bool changed = false;

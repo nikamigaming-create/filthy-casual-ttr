@@ -2,7 +2,9 @@
 
 python reel/cut.py shots              turns finished pictures into one file a shot and deletes the pictures
 python reel/cut.py film <file>        joins the shots, with sound and captions
+python reel/cut.py game <file>        the same shots as New Vegas shows them, from art/real, with the player's own hands among them
 """
+import json
 import re
 import subprocess
 import sys
@@ -15,11 +17,22 @@ from PIL import Image, ImageDraw, ImageFont
 
 HERE = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(HERE))
+import game_models
 import pictures
+import voices
 
 STORE, FPS, RATE = HERE / 'art/reel', 24, 44100
 ORDER = ['zero', 'plunger', 'bumpers', 'flipper', 'coaster', 'dinky', 'fight', 'strip', 'glide', 'score', 'vault', 'away', 'around', 'ending']
 NOTE = 'Rendered in Blender from the models of the mod. Not footage of the game.'
+
+GAME = HERE / 'art/real'
+GAME_ORDER = ['zero', 'hands', 'bumpers', 'flipper', 'coaster', 'plunger', 'dinky', 'fight', 'strip', 'glide', 'score', 'vault', 'away', 'around', 'ending']
+GAME_NOTE = 'Fallout: New Vegas, ray traced. The camera flies free: the game stops for every picture.'
+HANDS_NOTE = 'Fallout: New Vegas, ray traced, played live with both hands in a simulated VR headset.'
+HANDS = (1.2, 10.5)                             # the part of the live shot that is shown: from, seconds
+SOUND_NAMES = ['Coin', 'Start', 'Plunge', 'FlipperUp', 'FlipperDown', 'Bumper', 'Sling', 'Target', 'TargetsReset', 'Lane', 'Mill', 'Rail', 'Chain', 'OverTheTop', 'CoasterEnd', 'DinkyBite', 'DinkyPrize',
+               'VaultOpen', 'VaultLock', 'VaultClang', 'Countdown', 'Launch', 'Jackpot', 'SuperJackpot', 'ModeStart', 'ModeDone', 'Combo', 'Kickback', 'BallSaved', 'Drain', 'Warning', 'Tilt', 'Bonus', 'ExtraBall',
+               'GameOver', 'Record', 'Nudge', 'Roll1', 'Roll2', 'Wire', 'Shot', 'Laser', 'Knock', 'Boom']                  # as voice.hpp counts them
 
 
 def plan():
@@ -35,6 +48,8 @@ SHOTS = plan()
 
 
 def length(name):
+    if name == 'hands':
+        return round(HANDS[1] * FPS)
     return round(sum(seconds for seconds, _ in SHOTS[name][1]) * FPS)
 
 
@@ -84,69 +99,128 @@ def laid(picture, words, share):
     return (picture * (1 - alpha) + words[:, :, 2::-1] * alpha).astype('u1')
 
 
-def heard():
-    """Every sound of the machine in its place in the film."""
-    events = []
-    for line in (STORE / 'list1.txt').read_text().splitlines():
-        at, what = line.split()[:2]
-        events.append((float(at), what))
-    voices = {}
-    def sound(name):
-        if name not in voices:
-            with wave.open(str(HERE / f'build/mod/sound/fx/FilthyCasual/Pinball/{name}.wav')) as file:
-                raw = np.frombuffer(file.readframes(file.getnframes()), 'i2').astype('f4') / 32768
-                voices[name] = np.interp(np.arange(0, len(raw), file.getframerate() / RATE), np.arange(len(raw)), raw)
-        return voices[name]
-    whole = np.zeros(int(RATE * (sum(map(length, ORDER)) / FPS + 4)), 'f4')
+def own_sound(name):
+    with wave.open(str(HERE / f'build/mod/sound/fx/FilthyCasual/Pinball/{name}.wav')) as file:
+        raw = np.frombuffer(file.readframes(file.getnframes()), 'i2').astype('f4') / 32768
+        return np.interp(np.arange(0, len(raw), file.getframerate() / RATE), np.arange(len(raw)), raw)
 
-    def put(name, at, loud=1., slow=1.):
-        wave_ = sound(name)
-        if slow < 1:                                            # slowed pictures sound lower and longer
-            wave_ = np.interp(np.arange(0, len(wave_) - 1, max(.45, slow)), np.arange(len(wave_)), wave_)
+
+def spoken(number):
+    """One of New Vegas's own voices, read from the game itself and kept nowhere."""
+    file = game_models.read('Voices', 'sound/' + voices.file(voices.VOICES[number]))
+    raw = subprocess.run(['ffmpeg', '-loglevel', 'error', '-i', '-', '-f', 'f32le', '-ac', '1', '-ar', str(RATE), '-'], input=file, stdout=subprocess.PIPE, check=True).stdout
+    line = np.frombuffer(raw, 'f4')
+    return line * .5 / max(np.abs(line).max(), 1e-6)
+
+
+class Track:
+    """The sound of a whole film."""
+    def __init__(self, seconds):
+        self.whole = np.zeros(int(RATE * (seconds + 4)), 'f4')
+        self.sounds, self.silent_at = {}, 0.
+
+    def lay(self, line, at, loud):
         start = int(at * RATE)
-        wave_ = wave_[:max(0, len(whole) - start)]
-        whole[start:start + len(wave_)] += loud * wave_
-    film = 0.
-    for name in ORDER:
-        now, at = SHOTS[name][0], film
-        for seconds, speed in SHOTS[name][1]:
-            for when, what in events:
-                if not now <= when < now + seconds * speed:
-                    continue
-                spot = at + (when - now) / speed
-                if what in ('LetGo', 'BigNuke', 'MiniNuke'):
-                    if what != 'LetGo':
-                        put('Boom', spot, 1.6, .5), put('Boom', spot + .06, 1.2, .8)
-                    continue
-                put(what, spot, .75, speed)
-            now, at = now + seconds * speed, at + seconds
-        if name in ('coaster', 'glide', 'away', 'plunger'):     # a ball that rolls
-            for k in range(int(sum(s for s, _ in SHOTS[name][1]) / .16)):
-                put('Wire' if name == 'coaster' else 'Roll1', film + k * .16, .5)
+        line = line[:max(0, len(self.whole) - start)]
+        self.whole[start:start + len(line)] += loud * line
+
+    def put(self, name, at, loud=1., slow=1.):
+        if name not in self.sounds:
+            self.sounds[name] = own_sound(name)
+        line = self.sounds[name]
+        if slow < 1:                                            # slowed pictures sound lower and longer
+            line = np.interp(np.arange(0, len(line) - 1, max(.45, slow)), np.arange(len(line)), line)
+        self.lay(line, at, loud)
+
+    def say(self, number, at):
+        """One voice at a time, as at the table."""
+        if at < self.silent_at:
+            return
+        line = spoken(number)
+        self.lay(line, at, 1.5)
+        self.silent_at = at + len(line) / RATE + .2
+
+    def write(self, file, seconds):
+        whole = np.tanh(self.whole * .8)
+        whole *= .89 / max(np.abs(whole).max(), 1e-6)
+        with wave.open(str(file), 'wb') as out:
+            out.setnchannels(1), out.setsampwidth(2), out.setframerate(RATE)
+            out.writeframes((whole[:int(seconds * RATE)] * 32767).astype('i2').tobytes())
+
+
+def recorded():
+    """What the recorded game was heard to do: when, what, and the number of the voice if somebody speaks."""
+    events = []
+    for line in (STORE / 'list.txt').read_text().splitlines():
+        words = line.split()
+        events.append((float(words[0]), words[1], int(words[2]) if words[1] == 'Voice' else 0))
+    return events
+
+
+def hear_shot(track, name, film, events):
+    now, at = SHOTS[name][0], film
+    for seconds, speed in SHOTS[name][1]:
+        for when, what, number in events:
+            if not now <= when < now + seconds * speed or what == 'LetGo':
+                continue
+            spot = at + (when - now) / speed
+            if what == 'Voice':
+                track.say(number, spot)
+            elif what in ('BigNuke', 'MiniNuke'):
+                track.put('Boom', spot, 1.6, .5), track.put('Boom', spot + .06, 1.2, .8)
+            else:
+                track.put(what, spot, .75, speed)
+        now, at = now + seconds * speed, at + seconds
+    if name in ('coaster', 'glide', 'away', 'plunger'):         # a ball that rolls
+        for k in range(int(sum(s for s, _ in SHOTS[name][1]) / .16)):
+            track.put('Wire' if name == 'coaster' else 'Roll1', film + k * .16, .5)
+
+
+def hear_hands(track, film):
+    """The live shot: what the game itself played, at the times it wrote down."""
+    began = json.loads((GAME / 'hands.ready.json').read_text())['startQpcSeconds'] + HANDS[0]
+    for line in (GAME / 'hands.heard.txt').read_text().splitlines():
+        when, kind, number = line.split()
+        spot = film + float(when) - began
+        if not film <= spot < film + HANDS[1]:
+            continue
+        if kind == 'voice':
+            track.say(int(number), spot)
+        else:
+            track.put(SOUND_NAMES[int(number)], spot, .5 if SOUND_NAMES[int(number)].startswith('Roll') else .75)
+
+
+def heard(order, file):
+    """Every sound of the machine in its place in the film."""
+    seconds = sum(map(length, order)) / FPS
+    track, events, film = Track(seconds), recorded(), 0.
+    track.put('Coin', .45, .7), track.put('Start', 1.25, .8)
+    for name in order:
+        hear_hands(track, film) if name == 'hands' else hear_shot(track, name, film, events)
         film += length(name) / FPS
-    put('Coin', .45, .7), put('Start', 1.25, .8)
-    put('Record', film - 3.4, .8)
-    whole = np.tanh(whole * .8)
-    whole *= .89 / max(np.abs(whole).max(), 1e-6)
-    with wave.open(str(STORE / 'film.wav'), 'wb') as file:
-        file.setnchannels(1), file.setsampwidth(2), file.setframerate(RATE)
-        file.writeframes((whole[:int(film * RATE)] * 32767).astype('i2').tobytes())
+    track.put('Record', film - 3.4, .8)
+    track.write(file, film)
 
 
-def film(file):
-    heard()
-    note = caption((1920, 1080), [(NOTE, 'plain', 25, 1040)], 34)
+def film(file, store, order, words, glow):
+    """``words``: the note on every shot, by its name, and '' for all the others."""
+    sound = store / 'film.wav'
+    heard(order, sound)
+    notes = {name: caption((1920, 1080), [(text, 'plain', 25, 1040)], 34) for name, text in words.items()}
     end = caption((1920, 1080), [('by Filthy Casuals', 'show', 74, 872)], None)
-    out = video(file, 18, ('-i', str(STORE / 'film.wav'), '-c:a', 'aac', '-b:a', '192k', '-shortest'))
-    total, done = sum(map(length, ORDER)), 0
-    for name in ORDER:
-        clip = cv2.VideoCapture(str(STORE / f'{name}.mp4'))
+    out = video(file, 18, ('-i', str(sound), '-c:a', 'aac', '-b:a', '192k', '-shortest'))
+    total, done = sum(map(length, order)), 0
+    for name in order:
+        clip = cv2.VideoCapture(str(store / f'{name}.mp4'))
+        if name == 'hands':
+            clip.set(cv2.CAP_PROP_POS_FRAMES, round(HANDS[0] * FPS))
         for k in range(length(name)):
             good, picture = clip.read()
             if not good:
                 raise SystemExit(f'{name} ends too soon')
-            picture = glowing(picture)
-            picture = laid(picture, note, .85)
+            if glow:
+                picture = glowing(picture)
+            picture = laid(picture, notes.get(name, notes['']), .85)
             if name == 'ending':
                 picture = laid(picture, end, min(1., max(0., (k - 20) / 18)))
             left = total - done
@@ -160,4 +234,10 @@ def film(file):
 
 
 if __name__ == '__main__':
-    shots() if sys.argv[1] == 'shots' else film(sys.argv[2])
+    what, *file = sys.argv[1:]
+    if what == 'shots':
+        shots()
+    elif what == 'film':
+        film(file[0], STORE, ORDER, {'': NOTE}, True)
+    else:
+        film(file[0], GAME, GAME_ORDER, {'': GAME_NOTE, 'hands': HANDS_NOTE}, False)

@@ -35,7 +35,7 @@ struct Settings {
 // ---------------------------------------------------------------- what the game's scripts do for us
 
 struct Calls {
-    Script *menu, *pauseMenu, *form, *watch, *asked, *hands, *sit, *sitWorn, *stand, *tell, *pay, *caps, *playerName, *zoom, *readScore, *readName, *joinMcm, *lamp;
+    Script *menu, *pauseMenu, *form, *watch, *asked, *hands, *sit, *sitWorn, *stand, *tell, *pay, *caps, *playerName, *zoom, *readScore, *readName, *joinMcm, *lamp, *quiet, *inviting;
 } calls{};
 Script* mcmPage = nullptr;
 
@@ -107,6 +107,9 @@ begin function {x,y,z,yaw,pitch}
  player.SetAngle X pitch
 end)FC");
     calls.sitWorn = compile("sit in a headset", "float x\nfloat y\nfloat z\nbegin function {x,y,z}\nplayer.SetPos X x\nplayer.SetPos Y y\nplayer.SetPos Z z\nend");
+    // In a headset the game would go on offering to use the table that is already in use.
+    calls.quiet = compile("no invitation", "begin function {}\nDisablePlayerControls 0 0 0 0 0 1 0\nend");
+    calls.inviting = compile("invitation", "begin function {}\nEnablePlayerControls 0 0 0 0 0 1 0\nend");
     calls.stand = compile("stand", "begin function {}\nEnablePlayerControls 1 1 1 1 1 1 1\nend");
     calls.tell = compile("tell", "string_var text\nbegin function {text}\nMessageExAlt 6 \"%z\" text\nSetFunctionValue 1\nend");
     calls.caps = compile("caps", "ref cap\nbegin function {}\nlet cap := GetFormFromMod \"FalloutNV.esm\" \"00000F\"\nSetFunctionValue (player.GetItemCount cap)\nend");
@@ -183,6 +186,21 @@ public:
     }
 } lamps;
 
+bool worn = false;                              // the game runs in a headset
+std::string headsetSettings;
+
+// The headset program can trace the light. Its menu keeps that choice in its settings.
+bool raysAreTraced() {
+    char said[8];
+    GetPrivateProfileStringA("VR", "Ray Tracing", "Off", said, sizeof said, headsetSettings.c_str());
+    return worn && !_stricmp(said, "On");
+}
+void lightTheTable(double now) {
+    pinball::native::glowShare = raysAreTraced() ? pinball::native::GlowUnderRays : 1;
+    view.light(), company.light();
+    lamps.change(now);
+}
+
 double seconds() {
     static const LARGE_INTEGER every = [] { LARGE_INTEGER f; QueryPerformanceFrequency(&f); return f; }();
     LARGE_INTEGER now;
@@ -194,17 +212,17 @@ constexpr float CloserView = 55;                // degrees
 constexpr unsigned PlayerView = 0x65C;          // where the player's body keeps the usual one
 float usualView = 75;                           // as the player has set it
 
-bool worn = false;                              // the game runs in a headset
 pinball::headset::Hands wornHands;
 
 struct Standing {
     float x, y, z, yaw, pitch;
 };
 Standing playersPlace(Form* table) {
-    constexpr float Back = 43, Down = 27;           // units in front of the table, degrees below level
+    constexpr float Down = 27;                      // degrees below level
+    const float back = worn ? 30.f : 43.f;          // units in front of the table: in a headset an arm must reach the plunger
     const auto at = scene::field<scene::Vec>(table, 0x30);
     const float yaw = scene::field<scene::Vec>(table, 0x24).z;
-    return {at.x - Back * std::sin(yaw), at.y - Back * std::cos(yaw), at.z, yaw / pinball::Radians, Down};
+    return {at.x - back * std::sin(yaw), at.y - back * std::cos(yaw), at.z, yaw / pinball::Radians, Down};
 }
 
 // A script takes every number as four bytes; a float given as it is would arrive as eight.
@@ -219,6 +237,7 @@ void sit(Form* table) {
     const auto place = playersPlace(table);
     if (worn) {
         number(calls.sitWorn, bits(place.x), bits(place.y), bits(place.z));
+        number(calls.quiet);
         wornHands.begin();
         pinball::headset::atTable = true;
     } else {
@@ -231,6 +250,7 @@ void sit(Form* table) {
     game->ballsPerGame = settings.fiveBalls ? 5 : 3;
     number(calls.tell, worn ? "Triggers flip. Take the plunger with your right hand, pull and let go. Push the cabinet to shove it. A starts, B leaves."
                             : "A and D flip. Hold and let go Space for the plunger. W, Q and R shove. E leaves.");
+    lightTheTable(seconds());
     log("At the table.");
 }
 
@@ -238,7 +258,7 @@ void stand() {
     if (!playing) return;
     playing = false;
     pinball::headset::atTable = false;
-    if (!worn) number(calls.stand);
+    number(worn ? calls.inviting : calls.stand);
     if (!worn && settings.closer) number(calls.zoom, bits(usualView));
     log("Left the table with %.0f points.", game->score);
 }
@@ -327,6 +347,7 @@ void begin() {
     story = {};
     readRecords();
     if (number(calls.joinMcm) && !mcmPage) mcmPage = fc::nvse::loadFunction(*scripts, "Pinball/McmPage");
+    if (worn) number(calls.inviting);              // a game may be loaded in the middle of another
     log("Game loaded. Table %08X, MCM page %s.", tableId, mcmPage ? "added" : "absent");
 }
 void end() {
@@ -365,7 +386,7 @@ void showPeople(const pinball::Story& acted, double now) {
 
 void tellStory(Form* table, float passed, double now) {
     story.tick(*game, passed);
-    for (const auto& line : story.lines) speaker.later(line.voice, line.length, now);
+    for (const auto& line : story.lines) speaker.talk.later(line.voice, line.length, now);
     for (const auto& shot : story.shots) speaker.shot(table, shot.laser);
     if (story.explosions) speaker.boom(table);
     if (story.nukes) speaker.explode(table, workshop_native::lookup(MiniNuke));
@@ -390,9 +411,10 @@ void frame() {
         for (const auto& name : view.missing) log("  missing: %s", name.c_str());
         for (const auto& name : company.wardrobe.missing) log("  missing: %s", name.c_str());
         last = seconds();
-        lamps.change(last);
+        lightTheTable(last);
     }
     if (!view.ready()) return;
+    if (view.lostItsLight()) lightTheTable(now), log("The room was built anew. The table has its light back.");
     if (number(calls.menu)) {
         if (number(calls.pauseMenu)) readMcm();
         return;
@@ -465,6 +487,7 @@ extern "C" bool __cdecl NVSEPlugin_Query(const NVSE* nvse, PluginInfo* info) {
 }
 extern "C" bool __cdecl NVSEPlugin_Load(const NVSE* nvse) {
     settingsFile = std::string(nvse->runtimeDirectory()) + "Data\\NVSE\\Plugins\\FCPinball.ini";
+    headsetSettings = std::string(nvse->runtimeDirectory()) + "Data\\NVSE\\Plugins\\TTWVR\\TTWVR.ini";
     joinHeadset(nvse->runtimeDirectory());
     return start(nvse, "FCPinball", heard);
 }

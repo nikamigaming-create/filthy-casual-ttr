@@ -2,6 +2,7 @@
 //   play.exe list <seed> <seconds>                      when each thing happens
 //   play.exe film <seed> <from> <to> <file>             everything that moves, as rows of numbers; reel_data.py names the columns
 #include "../take.hpp"
+#include "../talk.hpp"
 #include <cstdlib>
 #include <cstring>
 using namespace pinball;
@@ -59,6 +60,7 @@ int main(int count, char** words) {
     const Game& game = take.game;
     const Story& story = take.story;
     Row row;
+    Talk talk;
     for (int k = 0; k < int(to * Take::Rate); ++k) {
         const Controls hands = take.step();
         const double now = take.now;
@@ -70,6 +72,10 @@ int main(int count, char** words) {
         if (story.explosions) printf("%.3f Boom\n", now);
         if (story.nukes) printf("%.3f MiniNuke\n", now);
         if (story.bigNukes) printf("%.3f BigNuke\n", now);
+        for (const auto& line : story.lines) talk.later(line.voice, line.length, now);
+        talk.listen(game, now);
+        for (const Voice line : talk.said) printf("%.3f Voice %d\n", now, int(line));
+        talk.said.clear();
         take.hush();
         if (now < from || !file) continue;
         row.take(game, story, float(now));

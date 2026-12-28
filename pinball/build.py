@@ -50,7 +50,7 @@ def plugin():
     side, back, high = round(models.OUT * models.U), round(models.HEAD_BACK * models.U), round(models.HEAD_HIGH * models.U)
     table = rec('ACTI', TABLE, sub('EDID', 'FCPinballTable') + sub('OBND', P('<6h', -side, round(models.FRONT * models.U), 0, side, back, high)) + sub('FULL', NAME)
                 + sub('MODL', f'{models.FOLDER}\\Pinball.nif') + sub('XATO', 'Play'))
-    lamp = rec('LIGH', LAMP, sub('EDID', 'FCPinballGlow') + sub('OBND', bytes(12)) + sub('DATA', P('<iI4BIffIf', -1, 150, 255, 176, 110, 0, 0, 1.0, 90.0, 0, 0.0)) + sub('FNAM', P('<f', 0.6)))
+    lamp = rec('LIGH', LAMP, sub('EDID', 'FCPinballGlow') + sub('OBND', bytes(12)) + sub('DATA', P('<iI4BIffIf', -1, 150, 255, 176, 110, 0, 0, 1.0, 90.0, 0, 0.0)) + sub('FNAM', P('<f', 0.42)))
     # MCM lists the items of a form list of its own. This one only carries the name.
     page = rec('MISC', MCM_LIST, sub('EDID', 'FCPinballMCM') + sub('OBND', bytes(12)) + sub('FULL', NAME) + sub('DATA', P('<if', 0, 0.0)))
     heard = b''.join(sound_record(FIRST_SOUND + k, f'FCPinball{name}', f'fx\\{models.FOLDER}\\{name}.wav', 120, 1500, quiet(name)) for k, (name, _) in enumerate(sounds.SOUNDS))

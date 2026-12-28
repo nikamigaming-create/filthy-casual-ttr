@@ -1,9 +1,11 @@
 // Plays the pinball table without New Vegas, over thousands of balls, and says whether it holds together.
 //   pinball-table.exe [games] [seed] [skill 0..1]      a line "FAILED ..." and exit code 1 when something is wrong
 //   pinball-table.exe story <games> <seed>             the little people act along; says whether all of it is seen
+//   pinball-table.exe talk                             the voices take turns
 //   pinball-table.exe trace <games> <seed>             writes where the ball was, for a picture
 #include "../pinball/self_player.hpp"
 #include "../pinball/story.hpp"
+#include "../pinball/talk.hpp"
 #include <cstdlib>
 #include <cstring>
 #include <set>
@@ -102,7 +104,38 @@ int trace(int games, unsigned seed) {
     return 0;
 }
 
+// One voice at a time: small remarks wait for silence or are dropped, important ones cut in, the story's lines queue.
+int talk() {
+    Game game;
+    Talk talk;
+    const auto hears = [&](std::initializer_list<Sound> sounds, double now) {
+        game.sounds.assign(sounds.begin(), sounds.end());
+        talk.said.clear();
+        talk.listen(game, now);
+        return talk.said;
+    };
+    const std::vector<Voice> none;
+    bool good = true;
+    const auto expect = [&](const char* what, const std::vector<Voice>& said, const std::vector<Voice>& wanted) {
+        if (said != wanted) printf("FAILED talk: %s\n", what), good = false;
+    };
+    expect("a jackpot is cheered", hears({Sound::Jackpot}, 10), {Voice::Jackpot});
+    expect("a bite during the cheer is not heard", hears({Sound::DinkyBite}, 11), none);
+    expect("a tilt cuts in", hears({Sound::Tilt}, 11.5), {Voice::Tilt});
+    talk.later(Voice::PrimmAsk, 2, 12), talk.later(Voice::PrimmWin, 2, 12);
+    expect("the story waits for silence", hears({}, 12.5), none);
+    expect("then its first line comes", hears({}, 15), {Voice::PrimmAsk});
+    expect("and its second after that", hears({}, 17.5), {Voice::PrimmWin});
+    talk.later(Voice::DamStart, 2, 20);
+    expect("a line that has waited too long is dropped", hears({}, 40), none);
+    talk.on = false;
+    expect("voices that are switched off stay silent", hears({Sound::GameOver}, 60), none);
+    printf(good ? "good\n" : "FAILED\n");
+    return good ? 0 : 1;
+}
+
 int main(int count, char** words) {
+    if (count > 1 && !strcmp(words[1], "talk")) return talk();
     if (count > 1 && !strcmp(words[1], "trace")) return trace(count > 2 ? atoi(words[2]) : 1, count > 3 ? unsigned(atoi(words[3])) : 1);
     if (count > 1 && !strcmp(words[1], "story")) return story(count > 2 ? atoi(words[2]) : 60, count > 3 ? unsigned(atoi(words[3])) : 1);
     if (count > 1 && !strcmp(words[1], "shots")) return shots();

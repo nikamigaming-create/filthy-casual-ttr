@@ -66,13 +66,18 @@ inline void moveChildren(void* from, void* to) {
 }
 // Every shape keeps the lamps that shine on it. The game fills that in for what it loads itself. For what we hang in
 // later, these two calls do it: the first hands the properties down, the second prepares the shapes for the lamps.
+inline void handDownProperties(void* node) { reinterpret_cast<void(__thiscall*)(void*)>(0xA5A040)(node); }
 inline void meetTheLamps(void* node) {
-    reinterpret_cast<void(__thiscall*)(void*)>(0xA5A040)(node);
+    handDownProperties(node);
     reinterpret_cast<void(__cdecl*)(void*, int, int, int)>(0xB57BD0)(node, 0, 0, 0);
 }
 // A miniature under the glass is lit by the table all around it, and not only by the lamps of the room. Its shapes get a
 // material of their own for that: copies of a model share theirs with everything else in the game.
 constexpr float MiniatureGlow = .5f;
+// Traced rays carry the glow of the table from one thing to the next. The game's own renderer cannot, so the table is made
+// to glow enough without. With rays that would be far too much. This is the share that is right.
+constexpr float GlowUnderRays = .45f;
+inline float glowShare = 1;
 // Some models bring a picture of what glows on them, such as windows, and stay black everywhere else. Under the glass
 // their ordinary picture takes its place. Every copy of a model has lists of its own, and the game frees them with it.
 inline bool glowAsPainted(void* shader) {
@@ -88,21 +93,43 @@ inline bool glowAsPainted(void* shader) {
     }
     return true;
 }
-// ``glows``: whether its second picture is one of what glows. On skin and clothes it says how the light goes through.
-inline void litByTable(void* shape, bool glows) {
-    if (!reinterpret_cast<void*(__thiscall*)(void*)>(scene::field<void**>(shape, 0)[6])(shape)) return;    // not a shape
-    const bool replaced = glows && glowAsPainted(scene::field<void*>(shape, 0xA8));
-    auto& material = scene::field<void*>(shape, 0xA4);
-    if (!replaced && material && scene::field<float>(material, 0x28) * scene::field<float>(material, 0x40) > MiniatureGlow) return;       // shines by itself
+inline bool isShape(void* node) { return reinterpret_cast<void*(__thiscall*)(void*)>(scene::field<void**>(node, 0)[6])(node) != nullptr; }
+// Gives a shape a material of its own that shines like this, and is otherwise like the one it had.
+inline void glow(void* shape, scene::Vec colour, float strength) {
+    constexpr unsigned Specular = 0x1C, Emissive = 0x28, Shine = 0x38, Strength = 0x40;
     void* const own = reinterpret_cast<void*(__cdecl*)()>(0xA756D0)();
     if (!own) return;
-    constexpr unsigned Specular = 0x1C, Emissive = 0x28, Shine = 0x38, Strength = 0x40;
+    auto& material = scene::field<void*>(shape, 0xA4);
     if (material) std::memcpy(static_cast<char*>(own) + Specular, static_cast<char*>(material) + Specular, Emissive - Specular), std::memcpy(static_cast<char*>(own) + Shine, static_cast<char*>(material) + Shine, 8);
-    scene::field<scene::Vec>(own, Emissive) = {MiniatureGlow, MiniatureGlow, MiniatureGlow};
-    scene::field<float>(own, Strength) = 1;
+    scene::field<scene::Vec>(own, Emissive) = colour;
+    scene::field<float>(own, Strength) = strength;
     scene::retain(own);
     scene::release(material);
     material = own;
+}
+// ``glows``: whether its second picture is one of what glows. On skin and clothes it says how the light goes through.
+inline void litByTable(void* shape, bool glows) {
+    if (!isShape(shape)) return;
+    const bool replaced = glows && glowAsPainted(scene::field<void*>(shape, 0xA8));
+    void* const material = scene::field<void*>(shape, 0xA4);
+    const bool shinesByItself = !replaced && material && scene::field<float>(material, 0x28) * scene::field<float>(material, 0x40) > MiniatureGlow;
+    if (!shinesByItself) glow(shape, scene::Vec{MiniatureGlow, MiniatureGlow, MiniatureGlow} * glowShare, 1);
+    else if (glowShare != 1) glow(shape, scene::field<scene::Vec>(material, 0x28) * glowShare, scene::field<float>(material, 0x40));
+}
+// A person's skin is drawn with pictures of that person's face and race, which only somebody alive brings along. Small
+// people have none and would shine violet. Without this mark their skin is drawn like everything else. Says whether it was skin.
+inline bool plainSkin(void* shape) {
+    if (!isShape(shape)) return false;
+    constexpr unsigned WithLamps = 0x10AE0D0, Kind = 0x1C, Marks = 0x20, Skinned = 0x2, OfAFace = 0x400, Tested = 0x80000000;
+    constexpr int Ordinary = 1, Skin = 14;
+    void* const shader = scene::field<void*>(shape, 0xA8);
+    if (!shader || scene::field<unsigned>(shader, 0) != WithLamps) return false;
+    auto& marks = scene::field<unsigned>(shader, Marks);
+    constexpr unsigned Expected = Skinned | OfAFace | Tested;
+    if ((marks & Expected) != Expected) return false;
+    marks &= ~OfAFace;
+    if (scene::field<int>(shader, Kind) == Skin) scene::field<int>(shader, Kind) = Ordinary;
+    return true;
 }
 inline void hide(void* node, bool hidden) {
     if (!node) return;
@@ -111,7 +138,7 @@ inline void hide(void* node, bool hidden) {
 }
 // A body's skin has pieces that only show where a limb was lost. Their numbers begin at 100. Each has a switch.
 inline void hideWounds(void* node) {
-    if (!reinterpret_cast<void*(__thiscall*)(void*)>(scene::field<void**>(node, 0)[6])(node)) return;    // not a shape
+    if (!isShape(node)) return;
     void* const skin = scene::field<void*>(node, 0xBC);
     void* const batches = skin ? scene::field<void*>(skin, 0xC) : nullptr;
     if (!batches || scene::field<unsigned>(batches, 0) != 0x109E47C) return;
@@ -139,6 +166,8 @@ class TableView {
     std::array<void*, LampCount> lamps{};
     std::array<float, PartCount> sunk{};
     float clock = 0;
+    std::vector<void*> ownShapes;                      // of the table's own model, on its field
+    void *witness = nullptr, *witnessMaterial = nullptr;
     scene::Vec fieldHome;
     bool shook = false;
 
@@ -192,12 +221,17 @@ class TableView {
             native::moveChildren(copy, place);
             const Transform home = placed({miniature.x, miniature.y, miniature.z}, miniature.turn * Radians, 0, miniature.scale);
             native::move(place, home);
-            native::meetTheLamps(place);
-            native::everything(place, [](void* shape) { native::litByTable(shape, true); });
             if (*miniature.mover) movers[miniature.mover] = {place, home};
             scene::release(copy);
         }
     }
+
+    void remember() {
+        witness = nullptr;
+        native::everything(node("Miniature00"), [this](void* shape) { if (!witness && native::isShape(shape)) witness = shape; });
+        if (witness) witnessMaterial = scene::field<void*>(witness, 0xA4);
+    }
+    static void inTableLight(void* shape) { native::litByTable(shape, true); }
 
     // A thing of the game turns around the middle of its foot, wherever its model has its own zero.
     void moveMiniature(const char* name, scene::Vec by, float aroundX = 0, float aroundZ = 0, float scale = 1) {
@@ -314,11 +348,25 @@ public:
         for (int k = 0; k < LampCount; ++k) lamps[std::size_t(k)] = node(numbered("Lamp", k));
         sunk.fill(0);
         fieldHome = scene::local(node("Field")).p;
+        native::everything(node("Field"), [this](void* shape) { if (native::isShape(shape)) ownShapes.push_back(shape); });
         hangMiniatures();
         return true;
     }
+    // Gives everything on the table its light. The people get theirs from Company.
+    void light() {
+        native::handDownProperties(node("Field"));
+        if (native::glowShare != 1)
+            for (void* const shape : ownShapes)
+                if (void* const material = scene::field<void*>(shape, 0xA4)) native::glow(shape, scene::field<scene::Vec>(material, 0x28) * native::glowShare, scene::field<float>(material, 0x40));
+        for (int k = 0; k < int(std::size(model::Miniatures)); ++k)
+            if (void* const place = node(numbered("Miniature", k))) native::meetTheLamps(place), native::everything(place, inTableLight);
+        remember();
+    }
+    // The game gives all shapes of a room their first looks once more when the room is complete. Then this light is gone.
+    bool lostItsLight() const { return witness && scene::field<void*>(witness, 0xA4) != witnessMaterial; }
     void leave() {
-        nodes.clear(), movers.clear(), line.clear(), score.clear(), missing.clear();
+        nodes.clear(), movers.clear(), line.clear(), score.clear(), missing.clear(), ownShapes.clear();
+        witness = nullptr;
         scene::release(root);
         root = nullptr;
     }
