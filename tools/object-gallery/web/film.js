@@ -108,7 +108,7 @@ export async function prepare(only) {
   state.textContent = 'Loaded';
 }
 
-const names = { protectrons: 'Seven Protectrons', mutants: 'Super mutant races', jeep: 'Jeep, twenty paint jobs', barding: 'Bighorner armor', targets: 'Archery range', saddle: 'Bighorner saddle', fc27: 'FC-27 aircraft', buttercup: 'Giddyup Buttercup', motorcycle: 'Refitted motorcycle', sedan: 'Corvega sedan', 'pool-set': 'Pool hall', chalkboard: 'Scoring chalkboard', 'wrist-controls': 'Wrist controls', 'store-fronts': 'The Waste, store fronts' };
+const names = { protectrons: 'Seven Protectrons', mutants: 'Super mutant races', jeep: 'Jeep, twenty paint jobs', barding: 'Bighorner armor', targets: 'Archery range', saddle: 'Bighorner saddle', fc27: 'FC-27 aircraft', buttercup: 'Giddyup Buttercup', motorcycle: 'Refitted motorcycle', sedan: 'Corvega sedan', 'pool-set': 'Pool hall', chalkboard: 'Scoring chalkboard', 'wrist-controls': 'Wrist controls', 'store-fronts': 'The Long Haul, store fronts' };
 const setFont = px => { pen.font = `${px}px "Rockwell Extra Bold", Rockwell, serif`; };
 export function draw(time) {
   const s = shots.findLast(x => time >= x.at - 1e-6) ?? shots[0], t = time - s.at, k = clamp(t / s.length);

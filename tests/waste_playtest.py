@@ -29,7 +29,7 @@ def world_plugins():
     return [names[w] for w in os.environ.get('FC_WASTE_WORLDS','').split(',') if w]
 def stage(root,profile,mod,existing=None):
     if root!=ROOT or profile!=MO/'profiles'/PROFILE or mod!=MO/'mods'/PROFILE:
-        raise RuntimeError('The Waste fixture requires the private QA profile')
+        raise RuntimeError('The Long Haul fixture requires the private QA profile')
     if '--waste-packaged' in sys.argv:
         from wastes.crosscountry.installer import selection,files as payload
         entries=selection(not NO_ROAD)
@@ -40,11 +40,11 @@ def stage(root,profile,mod,existing=None):
     expected=os.getenv('FC_QA_EXPECTED_WASTE')
     if expected:
         if NO_ROAD:
-            if entries:raise RuntimeError('The Waste was not deselected')
+            if entries:raise RuntimeError('The Long Haul was not deselected')
         else:
             digest_set=hashlib.sha256()
             for rel,data in sorted(entries.items()):
-                if rel.as_posix()=='docs/The-Waste.txt':continue
+                if rel.as_posix()=='docs/The-Long-Haul.txt':continue
                 digest_set.update(rel.as_posix().encode()+b'\0')
                 digest_set.update(hashlib.sha256(data).digest())
             if digest_set.hexdigest()!=expected:raise RuntimeError('Expansion changed before staging')
@@ -102,11 +102,11 @@ def stage(root,profile,mod,existing=None):
         mirror(profile,mod,files)
     FILES.clear()
     FILES.update({p:digest(p) if p.exists() else None for p in files})
-    print('Staging The Waste',CASE,len(entries),'files',sum(map(len,entries.values())),flush=True)
+    print('Staging The Long Haul',CASE,len(entries),'files',sum(map(len,entries.values())),flush=True)
     return files
 
 def launch(run,root,profile,mod,marker,session):
-    if not {'--the-waste','--qa-only','--reduced'}<=set(sys.argv):raise ValueError('Use isolated staging only')
+    if not {'--the-long-haul','--qa-only','--reduced'}<=set(sys.argv):raise ValueError('Use isolated staging only')
     if not all((p/marker).is_file() for p in (profile,mod)):raise ValueError('Missing QA markers')
     if 'LocalSaves=true' not in (profile/'settings.ini').read_text():raise ValueError('Requires local saves')
     if profile.name!=PROFILE or mod.name!=PROFILE:raise ValueError('Wrong profile')
@@ -149,7 +149,7 @@ class Test:
         self.take=take
         self.await_play=await_play
         self.cold=cold
-        self.mod=int(expr('GetModIndex "FCTheWaste.esp"'))
+        self.mod=int(expr('GetModIndex "FCTheLongHaul.esp"'))
         self.ok=0
         self.failed_views=[]
     def id(self,i):
@@ -173,7 +173,7 @@ class Test:
     def global_(self,k):return self.get('GetGlobalValue FCW'+k)
     def set(self,k,val):self.go('set FCW'+k+' to '+str(val))
     def call(self,name,args=''):
-        return self.get(f'Call (CompileScript "FCTheWaste/{name}.txt")'+(' '+args if args else ''))
+        return self.get(f'Call (CompileScript "FCTheLongHaul/{name}.txt")'+(' '+args if args else ''))
     def head(self,pitch=-7,yaw=0):
         self.xr('input clear',f'head pose 0 1.14 0 {yaw} {pitch} 0',
                 'hand l grip pose -.36 .57 -.06 0 0 0','hand r grip pose .36 .57 -.06 0 0 0')
@@ -208,8 +208,8 @@ class Test:
               'heading',round(self.get('player.GetAngle Z')),flush=True)
     def script_check(self):
         failures=[]
-        for p in sorted((DATA/'NVSE/user_defined_functions/FCTheWaste').glob('*.txt')):
-            value=self.get(f'CompileScript "FCTheWaste/{p.name}"')
+        for p in sorted((DATA/'NVSE/user_defined_functions/FCTheLongHaul').glob('*.txt')):
+            value=self.get(f'CompileScript "FCTheLongHaul/{p.name}"')
             if not value or value=='00000000':failures.append(p.name)
         print('Function compile failures',failures,flush=True)
         return failures
@@ -247,7 +247,7 @@ class Test:
             self.assert_(heap in (int(expected),int(expected)*1048576),('Inactive heap comparison',heap))
         if NO_ROAD:
             self.assert_(self.mod in (-1,255),('Expansion should be absent',self.mod))
-            self.equal('IsModLoaded "FCTheWaste.esp"',0)
+            self.equal('IsModLoaded "FCTheLongHaul.esp"',0)
             if CASE in ('bookcraft','workshop','workhelp'):
                 from waste_garden import workbench
                 workbench(self,CASE)
@@ -277,4 +277,4 @@ def check(*args):
         if q.failed_views:
             print('Actions finished with missing views',CASE,flush=True)
             raise RuntimeError(('Rejected stereo views',q.failed_views))
-    finally:print('The Waste',CASE,q.pid,q.ok,'assertions passed',flush=True)
+    finally:print('The Long Haul',CASE,q.pid,q.ok,'assertions passed',flush=True)

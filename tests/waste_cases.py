@@ -10,7 +10,7 @@ def start(q):
     q.equal('GetGlobalValue FCWTrack',1)
 
 def activate(q,i):
-    result=q.get(f'Call (CompileScript "FCWProbe.txt") (GetFormFromMod "FCTheWaste.esp" "{q.id(i)[2:]}") 1')
+    result=q.get(f'Call (CompileScript "FCWProbe.txt") (GetFormFromMod "FCTheLongHaul.esp" "{q.id(i)[2:]}") 1')
     time.sleep(.8)
     return result
 
@@ -98,7 +98,7 @@ def dispatch(q,i=0):
     q.move(g.base+2,0,-108 if CASE=='atlas' else -78,13,0,3.4)
     print('At dispatch',i,'area',q.global_('Region'),'dist',q.get('player.GetDistance '+q.id(g.base+2)),flush=True)
     target=q.id(g.base+2)
-    print('Dispatch target',target,q.get(f'Call (CompileScript "FCWProbe.txt") (GetFormFromMod "FCTheWaste.esp" "{target[2:]}") 0'),flush=True)
+    print('Dispatch target',target,q.get(f'Call (CompileScript "FCWProbe.txt") (GetFormFromMod "FCTheLongHaul.esp" "{target[2:]}") 0'),flush=True)
     controlled=aim(q,target)
     print('VR activation',controlled,'map',q.global_('Map'),flush=True)
     if not q.global_('Map'):

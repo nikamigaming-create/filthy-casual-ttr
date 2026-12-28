@@ -26,7 +26,7 @@ def digest(data):return hashlib.sha256(data).hexdigest()
 def preflight(require_package=True):
     base.preflight()
     base.check()
-    if require_package:require(PACKAGE.is_file(),'Build the local The Waste installer first')
+    if require_package:require(PACKAGE.is_file(),'Build the local The Long Haul installer first')
     require(not (base.mod/ESP).exists(),'The base test slot already has a road plugin')
     for file in ('plugins.txt','loadorder.txt'):
         require(ESP.casefold() not in (base.profile/file).read_text().casefold(),'Check base plugin selection')
@@ -141,7 +141,7 @@ def main():
         start='FC_The_Waste' if all((PROFILE/'saves'/('FC_The_Waste.'+e)).is_file() for e in ('fos','nvse')) else 'FC_Stocked'
         print('Use Load > '+start+' in '+NAME+'. Save in a fresh slot.',flush=True)
         if start=='FC_Stocked':
-            print('Leave the Prospector Saloon. Head north to The Waste - Goodsprings - West Pass.\n'
+            print('Leave the Prospector Saloon. Head north to The Long Haul - Goodsprings - West Pass.\n'
                   'At the fire, use the mailbox to hire a roadster for 75 caps or the radio to walk.',flush=True)
         return subprocess.call([str(base.mo/'ModOrganizer.exe'),'-p',NAME,'Tale of Two Wastelands'],cwd=base.mo,env=env)
 

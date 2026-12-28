@@ -11,12 +11,12 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 MODS = Path('D:/TTWVR/Filthy Flashlight/mods')
 GROUPS = ['Wrist & handheld gear', 'Archery', 'Bighorner tack', 'Aircraft', 'Characters',
-          'Playable races', 'Vehicles', 'Pool hall', 'The Waste', 'In-game guides', 'Showcase pieces']
+          'Playable races', 'Vehicles', 'Pool hall', 'The Long Haul', 'In-game guides', 'Showcase pieces']
 
 A = 'build/archery/Data/meshes/FilthyCasual/Archery/'
 B = 'build/bighorner-tack/Meshes/FilthyCasual/Bighorner/'
 R = 'build/races/meshes/FilthyCasual/Races/'
-W = 'build/waste/Data/meshes/FCTheWaste/'
+W = 'build/waste/Data/meshes/FCTheLongHaul/'
 P = 'MODS/Filthy Casual Pool Equipment/meshes/FilthyCasualPool/Equipment/'
 F = 'work/fleet-local-candidate/Meshes/'
 UHM = 'Base model by Uhmatt (Drivable Cars 8b). '
@@ -168,7 +168,7 @@ item('saloon-names', 7, 'Saloon nameplates', 'The name cards for the regulars at
      [(n, 'build/saloon/pool/meshes/FilthyCasualPool/SaloonNames.nif', dict(show='FCNine_' + k + '[LR]$'))
       for n, k in (('Easy Pete', 'PETE'), ('EZ-PZ', 'EZ-PZ'), ('Chet', 'CHET'))])
 
-# The Waste
+# The Long Haul
 item('store-fronts', 8, 'Store fronts', 'Eight hand-lettered trade signs for the working doorways along the road.',
      [('Sign %d' % n, W + 'front%d.nif' % n) for n in range(1, 9)])
 item('cellars', 8, 'Cellar entrances', 'Framed steps and painted signs for the seven surviving basements.',
@@ -177,7 +177,7 @@ item('prints', 8, 'Roadside prints', 'Ten original paper and painted-wood prints
      [('Print %d' % n, W + 'print%02d.nif' % n) for n in range(1, 11)])
 item('stencils', 8, 'Door stencils', 'Weathered paint marks measured to each door and wall.',
      [('Stencil ' + p.stem[3:], W + p.name) for p in numbered(W, r'ink\d+\.nif')])
-item('road-signs', 8, 'Road signs', 'Every place-name and route sign along the Waste, each with its own lettering.',
+item('road-signs', 8, 'Road signs', 'Every place-name and route sign along the Long Haul, each with its own lettering.',
      [('Sign ' + p.stem[4:], W + p.name) for p in numbered(W, r'road\w+\.nif')])
 item('track', 8, 'Rail track', 'The rail line and its joining piece.', [('Track', W + 'track.nif'), ('Joint', W + 'joint.nif')])
 

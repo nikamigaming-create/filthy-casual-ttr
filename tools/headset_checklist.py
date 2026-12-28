@@ -24,11 +24,11 @@ def modules():
             return [p.get('name') for p in ET.fromstring(z.read(CONFIG)).findall('.//plugin')]
     if ttr_release.sha(BASE)!='9460b4b177b56a887d87aec32429598a76310a454f9c2217f4e84c04042043ec':
         raise ValueError('Check the installer options before indexing')
-    names=read(BASE)+['The Waste']
-    if len(set(names))!=29 or len(names)!=29:raise ValueError('Expected 28 base options and The Waste')
+    names=read(BASE)+['The Long Haul']
+    if len(set(names))!=29 or len(names)!=29:raise ValueError('Expected 28 base options and The Long Haul')
     if MODULAR.exists():
         selected=read(MODULAR)
-        if [n for n in selected if n!='The Waste']!=names[:-1] or selected.count('The Waste')!=1:
+        if [n for n in selected if n!='The Long Haul']!=names[:-1] or selected.count('The Long Haul')!=1:
             raise ValueError('Reconcile installer and checklist')
     return names
 

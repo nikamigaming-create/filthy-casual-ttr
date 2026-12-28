@@ -20,7 +20,7 @@ from wastes.crosscountry.records import DATA,OUT,ESP
 suite=runpy.run_path(str(ROOT/'tests/filthy-candidate.py'))
 import fc_session
 import ttr_release as ttr_host
-REPORT=OUT/('The-Waste-Checks-1.3.json' if ttr_host.VERSION=='1.3' else 'The-Waste-Checks.json')
+REPORT=OUT/('The-Long-Haul-Checks-1.3.json' if ttr_host.VERSION=='1.3' else 'The-Long-Haul-Checks.json')
 
 def fingerprint():
     h=hashlib.sha256()
@@ -34,7 +34,7 @@ def arguments(packaged):
     routes={'command':[], 'pause':['--pause-quit'], 'title':['--pause-quit','--return-first']}
     route=os.environ.get('FC_WASTE_QA_QUIT','command')
     if route not in routes:raise ValueError('Unknown QA quit path')
-    return (suite['common']+['--paper-test','--the-waste']+
+    return (suite['common']+['--paper-test','--the-long-haul']+
             (['--waste-packaged'] if packaged else [])+routes[route])
 
 def settings(packaged):
@@ -71,7 +71,7 @@ def run(native,case,packaged):
     images=[]
     failed_views=[]
     actions=[]
-    # --the-waste owns the private lock across the cold-start pair in
+    # --the-long-haul owns the private lock across the cold-start pair in
     # private-playtest.py. Acquiring it again here would block our child.
     busy=False
     with subprocess.Popen(cmd,cwd=ROOT,env=env,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,
@@ -79,7 +79,7 @@ def run(native,case,packaged):
         for line in child.stdout:
             message=line.strip()
             if 'fc_session.Busy:' in message:busy=True
-            m=re.fullmatch(r'The Waste (\w+) (\d+) (\d+) assertions passed',message)
+            m=re.fullmatch(r'The Long Haul (\w+) (\d+) (\d+) assertions passed',message)
             if m and m[1]==case:
                 count+=int(m[3])
                 checks.append(int(m[3]))
@@ -99,7 +99,7 @@ def run(native,case,packaged):
                       'Street walk ','Border ','Road entry ','Upper crossing ','Lower crossing ','Wire hit ',
                       'Map cursor ','Road result ','Controller freight ','Road hit ','Night ','Fatal ','Stranded ',
                       'West Pass ','Road pair written ','Save after restart ','Verified crossing, ',
-                      'Used ','Dialogue result ','The Waste ','Rejected for ','Scenario completed ','Game exit ',
+                      'Used ','Dialogue result ','The Long Haul ','Rejected for ','Scenario completed ','Game exit ',
                       'Expedition ','Run result ','Patrol ','Survey result ')):
                 evidence.append(message[:240])
             print(line,end='',flush=True)

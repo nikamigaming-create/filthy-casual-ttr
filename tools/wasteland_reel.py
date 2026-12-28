@@ -108,7 +108,7 @@ REEL=[
     take('lift-off',6,5.4,.6,'clock',('FLY THE VERTIBIRD','Both hands on the controls')),
     take('vertibird-low',5,.3,.45,external=True),
     take('vertibird',7,.3,.45,external=True),
-    take('waste-2-air',7,.3,.5,'storm',('THE WASTE','New country to get lost in'),True,lift=0.12),
+    take('waste-2-air',7,.3,.5,'storm',('THE LONG HAUL','New country to get lost in'),True,lift=0.12),
     take('waste-2-eye',5,.3,.5,lift=0.12),
     card('FILTHY CASUALS','STAY FILTHY','A MOD BY astr0n1c','CAPTURED IN THE VR SIMULATOR','night',12,'vault'),
 ]

@@ -48,7 +48,7 @@ try {
     if(($Suite -like 'fawkes-*' -or $Suite -in 'buttercup','pocket-restart','mutant','ride-restart','vendor','companions') -and ($Looks -or $WithWaste)){
         throw 'Use a fresh Core Plus session with the stock adult rider for rides'
     }
-    if($WithWaste -or $Suite -eq 'roads'){$flags+='--the-waste'}
+    if($WithWaste -or $Suite -eq 'roads'){$flags+='--the-long-haul'}
     if($Suite -eq 'reload-control'){
         if($Looks -or $WithWaste){throw 'The reload control uses the Core Plus human without the race plugin.'}
         $flags+=@('--races-control','--reload-control','--pause-quit')

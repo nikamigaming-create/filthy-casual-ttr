@@ -20,7 +20,7 @@ def add(name,start,duration,title,detail):
   raise RuntimeError('Refusing stale capture: '+name+' '+p['startedUtc'])
  parts.append(dict(source=name,start=max(0,start),duration=duration,title=title,detail=detail,pid=p['pid']))
 base=timeline('current-base-courtyard')
-add('current-base-courtyard',0,8,'HOME IN THE WASTELAND','Headquarters / workshop / stocked supplies')
+add('current-base-courtyard',0,8,'HOME IN THE LONG HAULLAND','Headquarters / workshop / stocked supplies')
 for e in base:
  if e['action']=='Native supplies and separate storage lockers':add('current-base-courtyard',e['seconds']+2,7,'A PLACE FOR EVERYTHING','Fuel, repairs and ammunition kept in storage')
 names={'01008A':'Elderville','007B0B':'Deathcar','00EF58':'Corvega Coupe'}

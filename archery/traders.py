@@ -80,7 +80,7 @@ def write_index():
             row(MASTERS[i>>24],key,i&0xffffff,tier)
     from wastes.crosscountry.witnesses import REGIONS,form
     for r in REGIONS:
-        row('FCTheWaste.esp',r.key+'Vendor',form(r,16)&0xffffff,'outfitter' if r.number in (3,7) else 'general')
+        row('FCTheLongHaul.esp',r.key+'Vendor',form(r,16)&0xffffff,'outfitter' if r.number in (3,7) else 'general')
     out.extend(['};','}'])
     path=Path(__file__).with_name('sellers.hpp')
     content='\n'.join(out)+'\n'

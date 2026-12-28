@@ -3,7 +3,7 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright
 
 ROOT=Path(__file__).resolve().parents[1]
-guide=ROOT/'outputs/The-Waste-Atlas.html'
+guide=ROOT/'outputs/The-Long-Haul-Atlas.html'
 work=ROOT/'work/waste-qa'
 with sync_playwright() as p:
     browser=p.chromium.launch(headless=True)

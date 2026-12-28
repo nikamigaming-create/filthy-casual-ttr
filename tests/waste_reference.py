@@ -31,11 +31,11 @@ def submission_sweep(q,enabled,sites=(),repeats=3):
     """
     if q.session.resolve()!=q.root.resolve()/'work/private-playtest' or not 1<=repeats<=5:
         raise ValueError('Use the bounded private simulator')
-    q.check('IsModLoaded "FCTheWaste.esp"',int(enabled))
+    q.check('IsModLoaded "FCTheLongHaul.esp"',int(enabled))
     q.check('IsModLoaded "FCPlayableRaces.esp"',1)
     q.verify(0)
     if enabled:
-        index=int(q.expr('GetModIndex "FCTheWaste.esp"'))
+        index=int(q.expr('GetModIndex "FCTheLongHaul.esp"'))
         if not 0<index<255:raise ValueError(index)
     q.neutral()
     q.xr('video off')

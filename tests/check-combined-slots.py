@@ -91,8 +91,8 @@ class Slots(unittest.TestCase):
             for name in ('plugins.txt','loadorder.txt'):
                 file=folder/name
                 data=file.read_bytes()
-                self.put(file,data+b'*fcthewaste.ESP\r\n')
-                with self.assertRaisesRegex(RuntimeError,'FCTheWaste'):launch.check_profile(enabled)
+                self.put(file,data+b'*fcthelonghaul.ESP\r\n')
+                with self.assertRaisesRegex(RuntimeError,'FCTheLongHaul'):launch.check_profile(enabled)
                 self.put(file,data)
 
     def test_incomplete_save_pair(self):

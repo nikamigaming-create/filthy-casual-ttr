@@ -314,7 +314,7 @@ def film_ride(q, outside, *, drumming=False):
 def run(q, mode, *args):
     if (q.session.resolve() != q.root.resolve()/'work/private-playtest'
             or not {'--qa-only', '--races', '--combined-slot'}.issubset(sys.argv)
-            or '--the-waste' in sys.argv):
+            or '--the-long-haul' in sys.argv):
         raise ValueError('Private simulator only')
     if mode in ('fawkes-vr', 'fawkes-third', 'fawkes-bongos', 'fawkes-bongos-vr'):
         film_ride(q, not mode.endswith('-vr'), drumming='bongos' in mode)

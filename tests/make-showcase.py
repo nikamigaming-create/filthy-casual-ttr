@@ -136,11 +136,11 @@ for i,(n,heading,body) in enumerate(steps):
 block(d,'Keep your usual TTR setup. Add a little couch comfort.',80,935,32,1750)
 clips.append(static('04-install',im,13))
 
-im,d=paper();block(d,'YOUR COUCH IS CLEARED\nFOR THE WASTELAND.',75,80,78,1740,bold=True,gap=8)
+im,d=paper();block(d,'YOUR COUCH IS CLEARED\nFOR THE LONG HAULLAND.',75,80,78,1740,bold=True,gap=8)
 block(d,'SOURCE + MO2 DOWNLOADS',80,365,38,1700,color=RED,bold=True)
 block(d,'github.com/nikamigaming-create/filthy-casual-ttr\ngithub.com/nikamigaming-create/ttr-meta-link',80,445,37,1740,gap=26)
 block(d,'Base VR by KUPOkinz.\nWe love A Tale of Two Realities. We\'re just filthy casuals.',80,720,32,1730,gap=17)
-block(d,'STAY SEATED. SEE YOU IN THE WASTELAND.',80,966,30,1730,bold=True)
+block(d,'STAY SEATED. SEE YOU IN THE LONG HAULLAND.',80,966,30,1730,bold=True)
 clips.append(static('05-end',im,10))
 
 # Half-second comic wipes only between complete chapters; no action is sped up.

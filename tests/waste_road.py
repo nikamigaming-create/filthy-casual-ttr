@@ -1,4 +1,4 @@
-"""The Waste. Steer through the surveyed paths using real XR controllers.
+"""The Long Haul. Steer through the surveyed paths using real XR controllers.
 
 The simulator supplies grip targets and both pedals only. Telemetry is read
 from the driven car. No click-to-travel, heading edits or movement commands.

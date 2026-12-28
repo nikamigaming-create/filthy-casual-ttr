@@ -27,7 +27,7 @@ below require no movie recording.
 Build every plugin before an install. They share headers, so a plugin left
 from an earlier build can miss a fix. Then close the game and Mod Organizer
 and refresh the installed profiles. Saves and settings are not touched.
-**--keep-road** leaves the installed road files of The Waste alone.
+**--keep-road** leaves the installed road files of The Long Haul alone.
 
 ```powershell
 $env:FC_TTR_VERSION='1.3'; $env:FC_TTR_REVISION='1.3.1'
