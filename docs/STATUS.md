@@ -1,3 +1,14 @@
+## December 28 | Astr0's Funhouse, a pinball table (`pinball/`)
+
+Playable, not released. A table in the Prospector Saloon in Goodsprings, flat and in VR, as a mod of its own
+(`FCPinball.esp`, packed as `pinball/build/Astr0sFunhouse.zip`).
+
+* **Seen by test scripts:** New Vegas alone, flat; Tale of Two Wastelands, flat, before the last changes; the simulated
+  headset with New Vegas, with and without ray tracing. The ball, flippers, coaster, score and leaving the table work.
+* **Outside tests:** all pass (`pinball/build-test.cmd`).
+* **Not checked:** a real headset, a person at the controls, how it sounds in the game, the headset version with Tale of
+  Two Wastelands. `pinball/README.md` has the full list.
+
 ## December 27 | Both old worlds in the flat game, and The Long Haul
 
 "The Waste" is now **The Long Haul** (`FCTheLongHaul.esp`). A save that used `FCTheWaste.esp` loses that land. The worlds

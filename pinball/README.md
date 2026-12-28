@@ -62,4 +62,21 @@ Needs xNVSE, JIP LN NVSE and JohnnyGuitar NVSE. The menu page needs The Mod Conf
 
 ## What has been seen in the game
 
-Nothing yet.
+Seen on December 27 and 28, always by test scripts, never by a person at the controls:
+
+- **New Vegas alone, flat:** stepping up, full games played by the machine, score, the cap a game costs, prizes in caps, a high score that stays, leaving, and the menu page.
+- **Tale of Two Wastelands, flat:** the table, play, score and leaving.
+- **VR in the simulated headset:** with ray tracing, A to start, pulling the plunger with the right hand, the triggers on the flippers and a rally; without it, stepping up from across the room, a rally to 74,300 points and leaving.
+- **Every scene of the film:** the coaster's loop, the vault door, Dinky, a gunfight, a big nuke, several balls at once.
+
+The rubber on the right side came after the film and is not in it. With it the table was seen again in New Vegas alone and in
+the simulated headset, not in Tale of Two Wastelands.
+
+Not seen yet:
+
+- a real headset, or a person playing with a real keyboard, mouse or gamepad;
+- how the voices and sounds come across in the game. That they are played, and when, is written down by a test;
+- pushing the cabinet with a hand, and the *Defaults* button of the menu page;
+- the headset version together with Tale of Two Wastelands.
+
+In the headset TTWVR can go on showing its small "Play" label over the table while a game is running.
