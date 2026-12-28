@@ -26,10 +26,10 @@ ORDER = ['zero', 'plunger', 'bumpers', 'flipper', 'coaster', 'dinky', 'fight', '
 NOTE = 'Rendered in Blender from the models of the mod. Not footage of the game.'
 
 GAME = HERE / 'art/real'
-GAME_ORDER = ['zero', 'hands', 'bumpers', 'flipper', 'coaster', 'plunger', 'dinky', 'fight', 'strip', 'glide', 'score', 'vault', 'away', 'around', 'ending']
+GAME_ORDER = ['zero', 'hands', 'rally', 'bumpers', 'flipper', 'coaster', 'plunger', 'dinky', 'fight', 'strip', 'glide', 'score', 'vault', 'away', 'around', 'ending']
 GAME_NOTE = 'Fallout: New Vegas, ray traced. The camera flies free: the game stops for every picture.'
 HANDS_NOTE = 'Fallout: New Vegas, ray traced, played live with both hands in a simulated VR headset.'
-HANDS = (1.2, 10.5)                             # the part of the live shot that is shown: from, seconds
+LIVE = {'hands': (1.6, 5.2), 'rally': (17.3, 7.3)}      # the parts of the live take, hands.mp4: from, seconds
 SOUND_NAMES = ['Coin', 'Start', 'Plunge', 'FlipperUp', 'FlipperDown', 'Bumper', 'Sling', 'Target', 'TargetsReset', 'Lane', 'Mill', 'Rail', 'Chain', 'OverTheTop', 'CoasterEnd', 'DinkyBite', 'DinkyPrize',
                'VaultOpen', 'VaultLock', 'VaultClang', 'Countdown', 'Launch', 'Jackpot', 'SuperJackpot', 'ModeStart', 'ModeDone', 'Combo', 'Kickback', 'BallSaved', 'Drain', 'Warning', 'Tilt', 'Bonus', 'ExtraBall',
                'GameOver', 'Record', 'Nudge', 'Roll1', 'Roll2', 'Wire', 'Shot', 'Laser', 'Knock', 'Boom']                  # as voice.hpp counts them
@@ -48,8 +48,8 @@ SHOTS = plan()
 
 
 def length(name):
-    if name == 'hands':
-        return round(HANDS[1] * FPS)
+    if name in LIVE:
+        return round(LIVE[name][1] * FPS)
     return round(sum(seconds for seconds, _ in SHOTS[name][1]) * FPS)
 
 
@@ -176,13 +176,14 @@ def hear_shot(track, name, film, events):
             track.put('Wire' if name == 'coaster' else 'Roll1', film + k * .16, .5)
 
 
-def hear_hands(track, film):
-    """The live shot: what the game itself played, at the times it wrote down."""
-    began = json.loads((GAME / 'hands.ready.json').read_text())['startQpcSeconds'] + HANDS[0]
+def hear_live(track, name, film):
+    """A part of the live take: what the game itself played, at the times it wrote down."""
+    begin, seconds = LIVE[name]
+    began = json.loads((GAME / 'hands.ready.json').read_text())['startQpcSeconds'] + begin
     for line in (GAME / 'hands.heard.txt').read_text().splitlines():
         when, kind, number = line.split()
         spot = film + float(when) - began
-        if not film <= spot < film + HANDS[1]:
+        if not film <= spot < film + seconds:
             continue
         if kind == 'voice':
             track.say(int(number), spot)
@@ -196,7 +197,7 @@ def heard(order, file):
     track, events, film = Track(seconds), recorded(), 0.
     track.put('Coin', .45, .7), track.put('Start', 1.25, .8)
     for name in order:
-        hear_hands(track, film) if name == 'hands' else hear_shot(track, name, film, events)
+        hear_live(track, name, film) if name in LIVE else hear_shot(track, name, film, events)
         film += length(name) / FPS
     track.put('Record', film - 3.4, .8)
     track.write(file, film)
@@ -211,9 +212,9 @@ def film(file, store, order, words, glow):
     out = video(file, 18, ('-i', str(sound), '-c:a', 'aac', '-b:a', '192k', '-shortest'))
     total, done = sum(map(length, order)), 0
     for name in order:
-        clip = cv2.VideoCapture(str(store / f'{name}.mp4'))
-        if name == 'hands':
-            clip.set(cv2.CAP_PROP_POS_FRAMES, round(HANDS[0] * FPS))
+        clip = cv2.VideoCapture(str(store / ('hands.mp4' if name in LIVE else f'{name}.mp4')))
+        if name in LIVE:
+            clip.set(cv2.CAP_PROP_POS_FRAMES, round(LIVE[name][0] * FPS))
         for k in range(length(name)):
             good, picture = clip.read()
             if not good:
@@ -240,4 +241,4 @@ if __name__ == '__main__':
     elif what == 'film':
         film(file[0], STORE, ORDER, {'': NOTE}, True)
     else:
-        film(file[0], GAME, GAME_ORDER, {'': GAME_NOTE, 'hands': HANDS_NOTE}, False)
+        film(file[0], GAME, GAME_ORDER, {'': GAME_NOTE, **{name: HANDS_NOTE for name in LIVE}}, False)

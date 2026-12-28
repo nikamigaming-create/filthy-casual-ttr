@@ -213,6 +213,7 @@ constexpr unsigned PlayerView = 0x65C;          // where the player's body keeps
 float usualView = 75;                           // as the player has set it
 
 pinball::headset::Hands wornHands;
+bool arrived = false;                           // whoever steps back from the table afterwards leaves it
 
 struct Standing {
     float x, y, z, yaw, pitch;
@@ -238,7 +239,7 @@ void sit(Form* table) {
     if (worn) {
         number(calls.sitWorn, bits(place.x), bits(place.y), bits(place.z));
         number(calls.quiet);
-        wornHands.begin();
+        wornHands.begin(), arrived = false;
         pinball::headset::atTable = true;
     } else {
         if (settings.closer) usualView = scene::field<float>(*reinterpret_cast<void**>(0x11DEA3C), PlayerView), number(calls.zoom, bits(CloserView));
@@ -373,8 +374,9 @@ pinball::Controls readWorn(float passed) {
     const auto controls = wornHands.read(palms, *game, passed);
     pulled = wornHands.pulled;
     const auto head = eye();
-    const bool walkedOff = head.y < -1.6f || head.y > 2.8f || std::abs(head.x - .375f) > 1.7f;
-    if (wornHands.wantsToLeave() || walkedOff) stand();
+    const bool atHand = head.y > -1.6f && head.y < 2.8f && std::abs(head.x - .375f) < 1.7f;
+    if (atHand) arrived = true;                       // the game takes a moment to bring the player here
+    if (wornHands.wantsToLeave() || (arrived && !atHand)) stand();
     return controls;
 }
 

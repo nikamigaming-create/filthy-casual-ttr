@@ -106,6 +106,8 @@ constexpr Line Lines[] = {
     {{0.30000f, 1.30500f}, {0.30000f, 1.37200f}, Stuff::Steel, Part::None, false},  // lane divider 1
     {{0.39000f, 1.30500f}, {0.39000f, 1.37200f}, Stuff::Steel, Part::None, false},  // lane divider 2
     {{0.48000f, 1.30500f}, {0.48000f, 1.37200f}, Stuff::Steel, Part::None, false},  // lane divider 3
+    {{0.68500f, 0.57000f}, {0.66000f, 0.53000f}, Stuff::Rubber, Part::None, false},  // right throw
+    {{0.66000f, 0.53000f}, {0.68500f, 0.50500f}, Stuff::Rubber, Part::None, false},  // right throw
     {{0.06800f, 0.72500f}, {0.06800f, 1.04500f}, Stuff::Steel, Part::None, false},  // left loop guide
     {{0.06800f, 1.04500f}, {0.33000f, 1.11800f}, Stuff::Rubber, Part::None, false},  // left island top
     {{0.33000f, 1.11800f}, {0.45000f, 1.07800f}, Stuff::Rubber, Part::None, false},  // left island top

@@ -121,6 +121,10 @@ for number, x in enumerate(LANE_DIVIDERS):
 BUMPER = 0.036            # radius of what the ball touches
 BUMPERS = [(0.190, 1.195), (0.415, 1.215), (0.300, 1.175)]
 
+# The loop's lane ends right above the outer lane, which would swallow every slow ball. A slanted rubber throws it back.
+THROW = [(RIGHT_WALL, 0.570), (0.660, 0.530), (RIGHT_WALL, 0.505)]
+WALLS.append(Wall('right throw', THROW, 'Rubber'))
+
 # ------------------------------------------------------------------ the middle: Dinky, El Diablo, the vault, the mill, REPCON
 
 MOUTH = 0.862             # where the two holes begin
