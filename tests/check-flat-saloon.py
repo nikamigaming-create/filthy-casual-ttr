@@ -79,6 +79,8 @@ def lift_and_drop(script):
     tap_grab(script, wait=1)
     script.do(*look_at(SPOT, EYES), wait=1)          # at once: the glass on the floor fades away in ten seconds
     script.shot('where the bottle broke')
+    script.do(hold(0), wait=4)                       # until the dust has settled
+    script.shot('the glass on the floor')
     # Nothing can be asked of a bottle that is gone.
     script.do(f'let fcThing := {BOTTLE}', 'let fcNumber := 1', 'if eval fcThing', ' let fcNumber := fcThing.GetDisabled', 'endif',
               number('bottle is broken', 'fcNumber'))
