@@ -1,3 +1,22 @@
+## December 27 | Both old worlds in the flat game, and The Long Haul
+
+"The Waste" is now **The Long Haul** (`FCTheLongHaul.esp`). A save that used `FCTheWaste.esp` loses that land. The worlds
+made from Fallout 1 and 2 are called Southern California and New California, by OpenNV by Filthy Casuals.
+
+* **Plain New Vegas, flat, seen.** `tests/check-old-worlds-load.py new-vegas` has no faults: Junktown with 46 people, New
+  California with 72, save, start again, load, and all eight gates. With the final build that held in two of three
+  tests. In the third the game quit by itself at the gate into New California, with no error in Windows' log. Cause
+  unknown; the same gate worked in both tests after it.
+* **Tale of Two Wastelands, flat, seen.** The same with The Long Haul, no faults. Before that the gates stood still for
+  whoever had The Long Haul without the driving mod; fixed.
+* **Master files.** The core plugins carry that flag now, because a plain plugin loses the skin of each face.
+* **One profile, flat and VR, seen in the simulator.** `tests/check-one-profile.py OpenNV --without-headset-parts`: saves
+  from the Mojave, The Long Haul and both old worlds load in VR and again flat, no faults. With the headset plugins left
+  in, the flat start is still unseen.
+* **Settings page.** Seen in plain New Vegas with MCM and UIO: both switches and Defaults work.
+* **Not checked:** a headset; talking in Junktown in the flat game; people walking a long way; the message for a missing
+  JIP LN NVSE where it really is missing.
+
 ## December 27 | Headset plugins no longer stop a flat start
 
 With the headset set installed and TTWVR switched off, six of our plugins refused to load after xNVSE had counted them.
