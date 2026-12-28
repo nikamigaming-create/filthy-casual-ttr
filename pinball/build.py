@@ -18,7 +18,7 @@ from wastes.plugin_records import body, fields, records
 
 P = struct.pack
 GAME = Path('D:/SteamLibrary/steamapps/common/Fallout New Vegas/Data/FalloutNV.esm')
-PLUGIN, NAME = 'FCPinball.esp', "Astro's Funhouse"
+PLUGIN, NAME = 'FCPinball.esp', "Astr0's Funhouse"
 OWN = 1 << 24                                   # the plugin has one master
 TABLE, IN_SALOON, MCM_LIST, LAMP, LAMP_REF = (OWN | k for k in (0x800, 0x801, 0x802, 0x803, 0x804))
 FIRST_SOUND, FIRST_VOICE = OWN | 0x900, OWN | 0xA00

@@ -68,6 +68,16 @@ def words(draw, at, text, face, fill, stroke=0, anchor='mm', stroke_fill=INK):
     draw.text(at, text, font=face, fill=fill, anchor=anchor, stroke_width=int(stroke), stroke_fill=stroke_fill)
 
 
+def machine_name(draw, at, text, face, fill, stroke=0, stroke_fill=INK, slash=.10):
+    """The machine is spelled with a zero. It is crossed, as on an old computer, so that nobody takes it for an O."""
+    words(draw, at, text, face, fill, stroke, stroke_fill=stroke_fill)
+    before = text[:text.index('0')]
+    start = at[0] - face.getlength(text) / 2 + face.getlength(before)
+    left, top, right, bottom = draw.textbbox((start, at[1]), '0', font=face, anchor='lm')
+    across, down = (right - left) * .20, (bottom - top) * .16
+    draw.line([(left + across, bottom - down), (right - across, top + down)], fill=stroke_fill, width=max(2, int((bottom - top) * slash)))
+
+
 def words_on_arc(image, middle, radius, text, face, fill, start, inside=False, stroke=0):
     """Letters around a circle; ``start`` is the angle of their middle, 0 at the top, clockwise."""
     widths = [face.getlength(c) * 1.06 for c in text]
@@ -319,8 +329,8 @@ def playfield():
         tile = tile.rotate(90, expand=True)
         x, y = spot((L.SHOOTER, .30 + .24 * number))
         image.paste(tile, (int(x - tile.width / 2), int(y - tile.height / 2)), tile)
-    words(draw, spot((L.MIDDLE, .284)), "ASTRO'S", font('title', .034 * m), PAPER, .0036 * m)
-    words(draw, spot((L.MIDDLE, .252)), 'FUNHOUSE', font('deco', .017 * m), GOLD, .0026 * m)
+    machine_name(draw, spot((L.MIDDLE, .218)), "Astr0's", font('title', .044 * m), PAPER, .0036 * m)
+    words(draw, spot((L.MIDDLE, .184)), 'FUNHOUSE', font('deco', .017 * m), GOLD, .0026 * m)
 
     # The lamps when they are dark: coloured glass in a brass rim.
     for lamp in L.LAMPS:
@@ -410,11 +420,11 @@ DUSK = [(0, (8, 10, 40)), (.35, (40, 26, 92)), (.60, (150, 46, 98)), (.78, (240,
 def title(image, middle, top, size, second=True):
     """The name of the machine, with a shadow like an old sign."""
     glow = Image.new('RGBA', image.size)
-    words(ImageDraw.Draw(glow), (middle, top), "Astro's", font('title', size), (255, 90, 40, 255), size * .10, stroke_fill=(255, 70, 30, 255))
+    machine_name(ImageDraw.Draw(glow), (middle, top), "Astr0's", font('title', size), (255, 90, 40, 255), size * .10, stroke_fill=(255, 70, 30, 255))
     image.paste(glow.filter(ImageFilter.GaussianBlur(size * .16)), (0, 0), glow.filter(ImageFilter.GaussianBlur(size * .16)))
     draw = ImageDraw.Draw(image)
-    words(draw, (middle + size * .05, top + size * .06), "Astro's", font('title', size), INK, size * .07)
-    words(draw, (middle, top), "Astro's", font('title', size), (255, 236, 190), size * .045, stroke_fill=(196, 40, 30))
+    machine_name(draw, (middle + size * .05, top + size * .06), "Astr0's", font('title', size), INK, size * .07)
+    machine_name(draw, (middle, top), "Astr0's", font('title', size), (255, 236, 190), size * .045, stroke_fill=(196, 40, 30))
     if second:
         words(draw, (middle + size * .04, top + size * .86), 'FUNHOUSE', font('show', size * .72), INK, size * .06)
         words(draw, (middle, top + size * .82), 'FUNHOUSE', font('show', size * .72), GOLD, size * .035, stroke_fill=(120, 26, 40))
@@ -538,7 +548,7 @@ def draw_on_screen(name, draw):
     def text(words_, x, size, face='bold'):
         draw.text((x, high / 2), words_, font=font(face, size), fill=white, anchor='mm')
     if name == 'Title':
-        text("ASTRO'S FUNHOUSE", wide / 2, 118)
+        machine_name(draw, (wide / 2, high / 2), "ASTR0'S FUNHOUSE", font('bold', 118), white, stroke_fill=0, slash=.21)
     elif name == 'Rocket':
         for x in (150, 880):
             draw.polygon([(x - 60, 96), (x + 30, 62), (x + 92, 96), (x + 30, 130)], fill=white)
@@ -662,7 +672,7 @@ def mill_face(image, draw, wide, high):
 
 def rules_card(image, draw, wide, high):
     draw.rectangle((0, 0, wide, high), fill=(246, 234, 206)), draw.rectangle((10, 10, wide - 10, high - 10), outline=RUST, width=5)
-    words(draw, (wide / 2, 42), "ASTRO'S FUNHOUSE", font('deco', 38), RUST)
+    machine_name(draw, (wide / 2, 42), "ASTR0'S FUNHOUSE", font('deco', 38), RUST)
     lines = ['RIDE EL DIABLO: the red ramp. More for each ride.', 'DROP 3 GUARDS to open THE VAULT. Lock a ball there,',
              'then hit REPCON for LIFT OFF and more balls.', 'REPCON starts a PLACE. Play all 5, then HOLD THE DAM.', 'DINKY swallows the ball and spits out a prize.',
              'N-U-K-A doubles every score.  Do not tilt.']

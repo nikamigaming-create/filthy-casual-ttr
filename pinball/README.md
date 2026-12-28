@@ -1,4 +1,4 @@
-# Astro's Funhouse
+# Astr0's Funhouse
 
 A pinball table for Fallout: New Vegas, flat and in VR. The Mojave lies in miniature under the glass, and the ball rides the roller coaster above it. The table stands in the Prospector Saloon in Goodsprings.
 

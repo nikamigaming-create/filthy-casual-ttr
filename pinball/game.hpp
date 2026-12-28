@@ -1,4 +1,4 @@
-// Astro's Funhouse: what the machine makes of a ball. Points, lamps, words, sounds and the state of its moving things.
+// Astr0's Funhouse: what the machine makes of a ball. Points, lamps, words, sounds and the state of its moving things.
 // It knows the table, not New Vegas. Whoever shows it reads the public fields after each tick.
 #pragma once
 #include "table.hpp"

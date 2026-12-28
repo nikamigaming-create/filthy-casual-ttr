@@ -1,4 +1,4 @@
-// Astro's Funhouse in New Vegas: use the table, play it, leave it. The rules are in game.hpp, what is seen in table_view.hpp.
+// Astr0's Funhouse in New Vegas: use the table, play it, leave it. The rules are in game.hpp, what is seen in table_view.hpp.
 #include "../flat_script.hpp"
 #include "../workshop-native-adapter.hpp"
 #undef near                                    // Windows still has these two words from its first days
