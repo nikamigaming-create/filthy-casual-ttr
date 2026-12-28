@@ -9,11 +9,12 @@
 #include "adapter.hpp"
 #include "expression.hpp"
 #include "arms.hpp"
+#include "../flat_script.hpp"
 
 namespace pete {
 using namespace scene;
 using std::string_view;
-bool active=false, inGame=false;
+bool active=false;
 ULONGLONG retry=0, settleUntil=0;
 void* lastRoot=nullptr;
 std::filesystem::path trace;
@@ -186,7 +187,9 @@ void perform(void* root){
 void __cdecl message(Message* m) {
     if(m->type==DeferredInit){
         auto host=GetModuleHandleW(L"TTWVR.dll");
-        active=build_adapter::fieldBuild(build_adapter::identifyTTWVR(host));
+        // Flat he needs nothing else. In the headset only the known builds will do.
+        if(!host)flat::watchWorld();
+        active=!host || build_adapter::fieldBuild(build_adapter::identifyTTWVR(host));
         if(active)load=scripts->compile(R"(ref actor
 begin function {actor}
     SetFunctionValue (AttachModel actor 3 "FilthyCasual\EasyPeasy\Prospector.nif")
@@ -205,8 +208,7 @@ end)");
             std::ofstream(trace/"pete-host.txt")<<GetCurrentProcessId()<<" "<<active;
         }
     }
-    if(m->type==PreLoadGame || m->type==ExitMenu || exitToDesktop(m->type)){
-        inGame=false;
+    if(flat::follow(m)==flat::Life::Ended){
         retry=0;
         settleUntil=0;
         lastRoot=nullptr;
@@ -214,9 +216,7 @@ end)");
         motion={};
         previousLine=0;
     }
-    if(m->type==PostLoadGame || m->type==NewGame)
-        inGame=m->type==NewGame || m->data!=nullptr;
-    if(active && inGame && m->type==MainLoop){
+    if(active && flat::loaded && m->type==MainLoop){
         if(auto root=actorRoot())perform(root);
         else{lastRoot=nullptr;ready=false;}
     }
@@ -229,6 +229,7 @@ extern "C" bool __cdecl NVSEPlugin_Query(const NVSE* nvse,PluginInfo* info){
 extern "C" bool __cdecl NVSEPlugin_Load(const NVSE* nvse){
     pete::scripts=static_cast<Scripts*>(nvse->queryInterface(6));
     if(!pete::scripts)return false;
+    flat::scripts=pete::scripts;
     auto messages=static_cast<Messaging*>(nvse->queryInterface(2));
     return messages && messages->listen(nvse->getPluginHandle(),"NVSE",pete::message);
 }

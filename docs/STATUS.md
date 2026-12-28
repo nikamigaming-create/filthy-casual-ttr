@@ -1,3 +1,15 @@
+## December 28 | Bottles, glass, saloon recipes and Easy Pete in the flat game (WIP)
+
+Each is a mod of its own and works without the VR mod. In the headset the bottles stay with the core plugin.
+
+* **Seen flat** with `tests/check-flat-saloon.py`, on Tale of Two Wastelands and on plain New Vegas: whiskey, scotch,
+  Nuka-Cola and Sunset Sarsaparilla each leave their empty bottle; the workbench lists the saloon recipes; Easy Pete is the
+  robot and talks.
+* **Not proven yet: a bottle that breaks.** The part asks the game what is in the player's hand, and picking a bottle up and
+  letting go works on Tale of Two Wastelands. A bottle dropped from the hand has not been seen to break.
+* **Shared rules.** `empty_drinks.inl` and `fragile_bottles.inl` were cut out of `plugin.cpp` unchanged, and the headset core
+  uses the same files. It builds. The headset checks have not run since.
+
 ## December 28 | Playable races in the flat game
 
 A race is chosen once, at the start of a game: at the Reflectron, or at the Gene Projector on Tale of Two Wastelands. When

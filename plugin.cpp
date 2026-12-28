@@ -143,8 +143,6 @@ namespace {
  void* lastWristCell=nullptr;bool wristLightWasOn=false;ULONGLONG wristLightRestoreAt=0;
  Script* lightOn=nullptr;
  Script* emptyEventFlag=nullptr;bool emptyFlagDirty=true;
- struct EmptyEvent {unsigned base;Script* read;Script* handler;};std::vector<EmptyEvent> emptyEvents;bool emptyEventsReady=false;unsigned nativeEmptyAwarded=0;
- void initEmptyEvents();void tickEmptyEvents();
  bool reloadPreferenceApplied=false,reloadModeExplicit=false;
  sprint_controls::Config sprintConfig; sprint_controls::State sprintState;
  Script *sprintAP=nullptr,*sprintDrain=nullptr,*sprintAllowed=nullptr;
@@ -702,86 +700,26 @@ namespace {
 
 
 
- struct FragileBottle {unsigned id=0,base=0;bottle_impact::History history{};};
- std::vector<FragileBottle> fragileBottles;
- unsigned bottleBreaks=0;bool bottleTrace=false;Vec lastGlassPoint{};
- bool emptyBottleBase(unsigned id){return id==0x5B6CE||id==0x5B6CD||id==0x22103||id==0x103b1b;}
- void trackBottle(Form* ref){
-  if(!ref)return;auto base=scene::field<Form*>(ref,0x20);if(!base||!emptyBottleBase(base->id))return;
-  for(auto& b:fragileBottles)if(b.id==ref->id)return;
-  if(fragileBottles.size()>=64)fragileBottles.erase(fragileBottles.begin());
-  fragileBottles.push_back({ref->id,base->id,{}});
- }
- void clearBottleImpacts(){glass_decal_adapter::clearProbes();fragileBottles.clear();}
- bool glassAt(Vec point,Vec normal,void* surface,Form* ref,float impact=5){
-  static Script* textures[3]{};static Script* destroy=nullptr;static Script* sound=nullptr;
-  auto style=glass_variation::choose(ref->id^(bottleBreaks*2654435761u)^unsigned(GetTickCount64()),impact);
-  auto& texture=textures[style.pattern];
-  if(!texture){char command[160];sprintf_s(command,"GetFormFromMod \"Filthy Casual Glass.esp\" \"%06X\"",0x800+style.pattern);texture=compile("glass decal texture",command,true);}
-  if(!destroy)destroy=compile("broken empty bottle","ref item\nbegin function {item}\nitem.Disable\nitem.MarkForDelete\nSetFunctionValue 1\nend");
-  if(!sound)sound=compile("glass impact sound","ref item\nbegin function {item}\nitem.PlaySound3D FXMeleeGenericGlass\nSetFunctionValue 1\nend");
-  if(!texture||!destroy)return false;
-  Element value;Form* tx=nullptr;if(call(texture,value)&&value.type==2)tx=value.value.form;release(value);
-  auto node=glass_decal_adapter::raySurface(point,normal,scene::root(ref));if(!node)node=glass_decal_adapter::parentNode(surface);auto before=glass_decal_adapter::attempts();
-
-  auto cell=glass_decal_adapter::impactCell(point);
-  if(!cell||!tx||!glass_decal_adapter::manager())return false;
-  bool ok=glass_decal_adapter::add(point,normal,node,cell,tx,scene::root(ref),style.width,style.height);
-  log("GLASS VARIATION pattern=%u size=%.2fx%.2f impact=%.2f",style.pattern,style.width,style.height,impact);
-  log("BOTTLE DECAL accepted=%d tx=%p surface=%p node=%p name=%s active=%u attempts=%u/%u normal=%.3f %.3f %.3f pos=%.2f %.2f %.2f",ok,tx,surface,node,node?scene::name(node):"",glass_decal_adapter::count(),before,glass_decal_adapter::attempts(),normal.x,normal.y,normal.z,point.x,point.y,point.z);
-  // A crowded or non-projectable surface can reject a second mark. The
-  // verified contact still happened. Keep the other feedback independent.
-  // The 1.2 host can own the native sound entry. Leave the adapter
-  // guard intact and ask the game to play at the bottle before removal.
-  const bool direct=glass_decal_adapter::smashSound(point);
-  const bool requested=direct||(sound&&number(sound,ref)==1);
-  const bool puff=glass_decal_adapter::puff(point,normal,cell);
-  log("BOTTLE EFFECTS puff=%d sound=%d stage=%d route=%s",puff,requested,
-      glass_decal_adapter::soundStage,direct?"direct":requested?"PlaySound3D":"none");
-  if(!ok&&!requested&&!puff)return false;
-  if(number(destroy,ref)!=1)return false;lastGlassPoint=point;++bottleBreaks;return true;
- }
- void tickBottleImpacts(bool usable){
-  if(!feature(fc_features::Glass)){clearBottleImpacts();return;}
-  glass_decal_adapter::inspect([](const char* fmt,auto... args){log(fmt,args...);});
-  if(!usable){for(auto& b:fragileBottles)b.history={};return;}
-  auto held=static_cast<Form*>(build_adapter::grabbedItem());if(held)trackBottle(held);
-  if(fragileBottles.empty())return;
-  // Multiple Havok updates can share one GetTickCount64 tick. A real
-  // contact needs a distinct timestamp or the stale-sample guard rejects it.
-  const double now=std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
-  for(auto i=fragileBottles.begin();i!=fragileBottles.end();){
-   // A spawned replacement is being moved into the native grip, not thrown.
-   // Ignore spawn/teleport contacts until that handoff completes; otherwise a
-   // nearby wall can shatter it during the 3D-loading delay.
-   if(weaponTransition&&pendingAid&&aidDropPending&&selectedRef&&selectedRef->id==i->id){i->history={};++i;continue;}
-   auto ref=static_cast<Form*>(physical_reload_adapter::lookup(i->id));auto base=ref?scene::field<Form*>(ref,0x20):nullptr;
-   if(!ref||!base||base->id!=i->base||(ref->flags&0x820)||!scene::root(ref)){i=fragileBottles.erase(i);continue;}
-   void* surface=nullptr;
-   const auto sample=bottle_impact_adapter::sample(scene::root(ref),held==ref,now,&surface);
-   const double dt=sample.seconds-i->history.previous.seconds;
-   bottle_impact::Vec change{};
-   const auto verdict=i->history.update(sample,change);
-   if(bottleTrace)log("BOTTLE SAMPLE ref=%08X valid=%d held=%d contact=%d dt=%.6f velocity=%.3f %.3f %.3f surface=%.3f %.3f %.3f closing=%.3f delta=%.3f",i->id,sample.valid,sample.held,sample.contact,dt,sample.velocity.x,sample.velocity.y,sample.velocity.z,sample.surfaceVelocity.x,sample.surfaceVelocity.y,sample.surfaceVelocity.z,verdict.closingSpeed,verdict.velocityChange);
-   if(bottleTrace){auto root=scene::root(ref);auto b=bottle_impact_adapter::body(root);auto wp=scene::world(root).p;auto rp=scene::field<Vec>(ref,0x30);Vec hp{};unsigned mt=0;if(b){hp=scene::field<Vec>(b,0x120);mt=scene::field<unsigned char>(b,0xE8);}log("BOTTLE POSE ref=%08X held=%d root=%.3f %.3f %.3f refpos=%.3f %.3f %.3f body=%p hk=%.3f %.3f %.3f motion=%u nodeflags=%08X collision=%04X local=%.3f %.3f %.3f",i->id,sample.held,wp.x,wp.y,wp.z,rp.x,rp.y,rp.z,b,hp.x,hp.y,hp.z,mt,scene::field<unsigned>(root,0x30),scene::field<void*>(root,0x1C)?scene::field<unsigned short>(scene::field<void*>(root,0x1C),0xC):0,scene::local(root).p.x,scene::local(root).p.y,scene::local(root).p.z);}
-   if(bottleTrace&&sample.held&&build_adapter::inventory120){
-    scene::Transform grip{};
-    if(held_pose_adapter::grip(grip)){
-     const auto at=held_pose_adapter::relative(grip,scene::world(scene::root(ref))).p;
-     auto b=build_adapter::inventory120;Vec target{},origin{};
-     memcpy(&target,b+held_pose_adapter::target120(),sizeof target);memcpy(&origin,b+ttr_field::get().rootPosition,sizeof origin);
-     log("BOTTLE HOLD ref=%08X hand=%.3f %.3f %.3f target=%.3f %.3f %.3f origin=%.3f %.3f %.3f",i->id,at.x,at.y,at.z,target.x,target.y,target.z,origin.x,origin.y,origin.z);
-    }
+ namespace bottle_host {
+  bool empties(){return feature(fc_features::Bottles);}
+  bool glass(){return feature(fc_features::Glass);}
+  Form* held(){return static_cast<Form*>(build_adapter::grabbedItem());}
+  Form* lookup(unsigned id){return static_cast<Form*>(physical_reload_adapter::lookup(id));}
+  bool handedOver(unsigned id){return weaponTransition&&pendingAid&&aidDropPending&&selectedRef&&selectedRef->id==id;}
+  void trace(Form* ref,bool held){
+   auto root=scene::root(ref);auto b=bottle_impact_adapter::body(root);auto wp=scene::world(root).p;auto rp=scene::field<Vec>(ref,0x30);Vec hp{};unsigned mt=0;if(b){hp=scene::field<Vec>(b,0x120);mt=scene::field<unsigned char>(b,0xE8);}log("BOTTLE POSE ref=%08X held=%d root=%.3f %.3f %.3f refpos=%.3f %.3f %.3f body=%p hk=%.3f %.3f %.3f motion=%u nodeflags=%08X collision=%04X local=%.3f %.3f %.3f",ref->id,held,wp.x,wp.y,wp.z,rp.x,rp.y,rp.z,b,hp.x,hp.y,hp.z,mt,scene::field<unsigned>(root,0x30),scene::field<void*>(root,0x1C)?scene::field<unsigned short>(scene::field<void*>(root,0x1C),0xC):0,scene::local(root).p.x,scene::local(root).p.y,scene::local(root).p.z);
+  if(held&&build_adapter::inventory120){
+   scene::Transform grip{};
+   if(held_pose_adapter::grip(grip)){
+    const auto at=held_pose_adapter::relative(grip,scene::world(scene::root(ref))).p;
+    auto module=build_adapter::inventory120;Vec target{},origin{};
+    memcpy(&target,module+held_pose_adapter::target120(),sizeof target);memcpy(&origin,module+ttr_field::get().rootPosition,sizeof origin);
+    log("BOTTLE HOLD ref=%08X hand=%.3f %.3f %.3f target=%.3f %.3f %.3f origin=%.3f %.3f %.3f",ref->id,at.x,at.y,at.z,target.x,target.y,target.z,origin.x,origin.y,origin.z);
    }
-   if(verdict.smash){
-    const float speed=verdict.velocityChange;
-    Vec normal{change.x/speed,change.y/speed,change.z/speed};
-    log("BOTTLE IMPACT ref=%08X contact=%d closing=%.3f deltaV=%.3f delayMs=%.2f",i->id,sample.contact,verdict.closingSpeed,speed,1000*verdict.contactDelay);
-    if(glassAt(scene::world(scene::root(ref)).p,normal,surface,ref,verdict.closingSpeed)){i=fragileBottles.erase(i);continue;}
-   }
-   ++i;
+  }
   }
  }
+#include "fragile_bottles.inl"
 #include "heavy_throws.inl"
  void clearPreview(Preview& p){
   p.pin.restore();
@@ -932,44 +870,8 @@ namespace {
   if(after==before){tell(std::string(empty?"Drank: ":"Ate: ")+food.name);if(empty)leaveEmptyBottle(empty,emptyBefore,preservePose?&oldPose:nullptr);}
  }
 
- void initEmptyEvents(){
-  if(emptyEventsReady)return;emptyEventsReady=true;
-  // Native CompileScript assigns registered FormIDs. API partial scripts have
-  // ID zero and cannot be passed as ref arguments to JIP event registration.
-  auto namedScript=[&](const std::string& path)->Script*{
-   return fc::nvse::loadFunction(*scripts, path.c_str());
-  };
-  emptyEventFlag=namedScript("EmptyState");
-  auto forms=compile("supported drink catalog","GetLoadedTypeArray 47",true);
-  auto registerEvent=compile("native drink event registration","ref handler\nref item\nbegin function {handler,item}\nSetOnUseAidItemEventHandler handler 1 item\nSetFunctionValue 1\nend");
-  if(!emptyEventFlag||!forms||!registerEvent)return;
-  number(emptyEventFlag,"FC.Empty.Enabled",feature(fc_features::Bottles)?1:0);number(emptyEventFlag,"FC.Empty.Owned",0);
-  Element catalog;if(!call(forms,catalog)||catalog.type!=4||!catalog.value.array){release(catalog);return;}
-  unsigned registered=0,count=arrays->size(catalog.value.array);if(count>100000){release(catalog);return;}
-  for(unsigned i=0;i<count;++i){Element key,item;key.type=1;key.value.number=i;
-   if(!arrays->get(catalog.value.array,key,item)||item.type!=2||!item.value.form){release(item);continue;}
-   unsigned empty=empty_bottles::baseForModel(string(getModel,item.value.form));if(!empty){release(item);continue;}
-   auto existing=std::find_if(emptyEvents.begin(),emptyEvents.end(),[&](const EmptyEvent& e){return e.base==empty;});
-   if(existing==emptyEvents.end()){
-    char id[16];sprintf_s(id,"%08X",empty);std::string keyName=std::string("FC.Empty.Pending.")+id;
-    auto handler=namedScript(std::string("Empty-")+id);
-    auto drain=namedScript(std::string("EmptyDrain-")+id);if(!handler||!drain){release(item);continue;}
-    number(emptyEventFlag,keyName.c_str(),0);emptyEvents.push_back({empty,drain,handler});existing=emptyEvents.end()-1;
-   }
-   if(number(registerEvent,existing->handler,item.value.form)){++registered;log("EMPTY EVENT item=%08X bottle=%08X",item.value.form->id,empty);}release(item);
-  }release(catalog);log("EMPTY EVENTS registered=%u families=%u",registered,unsigned(emptyEvents.size()));
- }
- void tickEmptyEvents(){
-  if(!loaded)return;
-  if(emptyFlagDirty){number(emptyEventFlag,"FC.Empty.Enabled",feature(fc_features::Bottles)?1:0);emptyFlagDirty=false;}
-  if(!feature(fc_features::Bottles))return;
-  if(core_perf::enabled)++core_perf::emptyPolls;
-  static Script* award=nullptr;if(!award)award=compile("normal drink empty","ref bottle\nint count\nbegin function {bottle,count}\nplayer.AddItem bottle count 1\nSetFunctionValue 1\nend");
-  for(auto& e:emptyEvents){int count=int(number(e.read));if(count<=0||!feature(fc_features::Bottles))continue;count=std::min(count,100);
-   auto base=static_cast<Form*>(physical_reload_adapter::lookup(e.base));if(!base||base->type!=31)continue;
-   if(number(award,base,count)){nativeEmptyAwarded+=count;log("EMPTY EVENTS native consume base=%08X count=%d",e.base,count);}
-  }
- }
+#include "empty_drinks.inl"
+
 
  // Races in the headset: only on the known builds of the headset program.
  namespace race_host {
@@ -3181,7 +3083,7 @@ end)FC");
   // Native TTWVR owns held-item save/load and teardown. Only discard addon
   // pointers here; never activate/stow a native object during lifecycle events.
   if(m->type==PreLoadGame||m->type==ExitMenu||exitToDesktop(m->type)){featureMenu=false;for(auto& e:emptyEvents)number(e.read);{std::lock_guard<std::mutex> lock(featureMutex);featureView.visible=0;}clearBottleImpacts();lastEmptyBottle=0;clearTutorialVisual();tutorialStep=reload_tutorial::Step::Hidden;tutorialForm=0;tutorialWeapon=nullptr;clearPhysicalMags();clearWrist();enabled=false;gestureGameplayAllowed=false;weaponHand=-1;selectedWeaponID=0;weaponTransition=false;pendingWeapon={};if(selectorOpen)close();forgetHeldAid();heightMenu=false;loaded=false;return;}
-  if(m->type==MainLoop){testMailbox();core_perf::Scope timing;tickEmptyEvents();tick();if(loaded){tickPhysicalMags();tickTutorial();}}
+  if(m->type==MainLoop){testMailbox();core_perf::Scope timing;if(core_perf::enabled&&loaded&&feature(fc_features::Bottles))++core_perf::emptyPolls;tickEmptyEvents();tick();if(loaded){tickPhysicalMags();tickTutorial();}}
  }
  const ttr_rt::Layout* rayTracingLayout=nullptr;
  void putReaderAway(){

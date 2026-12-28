@@ -10,7 +10,7 @@ AWAY = (('iLocation X', 8000),)               # beside every screen, so that nob
 LIST = 'RaceSexMenu/NOGLOW_BRANCH/RSM_Background'
 BOX = 'MessageMenu/NOGLOW_BRANCH/MM_MainRect/MM_ButtonList/MM_Button'
 WISH = 'FCTestPicture.txt'                   # where the test asks the picture plugin for a picture
-KEYS = 'FCTestKeys.txt'                      # where a script writes the key it holds
+KEYS = 'FCTestKeys.txt'                      # where a script writes the key it holds and how the mouse moves
 CAMERA = flat.ROOT/'build/test-picture'
 RACE_KEY = 65                                # F7, the race part's own default
 MENU, JOURNEY, MOMENT = 24, 24, 4            # steps until the main menu, a new place, and a change are ready
@@ -116,9 +116,9 @@ end
 FUNCTIONS = {'Say': SAY, 'Number': NUMBER, 'Press': PRESS}
 
 
-def hold(key):
-    """Holds one key of the keyboard, by its scan code. 0 lets go."""
-    return f'WriteStringToFile "{KEYS}" 0 "{key}"'
+def hold(key, up=0):
+    """Holds one key of the keyboard, by its scan code. 0 lets go. ``up``: how far the mouse moves in every frame."""
+    return f'WriteStringToFile "{KEYS}" 0 "{key} {up}"'
 
 
 def press(place, label):

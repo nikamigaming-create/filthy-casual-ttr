@@ -13,4 +13,7 @@ inline unsigned baseForModel(std::string model){
  if(model=="clutter\\junk\\ssbottle01.nif")return 0x103B1B;
  return 0;
 }
+inline bool isEmpty(unsigned base){
+ return base==0x5B6CE||base==0x5B6CD||base==0x22103||base==0x103B1B;
+}
 }

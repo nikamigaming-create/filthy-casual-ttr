@@ -1,8 +1,9 @@
-// For the flat tests: pictures of what the game itself has drawn, and a keyboard that only the test can press.
+// For the flat tests: pictures of what the game itself has drawn, and a keyboard and mouse that only the test can move.
 //
 // A test writes the path of a .bmp into FCTestPicture.txt in the game's folder. The picture lies there once that file
 // is gone. What Windows shows of the window can be black.
-// A script writes the scan code of the key it holds into FCTestKeys.txt, or 0 to let go.
+// A script writes two numbers into FCTestKeys.txt: the scan code of the key it holds, or 0 to let go, and how far the
+// mouse moves away from the player in every frame.
 #include "flat_script.hpp"
 #include <d3d9.h>
 #define DIRECTINPUT_VERSION 0x0800
@@ -14,6 +15,7 @@ using Microsoft::WRL::ComPtr;
 namespace {
 std::string wish,keysFile;
 BYTE keyboard[256]{};
+LONG mouseUp=0;
 
 // The renderer of FalloutNV 1.4.0.525 and the device in it.
 IDirect3DDevice9* device(){
@@ -51,6 +53,7 @@ void save(const std::string& path){
 HRESULT __stdcall testInput(void*,DWORD size,void* state){
  static bool read=false;
  memset(state,0,size);
+ if(size==sizeof(DIMOUSESTATE)||size==sizeof(DIMOUSESTATE2))static_cast<DIMOUSESTATE*>(state)->lY=-mouseUp;
  if(size!=sizeof(keyboard))return DI_OK;
  memcpy(state,keyboard,size);
  if(!read)flat::log("The game reads the test's keyboard.");
@@ -99,7 +102,8 @@ BOOL CALLBACK tellActive(HWND window,LPARAM){
 void readKeys(){
  if(GetFileAttributesA(keysFile.c_str())==INVALID_FILE_ATTRIBUTES)return;
  unsigned key=0;
- std::ifstream(keysFile)>>key;
+ mouseUp=0;
+ std::ifstream(keysFile)>>key>>mouseUp;
  memset(keyboard,0,sizeof(keyboard));
  if(key&&key<sizeof(keyboard))keyboard[key]=0x80;
  DeleteFileA(keysFile.c_str());
