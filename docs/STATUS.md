@@ -10,11 +10,9 @@ what a body can do: a super mutant's height and starter armor, a robot's repair.
   Protectron on Tale of Two Wastelands, and with the last two on plain New Vegas. It covers the menu, first and third person,
   fists, pistol, rifle, two armors, sitting, talking, dying, saving and loading. Without the rules a mutant is as tall as a
   human, the menu says nothing about what a race is good at, and there is no kit and no repair.
-* **The rules, flat, seen on Tale of Two Wastelands.** `tests/check-flat-race-rules.py ttw` has no faults: the mutant
-  stands 1.2 times as tall and back, takes the starter armor, keeps the race when the menu comes again, and a power cell
-  repairs a robot by 12 from the key and from the MCM page.
-* **Plain New Vegas.** The mutant's height and the race that stays are measured there. The box behind F7 did not
-  open in that run. It is fixed and seen on Tale of Two Wastelands only.
+* **The rules, flat, seen on both games.** `tests/check-flat-race-rules.py` has no faults on Tale of Two Wastelands and on
+  plain New Vegas: the mutant stands 1.2 times as tall and back, takes the starter armor, keeps the race when the menu comes
+  again, and a power cell repairs a robot by 12. The MCM page was used on Tale of Two Wastelands only.
 * **Rough edges.** A chair in first person shows the back of the player's own head. The third person camera is very close
   to a mutant indoors. Only the game's own window was watched, by scripts: nobody has played it.
 * **Not seen yet.** A race that goes to the headset simulator and back, and the headset race suites after this change.
