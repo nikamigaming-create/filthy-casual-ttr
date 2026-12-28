@@ -52,7 +52,10 @@ what a body can do: a super mutant's height and starter armor, a robot's repair.
 * **The opening, seen on both games** with `--opening`: a super mutant chosen at the Gene Projector and at the Reflectron.
 * **Rough edges.** A chair in first person shows the back of the player's own head. The third person camera is very close
   to a mutant indoors. Only the game's own window was watched, by scripts: nobody has played it.
-* **Not seen yet.** A race that goes to the headset simulator and back, and the headset race suites after this change.
+* **Flat to the headset and back, seen.** `tests/check-flat-race-trip.py` has no faults: a super mutant chosen and saved flat
+  keeps its race, height, health, perk and kit in the headset simulator, and after saving there in the flat game again.
+* **Headset suites after this change.** `access` passes for a Protectron, a Glowing Ghoul and a Nightkin in the simulator. The
+  game then crashed on quitting with 0xC0000005, as it did before this work. The other suites have not run yet.
 * The models are made on this PC from the game's own files, so the races are in no package.
 
 ## December 28 | Standalone Filthy Flashlight 1.1.0 for TTWVR 1.3.1
