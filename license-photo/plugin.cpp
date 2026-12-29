@@ -1,6 +1,7 @@
 // Keep a signed image tied to the driver's co-save, independent of later changes to the actor.
 #include "../flat_script.hpp"
 #include "photo_adapter.hpp"
+#include "camera_surface.hpp"
 #ifdef FC_LICENSE_STUDIO
 #include "studio.hpp"
 #include "studio_face.hpp"
@@ -16,6 +17,7 @@ struct Calls {
     Script *ask, *clear, *state, *race, *dialog, *count, *read, *write, *erase, *hudFile, *messageFile, *page;
 
     bool prepare() {
+        desk_optics::hood.prepare();
         ask = compile("photo command", R"(player.AuxVarGetFlt "*FCLPhoto")", true);
         clear = compile("acknowledge", R"(begin function {}
  player.AuxVarSetFlt "*FCLPhoto" 0
@@ -219,6 +221,7 @@ class Portrait {
         }
     }
     void close() {
+        desk_optics::hood.reset();
         cursor.restore();
         presented = {};
         unpaint();
@@ -287,6 +290,7 @@ class Portrait {
         const bool prepared = cursor.restore();
         Image frame = std::move(presented);
         if (!number(calls.race)) {
+            desk_optics::hood.reset();
             if (!inMenu && now < deadline) return;
             armed = false;
             inMenu = false;
@@ -297,6 +301,7 @@ class Portrait {
             return;
         }
         const int page = int(number(calls.page));
+        desk_optics::hood.show(page);
 #ifdef FC_LICENSE_STUDIO
         auto& face = license_studio::face;
         face.update(!inMenu, currentPage != page, page, now, number(calls.dialog) != 0);

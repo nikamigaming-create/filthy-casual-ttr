@@ -239,10 +239,14 @@ inline Pyramid stock(IDirect3DTexture9* texture) {
 }
 
 inline RECT crop(UINT width, UINT height) {
-    // The face is framed by the native appearance camera. Its zoom follows the viewport height.
-    const float midX = .5f * width - .108f * height;
-    const float midY = .44f * height;
-    const long h = std::max(1L, std::lround(.51f * height));
+    // The studio target has its own viewport anchor. Both zoom with height.
+#ifdef FC_LICENSE_STUDIO
+    const float midX = .5f * width - .160f * height;
+#else
+    const float midX = .5f * width - .135f * height;
+#endif
+    const float midY = .434f * height;
+    const long h = std::max(1L, std::lround(.454f * height));
     const long w = std::max(1L, std::lround(h * (float(Width) / Height)));
     const long left = std::clamp(std::lround(midX) - w / 2, 0L, long(width) - w);
     const long top = std::clamp(std::lround(midY) - h / 2, 0L, long(height) - h);
