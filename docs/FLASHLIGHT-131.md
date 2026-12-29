@@ -1,4 +1,6 @@
-# Filthy Flashlight 1.1.0 for TTWVR 1.3.1
+# Filthy Flashlight 1.1.1 for TTWVR 1.3.1
+
+**Fixed in 1.1.1:** with ray tracing on, the light did nothing indoors.
 
 This standalone playtest includes the glove and head lamp, its FILTHY settings
 page and the shared runtime. It adds no ESP and requires no Core installer.
@@ -19,6 +21,6 @@ and the x86 Visual C++ runtime. For TTR 1.2, keep Filthy Flashlight 1.0.1.
 
 To remove it, disable the mod and return to your previous profile.
 
-The lamp was exercised in the Core simulator playtest. This standalone
-package was checked against Core's flashlight-only installation. A separate
-in-game run and physical headset testing are still pending.
+Tested in a headset simulator, indoors and outdoors, with ray tracing on and
+off. Please report how it looks in a real headset. The game can crash while
+quitting, so save first.

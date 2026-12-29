@@ -1,6 +1,7 @@
-"""Flatten the published Core playtest's single Flashlight choice for MO2."""
+"""Flatten the Flashlight choice of the current Core ZIP for MO2."""
 import argparse
 import hashlib
+import json
 from pathlib import Path
 from xml.etree import ElementTree as ET
 from zipfile import ZipFile, ZIP_DEFLATED, ZipInfo
@@ -10,7 +11,7 @@ from fc_fomod import CONFIG, file_map, require, resolve_files, simulate
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / 'outputs'
 CORE = OUT / 'Filthy Casuals TTWVR 1.3.1 - Core.zip'
-SHA = '88e54e7aeddfa7e57d46786d4dad30bc050960bdc40eede78337224844f46548'
+MANIFEST = OUT / 'FC-Core-1.3.1/Manifest.json'
 TARGET = OUT / 'Filthy-Flashlight-TTWVR-1.3.1.zip'
 FRAME = OUT / 'Filthy-Flashlight-TTWVR-1.3.1-Frame-Test.zip'
 
@@ -20,7 +21,8 @@ def main():
     parser.add_argument('--frame',action='store_true')
     frame=parser.parse_args().frame
     with CORE.open('rb') as source:
-        require(hashlib.sha256(source.read()).hexdigest() == SHA, 'Expected Core 1.3.1 playtest 1')
+        require(hashlib.sha256(source.read()).hexdigest() == json.loads(MANIFEST.read_text())['sha256'],
+                'Build the Core ZIP first')
         with ZipFile(source) as core:
             folders, _, chosen = simulate(ET.fromstring(core.read(CONFIG)), 'custom', {'Flashlight'})
             require(chosen == {'Flashlight'}, 'Unexpected module selection')

@@ -112,13 +112,13 @@ int wmain(int argc,wchar_t** argv) {
                           D3DCOMPILE_OPTIMIZATION_LEVEL3,0,&code,&errors);
     if(errors){puts(static_cast<char*>(errors->GetBufferPointer()));errors->Release();}
     assert(SUCCEEDED(hr));
+    ID3DBlob* indoor=nullptr;
     if(layout->meshDraw){
-        ID3DBlob* indoor=nullptr;
         D3D_SHADER_MACRO flags[]={{"RT_INDOOR","1"},{nullptr,nullptr}};
         errors=nullptr;
         hr=D3DCompile(source.data(),source.size(),nullptr,flags,nullptr,"main","ps_3_0",D3DCOMPILE_OPTIMIZATION_LEVEL3,0,&indoor,&errors);
         if(errors){puts(static_cast<char*>(errors->GetBufferPointer()));errors->Release();}
-        assert(SUCCEEDED(hr));indoor->Release();
+        assert(SUCCEEDED(hr));
     }
     auto win=CreateWindowW(L"STATIC",L"RT composite test",WS_POPUP,0,0,8,8,nullptr,nullptr,GetModuleHandle(nullptr),nullptr);
     auto api=Direct3DCreate9(D3D_SDK_VERSION);
@@ -166,6 +166,19 @@ int wmain(int argc,wchar_t** argv) {
     printf("RT receiver (8-bit blue): lit %lu, native blocker only %lu, wrist blocker %lu, both %lu\n",
            lit,nativeOnly,shadow,both);
     assert(lit==nativeOnly && shadow==both && lit>shadow+20);
+    if(indoor){
+        // Interior cells use their own compiled variant of the same source.
+        IDirect3DPixelShader9* inside=nullptr;
+        assert(SUCCEEDED(d->CreatePixelShader(static_cast<DWORD*>(indoor->GetBufferPointer()),&inside)));
+        indoor->Release();d->SetPixelShader(inside);
+        const auto room=sample(1,1),blocked=sample(1,0);
+        c[20][0]=0;d->SetPixelShaderConstantF(20,c[20],1);
+        const auto lampOff=sample(1,1);
+        c[20][0]=1000;d->SetPixelShaderConstantF(20,c[20],1);
+        printf("RT receiver indoors: lit %lu, wrist blocker %lu, lamp off %lu\n",room,blocked,lampOff);
+        assert(room>blocked+20 && room>lampOff+20 && blocked==lampOff);
+        d->SetPixelShader(shader);inside->Release();
+    }
     c[20][1]=0; // No current wrist map: preserve TTR's native visibility.
     d->SetPixelShaderConstantF(20,c[20],1);
     const auto nativeLit=sample(1,0),nativeShadow=sample(0,1);
