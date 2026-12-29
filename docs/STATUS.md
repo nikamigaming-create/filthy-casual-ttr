@@ -123,7 +123,8 @@ Its plugin numbers were wrong from then on, and JohnnyGuitar stopped the start w
 They now load and do nothing in the flat game. A TTWVR build they do not know is still refused.
 
 `python -B tests/check-headset-parts-flat.py` loads each plugin both ways without the game and passes. A real flat start
-with the headset set (`--play`) has not been seen yet.
+with the rebuilt set (`--play`) was seen on 28 December on Tale of Two Wastelands, no faults. The older plugins in the mods of
+the owner's profile still stop a flat start.
 
 ## December 27 | Paused after Sunny Smiles
 
