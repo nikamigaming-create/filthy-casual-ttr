@@ -203,6 +203,15 @@ def run_profile(mo_dir: Path, game_dir: Path, profile_name: str, desktop: str | 
                 overlay.mkdir(parents=True)
                 if overlay.resolve() != overlay:
                     raise RuntimeError('Redirected private output folder')
+                if os.environ.get('FC_PRIVATE_RENDERER') == '1':
+                    # The wire worker has its own checked, temporary render bundle.
+                    # Shadow native settings and commands before the first file mapping.
+                    import importlib.util
+                    renderer = Path(__file__).resolve().parents[2] / 'OpenNV/mods/road-voice/private_renderer.py'
+                    spec = importlib.util.spec_from_file_location('private_renderer', renderer)
+                    private_renderer = importlib.util.module_from_spec(spec)
+                    spec.loader.exec_module(private_renderer)
+                    private_renderer.seed_native(overlay)
             else:
                 overlay = fixture/'native'/'FalloutNV'
             if not wire and (overlay.resolve()!=overlay or not (overlay/'TTWVR.state').is_file()
