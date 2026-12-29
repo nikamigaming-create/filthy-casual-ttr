@@ -37,6 +37,7 @@ if /i "%~1"=="pete-expression" goto pete_expression
 if /i "%~1"=="easy-pete-core" goto easy_pete_core
 if /i "%~1"=="scope-test" goto scope_test
 if /i "%~1"=="core" goto core
+if /i "%~1"=="core-release" goto core_release
 if /i "%~1"=="flashlight-frame" (
     if not exist build\flashlight-frame mkdir build\flashlight-frame
     cl /nologo /std:c++17 /EHsc /W4 /O2 /MD /LD /DFC_FLASHLIGHT_FRAME plugin.cpp /Fo:build\flashlight-frame\plugin.obj /Fe:build\flashlight-frame\SeatedControls.dll /link /DEF:plugin.def /IMPLIB:build\flashlight-frame\SeatedControls.lib
@@ -87,6 +88,16 @@ exit /b %errorlevel%
 cl /nologo /std:c++17 /EHsc /W4 /O2 /MD tests\pete-expression.cpp /Fo:build\pete-expression.obj /Fe:build\pete-expression.exe
 if errorlevel 1 exit /b 1
 build\pete-expression.exe
+exit /b %errorlevel%
+
+:core_release
+rem What tools\fc_player.py puts into the public Core ZIP: the headset plugin and the glass of broken bottles.
+call tests\build-bottle-impact.cmd
+if errorlevel 1 exit /b 1
+if not exist build\core-release mkdir build\core-release
+cl /nologo /std:c++17 /EHsc /W4 /O2 /MD /LD plugin.cpp /Fo:build\core-release\plugin.obj /Fe:build\core-release\SeatedControls.dll /link /DEF:plugin.def /IMPLIB:build\core-release\SeatedControls.lib
+if errorlevel 1 exit /b 1
+python -B tools\build_bottle_shards.py
 exit /b %errorlevel%
 
 :easy_pete_core

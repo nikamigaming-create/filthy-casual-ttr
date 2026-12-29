@@ -65,6 +65,9 @@ CASES = {
         ('day', 'core outdoors'), ('gait', 'core gait'), ('turn', 'core turn'),
         ('reset', 'core outdoors'), ('sip', 'core wheel soda stow', 'stereo'),
         ('clear', 'core wheel clear'),
+        ('drop', 'core wheel soda drop', 'right'),
+        ('throw', 'core wheel soda throw'),
+        ('low', 'core wheel soda low'),
     ],
 }
 
@@ -141,7 +144,7 @@ def main():
         require(read(GAME/'live.json') == live, 'Private game changed')
         if eye:
             method, *params = action.split()
-            record(label, method, params, 114, 20, 5800, eye, 'h264_nvenc', True)
+            record(label, method, params, 114, 20, 5800, eye, 'h264_nvenc', True, source_check=method == 'lamp')
         else:
             with contextlib.redirect_stdout(io.StringIO()):
                 result = run(action, label, 175)

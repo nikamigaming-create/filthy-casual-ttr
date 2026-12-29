@@ -44,7 +44,7 @@
 #include "bottle_impact_adapter.hpp"
 #include "heavy_throws.hpp"
 #include "glass_decal_adapter.hpp"
-#include "glass_variation.hpp"
+#include "bottle_shard_visual.hpp"
 #include "wrist_controls.hpp"
 #include "robot_power.hpp"
 #include "finger_adapter.hpp"
@@ -3184,7 +3184,7 @@ end)FC");
    if(cmd=="sc_controls"||cmd=="sc_controls_state"){
     auto m=GetModuleHandleW(L"SeatedInput.dll");if(m){if(cmd=="sc_controls"){using F=void(__cdecl*)();auto f=reinterpret_cast<F>(GetProcAddress(m,"SC_OpenControls"));if(f)f();}else{using F=void(__cdecl*)(char*,unsigned);auto f=reinterpret_cast<F>(GetProcAddress(m,"SC_ControlsDebug"));if(f){char data[4096]{};f(data,sizeof(data));std::ofstream out(std::string(dir)+"\\controls-state.json");out<<data;}}}
    }
-   else if(cmd.rfind("sc_track_bottle ",0)==0){unsigned id=0;sscanf_s(cmd.c_str()+16,"%x",&id);trackBottle(static_cast<Form*>(physical_reload_adapter::lookup(id)));bottleTrace=true;glass_decal_adapter::diagnostics=true;}
+   else if(cmd.rfind("sc_track_bottle ",0)==0){unsigned id=0;sscanf_s(cmd.c_str()+16,"%x",&id);trackBottle(static_cast<Form*>(physical_reload_adapter::lookup(id)));bottleTrace=true;}
    else if(cmd=="sc_glass_state"){auto center=lastGlassPoint;auto t=physical_reload_adapter::trackingPoint(center);std::ofstream out(std::string(dir)+"\\glass-state.json");out<<"[{\"world\":["<<center.x<<","<<center.y<<","<<center.z<<"],\"tracking\":["<<t.x<<","<<t.y<<","<<t.z<<"]}]";}
    else if(cmd.rfind("sc_throw_options ",0)==0){
     using namespace fc_settings;

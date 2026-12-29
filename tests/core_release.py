@@ -18,7 +18,7 @@ SHOTS = {'quick':('Quick start',127,1), 'expanded':('Expanded',157,1),
 VIDEOS = {'core-quick-arm':'Wrist-Boy.mp4', 'core-quick-pocket':'Holster-stereo.mp4',
           'core-quick-aid-1':'Pickup-stereo.mp4', 'core-quick-lamp':'Lamp-stereo.mp4',
           'core-extended-sip':'Drink-stereo.mp4','core-extended-seat':'Reload-stereo.mp4',
-          'core-custom-sip':'Empty-stereo.mp4'}
+          'core-custom-sip':'Empty-stereo.mp4','core-custom-drop':'Smash.mp4'}
 TEXT = {
     'arm':'Cycle the wrist tabs', 'full':'Compare full Pip-Boy tabs', 'arm-editor':'Wrist bindings and Back',
     'full-editor':'Full-screen bindings and Back', 'gear':'Change and restore gear settings',
@@ -32,6 +32,7 @@ TEXT = {
     'safe':'Stow before reloading', 'ready':'Ready the pistol', 'auto':'Fire in automatic reload mode',
     'manual':'Turn on the manual reload guide', 'raise':'Raise the pistol', 'fire':'Fire one round',
     'mag':'Fetch the spare magazine', 'seat':'Insert and confirm the new round count',
+    'drop':'Drink, let the empty bottle fall, and it smashes', 'throw':'Throw an empty bottle', 'low':'Set an empty bottle down whole',
     'height':'Move head and hands by 20 cm', 'grip':'Squeeze and release on both sides',
     'gait':'Walk, run, sprint and stop', 'turn':'Turn on the spot', 'reset':'Return to open ground',
 }
@@ -117,6 +118,9 @@ def observed(path, data, events, action, eye):
         else:
             empty = by['no bottle return'][-1]
             require(empty['before']==empty['after'] and not check['empty'],'Unselected bottle return')
+    if action in ('core wheel soda drop','core wheel soda throw','core wheel soda low'):
+        fate = by['bottle let go'][-1]
+        require(fate['broke']==fate['expected']==int(not action.endswith('low')) and fate['hand']==-1,'Wrong end of the empty bottle')
 
 
 def verdict(attempts):

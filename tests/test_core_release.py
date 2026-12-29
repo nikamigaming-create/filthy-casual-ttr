@@ -101,5 +101,14 @@ class GameplayChecks(TestCase):
             with self.assertRaises(RuntimeError):verify(dict(empty,**change))
 
 
+    def test_broken_bottle(self):
+        soda = dict(label='soda return',initial=2,remaining=1,food=False)
+        for end, broke in (('drop',1),('throw',1),('low',0)):
+            fate = dict(label='bottle let go',broke=broke,expected=broke,hand=-1)
+            self.verify('core wheel soda '+end,[soda,fate],session={'pid':5,'route':'custom'})
+            with self.assertRaises(RuntimeError):
+                self.verify('core wheel soda '+end,[soda,dict(fate,broke=1-broke)],session={'pid':5,'route':'custom'})
+
+
 if __name__=='__main__':
     main()

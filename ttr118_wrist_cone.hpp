@@ -193,8 +193,8 @@ inline bool install(HMODULE module, const ttr_rt::Layout& layout, Log logger) {
                composite.find("register(s4)")!=std::string::npos)return false;
         }else if(memcmp(drawSite-sizeof advancedDraw,advancedDraw,sizeof advancedDraw)||
                  memcmp(drawSite+sizeof drawCall,afterDraw,sizeof afterDraw))return false;
-        composite.insert(air+strlen(airSum)," b += fcAirLight*FCTint.rgb*(1-smoothstep(.12,.65,max(b.r,max(b.g,b.b))));");
-        composite.insert(composite.find(combine),R"HLSL(
+        constexpr char airGlow[]=" b += fcAirLight*FCTint.rgb*(1-smoothstep(.12,.65,max(b.r,max(b.g,b.b))));";
+        constexpr char beamCode[]=R"HLSL(
           float fcAirLight=0;
           if(FCAxis.w>FCLens.w && FCMode.x>0){
             float2 slope=float2(Ln.x+uv.x*Ln.y,Ln.z+uv.y*Ln.w);
@@ -212,7 +212,22 @@ inline bool install(HMODULE module, const ttr_rt::Layout& layout, Log logger) {
               if(direct>0)own+=FCTint.rgb*direct*fcVisibility(FCDepth,shadowPos,receiverSlope);
             }
           }
-        )HLSL");
+        )HLSL";
+        composite.insert(air+strlen(airSum),airGlow);
+        composite.insert(composite.find(combine),beamCode);
+        // 1.3 compiles this source a second time for interior cells. That
+        // variant has no sun, own light or air, so it needs the beam as well.
+        if(composite.find("#ifndef RT_INDOOR")!=std::string::npos){
+            constexpr char indoorSum[]="float3 t = e; al *= fq;";
+            constexpr char finish[]=" float sf = (z < Fg.w";
+            const auto sum=composite.find(indoorSum),last=composite.find(finish);
+            if(sum==std::string::npos||last==std::string::npos||last<sum||
+               composite.find(indoorSum,sum+1)!=std::string::npos||
+               composite.find(finish,last+1)!=std::string::npos)return false;
+            composite.insert(last,std::string("\n#ifdef RT_INDOOR\n")+airGlow+"\n#endif\n");
+            composite.replace(sum,strlen("float3 t = e;"),
+                std::string("const float4 x4=0; float3 own=0;\n")+beamCode+"float3 t = e + own;");
+        }
         composite.insert(0,"row_major float4x4 FCShadow:register(c16);"
                            "float4 FCMode:register(c20);float4 FCTint:register(c21);\n");
         composite.insert(0,layout.meshDraw?"sampler2D FCDepth:register(s4);":"sampler2D FCDepth:register(s3);");

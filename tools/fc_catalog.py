@@ -34,7 +34,7 @@ MODS={
     'Height':Mod('Seated height','Raise eyes and hands together by 20 cm. Set HeightOffsetCm in Height.ini to adjust it.','seat','+20 CM'),
     'Grip':Mod('Grip pressure','Engage at 55% squeeze and release at 25%. Keeps the grip button available.','hand','55% IN / 25% OUT'),
     'Walking':Mod('Walking response','Start at a 15% dead zone and run at 60% travel. Click the stick to sprint.','pad','15% / 60%'),
-    'Bottles':Mod('Return empty bottles','Keep the matching empty after drinking supported soda or liquor.','bottle','SAVE THE EMPTIES'),
+    'Bottles':Mod('Empty bottles','Keep the matching empty after a soda or liquor. With Eat and drink by hand it stays in your hand. Throw it and it smashes.','bottle','DRINK, THEN THROW'),
     'Recipes':Mod('Saloon workbench recipes','Make six supplies at a workbench. Two empty soda bottles make one drinking glass.','tools','SIX RECIPES'),
     'Pool':Mod('Prospector Saloon pool','Play at the saloon in Goodsprings. Install Pool Tables Of The Mojave separately. Start on a fresh test save.','pool','POOL TABLES MOD',(),POOL),
     'SaloonNine':Mod('Saloon Nine guests','Play nine-ball against Pete or Chet. Includes the saloon table module. Robot Pete is a separate choice.','nine','INCLUDES POOL',('Pool',),POOL),

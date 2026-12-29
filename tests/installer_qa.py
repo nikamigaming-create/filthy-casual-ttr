@@ -121,7 +121,7 @@ def archive_for_test():
                         'Unexpected Frame lamp binary')
             return FRAME
         path=ROOT/'build/flashlight-download/Filthy-Flashlight-TTWVR-1.3.1.zip'
-        require(hashlib.sha256(path.read_bytes()).hexdigest()=='d6b880320e7558e607862dcf84fbbd0e551e2054ee517bec2e3ed9b642c99a76','Wrong flashlight release')
+        require(hashlib.sha256(path.read_bytes()).hexdigest()=='3914d4ea6d69106b8eb46de84a01a1e7144bd5e4362c956346180a05cb50aaba','Wrong flashlight release')
         return path
     if os.getenv('FC_QA_PLAYER')=='1':
         from fc_player import OUT

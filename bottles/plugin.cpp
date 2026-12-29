@@ -6,10 +6,10 @@
 #include <chrono>
 #include <vector>
 #include "../bottle_impact_adapter.hpp"
+#include "../bottle_shard_visual.hpp"
 #include "../empty_bottles.hpp"
 #include "../feature_store.hpp"
 #include "../glass_decal_adapter.hpp"
-#include "../glass_variation.hpp"
 #include "../scene_adapter.hpp"
 #include "../workshop-native-adapter.hpp"
 

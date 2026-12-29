@@ -1,6 +1,7 @@
 """Run one bounded, silent, final-eye case in tests/installer_qa.py's private game."""
 from pathlib import Path
 import argparse
+import base64
 import hashlib
 import json
 import re
@@ -8,6 +9,7 @@ import subprocess
 import sys
 import time
 import threading
+import numpy as np
 from picture_director import send,ROOT,SESSION
 
 RAW=ROOT/'work/release-audit'
@@ -28,6 +30,18 @@ def read(path):
         except (OSError,ValueError):
             if attempt==retries:return {}
             time.sleep(.015)
+
+
+def lamp_light(frames,marks):
+    """Share of each eye that the wrist lamp brightens, against the same pose with the light off."""
+    def view(label):
+        t=next(m['t'] for m in marks if m['label']==label)
+        near=[f for f in frames if t-.7<=f['wallSeconds']<=t]
+        return np.mean([np.frombuffer(base64.b64decode(f['luma96']),np.uint8) for f in near],axis=0).reshape(96,192)
+    brighter=view('return to wrist')-view('native extinguished')>4
+    return dict(left=round(float(brighter[:,:96].mean()),4),right=round(float(brighter[:,96:].mean()),4))
+
+
 def run(label,case,args,seconds,fps,kbps,eye='stereo',encoder='libx264',busy=False,source_check=False):
     if any(p.resolve()!=p for p in (GAME,SESSION,RAW)):raise ValueError('Use private capture directories')
     RAW.mkdir(exist_ok=True)
@@ -155,6 +169,12 @@ def run(label,case,args,seconds,fps,kbps,eye='stereo',encoder='libx264',busy=Fal
         or record['duplicates']>=len(frames)-1
         or marks[-1]['t']>frames[-1]['wallSeconds']+.1 or record['stereoPairs']!=len(frames)):
         raise SystemExit('Case or final-eye evidence failed. See '+str(receipt))
+    if case=='lamp' and source_check:
+        record['lampLight']=lamp_light(frames,marks)
+        receipt.write_text(json.dumps(record,indent=2))
+        print('Lamp brightens',record['lampLight'],flush=True)
+        if eye!='stereo' or min(record['lampLight'].values())<.02:
+            raise SystemExit('The lamp is on but lights nothing. See '+str(receipt))
     record['accepted']=True
     receipt.write_text(json.dumps(record,indent=2))
 
