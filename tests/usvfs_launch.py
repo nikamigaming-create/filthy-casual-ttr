@@ -150,8 +150,17 @@ def run_profile(mo_dir: Path, game_dir: Path, profile_name: str, desktop: str | 
     data_dir = game_dir / 'Data'
     docs = my_documents_falloutnv()
     local_app = Path(os.environ['LOCALAPPDATA']) / 'FalloutNV'
-    local_app.mkdir(parents=True, exist_ok=True)
-    docs.mkdir(parents=True, exist_ok=True)
+    wire = os.environ.get('FC_PRIVATE_WIRE') == '1'
+    if wire:
+        if package or not desktop or not desktop.startswith('OpenNVPrivate_'):
+            raise ValueError('Wire tests require their own private desktop')
+        if mo_dir.resolve() != mo_dir or game_dir != mo_dir.parent / 'game':
+            raise ValueError('Expected a disposable game and organizer pair')
+        if not docs.is_dir() or not local_app.is_dir():
+            raise ValueError('Missing mapping destinations')
+    else:
+        local_app.mkdir(parents=True, exist_ok=True)
+        docs.mkdir(parents=True, exist_ok=True)
 
     dll = bind_usvfs(mo_dir)
     dll.usvfsInitLogging(False)
@@ -185,12 +194,18 @@ def run_profile(mo_dir: Path, game_dir: Path, profile_name: str, desktop: str | 
             )
 
         settings_text = (profile_dir / 'settings.ini').read_text(encoding='utf-8-sig') if (profile_dir / 'settings.ini').is_file() else ''
-        isolated = os.environ.get('FC_PACKAGE_ISOLATED_NATIVE') == '1'
+        isolated = wire or os.environ.get('FC_PACKAGE_ISOLATED_NATIVE') == '1'
         if isolated:
-            if not package or not {'LocalSaves=true','LocalSettings=true'} <= set(settings_text.splitlines()):
+            if not (wire or package) or not {'LocalSaves=true','LocalSettings=true'} <= set(settings_text.splitlines()):
                 raise RuntimeError('Native output redirection requires private saves and settings')
-            overlay = fixture/'native'/'FalloutNV'
-            if (overlay.resolve()!=overlay or not (overlay/'TTWVR.state').is_file()
+            if wire:
+                overlay = mo_dir / 'native' / 'FalloutNV'
+                overlay.mkdir(parents=True)
+                if overlay.resolve() != overlay:
+                    raise RuntimeError('Redirected private output folder')
+            else:
+                overlay = fixture/'native'/'FalloutNV'
+            if not wire and (overlay.resolve()!=overlay or not (overlay/'TTWVR.state').is_file()
                     or (docs/'NVVR-cmd.txt').exists() or (overlay/'NVVR-cmd.txt').exists()):
                 raise RuntimeError('Native output redirection is unavailable')
             flags = LINKFLAG_CREATETARGET | LINKFLAG_RECURSIVE | LINKFLAG_MONITORCHANGES
@@ -279,7 +294,7 @@ def run_profile(mo_dir: Path, game_dir: Path, profile_name: str, desktop: str | 
         delivered = None
         try:
             while True:
-                if isolated:
+                if isolated and not wire:
                     # The QA runner is outside this process-local MO2 instance.
                     # A static mount cannot see input files created after launch.
                     command = overlay/'NVVR-cmd.txt'
