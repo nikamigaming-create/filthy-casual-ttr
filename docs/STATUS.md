@@ -1,3 +1,21 @@
+## December 29 | Bottle Row test build
+
+Bottle Row has three moving chains, fifteen hinged targets and twenty shots.
+Use form `000808` in `FCPinball.esp`. The three repair placements keep their
+previous numbers and the gallery has no permanent placement.
+
+* The x86 plugin built with warnings treated as errors. Ten native tests and
+  ten client tests passed. The gallery tests played one hundred simulated
+  rounds across five frame rates and checked the payouts for every hit count.
+* The model check read back the gallery, found 63 required moving nodes and
+  checked the collision bounds against the activator. The synthetic player
+  view showed all fifteen targets and twenty lights.
+* In-game play, physical controls, sound, saved scores and headset aiming
+  are not proven.
+
+See [controls and scoring](../pinball/README.md#bottle-row) and the
+[private overlay](../tests/pinball-game/README.md#bottle-row-test-overlay).
+
 ## December 29 | Repairing the Long Haul arcade
 
 The optional arcade patch uses three persistent placements. Each begins dark,

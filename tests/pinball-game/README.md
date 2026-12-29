@@ -24,6 +24,26 @@ game. The plugin checks that the running game directory matches the sibling
 setup scripts can use the console and xNVSE functions through this private
 directory. Keep the directory private to the test.
 
+## Bottle Row test overlay
+
+The original three-cabinet patch has no fourth repair requirement. For an
+isolated gallery check, keep the existing mod as the lower layer. Build a new
+overlay from the controls repository with
+
+    tests\pinball-game\build-gallery.cmd <private-master>
+
+Supply a disposable test copy of `FalloutNV.esm`. This writes only under
+`pinball/build/bottle-row` and refuses an existing overlay. Keep the result
+private because the plugin contains the saloon cell from the supplied master.
+Stage `pinball/build/bottle-row/overlay` above the ordinary pinball mod.
+The overlay supplies a replacement plugin, DLL and the gallery's own geometry
+and paint. The underlying mod supplies common sounds and table materials.
+
+In a clear bay, place one `FCPinball.esp` form `000808` and store its temporary
+reference with `player.AuxVarSetRef "*_BottleRowTrial" gallery`. Use
+`--cabinet gallery` or `play.bottle_row(wire, log, seconds)`. This route checks
+twenty shots and a consistent hit streak, score and payout before leaving.
+
 ## Play
 
 Wait for the launcher's main-menu check, enter the target room and let its

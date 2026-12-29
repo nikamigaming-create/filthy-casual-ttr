@@ -60,6 +60,25 @@ end"""
     return _round(wire, log_path, name, activate, seconds)
 
 
+def bottle_row(wire, log_path, seconds=60):
+    """The launcher has placed this temporary gallery in a clear bay."""
+    if not 5 <= seconds <= 600:
+        raise ValueError("Expected a timeout of 5 to 600 seconds")
+    activate = """ref gallery
+ref kind
+begin function {}
+ let gallery := player.AuxVarGetRef "*_BottleRowTrial"
+ if eval gallery
+  let kind := GetFormFromMod "FCPinball.esp" "000808"
+  if eval (gallery.GetBaseObject) == kind
+   gallery.Activate player
+   SetFunctionValue 1
+  endif
+ endif
+end"""
+    return _round(wire, log_path, "Bottle Row", activate, seconds)
+
+
 def saloon(wire, log_path, seconds=120):
     """Use the original saloon placement directly, without checking for any arcade parts."""
     if not 5 <= seconds <= 600:
@@ -97,14 +116,24 @@ def _round(wire, log_path, name, activate, seconds):
             seated = True
             time.sleep(.5)                   # release the activation key before Start
             _press(wire, 8, .2)
-            if name != "Scrap Boxers":
+            if name in CABINETS[:2]:
                 time.sleep(1.5)
                 _press(wire, 4, .86)         # pull and release the plunger
             time.sleep(.3)
             _set(wire, "SELF", 1)
-            result = _wait_line(wire, pid, log, rf"{machine}: game over with (\d+) points, (\d+) caps won\.",
-                                time.monotonic() + seconds)
+            deadline = time.monotonic() + seconds
+            if name == "Bottle Row":
+                result = _wait_line(wire, pid, log, r"Bottle Row: 20 shots, (\d+) hits, best streak (\d+)\.", deadline)
+                hits, streak = int(result[1]), int(result[2])
+                if not 0 < streak <= hits <= 20:
+                    raise RuntimeError("No valid hit streak in the gallery diagnostic")
+                print(result[0], flush=True)
+            result = _wait_line(wire, pid, log, rf"{machine}: game over with (\d+) points, (\d+) caps won\.", deadline)
             score = Score(name, int(result[1]), int(result[2]))
+            if name == "Bottle Row":
+                expected = 8 if hits == 20 else 5 if hits >= 18 else 3 if hits >= 14 else 1 if hits >= 8 else 0
+                if score.caps != expected or score.points % 50 or not 100 * hits <= score.points <= 750 * hits:
+                    raise RuntimeError(f"Invalid gallery score or payout for {hits} hits")
         finally:
             if wire.state().get("process") == pid:
                 _set(wire, "SELF", "")

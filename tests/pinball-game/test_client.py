@@ -28,6 +28,7 @@ class Cabinet:
         self.orders = []
         self.repaired = True
         self.finishes = True
+        self.prize = 5
 
     def state(self):
         return {"process": "42", "any_menu": "0"}
@@ -49,9 +50,14 @@ class Cabinet:
     def order(self, kind, text, seconds):
         self.orders.append(text)
         if text == "FC_PINBALL_SELF=1" and self.finishes:
-            self.append(f"{self.name}: game over with 123 points, 2 caps won.")
+            if self.name == "Bottle Row":
+                self.append("Bottle Row: 20 shots, 18 hits, best streak 8.")
+                self.append(f"Bottle Row: game over with 6150 points, {self.prize} caps won.")
+            else:
+                self.append(f"{self.name}: game over with 123 points, 2 caps won.")
         if text == "FC_PINBALL_KEYS=16":
-            self.append(f"Left {self.name} with 123 points.")
+            points = 6150 if self.name == "Bottle Row" else 123
+            self.append(f"Left {self.name} with {points} points.")
         return "set"
 
 
@@ -79,6 +85,21 @@ class PlayTests(unittest.TestCase):
                 self.assertEqual("FC_PINBALL_KEYS=4" in cabinet.orders, index != 2)
                 self.assertEqual(cabinet.orders[-4:], ["FC_PINBALL_SELF=", "FC_PINBALL_KEYS=16",
                                                       "FC_PINBALL_KEYS=0", "FC_PINBALL_KEYS="])
+
+    def test_gallery(self):
+        cabinet = Cabinet(self.root, "Bottle Row")
+        self.assertEqual(play.bottle_row(cabinet, self.log), play.Score("Bottle Row", 6150, 5))
+        self.assertIn('"*_BottleRowTrial"', cabinet.activation)
+        self.assertIn('"FCPinball.esp" "000808"', cabinet.activation)
+        self.assertNotIn("FC_PINBALL_KEYS=4", cabinet.orders)
+
+    def test_wrong_gallery_prize_is_rejected(self):
+        cabinet = Cabinet(self.root, "Bottle Row")
+        cabinet.prize = 8
+        with self.assertRaises(RuntimeError):
+            play.bottle_row(cabinet, self.log)
+        self.assertIn("FC_PINBALL_KEYS=16", cabinet.orders)
+        self.assertEqual(cabinet.orders[-1], "FC_PINBALL_KEYS=")
 
     def test_saloon(self):
         cabinet = Cabinet(self.root, play.CABINETS[0])
