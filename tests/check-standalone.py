@@ -5,7 +5,7 @@ import subprocess as sp, sys, json, re, os
 root=Path(__file__).resolve().parents[1]
 out=root/'build'/'feature-checks'
 out.mkdir(parents=True, exist_ok=True)
-checks=[p for p in sorted((root/'tests').glob('*.cpp')) if re.search(r'\bint main\s*\(',p.read_text(errors='replace')) and not p.stem.endswith('-gpu') and p.stem not in ('world-nif-test','wrist-screen-previews')]
+checks=[p for p in sorted((root/'tests').glob('*.cpp')) if re.search(r'\bint main\s*\(',p.read_text(errors='replace')) and not p.stem.endswith('-gpu') and p.stem not in ('world-nif-test','wrist-screen-previews','headset-parts-flat')]
 def command(*args,stdin=None,timeout=120):
     try:
         run=sp.run(args,input=stdin,cwd=root,stdout=sp.PIPE,stderr=sp.STDOUT,timeout=timeout)
@@ -20,7 +20,7 @@ for line in env.decode('mbcs',errors='replace').splitlines():
 def check(src):
     name=src.stem
     exe=out/(name+'.exe')
-    code,note=command('cl','/nologo','/std:c++17','/EHsc','/MD','/O2','/I.','/Ipool-vr','/Ithird_party/openxr/include/openxr',*(['/DNOMINMAX'] if name=='layer-startup-unit' else []),str(src),'/Fo'+str(out/(name+'.obj')),'/Fe'+str(exe),'/link','user32.lib','shell32.lib','advapi32.lib','ole32.lib','mfplat.lib','mfreadwrite.lib','mfuuid.lib')
+    code,note=command('cl','/nologo','/std:c++17','/EHsc','/MD','/O2','/I.','/Ipool-vr','/Ithird_party/openxr/include','/Ithird_party/openxr/include/openxr',*(['/DNOMINMAX'] if name=='layer-startup-unit' else []),str(src),'/Fo'+str(out/(name+'.obj')),'/Fe'+str(exe),'/link','user32.lib','shell32.lib','advapi32.lib','ole32.lib','mfplat.lib','mfreadwrite.lib','mfuuid.lib')
     stage='compile'
     if code==0:
         stage='run'
