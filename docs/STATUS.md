@@ -54,10 +54,13 @@ what a body can do: a super mutant's height and starter armor, a robot's repair.
   to a mutant indoors. Only the game's own window was watched, by scripts: nobody has played it.
 * **Flat to the headset and back, seen.** `tests/check-flat-race-trip.py` has no faults: a super mutant chosen and saved flat
   keeps its race, height, health, perk and kit in the headset simulator, and after saving there in the flat game again.
-* **Headset suites after this change, in the simulator.** All steps pass in `access` (Protectron, Glowing Ghoul, Nightkin),
-  `armor` (Nightkin), `restart` (Nightkin with its kit) and `pete` (Protectron). Each game then crashed on quitting with
-  0xC0000005, as it did before this work. `bodies`, `repair`, `ages` and `armor` for a Vault Mutant stopped early on a busy
-  PC or on a wrong expectation of the test, and have to run again.
+* **Headset suites after this change, in the simulator, 28 December.** All steps pass in `smoke` (Glowing Ghoul, Vault Mutant,
+  Nightkin Scout, Protectron), `access` (Protectron, Glowing Ghoul, Nightkin), `armor` (Nightkin, Vault Mutant), `repair`
+  (Protectron), `restart` (Nightkin with its kit) and `pete` (Protectron). Each game then crashed on quitting with 0xC0000005,
+  as it did before this work, so each suite ends with code 1.
+* **Open:** `ages` has to run again for looks 4 and 5. The first try of 4 stopped at an uneven picture feed on a busy PC, the
+  first of 5 at a wrong height in the test, corrected since. The other looks were not run. The Quick menu did not open in one
+  of two runs of `armor` for the Vault Mutant. Cause unknown.
 * The models are made on this PC from the game's own files, so the races are in no package.
 
 ## December 28 | Standalone Filthy Flashlight 1.1.0 for TTWVR 1.3.1
