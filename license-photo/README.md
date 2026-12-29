@@ -80,6 +80,33 @@ No texture for the reverse is modified. `*FCLPrintState` is a bit mask.
 Bit 1 means the photo has been uploaded and bit 2 means print has been
 uploaded. Both ready gives 3. An unloaded card reports 0.
 
+## Private simulator portrait
+
+The separate `license-photo\build-studio.cmd` runs synthetic Win32
+tests and builds `build/license-studio/mod/NVSE/Plugins/FCLicensePhoto.dll`.
+Use this variant only in the private child process. It requires the three
+existing flags `FC_PRIVATE_WIRE=1`, `FC_PRIVATE_RENDERER=1` and
+`FC_STUDIO_PORTRAIT=1`, plus the verified simulator and TTWVR builds.
+
+Request 1 enables the mirror fix only in the appearance menu. It restores
+the player's hidden third-person head and neck scales when each is between
+0 and 0.002. On the initial general or face page it checks the Age label,
+row mapping, range and value before asking FaceGen to apply the current
+age once. The log reports a mask of attempted fixes (1 neck, 2 head), and
+the refresh result (1 applied, 0 failed, -1 skipped).
+
+Without a rectangle, capture uses the game's Direct3D image. To sample
+the composited right eye instead, start the simulator's 1920 by 1080 mono
+feed before opening the mirror. Supply `FC_STUDIO_FACE_RECT=left,top,width,height`
+as four unsigned pixel counts in the child environment. Measure an exact
+4 by 5 aspect rectangle from the image's upper left and keep the in-game
+pointer out of it. Malformed bounds disable the studio plugin. The reader
+only accepts a fresh, stable frame from the game's own process after the
+sequence, frame number and clock have all advanced. Let it prime and wait
+for draft state 1 before closing the mirror. A missing or frozen feed
+does not fall back to a different camera. The frame number in the log
+identifies the first accepted crop. Verify framing in the running game.
+
 ## Private live check
 
 Use the project’s disposable desktop runner through the game lane after
