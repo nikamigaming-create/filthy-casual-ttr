@@ -1,3 +1,24 @@
+## December 29 | Signed driver’s license portrait in flat New Vegas
+
+The optional [license portrait plugin](../license-photo/README.md) samples
+the native appearance menu through Direct3D 9 when the license script asks.
+A signed JPEG stays with the character’s JIP co-save. The plugin also inks
+the name, issuer and seven recorded scores on dedicated card textures.
+
+* A disposable 1280 × 720 game detected one face in the 128 × 160 record.
+  The signed HUD portrait matched it at 0.965 normalized correlation.
+  Changing the actor through a second appearance menu preserved the signed
+  bytes. The empty save had no portrait. Returning to the signed save
+  restored the same bytes and the MessageMenu image passed comparison.
+* The renderer expanded the portrait to 128 × 256 with nine mip levels and
+  the physical stock to 2048 × 1024 with twelve. Both use A8R8G8B8. The
+  physical layers both uploaded, cleared on an empty save and returned
+  on reload. Visible ink and face on the world card are not proven.
+* The x86 build passed the synthetic codec, rollback, scaling, print and
+  texture checks. The disposable script uses a controlled test placement.
+  Distinct signed profiles, an ordinary trip through the desk, other aspect
+  ratios and headset operation are not proven.
+
 ## December 29 | Repairing the Long Haul arcade
 
 The optional arcade patch uses three persistent placements. Each begins dark,
