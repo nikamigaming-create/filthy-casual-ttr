@@ -5,19 +5,26 @@ the native appearance menu through Direct3D 9 when the license script asks.
 A signed JPEG stays with the character’s JIP co-save. The plugin also inks
 the name, issuer and seven recorded scores on dedicated card textures.
 
-* A disposable 1280 × 720 game detected one face in the 128 × 160 record.
-  The signed HUD portrait matched it at 0.965 normalized correlation.
-  Changing the actor through a second appearance menu preserved the signed
-  bytes. The empty save had no portrait. Returning to the signed save
-  restored the same bytes and the MessageMenu image passed comparison.
+* A disposable 1280 × 720 game recorded two visibly different faces using
+  the native appearance menu. Both portraits returned byte for byte when
+  the test switched between their saves. Changing the first actor after
+  signing preserved the original. The unsigned save had no portrait.
+* The two restored 128 × 160 portraits each exceeded 0.96 normalized
+  correlation with their cards, the first on MessageMenu and the second
+  on the HUD. The physical card matched at 0.963. The name, issuer and
+  all seven scores measured at least 0.80 ink contrast. A separate desk
+  run also confirmed the face, name and numbers on the printed card.
+* The first saved photo included the game cursor. Reading the completed
+  frame before presentation with its cursor shader temporarily transparent
+  reduced 16 bright pixels in the measured area to zero. The cursor stayed
+  centered and reappeared in the game. Existing signatures remain intact.
 * The renderer expanded the portrait to 128 × 256 with nine mip levels and
   the physical stock to 2048 × 1024 with twelve. Both use A8R8G8B8. The
-  physical layers both uploaded, cleared on an empty save and returned
-  on reload. Visible ink and face on the world card are not proven.
+  world layers cleared on an empty save and returned on reload.
 * The x86 build passed the synthetic codec, rollback, scaling, print and
-  texture checks. The disposable script uses a controlled test placement.
-  Distinct signed profiles, an ordinary trip through the desk, other aspect
-  ratios and headset operation are not proven.
+  texture checks. The private driver uses an explicitly positioned test
+  card and preselected fields. Other aspect ratios, custom appearance
+  cameras and headset operation are not proven.
 
 ## December 29 | Repairing the Long Haul arcade
 

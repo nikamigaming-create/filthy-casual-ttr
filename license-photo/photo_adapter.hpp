@@ -249,6 +249,63 @@ inline RECT crop(UINT width, UINT height) {
     return {left, top, left + w, top + h};
 }
 
+inline bool overlaps(RECT cropArea, float x, float y) {
+    // Its origin is the tip, so include arrows that just graze the top and left edges.
+    const float border = std::max(32.f, .11f * (cropArea.bottom - cropArea.top));
+    return std::isfinite(x) && std::isfinite(y) && x + border > cropArea.left && x < cropArea.right &&
+           y + border > cropArea.top && y < cropArea.bottom;
+}
+
+// Only the game's cursor shader, for one render. Pointer position, focus,
+// input, UI traits and the desktop cursor are never modified.
+class CursorFrame {
+    void* retained = nullptr;
+    float alpha = 0;
+
+    bool hide(RECT area) {
+        __try {
+            void* manager = *reinterpret_cast<void**>(0x11D8A80);
+            if (!manager || !overlaps(area, at<float>(manager, 0x38), at<float>(manager, 0x40))) return false;
+            void* cursor = at<void*>(manager, 0x28);
+            if (!cursor || at<unsigned>(cursor, 0) != 0x106F01C) return false;
+            void* shader = at<void*>(cursor, 0x40);
+            if (!shader || at<unsigned>(shader, 0) != 0x10B9D28) return false;  // TileShaderProperty
+            alpha = at<float>(shader, 0x78);
+            if (!std::isfinite(alpha) || alpha <= 0.f || alpha > 255.f) return false;
+            scene::retain(shader);
+            retained = shader;
+            scene::field<float>(shader, 0x78) = 0.f;
+            return true;
+        } __except (EXCEPTION_EXECUTE_HANDLER) {
+            return false;
+        }
+    }
+
+public:
+    CursorFrame() = default;
+    CursorFrame(const CursorFrame&) = delete;
+    CursorFrame& operator=(const CursorFrame&) = delete;
+
+    bool prepare() {
+        auto card = device();
+        ComPtr<IDirect3DSurface9> back;
+        D3DSURFACE_DESC size{};
+        if (retained || !card || FAILED(card->GetBackBuffer(0, 0, D3DBACKBUFFER_TYPE_MONO, &back)) ||
+            FAILED(back->GetDesc(&size)) || size.Width < size.Height || size.Height < Height) return false;
+        return hide(crop(size.Width, size.Height));
+    }
+
+    bool pending() const { return retained != nullptr; }
+    bool transparent() const { return retained && at<float>(retained, 0x78) == 0.f; }
+    bool restore() {
+        if (!retained) return false;
+        if (transparent()) scene::field<float>(retained, 0x78) = alpha;
+        scene::release(retained);
+        retained = nullptr;
+        return true;
+    }
+};
+
 inline Image capture() {
     auto card = device();
     ComPtr<IDirect3DSurface9> back, resolved, scaled, cpu;

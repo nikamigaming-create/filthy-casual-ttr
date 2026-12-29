@@ -12,12 +12,20 @@ x86 compiler lane. It runs `tests/license-photo.cpp` and builds
 The Windows SDK supplies Direct3D 9, WIC and GDI. The optional live test
 also needs the project’s private test launcher, NumPy and OpenCV.
 
-The plugin accepts flat New Vegas 1.4.0.525 with xNVSE 6 and JIP LN.
+The plugin targets flat New Vegas 1.4.0.525 with xNVSE 6.4.9 and JIP LN.
 It opts out when the headset mod is loaded. No command IDs, new keyboard
 shortcuts or script polling quests are reserved. The game’s main thread
 services player auxiliary variables and the main loop samples and paints.
 The game exclusively owns UI tiles and scene nodes. Their addresses are
 resolved anew on every access.
+
+When the game cursor overlaps the crop, the plugin temporarily sets its
+shader opacity to zero for one render. The xNVSE frame-present message
+supplies the completed image before the swap. The next game tick or an
+early exit restores the original opacity. The pointer never moves and the
+desktop is untouched. A cursor over the face can blink for one frame.
+The crop was calibrated on the stock appearance camera at 1280 × 720.
+An existing signed photo is preserved exactly, including any old cursor mark.
 
 ## Script interface
 
@@ -36,8 +44,10 @@ State zero also means a request is still waiting for the menu or the tile.
 The script should create a single image at
 `HUDMainMenu/FCVaultLicense/Portrait` or `MessageMenu/FCVaultLicense/Portrait`
 with filename `FCVault\license_photo.dds`. Keep alpha at zero until the matching
-display state arrives. Remove the tile when closing the card. Persistent
-storage uses `_FCLPhotoData`, indexed strings of at most 896 characters.
+display state arrives. Remove the tile when closing the card. The game
+resolves this filename from the Textures folder.
+
+Persistent storage uses `_FCLPhotoData`, indexed strings of at most 896 characters.
 The record begins with `J1:` and is verified by reading the complete photo
 back after writing. A read error never substitutes another character’s
 portrait. Returning to the main menu and loading clear all draft data.
