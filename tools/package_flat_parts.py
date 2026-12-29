@@ -13,7 +13,7 @@ OUT = ROOT/'outputs/Flat parts'
 NEEDS = 'Needs xNVSE 6.4 and JIP LN NVSE.'
 OFF = 'With the TTWVR headset mod loaded this part stays off: the headset game has its own.'
 PARTS = {
-    'Empty Bottles and Glass': ('bottles', f'''Drinks leave their empty bottle in your pack. A bottle that you grab and throw breaks on what it hits.
+    'Empty Bottles and Glass': ('bottles', f'''Drinks leave their empty bottle in your pack. A bottle that you pick up and drop or throw breaks on what it hits.
 
 {NEEDS} Works in New Vegas and in Tale of Two Wastelands.
 {OFF}'''),

@@ -51,7 +51,7 @@ because the headset plugins do the same there. They share the rules, so change a
 | `FCPassengers.dll` | `passengers\build.cmd` | `vehicle-vr/companion_seating.hpp`, `vehicle-vr/passenger_ik.hpp` |
 
 `FCEasyPeasy.dll` is one plugin for both games. `flat_script.hpp` holds what the flat parts need from the script engine.
-The saloon recipes are a plugin file alone: `settlement-vr/saloon_recipes.py --output "build/recipes/Filthy Saloon Supplies.esp"`.
+The saloon recipes are a plugin file alone: `settlement-vr/saloon_recipes.py --master <FalloutNV.esm> --output "build/recipes/Filthy Saloon Supplies.esp"`.
 `tools/package_flat_parts.py` packs bottles, recipes, Easy Pete and passengers, each as a mod of its own in `outputs/Flat parts`.
 
 The game keeps the editor names of cells, worlds, globals and topics, and forgets the others. Some script plugins bring them back,
