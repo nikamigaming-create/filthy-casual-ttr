@@ -1,6 +1,9 @@
 // Keep a signed image tied to the driver's co-save, independent of later changes to the actor.
 #include "../flat_script.hpp"
 #include "photo_adapter.hpp"
+#ifdef FC_LICENSE_STUDIO
+#include "studio.hpp"
+#endif
 
 namespace license_photo {
 namespace {
@@ -372,6 +375,26 @@ Portrait portrait;
 bool ready = false;
 
 void __cdecl handle(Message* message) {
+#ifdef FC_LICENSE_STUDIO
+    static bool pending = false;
+    if (message->type == DeferredInit) {
+        pending = license_studio::requested() && flat::headsetLoaded();
+        return;
+    }
+    if (pending && message->type == MainLoop) {
+        const auto simulator = GetModuleHandleW(L"bvr_xrsim32.dll");
+        if (!simulator) return;
+        pending = false;
+        if (!license_studio::matching(simulator)) {
+            log("Unrecognized studio runtime. No portrait operations.");
+            return;
+        }
+        flat::watchWorld();
+        ready = calls.prepare();
+        if (ready) printer.prepare();
+        log("Private simulator portrait %s.", ready ? "ready" : "unavailable");
+    }
+#else
     if (message->type == DeferredInit) {
         if (flat::headsetLoaded()) return;
         flat::watchWorld();
@@ -380,6 +403,7 @@ void __cdecl handle(Message* message) {
         log("Flat license portrait %s.", ready ? "ready" : "unavailable");
         return;
     }
+#endif
     if (!ready) return;
     const auto life = flat::follow(message);
     if (life == flat::Life::Ended) portrait.reset();
