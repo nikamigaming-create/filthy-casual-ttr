@@ -26,6 +26,15 @@ the name, issuer and seven recorded scores on dedicated card textures.
   card and preselected fields. Other aspect ratios, custom appearance
   cameras and headset operation are not proven.
 
+## December 29 | Private simulator mirror
+
+The separate studio build of the license plugin restores the player's
+hidden head scales in the armed editor. Its optional right-eye reader
+uses the current process's own mono feed. Win32 tests passed for crop
+bounds, scaling, channel order, process identity, stable headers and
+advancing frames. The flat source path is unchanged. The actual mirror
+and framing in the simulator are not proven.
+
 ## December 29 | Repairing the Long Haul arcade
 
 The optional arcade patch uses three persistent placements. Each begins dark,

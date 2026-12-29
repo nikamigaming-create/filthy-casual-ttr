@@ -3,6 +3,7 @@
 #include "photo_adapter.hpp"
 #ifdef FC_LICENSE_STUDIO
 #include "studio.hpp"
+#include "studio_face.hpp"
 #endif
 
 namespace license_photo {
@@ -296,6 +297,10 @@ class Portrait {
             return;
         }
         const int page = int(number(calls.page));
+#ifdef FC_LICENSE_STUDIO
+        auto& face = license_studio::face;
+        face.update(!inMenu, currentPage != page, page, now, number(calls.dialog) != 0);
+#endif
         if (!inMenu) {
             nextFrame = now + 400;  // allow the appearance camera to settle
             inMenu = true;
@@ -304,6 +309,18 @@ class Portrait {
         }
         currentPage = page;
         if (now < nextFrame || number(calls.dialog)) return;
+#ifdef FC_LICENSE_STUDIO
+        if (!face.ready(now)) return;
+        if (face.usingEye()) {
+            nextFrame = now + 125;
+            auto shot = face.capture();
+            if (shot.valid()) {
+                draft = std::move(shot);
+                if (status != 1) report(1);
+            }
+            return;
+        }
+#endif
         if (!prepared && cursor.prepare()) return;
         // While the arrow is over the face, limit one-frame pauses. Changing
         // a page requests a fresh sample even if the pointer has not moved.
@@ -416,7 +433,7 @@ void __cdecl handle(Message* message) {
             return;
         }
         flat::watchWorld();
-        ready = calls.prepare();
+        ready = calls.prepare() && license_studio::face.prepare();
         if (ready) printer.prepare();
         log("Private simulator portrait %s.", ready ? "ready" : "unavailable");
     }
