@@ -5,6 +5,7 @@
 #undef near                                    // Windows still has these two words from its first days
 #undef far
 #include "forms.hpp"
+#include "repair.hpp"
 #include <filesystem>
 #include <memory>
 #include <sstream>
@@ -31,6 +32,7 @@ struct Settings {
 
 struct Calls {
     Script *menu, *pauseMenu, *form, *watch, *asked, *look, *found, *hands, *sit, *sitWorn, *stand, *tell, *pay, *caps, *playerName, *zoom, *joinMcm, *lampAt, *lamp, *glow, *quiet, *inviting;
+    Script *arcadeIndex, *repaired, *markRepaired, *partName, *partCount, *takePart, *putPartBack;
 } calls{};
 Script* mcmPage = nullptr;
 
@@ -38,6 +40,20 @@ void compileCalls() {
     calls.menu = compile("menu", "MenuMode", true);
     calls.pauseMenu = compile("pause menu", "MenuMode 1013", true);
     calls.form = compile("form", "int number\nbegin function {number}\nSetFunctionValue (BuildRef (GetModIndex \"FCPinball.esp\") number)\nend");
+    calls.arcadeIndex = compile("arcade index", "GetModIndex \"FCArcade.esp\"", true);
+    calls.repaired = compile("read repair", R"FC(ref machine
+begin function {machine}
+ SetFunctionValue (machine.AuxVarGetFlt "_FCPinballRepaired")
+end)FC");
+    calls.markRepaired = compile("save repair", R"FC(ref machine
+begin function {machine}
+ machine.AuxVarSetFlt "_FCPinballRepaired" 1
+ SetFunctionValue (machine.AuxVarGetFlt "_FCPinballRepaired")
+end)FC");
+    calls.partName = compile("part name", "ref item\nbegin function {item}\nSetFunctionValue (GetName item)\nend");
+    calls.partCount = compile("part count", "ref item\nbegin function {item}\nSetFunctionValue (player.GetItemCount item)\nend");
+    calls.takePart = compile("take part", "ref item\nbegin function {item}\nplayer.RemoveItem item 1 1\nend");
+    calls.putPartBack = compile("return part", "ref item\nbegin function {item}\nplayer.AddItem item 1 1\nend");
     // Remembers what the player used last. Whether it is one of our machines is seen here, not there.
     calls.watch = compile("watch", R"FC(ref handler
 begin function {}
@@ -251,6 +267,7 @@ public:
         for (int k = 0; k < 2; ++k)
             if (Form* const lamp = thing(calls.lampAt, machine, k, bits(at.x + Behind * std::sin(yaw)), bits(at.y + Behind * std::cos(yaw)), bits(at.z + Above))) both[k] = lamp->id;
     }
+    void turnOff() const { turn(0, false), turn(1, false); }
     void change(double now) { lightAt = now + Settled; }
     void tick(double now) {
         if (lightAt && now > lightAt && !darkAt) burning = 1 - burning, turn(burning, true), lightAt = 0, darkAt = now + Overlap;
@@ -263,6 +280,9 @@ struct Standing {
     const Kind* kind;
     std::unique_ptr<pinball::Machine> machine;
     Lamps lamps;
+    const pinball::repair::Recipe* broken;       // only until this placement has been repaired
+    bool reading = false;
+    double longestRead = 0;
 };
 std::vector<Standing> here;
 Standing* inUse = nullptr;                      // the one that the player plays; ``here`` keeps its places while somebody plays
@@ -290,6 +310,57 @@ void lightUp(Standing& one, double now) {
     pinball::native::glowShare = roomsShare() * (raysAreTraced() ? pinball::native::GlowUnderRays : 1);
     one.machine->light();
     one.lamps.change(now);
+}
+
+// Calls that fail must be distinguishable from an empty inventory or an unset repair mark.
+struct Parts {
+    Form* machine;
+
+    static int read(Script* script, Form* form) {
+        Element value;
+        const int n = form && call(script, value, form) && value.type == 1 ? int(value.value.number) : -1;
+        release(value);
+        return n;
+    }
+    int repaired() const { return read(calls.repaired, machine); }
+    int count(unsigned part) const { return read(calls.partCount, workshop_native::lookup(part)); }
+    void take(unsigned part) const { number(calls.takePart, workshop_native::lookup(part)); }
+    void putBack(unsigned part) const { number(calls.putPartBack, workshop_native::lookup(part)); }
+    bool markRepaired() const { return number(calls.markRepaired, machine) == 1 || repaired() == 1; }
+};
+
+void repair(Standing& one, Form* reference, double now) {
+    using namespace pinball::repair;
+    const Parts inventory{reference};
+    const auto attempt = calls.markRepaired && calls.takePart && calls.putPartBack
+        ? install(*one.broken, inventory) : Attempt{Result::Failed};
+    if (attempt.result == Result::Missing) {
+        std::string message = std::string(one.kind->name) + " needs ";
+        bool first = true;
+        for (std::size_t k = 0; k < one.broken->parts.size(); ++k) {
+            if (!(attempt.missing & (1u << k))) continue;
+            if (!first) message += ", ";
+            first = false;
+            const auto name = string(calls.partName, workshop_native::lookup(one.broken->parts[k]));
+            message += name.empty() ? "an unidentified part" : name;
+        }
+        number(calls.tell, message.c_str());
+        log("Repair %08X missing mask %u.", one.id, attempt.missing);
+        return;
+    }
+    if (attempt.result == Result::Failed || attempt.result == Result::RefundFailed) {
+        const bool lost = attempt.result == Result::RefundFailed;
+        number(calls.tell, lost ? "Repair failed. Check your parts." : "Repair failed. No parts used.");
+        log("Repair %08X failed. %s", one.id, lost ? "Inventory could not be restored." : "No parts used.");
+        return;
+    }
+    one.broken = nullptr;
+    lightUp(one, now);
+    if (attempt.result == Result::Repaired) {
+        one.machine->game().sounds.push_back(pinball::Sound::Start);
+        number(calls.tell, (std::string(one.kind->name) + " repaired. Use it again to play.").c_str());
+        log("Repair %08X complete.", one.id);
+    }
 }
 
 double seconds() {
@@ -437,11 +508,12 @@ const Kind* kindOf(Form* thing) {
 // Looks for machines when the player comes to another place, and about once a second for those that are put there later.
 // One that was found is kept, with its game, until another save is loaded.
 class Search {
+    int arcadeIndex = 0;
     void* cell = nullptr;
     double again = 0;
 
 public:
-    void begin() { *this = {}; }
+    void begin() { *this = {}; arcadeIndex = int(number(calls.arcadeIndex)); }
     void tick(double now) {
         constexpr unsigned ParentCell = 0x40;
         void* const around = scene::field<void*>(*reinterpret_cast<Form**>(0x11DEA3C), ParentCell);
@@ -453,10 +525,13 @@ public:
             if (!machine || std::any_of(here.begin(), here.end(), [&](const Standing& one) { return one.id == machine->id; })) continue;
             const Kind* const kind = kindOf(machine);
             if (!kind) continue;
-            Standing& one = here.emplace_back(Standing{machine->id, kind, kind->make(), {}});
+            const auto* broken = pinball::repair::forMachine(machine->id, kind->form, arcadeIndex);
+            if (broken && Parts{machine}.repaired() == 1) broken = nullptr;
+            Standing& one = here.emplace_back(Standing{machine->id, kind, kind->make(), {}, broken});
             one.machine->game().records = readRecords(*kind);
             one.lamps.find(machine);
-            log("Found %s, %08X.", kind->name, one.id);
+            if (one.broken) one.lamps.turnOff();      // including lamps left in an older save
+            log("Found %s, %08X. %s", kind->name, one.id, one.broken ? "Broken." : "Working.");
         }
     }
 } search;
@@ -497,17 +572,42 @@ pinball::Palms readPalms(const pinball::ModelView& view) {
 }
 
 // Hangs the game's own miniatures into a machine whose model has just been built, and lets go of one that is gone.
-void meet(Standing& one, void* model, double now) {
+void meet(Standing& one, void* model, double now, bool& built) {
     auto& view = one.machine->view();
-    if (view.ready() && view.isOther(model)) one.machine->leave();
-    if (view.attach(model)) {
-        one.machine->arrive();
-        const auto missing = one.machine->missing();
-        log("%s is here. %u models missing, %.0f ms.", one.kind->name, unsigned(missing.size()), (seconds() - now) * 1000);
-        for (const auto& name : missing) log("  missing: %s", name.c_str());
-        lightUp(one, seconds());
+    if (view.ready() && view.isOther(model)) {
+        one.machine->leave();
+        one.reading = false;
     }
-    if (view.ready() && view.lostItsLight()) lightUp(one, now), log("The room was built anew. %s has its light back.", one.kind->name);
+    if (!view.ready() && model && !built) {
+        const double started = seconds();
+        if (!view.attach(model)) return;
+        built = true;
+        one.reading = true;
+        one.longestRead = 0;
+        if (one.broken) view.dark();
+        else lightUp(one, seconds());
+        log("%s is here. Cabinet built in %.0f ms.", one.kind->name, (seconds() - started) * 1000);
+    }
+    if (view.ready() && view.lostItsLight()) {
+        if (one.broken) view.dark();
+        else lightUp(one, now), log("The room was built anew. %s has its light back.", one.kind->name);
+    }
+}
+
+// A wardrobe can contain dozens of models. Read one outfit on frames that built no cabinet.
+void readAhead() {
+    for (auto& one : here) {
+        if (!one.reading) continue;
+        const double started = seconds();
+        if (one.machine->readAhead()) {
+            one.longestRead = std::max(one.longestRead, seconds() - started);
+            return;
+        }
+        one.reading = false;
+        const auto missing = one.machine->missing();
+        log("%s ready. %u models missing, longest preload %.0f ms.", one.kind->name, unsigned(missing.size()), one.longestRead * 1000);
+        for (const auto& name : missing) log("  missing: %s", name.c_str());
+    }
 }
 
 // The player's hands at the machine in use, for one frame. They may leave it.
@@ -550,10 +650,12 @@ void frame() {
     const float passed = float(std::min(now - last, .05));
     last = now;
     search.tick(now);
+    bool built = false;
     for (auto& one : here) {
         const auto reference = workshop_native::lookup(one.id);
-        meet(one, reference ? scene::root(reference) : nullptr, now);
+        meet(one, reference ? scene::root(reference) : nullptr, now, built);
     }
+    if (!built) readAhead();
     if (number(calls.menu)) {
         if (number(calls.pauseMenu)) readMcm();
         return;
@@ -562,6 +664,11 @@ void frame() {
     for (auto& one : here) {
         if (!one.machine->view().ready()) continue;
         const auto reference = workshop_native::lookup(one.id);
+        if (!reference) continue;
+        if (one.broken) {
+            if (used == reference && !inUse) repair(one, reference, now);
+            continue;                  // a repair never seats the player or charges for a game
+        }
         if (used == reference && !inUse) sit(one, reference);
         play(one, reference, passed, now);
     }

@@ -24,6 +24,7 @@ private:
     std::vector<void*> lamps;
     struct Glowing { void* shape; scene::Vec colour; float strength; };
     std::vector<Glowing> ownShapes;                    // of the table's own model, on its field, as they glow by themselves
+    std::vector<Glowing> unpowered;                  // cabinet and backglass while the machine is broken
     void *witness = nullptr, *witnessMaterial = nullptr;
     scene::Vec fieldHome;
     bool shook = false;
@@ -83,6 +84,18 @@ private:
         for (int k = 0; k < miniatures.count; ++k)
             if (void* const place = node(numbered("Miniature", k))) native::moveChildren(place, nullptr);
     }
+    static void collect(void* part, std::vector<Glowing>& shapes) {
+        native::everything(part, [&](void* shape) {
+            void* const material = native::isShape(shape) ? scene::field<void*>(shape, 0xA4) : nullptr;
+            if (material) shapes.push_back({shape, scene::field<scene::Vec>(material, 0x28), scene::field<float>(material, 0x40)});
+        });
+    }
+    void restoreCabinet() {
+        if (unpowered.empty()) return;
+        for (const auto& own : unpowered) native::glow(own.shape, own.colour, own.strength);
+        unpowered.clear();
+        native::hide(node("Display"), false);
+    }
     void dimOwnShapes(float share) const {
         for (const auto& own : ownShapes) native::glow(own.shape, own.colour * share, own.strength);
     }
@@ -90,6 +103,7 @@ private:
     void restore() {
         write("", line, lineShown), write("", score, scoreShown);
         takeMiniaturesOff();
+        restoreCabinet();
         dimOwnShapes(1);
     }
 
@@ -139,15 +153,39 @@ public:
         lineShown.assign(line.size(), 0), scoreShown.assign(score.size(), 0);
         for (std::size_t k = 0; k < lamps.size(); ++k) lamps[k] = node(numbered("Lamp", int(k)));
         fieldHome = scene::local(node("Field")).p;
-        native::everything(node("Field"), [this](void* shape) {
-            void* const material = native::isShape(shape) ? scene::field<void*>(shape, 0xA4) : nullptr;
-            if (material) ownShapes.push_back({shape, scene::field<scene::Vec>(material, 0x28), scene::field<float>(material, 0x40)});
-        });
+        collect(node("Field"), ownShapes);
         hangMiniatures();
         return true;
     }
+    // Turn off this cabinet only. Other machines may be running in the same room.
+    void dark() {
+        if (unpowered.empty()) {
+            collect(node("Cabinet"), unpowered);
+            collect(node("Bench"), unpowered);          // Scrap Boxers
+        }
+        native::handDownProperties(node("Field"));
+        for (const auto& own : unpowered) native::glow(own.shape, {}, 0);
+        dimOwnShapes(0);
+        for (int k = 0; k < miniatures.count; ++k) {
+            void* const place = node(numbered("Miniature", k));
+            if (!place) continue;
+            native::meetTheLamps(place);
+            native::everything(place, [](void* shape) {
+                if (native::isShape(shape)) native::glow(shape, {}, 0);
+            });
+        }
+        for (void* lamp : lamps) native::hide(lamp, true);
+        native::hide(node("Bulbs1"), true), native::hide(node("Bulbs2"), true);
+        native::hide(node("Display"), true);           // both rows of letters and every picture
+        // Even a cabinet without miniatures must notice when the room restores its materials.
+        if (!ownShapes.empty()) {
+            witness = ownShapes.front().shape;
+            witnessMaterial = scene::field<void*>(witness, 0xA4);
+        }
+    }
     // Gives everything on the table its light. The people get theirs from Company.
     void light() {
+        restoreCabinet();
         native::handDownProperties(node("Field"));
         dimOwnShapes(native::glowShare);
         for (int k = 0; k < miniatures.count; ++k)

@@ -37,7 +37,8 @@ public:
     TableView& view() override { return model; }
     Talk& talk() override { return voice; }
 
-    void arrive() override { while (company.read()) {} }
+    // Wardrobe::model also loads on demand if a scene starts before its turn.
+    bool readAhead() override { return company.read(); }
     void leave() override { company.leave(), model.leave(); }
     void light() override { model.light(), company.light(); }
     std::vector<std::string> missing() override {

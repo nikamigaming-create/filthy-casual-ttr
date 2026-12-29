@@ -1,3 +1,23 @@
+## December 29 | Repairing the Long Haul arcade
+
+The optional arcade patch uses three persistent placements. Each begins dark,
+lists missing parts on use and keeps its own repair mark. The original saloon
+placement bypasses that check. The shared prompt still says "Play".
+
+* In a disposable flat New Vegas run, all three repairs consumed one set of
+  parts each, charged no caps and survived a reload. The test supplied the
+  parts through a script. Finding them by ordinary play is not proven.
+* The first build spent about 3.8 seconds assembling all three on one frame.
+  The current code builds one cabinet per frame and preloads one outfit on
+  subsequent frames. The effect on first entry is not proven.
+* The x86 plugin, input layer and private test wire built. The eight existing
+  pinball checks, the new repair test and eight client checks passed.
+* The final build's in-game rounds, the saloon, the dark and lit views, sound,
+  physical controls and Tale of Two Wastelands repairs are not proven.
+
+See [pinball controls and recipes](../pinball/README.md) and
+[private flat checks](../tests/pinball-game/README.md).
+
 ## December 28 | Friends and dogs in cars, in the flat game
 
 `FCPassengers.dll` is a mod of its own on top of Uhmatt's Drivable Cars, which stays a separate download. It uses the seating
