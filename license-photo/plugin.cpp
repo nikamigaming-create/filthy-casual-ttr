@@ -12,7 +12,7 @@ using flat::log;
 using flat::number;
 
 struct Calls {
-    Script *ask, *clear, *state, *race, *dialog, *count, *read, *write, *erase, *hudFile, *messageFile;
+    Script *ask, *clear, *state, *race, *dialog, *count, *read, *write, *erase, *hudFile, *messageFile, *page;
 
     bool prepare() {
         ask = compile("photo command", R"(player.AuxVarGetFlt "*FCLPhoto")", true);
@@ -25,6 +25,7 @@ begin function {code}
 end)");
         race = compile("appearance", "MenuMode 1036", true);
         dialog = compile("message", "MenuMode 1001", true);
+        page = compile("appearance page", R"(GetUIFloat "RaceSexMenu/user0")", true);
         hudFile = compile("HUD tile", R"(GetUIString "HUDMainMenu/FCVaultLicense/Portrait/filename")", true);
         messageFile = compile("message tile", R"(GetUIString "MessageMenu/FCVaultLicense/Portrait/filename")", true);
         count = compile("photo parts", R"(player.AuxVarSize "_FCLPhotoData")", true);
@@ -194,6 +195,9 @@ end)");
 class Portrait {
     Image draft;
     Image signedPhoto;
+    native::CursorFrame cursor;
+    Image presented;
+    int currentPage = 0;
     ComPtr<IDirect3DTexture9> visible;
     bool armed = false;
     bool inMenu = false;
@@ -214,6 +218,8 @@ class Portrait {
         }
     }
     void close() {
+        cursor.restore();
+        presented = {};
         unpaint();
         display = 0;
     }
@@ -274,6 +280,11 @@ class Portrait {
     }
 
     void sample(ULONGLONG now) {
+        // Restore before checking any exit path. The pixels of the completed
+        // render still contain the face without the game cursor.
+        const bool transparent = cursor.transparent();
+        const bool prepared = cursor.restore();
+        Image frame = std::move(presented);
         if (!number(calls.race)) {
             if (!inMenu && now < deadline) return;
             armed = false;
@@ -284,17 +295,26 @@ class Portrait {
             }
             return;
         }
+        const int page = int(number(calls.page));
         if (!inMenu) {
             nextFrame = now + 400;  // allow the appearance camera to settle
             inMenu = true;
+        } else if (currentPage != page) {
+            nextFrame = now + 125;
         }
+        currentPage = page;
         if (now < nextFrame || number(calls.dialog)) return;
-        nextFrame = now + 125;
-        auto shot = native::capture();
+        if (!prepared && cursor.prepare()) return;
+        // While the arrow is over the face, limit one-frame pauses. Changing
+        // a page requests a fresh sample even if the pointer has not moved.
+        nextFrame = now + (prepared ? 750 : 125);
+        const bool current = frame.valid();
+        auto shot = current ? std::move(frame) : native::capture();
         if (!shot.valid()) return;
         draft = std::move(shot);
         if (status != 1) {
-            log("Draft sampled in the appearance menu.");
+            log("Draft sampled. Cursor overlap %d, transparent %d, at present %d.",
+                int(prepared), int(transparent), int(current));
             report(1);
         }
     }
@@ -361,6 +381,12 @@ public:
         report(resting());
     }
 
+    void present() {
+        // No script calls from the render message. The new back buffer is
+        // complete here, before the swap chain rotates to an older image.
+        if (armed && cursor.pending() && !presented.valid()) presented = native::capture();
+    }
+
     void update() {
         const auto now = GetTickCount64();
         const int request = int(number(calls.ask));
@@ -405,6 +431,12 @@ void __cdecl handle(Message* message) {
     }
 #endif
     if (!ready) return;
+    constexpr u32 framePresent = 24;  // xNVSE PluginAPI.h, kMessage_OnFramePresent
+    if (message->type == framePresent) {
+        if (flat::loaded && message->data && message->len == sizeof(int) && !*static_cast<int*>(message->data))
+            portrait.present();
+        return;
+    }
     const auto life = flat::follow(message);
     if (life == flat::Life::Ended) portrait.reset();
     if (life == flat::Life::Began) portrait.begin(message->type == PostLoadGame);

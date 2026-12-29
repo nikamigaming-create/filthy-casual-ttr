@@ -93,6 +93,19 @@ def native_menu(arm=True, swap=False):
     time.sleep(2)
     if arm:
         require(wire.script(DRAFT, 4) == "1", "No native draft in RaceSexMenu")
+        if not swap:
+            x, y = (int(float(wire.script("GetCursorPos " + axis, 3))) for axis in "XY")
+            require((x, y) == (640, 360), f"Expected centered game cursor, got ({x}, {y})")
+            visible = 0
+            for trial in range(3):
+                if trial:
+                    time.sleep(.12)
+                frame = sample(wire.WIRE.parent)
+                visible = max(visible, int((frame[y:y+24, x:x+19] > 125).sum()))
+                if visible > 20:
+                    break
+            print("restored game cursor bright pixels", visible, flush=True)
+            require(visible > 20, "The on-screen game cursor should still be visible")
     if swap:
         change_appearance()
     for _ in range(4):
@@ -227,6 +240,12 @@ def run(profile):
             time.sleep(.5)
         request(2, 2)
         signed, pixels = stored()
+        # In the 1280 x 720 baseline, the unmodified cursor occupied 16 pixels
+        # in this small region to the right of the test actor's face.
+        spot = pixels[96:111, 96:110]
+        bright = int(((spot[:, :, 2] > 145) & (spot[:, :, 1] > 85)).sum())
+        print("signed cursor-region bright pixels", bright, flush=True)
+        require(bright < 5, "The game cursor remains on the signed photo")
         detector = cv2.CascadeClassifier(cv2.data.haarcascades + "haarcascade_frontalface_default.xml")
         gray = cv2.equalizeHist(cv2.cvtColor(pixels, cv2.COLOR_BGR2GRAY))
         faces = detector.detectMultiScale(gray, 1.05, 3, minSize=(45, 45))

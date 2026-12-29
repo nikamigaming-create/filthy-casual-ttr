@@ -124,6 +124,9 @@ void paper() {
 
 void screen() {
     const RECT face = native::crop(1280, 720);
+    check(native::overlaps(face, 640, 360), "cursor over portrait");
+    check(native::overlaps(face, float(face.left - 8), 360), "cursor at portrait boundary");
+    check(!native::overlaps(face, 1100, 360) && !native::overlaps(face, 600, 620), "leave controls alone");
     check(face.left <= 459 && face.right >= 670 && face.top <= 200 && face.bottom >= 406, "measured face inside crop");
     for (UINT w : {960, 1280, 1920, 2560}) {
         const auto r = native::crop(w, 720);
