@@ -953,7 +953,7 @@ end
                     return take_once(label)
                 except RuntimeError as exc:
                     if (attempt==2 or '--qa-only' not in sys.argv or
-                            not label.startswith('cockpit') or
+                            not label.startswith(('cockpit','races-')) or
                             not str(exc).startswith(('Incomplete stereo feed','Uneven stereo feed',
                                                      'Insufficient time in the composed-eye feed'))):raise
                     print(label,'rejected stereo take',str(exc),flush=True)

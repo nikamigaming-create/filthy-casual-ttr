@@ -21,7 +21,7 @@ Each is a mod of its own and works without the VR mod. In the headset the bottle
 * **The broken glass** lies where the bottle hit, under a puff of dust, seen on Tale of Two Wastelands. It is small and dark in
   the saloon's light, and fades after ten seconds. The log says that the sound was played. Nobody has listened to it.
 * **Shared rules.** `empty_drinks.inl` and `fragile_bottles.inl` were cut out of `plugin.cpp` unchanged, and the headset core
-  uses the same files. It builds. The headset checks have not run since.
+  uses the same files. The headset check `bottle-handoff` passes all its steps.
 
 ## December 28 | Regular standalone flashlight headset profile
 
@@ -54,8 +54,10 @@ what a body can do: a super mutant's height and starter armor, a robot's repair.
   to a mutant indoors. Only the game's own window was watched, by scripts: nobody has played it.
 * **Flat to the headset and back, seen.** `tests/check-flat-race-trip.py` has no faults: a super mutant chosen and saved flat
   keeps its race, height, health, perk and kit in the headset simulator, and after saving there in the flat game again.
-* **Headset suites after this change.** `access` passes for a Protectron, a Glowing Ghoul and a Nightkin in the simulator. The
-  game then crashed on quitting with 0xC0000005, as it did before this work. The other suites have not run yet.
+* **Headset suites after this change, in the simulator.** All steps pass in `access` (Protectron, Glowing Ghoul, Nightkin),
+  `armor` (Nightkin), `restart` (Nightkin with its kit) and `pete` (Protectron). Each game then crashed on quitting with
+  0xC0000005, as it did before this work. `bodies`, `repair`, `ages` and `armor` for a Vault Mutant stopped early on a busy
+  PC or on a wrong expectation of the test, and have to run again.
 * The models are made on this PC from the game's own files, so the races are in no package.
 
 ## December 28 | Standalone Filthy Flashlight 1.1.0 for TTWVR 1.3.1

@@ -661,7 +661,12 @@ class Scene:
             if self.expr('GetStage CG03')>=5 and not self.expr('player.IsChild'):break
         if self.expr('GetStage CG03')<5:raise RuntimeError('Classroom did not start')
         self.verify(i)
-        self.check('player.GetScale',1)
+        # The grown race is on now, and a grown mutant stands at its full height.
+        height=1.2 if family(i)==2 else 1
+        for _ in range(10):
+            if same(self.expr('player.GetScale'),height):break
+            time.sleep(.3)
+        self.check('player.GetScale',height)
         for actor in ('CG01DadREF','CG02DadREF','CG03DadRef','MQDadRef'):
             self.check(actor+'.GetRace','000042C3')
         self.shot('teen'+str(i))
