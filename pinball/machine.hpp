@@ -31,7 +31,7 @@ public:
     virtual ModelView& view() = 0;
     virtual Talk& talk() = 0;
 
-    virtual void arrive() {}                       // reads what it needs from the game's files, as soon as its model is there
+    virtual bool readAhead() { return false; }     // an optional preload step between frames, after the cabinet is ready
     virtual void leave() { view().leave(); }
     virtual void light() { view().light(); }       // gives everything under the glass its light
     virtual std::vector<std::string> missing() { return view().missing; }      // models that this game does not have

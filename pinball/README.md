@@ -3,8 +3,8 @@
 Arcade machines for Fallout: New Vegas, flat and in VR. There are two pinball tables and a boxing ring so far, and `MACHINES.md` lists the games that will fill the room below the Long Haul's roadside stop.
 
 - **Astr0's Funhouse:** the Mojave in miniature, with a roller coaster above it. It stands in the Prospector Saloon in Goodsprings.
-- **Night Haul:** loads from the Mojave to the Capital on a tank that runs dry. It is in the mod, but stands nowhere until the room for it is built.
-- **Scrap Boxers:** two small robots in a ring, a lever for each fist, until a head pops off its spring. It waits for the same room.
+- **Night Haul:** loads from the Mojave to the Capital on a tank that runs dry. The optional arcade patch places it below the Long Haul stop.
+- **Scrap Boxers:** two small robots in a ring, a lever for each fist, until a head pops off its spring. The arcade patch places it in the same room.
 
 **State: playable, not released.** See "What has been seen in the game" below for what is proven and what is not.
 
@@ -30,6 +30,24 @@ Scrap Boxers:
 | Leave | E | B | B or Y, or walk away |
 
 A game takes one bottle cap, or nothing if you have none. The prizes are paid out in caps.
+
+## Repairing the arcade
+
+The original Prospector Saloon table is ready to play. Only the three placements
+in `FCArcade.esp` start broken. Activate one to see which parts you lack. With
+a full set, activation takes one of each part and repairs that cabinet. Nothing
+is charged in caps until you start a game. Activate the cabinet again to play.
+
+| Cabinet | Parts |
+|---|---|
+| Astr0's Funhouse | Conductor, sensor module, scrap electronics |
+| Night Haul | Steam gauge assembly, vacuum cleaner, duct tape |
+| Scrap Boxers | Toaster, pressure cooker, camera |
+
+The three persistent references `000810`, `000811` and `000812` in that order
+each remember `_FCPinballRepaired = 1` in the save. The room controls its own
+lights and visitors. The common activator prompt still reads "Play" even on a
+broken machine.
 
 ## What to aim for on Astr0's Funhouse
 
@@ -77,7 +95,11 @@ It works with New Vegas alone and with Tale of Two Wastelands. The headset part 
     build/night-haul-test.exe 100 1  plays 100 games of Night Haul
     build/scrap-boxers-test.exe 1500 1  plays 1500 games of Scrap Boxers, badly, fairly and well
     build/hands-test.exe             the hands of a headset
+    build/repair-test.exe            placement, missing parts, payment and rollback
     python preview.py night_haul picture.png player     draws a machine without the game
+
+The [private flat checks](../tests/pinball-game/README.md) play one cabinet
+through to its score and verify that the player leaves.
 
 A test inside the game can steer the table through environment variables. They are listed in `trial.hpp` and `funhouse/film.hpp`. `reel/` makes the films: `reel/build.cmd` and Blender for the one from our own models, `reel/cut.py` for sound and cutting.
 
