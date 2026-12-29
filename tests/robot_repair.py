@@ -94,17 +94,16 @@ def supplies(q,wrist=True):
         for index,(item,hp) in enumerate(cells):
             total=len(cells)-index
             confirm(q,repairCount=total,repairSource=int(item,16))
-            q.go('player.DamageAV Health 55')
-            before=q.expr('player.GetAV Health')
+            before=injure(q,55)
             press(q,total)
             q.check('player.GetAV Health',before+hp)
             q.check('player.GetItemCount '+item,0)
             gear(q,total-1)
             q.go('player.RestoreAV Health 55')
             print('Power source',item,'restored',hp,'left',total-1,flush=True)
-        q.go('player.DamageAV Health 12')
+        left=injure(q,12)
         press(q,0)
-        q.check('player.GetAV Health',maximum-12)
+        q.check('player.GetAV Health',left)
         q.check('player.GetItemCount Stimpak',stim)
     finally:
         q.gear_close(wrist)
