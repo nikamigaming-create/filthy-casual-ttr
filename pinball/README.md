@@ -122,6 +122,7 @@ It works with New Vegas alone and with Tale of Two Wastelands. The headset part 
     build/hands-test.exe             the hands of a headset
     build/repair-test.exe            placement, missing parts, payment and rollback
     build/bottle-row-test.exe        target contours, trigger, prizes and simulated rounds
+    build/replay-time-test.exe       compare game durations with and without automatic flippers
     python -m bottle_row.layout      refresh the gallery dimensions after a layout change
     python -B ../tests/pinball-bottle-model.py    verify its geometry without a game
     python -B preview.py bottle_row picture.png gallery    inspect sight lines and target positions
@@ -154,7 +155,15 @@ Needs xNVSE, JIP LN NVSE and JohnnyGuitar NVSE. The menu page needs The Mod Conf
 
 ## What has been seen in the game
 
-**Bottle Row** has passed standalone rules and model checks. In-game play is not proven.
+**Bottle Row**, on December 29 in flat New Vegas, played a full scripted
+round in the stop yard. Twenty hits in twenty shots scored 8,400 points. The
+game took one cap, paid eight and kept the record when the player travelled
+to the saloon. The test never saved. The in-game view, sound, physical input,
+score after a reload, headset play and Tale of Two Wastelands are not proven.
+
+**Astr0's Funhouse** in the saloon ran in the same session. With the flippers
+at rest it completed three balls, scored 73,100 points, charged one cap and
+paid no prize. The game kept that score when the player left the cabinet.
 
 The older machines were seen on December 27 and 28, always by test scripts, never by a person at the controls.
 

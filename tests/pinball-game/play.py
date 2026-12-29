@@ -27,13 +27,19 @@ def _press(wire, mask, duration):
         _set(wire, "KEYS", 0)
 
 
-def _wait_line(wire, pid, log, pattern, deadline):
+def _wait_line(wire, pid, log, pattern, deadline, *, plunger_only=False):
+    pull_at = time.monotonic() + 1.2
     while time.monotonic() < deadline:
         if wire.state().get("process") != pid:
             raise RuntimeError("The private game changed during play")
         line = log.readline()
         if not line:
-            time.sleep(.15)
+            if plunger_only and time.monotonic() >= pull_at:
+                # The cabinet ignores Plunge until a new ball is at the spring.
+                _press(wire, 4, .86)
+                pull_at = time.monotonic() + 1.2
+            else:
+                time.sleep(.15)
             continue
         match = re.fullmatch(pattern, line.decode("cp1252", "replace").rstrip())
         if match:
@@ -41,7 +47,7 @@ def _wait_line(wire, pid, log, pattern, deadline):
     raise TimeoutError(f"No new log line matching {pattern}")
 
 
-def round_on(wire, log_path, cabinet_index, seconds=120):
+def round_on(wire, log_path, cabinet_index, seconds=120, *, plunger_only=False):
     """Already in the room, at a repaired cabinet. Indices 0, 1 and 2 follow the room's order."""
     if cabinet_index not in range(3) or not 5 <= seconds <= 600:
         raise ValueError("Expected a cabinet index 0 to 2 and a timeout of 5 to 600 seconds")
@@ -57,7 +63,7 @@ begin function {{}}
   endif
  endif
 end"""
-    return _round(wire, log_path, name, activate, seconds)
+    return _round(wire, log_path, name, activate, seconds, plunger_only=plunger_only)
 
 
 def bottle_row(wire, log_path, seconds=60):
@@ -79,7 +85,7 @@ end"""
     return _round(wire, log_path, "Bottle Row", activate, seconds)
 
 
-def saloon(wire, log_path, seconds=120):
+def saloon(wire, log_path, seconds=120, *, plunger_only=False):
     """Use the original saloon placement directly, without checking for any arcade parts."""
     if not 5 <= seconds <= 600:
         raise ValueError("Expected a timeout of 5 to 600 seconds")
@@ -91,10 +97,12 @@ begin function {}
   SetFunctionValue 1
  endif
 end"""
-    return _round(wire, log_path, CABINETS[0], activate, seconds)
+    return _round(wire, log_path, CABINETS[0], activate, seconds, plunger_only=plunger_only)
 
 
-def _round(wire, log_path, name, activate, seconds):
+def _round(wire, log_path, name, activate, seconds, *, plunger_only=False):
+    if plunger_only and name not in CABINETS[:2]:
+        raise ValueError("Only pinball tables have a plunger")
     path = Path(log_path).resolve(strict=True)
     root = Path(wire.WIRE).resolve(strict=True).parent
     if path != root / "game" / "FCPinball.log":
@@ -120,7 +128,8 @@ def _round(wire, log_path, name, activate, seconds):
                 time.sleep(1.5)
                 _press(wire, 4, .86)         # pull and release the plunger
             time.sleep(.3)
-            _set(wire, "SELF", 1)
+            if not plunger_only:
+                _set(wire, "SELF", 1)
             deadline = time.monotonic() + seconds
             if name == "Bottle Row":
                 result = _wait_line(wire, pid, log, r"Bottle Row: 20 shots, (\d+) hits, best streak (\d+)\.", deadline)
@@ -128,7 +137,8 @@ def _round(wire, log_path, name, activate, seconds):
                 if not 0 < streak <= hits <= 20:
                     raise RuntimeError("No valid hit streak in the gallery diagnostic")
                 print(result[0], flush=True)
-            result = _wait_line(wire, pid, log, rf"{machine}: game over with (\d+) points, (\d+) caps won\.", deadline)
+            result = _wait_line(wire, pid, log, rf"{machine}: game over with (\d+) points, (\d+) caps won\.",
+                                deadline, plunger_only=plunger_only)
             score = Score(name, int(result[1]), int(result[2]))
             if name == "Bottle Row":
                 expected = 8 if hits == 20 else 5 if hits >= 18 else 3 if hits >= 14 else 1 if hits >= 8 else 0
@@ -140,5 +150,5 @@ def _round(wire, log_path, name, activate, seconds):
                 if seated:
                     _press(wire, 16, .3)
                 _set(wire, "KEYS", "")
-        _wait_line(wire, pid, log, rf"Left {machine} with \d+ points\.", time.monotonic() + 5)
+        _wait_line(wire, pid, log, rf"Left {machine} with {score.points} points\.", time.monotonic() + 5)
         return score

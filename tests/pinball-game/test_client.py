@@ -8,6 +8,7 @@ from unittest.mock import patch
 import play
 import wire
 from wire import Wire
+from private import arcade_trip as diagnostic
 
 
 class Clock:
@@ -29,6 +30,7 @@ class Cabinet:
         self.repaired = True
         self.finishes = True
         self.prize = 5
+        self.plunger = False
 
     def state(self):
         return {"process": "42", "any_menu": "0"}
@@ -49,7 +51,8 @@ class Cabinet:
 
     def order(self, kind, text, seconds):
         self.orders.append(text)
-        if text == "FC_PINBALL_SELF=1" and self.finishes:
+        launched = self.plunger and text == "FC_PINBALL_KEYS=4" and self.orders.count(text) == 3
+        if (text == "FC_PINBALL_SELF=1" or launched) and self.finishes:
             if self.name == "Bottle Row":
                 self.append("Bottle Row: 20 shots, 18 hits, best streak 8.")
                 self.append(f"Bottle Row: game over with 6150 points, {self.prize} caps won.")
@@ -107,6 +110,28 @@ class PlayTests(unittest.TestCase):
         self.assertIn('"FCPinball.esp" "000801"', cabinet.activation)
         self.assertNotIn('_FCPinballRepaired', cabinet.activation)
 
+    def test_three_balls_without_self_player(self):
+        for index in (0, 1):
+            cabinet = Cabinet(self.root, play.CABINETS[index])
+            cabinet.plunger = True
+            score = play.round_on(cabinet, self.log, index, plunger_only=True)
+            self.assertEqual(score.points, 123)
+            self.assertEqual(cabinet.orders.count("FC_PINBALL_KEYS=4"), 3)
+            self.assertNotIn("FC_PINBALL_SELF=1", cabinet.orders)
+
+    def test_plunger_timeout(self):
+        cabinet = Cabinet(self.root, play.CABINETS[0])
+        with self.assertRaises(TimeoutError):
+            play.saloon(cabinet, self.log, 6, plunger_only=True)
+        self.assertGreater(cabinet.orders.count("FC_PINBALL_KEYS=4"), 1)
+        self.assertIn("FC_PINBALL_KEYS=16", cabinet.orders)
+        self.assertEqual(cabinet.orders[-1], "FC_PINBALL_KEYS=")
+
+    def test_plunger_rejected_on_boxers(self):
+        with self.assertRaises(ValueError):
+            play.round_on(self.box, self.log, 2, plunger_only=True)
+        self.assertEqual(self.box.orders, [])
+
     def test_still_broken(self):
         self.box.repaired = False
         with self.assertRaises(RuntimeError):
@@ -127,6 +152,27 @@ class PlayTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             play.round_on(self.box, other, 2)
         self.assertEqual(self.box.orders, [])
+
+    def test_events_ignore_voices_and_distinguish_balls(self):
+        events = self.root / "events.txt"
+        events.write_text("0.0 sound 1\n0.1 sound 2\n0.5 voice 29\n3.0 sound 29\n")
+        self.assertEqual(diagnostic.events(events), {"Start": 1, "Plunge": 1, "Drain": 1})
+
+    def test_missing_shot_event_is_rejected(self):
+        with patch.object(diagnostic, "caps", side_effect=[10, 14]), patch.object(
+            diagnostic, "events", side_effect=[diagnostic.Counter(), diagnostic.Counter(Start=1, Record=1, Shot=19)]
+        ):
+            with self.assertRaisesRegex(RuntimeError, "twenty trigger"):
+                diagnostic.round_test(self.box, self.log, None, lambda *_: play.Score("Bottle Row", 6150, 5),
+                                      "_FCPinballBottleScore", True)
+
+    def test_missing_cap_charge_is_rejected(self):
+        with patch.object(diagnostic, "caps", side_effect=[10, 15]), patch.object(
+            diagnostic, "events", side_effect=[diagnostic.Counter(), diagnostic.Counter(Start=1, Record=1, Shot=20)]
+        ):
+            with self.assertRaisesRegex(RuntimeError, "purse"):
+                diagnostic.round_test(self.box, self.log, None, lambda *_: play.Score("Bottle Row", 6150, 5),
+                                      "_FCPinballBottleScore", True)
 
     def test_order_protocol(self):
         (self.box.WIRE / "state.txt").write_text("process 42\n")
