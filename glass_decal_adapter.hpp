@@ -57,11 +57,15 @@ inline unsigned count(){auto m=manager();return m?scene::field<unsigned>(m,0x10)
 inline unsigned attempts(){return supported()?*reinterpret_cast<unsigned*>(0x11C57E4):0;}
 // Native bullet-impact particle factory (cdecl, 12 stack words), used by
 // Projectile impact at 88F245. It owns loading, cell attachment and expiry.
-inline bool puff(Vec point,Vec normal,void* cell){
+// It returns the effect, which keeps the model in the cell for ``seconds``.
+inline void* impactEffect(const char* model,float seconds,Vec point,Vec normal,float scale,void* cell){
  static const unsigned char signature[]={0x55,0x8B,0xEC,0x6A,0xFF,0x68,0xFF,0x11,0xF0,0x00};
- if(!cell||memcmp(reinterpret_cast<void*>(0x6890B0),signature,sizeof signature))return false;
+ if(!cell||memcmp(reinterpret_cast<void*>(0x6890B0),signature,sizeof signature))return nullptr;
  using Spawn=void*(__cdecl*)(void*,float,const char*,Vec,Vec,float,unsigned,void*);
- return reinterpret_cast<Spawn>(0x6890B0)(cell,.45f,"Effects\\ImpactBallisticGlass01.NIF",normal,point,.4f,0,nullptr)!=nullptr;
+ return reinterpret_cast<Spawn>(0x6890B0)(cell,seconds,model,normal,point,scale,0,nullptr);
+}
+inline bool puff(Vec point,Vec normal,void* cell,float scale=.4f){
+ return impactEffect("Effects\\ImpactBallisticGlass01.NIF",.45f,point,normal,scale,cell)!=nullptr;
 }
 struct Probe{void* effect;unsigned ticks;};
 inline std::vector<Probe> probes;inline bool diagnostics=false;
@@ -82,18 +86,20 @@ inline bool soundPlaySupported(){
  return owner==GetModuleHandleW(L"TTWVR.dll")&&build_adapter::heldModule()!=nullptr;
 }
 inline int soundStage=0;
-inline bool smashSound(Vec point){
+constexpr unsigned VehicleGlass=0xB1344;
+inline bool playSound(unsigned form,Vec point){
  soundStage=1;
  static const unsigned char init[]={0x55,0x8B,0xEC,0x81,0xEC,0x3C,0x01,0,0};
  static const unsigned char small[]={0x55,0x8B,0xEC,0x51,0x89,0x4D,0xFC};
  if(memcmp(reinterpret_cast<void*>(0xAE5870),init,sizeof init)||memcmp(reinterpret_cast<void*>(0xAD8B60),small,sizeof small)||!soundPlaySupported())return false;
  soundStage=2;
  struct Sound{unsigned key=~0u;unsigned flags=0,unk=0;}sound;
- reinterpret_cast<void(__thiscall*)(void*,Sound*,unsigned,unsigned)>(0xAE5870)(reinterpret_cast<void*>(0x11F6EF0),&sound,0xB1344,0x102);
+ reinterpret_cast<void(__thiscall*)(void*,Sound*,unsigned,unsigned)>(0xAE5870)(reinterpret_cast<void*>(0x11F6EF0),&sound,form,0x102);
  if(sound.key==~0u)return false;soundStage=3;
  reinterpret_cast<void(__thiscall*)(Sound*,float,float,float)>(0xAD8B60)(&sound,point.x,point.y,point.z);
  reinterpret_cast<void(__thiscall*)(Sound*,unsigned)>(0xAD8830)(&sound,0);return true;
 }
+inline bool smashSound(Vec point){return playSound(VehicleGlass,point);}
 // Only renderable triangles intersected by the impact projection are eligible.
 // Bounding boxes alone admitted weather meshes and omitted landscape render siblings.
 inline float dot(Vec a,Vec b){return a.x*b.x+a.y*b.y+a.z*b.z;}

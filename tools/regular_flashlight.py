@@ -53,13 +53,26 @@ def install():
         write(n,[plugins[0],*base,'TTWVR LOD.esp'])
 
 
-def check():
+def check(name=name, start='Flashlight_Goodsprings'):
     require(runtime.is_file() and (mo/'ModOrganizer.exe').is_file(),'Missing Virtual Desktop or MO2')
-    settings=(profile/'settings.ini').read_text().splitlines()
+    settings=(mo/'profiles'/name/'settings.ini').read_text().splitlines()
     require({'LocalSaves=true','LocalSettings=true'}<=set(settings),'Use local settings and saves')
     require(hashlib.sha256((mo/'mods/TTWVR 1.3.1/NVSE/Plugins/TTWVR.dll').read_bytes()).hexdigest()==
             '08d04824c55be265f0cc062180d0e3121e2d312826588b35711b3c58deff7908','Unexpected TTWVR version')
-    print(name, 'ready. Load Flashlight_Goodsprings.',flush=True)
+    print(name, 'ready. Load '+start+'.',flush=True)
+
+
+def play(name=name):
+    """Start one profile in the headset. Waits for any other New Vegas to close. Returns the exit code of MO2."""
+    with fc_session.headset():
+        while 'falloutnv.exe' in subprocess.check_output(['tasklist','/fi','imagename eq FalloutNV.exe'],text=True).lower():
+            print('Waiting for Fallout New Vegas to exit...',flush=True)
+            time.sleep(5)
+        env={k:v for k,v in os.environ.items() if not k.upper().startswith(
+            ('SC_TEST_', 'FC_QA_', 'FC_TEST_', 'FC_XRSIM_', 'BVR_XRSIM_', 'XR_', 'SEATED_TEST_'))}
+        env.update(XR_RUNTIME_JSON=str(runtime),SteamPath='C:/Program Files (x86)/Steam',FC_PROFILE_DIR=str(mo/'profiles'/name))
+        env['PATH']=env['SteamPath']+';'+env['PATH']
+        return subprocess.call([str(mo/'ModOrganizer.exe'),'-p',name,'Tale of Two Wastelands'],cwd=mo,env=env)
 
 
 if __name__=='__main__':
@@ -67,12 +80,4 @@ if __name__=='__main__':
         install()
     check()
     if sys.argv[1:]==['--play']:
-        with fc_session.headset():
-            while 'falloutnv.exe' in subprocess.check_output(['tasklist','/fi','imagename eq FalloutNV.exe'],text=True).lower():
-                print('Waiting for Fallout New Vegas to exit...',flush=True)
-                time.sleep(5)
-            env={k:v for k,v in os.environ.items() if not k.upper().startswith(
-                ('SC_TEST_', 'FC_QA_', 'FC_TEST_', 'FC_XRSIM_', 'BVR_XRSIM_', 'XR_', 'SEATED_TEST_'))}
-            env.update(XR_RUNTIME_JSON=str(runtime),SteamPath='C:/Program Files (x86)/Steam',FC_PROFILE_DIR=str(profile))
-            env['PATH']=env['SteamPath']+';'+env['PATH']
-            sys.exit(subprocess.call([str(mo/'ModOrganizer.exe'),'-p',name,'Tale of Two Wastelands'],cwd=mo,env=env))
+        sys.exit(play())

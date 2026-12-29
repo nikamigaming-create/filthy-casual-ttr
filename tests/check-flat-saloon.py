@@ -144,7 +144,7 @@ def main():
     flat.HOME = home(a.target)
     script = plan()
     try:
-        numbers, faults = steps.play(a.target, mods(), ['Filthy Casual Glass.esp', RECIPES, ROBOT], [script],
+        numbers, faults = steps.play(a.target, mods(), [RECIPES, ROBOT], [script],
                                      a.minutes, a.keep, logs=('FCBottles.log',))
     finally:
         shutil.rmtree(MODS, ignore_errors=True)

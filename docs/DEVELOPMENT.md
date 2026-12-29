@@ -39,6 +39,13 @@ under the included OFL notices.
 Reading a scene's result matters as much as running it. A scene checks what the game reports,
 such as a score, a health value or a distance, and fails when that did not change.
 
+## The headset check of Core
+
+`Play FC Core Playtest 1.3.1.cmd` opens the [checklist](Core-headset-checklist.html) and starts the Core ZIP in `outputs`, Quick start and the bottles,
+in a Mod Organizer profile of its own with Virtual Desktop. Each start first compares the installed files with the ZIP.
+After a change to the bottles: `build.cmd core-release`, `python -B tools/fc_player.py`, and the new hash in `tools/core_headset.py`.
+To set the playtest up again: `python -B tools/core_headset.py --install`, then `python -B tests/make-core-saves.py` from an ordinary terminal.
+
 ## The flat game
 
 Three small plugins play in New Vegas without the VR mod what is not about hands. Each stays off when `TTWVR.dll` is loaded,

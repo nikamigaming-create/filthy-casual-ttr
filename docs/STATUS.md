@@ -1,3 +1,50 @@
+## December 29 | Flashlight indoors with ray tracing on
+
+A player reported that the flashlight does nothing indoors. Reproduced with the public Filthy
+Flashlight 1.1.0 with ray tracing on. Core playtest 1 carries the same DLL.
+
+* **Cause:** TTWVR 1.3 compiles its ray tracing composite twice, the second time with `RT_INDOOR` for interior cells. Our beam
+  sat only in the outdoor half, while the game's own Pip-Boy light is zeroed because the beam replaces it.
+* **Fix:** `ttr118_wrist_cone.hpp` puts the same beam in both. `tests/ttr120-composite-gpu.cpp` now draws the indoor shader:
+  it fails on the old code and passes on the new.
+* **Seen in the simulator, inside the Goodsprings saloon, ray tracing on:** the lamp brightened 0.2 to 0.6% of
+  each eye before and 7.5% after. At night outside: 7.4% before, 7.3% after.
+* **Why the tests missed it:** they ran outside only, and never looked at the picture. `installer_take.py lamp --source-check`
+  now fails when the lamp lights less than 2% of either eye.
+* **Ray tracing off, fixed ZIP:** 10% indoors and 8% outside. The old ZIP was not run that way.
+* **All Core checks on `e8d36cda6e`:** 29 quick, 14 expanded and 13 custom passed. All three sessions crashed on quit again.
+* **Public since December 29:** pre-releases `core-1.3.1-playtest.2` (`e8d36cda6e`, with the smashing bottles below) and
+  `filthy-flashlight-v1.1.1` (`3914d4ea6d`). Downloaded again and compared.
+
+## December 29 | Core with bottles that smash, for its first headset check
+
+First built as `95b0e501ed`, now public as playtest 2 with the flashlight fix above.
+`Play FC Core Playtest 1.3.1.cmd` starts the candidate in its own Mod Organizer profile and opens the
+[20-check list](Core-headset-checklist.html). All 15 modules are on.
+
+* **New:** a thrown or dropped empty breaks into 27 pieces of its own glass. [How it works](bottle-impacts.md). Against the
+  public ZIP the playtest has one changed DLL, one changed text and four new models. No plugin has to be ticked.
+* **Flat game, seen:** `tests/check-flat-bottles.py ttw` has no faults. All four bottles break when dropped, one put down does not.
+* **Headset simulator, the real ZIP with every option:** `tests/core_playtest.py custom` drinks a soda by hand and drops
+  the empty, which breaks. The menus, walking, turning, height and grip pass too.
+* **Quick start and Expanded, same ZIP, same simulator:** all 29 and 14 checks passed in one go, reloading by hand and
+  automatic reload among them. A magazine pushed in by hand took the pistol from 1 round to 13.
+* **Thirteen minutes of nothing but bottles, no crash while playing:** with two more drops after it, 12 of 13 drops broke,
+  all 8 throws that began with a drink in the hand broke, 4 of 4 bottles set down from 7 cm stayed whole, 5 of 5 went into
+  the pack. Two throws right after a failed check never got their drink. The first set-down checks failed because Height
+  lifts the hand 20 cm, which made them a drop of half a metre.
+* **Open, small:** one drop left the bottle whole. It may have landed on a loose bottle, which gives way and softens the
+  hit. That is a guess: the release build has no trace to show it.
+* **Known, crash on quit:** this session ended with 0xC0000005 after the last check, when it was told to quit. The stack
+  goes through the same Fallout shutdown code as the crash at 08:48 and two dumps from the ZIP without the glass.
+  What told the game to quit at 08:48, in the middle of a check, is still unknown.
+* **Known:** an empty let go right in front of the face goes into the pack instead of flying. Items let go there are put
+  away by TTWVR, as far as we can tell: nothing in our code does it.
+* **Crash on quit, again:** all three of these simulator sessions ended with 0xC0000005 after the quit. So did the owner's
+  headset session at 13:13, that one in `TTWVR.dll` at offset 0x112764, where it had not been seen before.
+* **Headset:** the owner played this ZIP for 15 minutes on Virtual Desktop and quit. The checklist results are not in yet.
+* **Not done:** nobody has reported on the sound, and the saloon recipes are not in the ZIP.
+
 ## December 28 | Friends and dogs in cars, in the flat game
 
 `FCPassengers.dll` is a mod of its own on top of Uhmatt's Drivable Cars, which stays a separate download. It uses the seating

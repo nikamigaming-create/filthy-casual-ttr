@@ -488,12 +488,6 @@ end
         import easy_pete
         os.environ.update(FC_AUDIO_FLOAT='1',FC_PETE_QA_DIR=str(session))
         table_probe.update(easy_pete.stage(root,profile,mod))
-    if '--private-cases' in sys.argv and 'bottle-impact-runtime' in cases:
-        table_probe.update({mod/rel:data for rel,data in glass_payload().items()})
-        for name in ('plugins.txt','loadorder.txt'):
-            path=profile/name
-            if glass_esp in path.read_text(encoding='utf-8-sig'):raise RuntimeError('Glass already staged')
-            table_probe[path]=path.read_bytes()+b'\r\n'+glass_esp.encode()+b'\r\n'
     if menu_baseline:
         # Compare the same private profile, host, runtime and render preset
         # with the development mod disabled. Never load or save a character.
@@ -1304,7 +1298,6 @@ end
                 if case=='bottle-impact-runtime':
                     for line in (game/'SeatedControls.log').read_text(errors='replace').splitlines():
                         if 'BOTTLE IMPACT ' in line:print('Glass impact',line.split('BOTTLE IMPACT ',1)[1],flush=True)
-                        if 'BOTTLE DECAL ' in line:print('Glass impact',line.split('BOTTLE DECAL ',1)[1].split(' tx=')[0],flush=True)
                 print('Case',case,'exit',result.returncode,'assertions',count,flush=True)
                 if case=='book-contacts' and not result.returncode and '--reader-light' in sys.argv:
                     import reader_light
@@ -1331,7 +1324,7 @@ end
                         print('Tracked',addon.get('trackedBottles'),'samples',len(samples),
                               'contacts',sum('contact=1' in line for line in samples))
                         print('Strongest changes',sorted(samples,key=lambda x:float(x.rsplit('delta=',1)[1]))[-3:])
-                        print('Impact trace',[line for line in log if 'BOTTLE DECAL' in line or 'BOTTLE EFFECTS' in line][-3:])
+                        print('Impact trace',[line for line in log if 'BOTTLE EFFECTS' in line][-3:])
                     print('Diagnostic',{k:addon.get(k) for k in ('menu','featureMask','mouthPoint','heldCenter','mouthArmed','mouthDistance','openHand','gestureGameplayAllowed','emptyPoseError','emptyRotationError')})
                     if case=='center-cap':
                         print('Selection log',[line for line in (game/'SeatedControls.log').read_text(errors='replace').splitlines() if any(term in line for term in ('TOUCH ','Hand','NATIVE AID','UI (muted)','STIM'))][-14:])

@@ -61,9 +61,6 @@ function Save-BottleView([string]$Label) {
 $a=Get-Addon
 if($privateQA){
     Assert-Equal (($a.featureMask -band (1 -shl 13)) -ne 0) $true 'Glass impacts enabled'
-    foreach($record in '800','801','802'){
-        Assert-Equal ((Get-Native ('GetFormFromMod "Filthy Casual Glass.esp" "'+$record+'"')) -ne 0) $true "Glass texture record $record loaded"
-    }
 }
 $rx=$a.nativeGripPoints[1][0]-$a.nativeGripPoints[0][0];$ry=$a.nativeGripPoints[1][1]-$a.nativeGripPoints[0][1]
 $len=[Math]::Sqrt($rx*$rx+$ry*$ry);$rx/=$len;$ry/=$len
@@ -101,8 +98,7 @@ Save-BottleView 'bottle-impact-glass'
 Assert-Equal $a.bottleBreaks ($before+1) 'Hard native collision shatters the bottle exactly once'
 if($privateQA){
     $events=@(Get-Content -LiteralPath $script:GameLog | Select-Object -Skip $firstLine)
-    Assert-Equal @($events -match 'BOTTLE DECAL accepted=1').Count 1 'One glass decal accepted'
-    Assert-Equal @($events -match 'BOTTLE EFFECTS puff=1 sound=1').Count 1 'Particle and sound requested once'
+    Assert-Equal @($events -match 'BOTTLE EFFECTS shards=1 spray=1 crack=1 falling=1').Count 1 'Pieces, spray and both sounds once'
 }
 # Manager list is a pending queue, not the active rendered decal count.
 Start-Sleep -Seconds 11
@@ -131,10 +127,5 @@ if($privateQA -and $env:FC_QA_GLASS_CYCLE -eq '1'){
         }
     }
     $events=@(Get-Content -LiteralPath $script:GameLog | Select-Object -Skip $firstLine)
-    if($env:FC_QA_GLASS_CROWDED -eq '1'){
-        Assert-Equal @($events -match 'BOTTLE DECAL accepted=[01]').Count 5 'One decal request per impact at the same spot'
-    }else{
-        Assert-Equal @($events -match 'BOTTLE DECAL accepted=1').Count 5 'Five accepted decals'
-    }
-    Assert-Equal @($events -match 'BOTTLE EFFECTS puff=1 sound=1').Count 5 'Five particle and sound requests'
+    Assert-Equal @($events -match 'BOTTLE EFFECTS shards=1 spray=1 crack=1 falling=1').Count 5 'Pieces, spray and both sounds five times'
 }

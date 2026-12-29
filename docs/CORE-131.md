@@ -17,7 +17,7 @@ Quick start includes the glove or head light, weapon and aid wheels, articulated
 
 Expanded adds hand-to-mouth use, the reload switch and manual reload guides. Selecting automatic reload switches the guide off. Enabling the guide selects manual reload.
 
-Choose my modules gives you three pages of options. The installer includes shared files automatically. Height adds 20 cm, Grip changes squeeze thresholds, Walking changes stick response and Return empty bottles keeps empties for supported drinks. Those four options are opt-in. Selecting nothing installs this guide and the license.
+Choose my modules gives you three pages of options. The installer includes shared files automatically. Height adds 20 cm, Grip changes squeeze thresholds, Walking changes stick response and Empty bottles keeps the empty of a supported drink. Pick Eat and drink by hand with it, and the empty stays in your hand: throw it and it smashes. Those four options are opt-in. Selecting nothing installs this guide and the license.
 
 ## First checks
 
