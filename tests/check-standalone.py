@@ -17,10 +17,12 @@ env=sp.check_output(['cmd','/d','/c','call .\\msvc32.cmd >nul && set'],cwd=root)
 for line in env.decode('mbcs',errors='replace').splitlines():
     k,sep,v=line.partition('=')
     if k and sep:os.environ[k]=v
+# The studio adapter refuses to compile for anything but the simulator, and this test is one of its two builds.
+DEFINES={'layer-startup-unit':['/DNOMINMAX'],'license-studio':['/DFC_LICENSE_STUDIO']}
 def check(src):
     name=src.stem
     exe=out/(name+'.exe')
-    code,note=command('cl','/nologo','/std:c++17','/EHsc','/MD','/O2','/I.','/Ipool-vr','/Ithird_party/openxr/include','/Ithird_party/openxr/include/openxr',*(['/DNOMINMAX'] if name=='layer-startup-unit' else []),str(src),'/Fo'+str(out/(name+'.obj')),'/Fe'+str(exe),'/link','user32.lib','shell32.lib','advapi32.lib','ole32.lib','mfplat.lib','mfreadwrite.lib','mfuuid.lib')
+    code,note=command('cl','/nologo','/std:c++17','/EHsc','/MD','/O2','/I.','/Ipool-vr','/Ithird_party/openxr/include','/Ithird_party/openxr/include/openxr',*DEFINES.get(name,[]),str(src),'/Fo'+str(out/(name+'.obj')),'/Fe'+str(exe),'/link','user32.lib','shell32.lib','advapi32.lib','ole32.lib','mfplat.lib','mfreadwrite.lib','mfuuid.lib')
     stage='compile'
     if code==0:
         stage='run'
