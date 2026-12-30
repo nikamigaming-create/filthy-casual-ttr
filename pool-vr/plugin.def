@@ -1,0 +1,13 @@
+LIBRARY FilthyCasualPool
+EXPORTS
+ NVSEPlugin_Query
+ NVSEPlugin_Load
+ FC_PoolInput
+ FC_PoolFeedback
+ FC_PoolFeedbackForHands
+ FC_PoolActive
+ FC_PoolSettings
+ FC_PoolStatus
+
+ FC_NativePoseOwner
+ FC_NativePoseSubscribe

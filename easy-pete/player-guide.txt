@@ -1,0 +1,23 @@
+Easy Peasy Robot
+Filthy Casuals for TTR 1.2  |  Private test build
+
+Install this edition of the modular package in Mod Organizer 2.
+On Wheels, hands and Pip-Boy, open Camera, vehicles & world and check
+Easy Peasy Robot. It starts unchecked. Use one copy of the suite.
+
+Enable FCEasyPeasy.esp in the Plugins pane after FalloutNV.esm.
+Use the supported FalloutNV.exe and TTR 1.2 with xNVSE and JIP LN.
+For the layout in the video also choose Stable HUD & beside-speaker dialogue.
+
+Visit the porch of the Prospector Saloon in Goodsprings during the day.
+Pete keeps his schedule. Approach him normally and press A to talk.
+Move the left stick to highlight a topic and press A to pick it.
+
+Start with "Pete? I thought they scrapped you." for four optional jokes.
+Choose "Never mind." to leave that branch. The usual topics still work.
+Adult language. New lines use a synthesized robot voice and a mechanical
+laugh. Pete keeps his original recordings for the rest of his dialogue.
+
+To go back to human Pete, exit the game and reinstall with the box clear.
+Use Replace in MO2 so the old files and plugin aren't left behind. Keep
+your own save from before enabling the test package.

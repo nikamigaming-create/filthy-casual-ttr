@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Picture check | Filthy Casuals</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--shell:#283f38;--card:#112c26;--screen:#0c211b;--pale:#f5ecd3;--signal:#baf58a;--bronze:#efbf6c;--dim:#a9c5b7;--line:#426359}
+body{margin:0;background:var(--screen);color:var(--pale);font:16px/1.51 system-ui,sans-serif}
+main{max-width:1180px;margin:auto;padding:clamp(16px,4.8vw,58px) clamp(14px,4vw,40px)}
+a{color:var(--signal);text-underline-offset:.24em}a:hover{text-decoration-thickness:2px}
+.head{padding:clamp(16px,3.6vw,38px);border:1px solid var(--line);border-top:5px solid var(--bronze);background:var(--card)}
+.top,.bar,.buttons,nav{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.top{justify-content:space-between}
+.small,nav,button,input,select,th,strong,summary{font:700 13px/1.5 ui-monospace,Consolas,monospace;letter-spacing:.03em}
+.small{letter-spacing:.14em;color:var(--bronze)} h1{font-size:clamp(36px,6.1vw,70px);line-height:1.03;letter-spacing:-.04em;margin:32px 0 18px}
+p{max-width:78ch;margin:10px 0 14px}h2{margin:32px 0 11px;font-size:23px}
+.stats{display:grid;gap:12px;grid-template-columns:repeat(4,1fr);margin-top:25px}
+.stat{padding:15px 0;border-top:1px solid var(--line);font-size:14px;color:var(--dim)}
+.stat b{font:bold clamp(23px,3.4vw,39px)/1.3 ui-monospace,Consolas,monospace;color:var(--signal);display:block}
+.stat.warning b{color:var(--bronze)}
+details{border-bottom:1px solid var(--line);padding:15px 0 22px;color:var(--dim)}
+summary{color:var(--signal);cursor:pointer;font-size:15px}
+label{display:grid;gap:5px;flex:auto;font-size:13px;color:var(--dim)}
+input,select{border:1px solid var(--line);padding:10px 12px;border-radius:5px;min-height:46px;width:100%;min-width:0;font-size:15px;color:var(--pale);background:var(--card)}
+select{cursor:pointer} :focus-visible{outline:3px solid var(--bronze);outline-offset:3px}
+small{font-size:13px;display:block;color:var(--dim);margin-top:6px}
+output{display:block;color:var(--dim);font:14px/2 ui-monospace,Consolas,monospace;margin:14px 0 8px}
+table{border-collapse:collapse;width:100%;table-layout:fixed}
+th,td{padding:13px 10px;text-align:left;border-bottom:1px solid var(--line);vertical-align:top}
+th{background:var(--shell);color:var(--pale)}
+td{font-size:15px;overflow-wrap:anywhere}td:first-child{color:var(--pale)}td:last-child{color:#e4dfcc}
+strong{display:inline-block;letter-spacing:0;color:var(--dim);text-transform:uppercase}
+.Reviewed{color:var(--signal)}.Inspect{color:var(--bronze)}.Hold,.Unreadable{color:#ffad93}
+tr:target {outline:2px solid var(--bronze)}
+footer{display:flex;gap:24px;flex-wrap:wrap;padding-top:30px}
+@media(max-width:650px){.stats{grid-template-columns:repeat(2,1fr)}.stat{padding:8px 0}
+.bar{display:grid;grid-template-columns:1fr 1fr}.bar label:first-child{grid-column:1/-1}
+thead{display:none}tr:not([hidden]){display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3px 9px;border-top:1px solid var(--line);padding:15px 0}
+td{padding:0;border:0}td:last-child{grid-column:1/-1;margin-top:5px}.head{padding:16px}label{min-width:0}}
+</style>
+</head>
+<body><main id="top">
+<header class="head">
+<div class="top"><span class="small">FILTHY CASUALS &nbsp; / &nbsp; VR QA</span><nav><a href="Start.html">Field checks</a> · <a href="Video-review.json">Frame data</a></nav></div>
+<h1>Picture check</h1>
+<p>Two scans checked every frame of <b>@@COMPLETE@@ of @@FILES@@ videos</b>. The thin border and narrow highlight check covers <b>@@FINE@@ files</b>. The search for dark bands covers <b>@@BANDS@@ files</b>. Watch links require all four checks, an exact file match and a review of flagged frames.</p>
+<div class="stats">
+<div class="stat"><b>@@FRAMES@@</b>frames screened</div>
+<div class="stat"><b>@@REVIEWED@@ / @@ACTIVE@@</b>current clips reviewed for viewing</div>
+<div class="stat warning"><b>@@SIGNALS@@</b>files with a review trigger</div>
+<div class="stat warning"><b>@@HOLD@@</b>recordings on hold</div>
+</div>
+</header>
+<h2>What to look for</h2>
+<p>The Roadster camera jumps when the driver changes seats, and a thin metal lip on the dashboard changes brightness while driving. A slower head turn reduced the large black flash in the lamp test, but a closer check still found missing pixels at the edges. These recordings are on hold.</p>
+<details><summary>How to read the results</summary>
+<p><b>Reviewed</b> means the automated results and selected frame sequences were inspected for visible flashes. <b>Hold</b> keeps a recording out of the watch list. <b>Inspect</b> means the scan found an event that could include a normal cut, light, passing object or camera movement. <b>Unreviewed</b> means a scan or a review is pending. <b>Unreadable</b> means a scan is incomplete.</p>
+<p>These are simulator and recording checks. A clean screen cannot certify headset comfort, a medical safety threshold or a gameplay pass. A check covers the exact file shown. Earlier recordings are outside the current sign-off.</p>
+<p>The first pass compares surrounding frames at several time intervals. The second checks black borders and changes in brightness within about 170 milliseconds, then looks for repeated changes in one area. The third checks the first three pixels on each edge and looks for narrow, repeated changes inside the picture. The fourth looks for dark strips that cover a row or column and then clear within about a second, including strips inside a border. Times are video seconds, counted from zero. Stereo frames count once with a separate review of each eye. The scans use a mix of full and reduced grayscale views and can miss small details or changes in color.</p>
+<p>The inventory includes @@UNIQUE@@ distinct files by checksum, including @@NOSCAN@@ files missing a complete scan. Repeated exports count separately in the file and frame totals. The source recordings remain intact.</p>
+</details>
+<h2>Recordings</h2>
+<div class="bar">
+<label>Find a recording<input type="search" id="find" placeholder="Search by name or finding"></label>
+<label>Collection<select id="group"><option value="">All videos</option><option>Current</option><option>Earlier</option></select></label>
+<label>Result<select id="result"><option value="">All results</option><option>Reviewed</option><option>Hold</option><option>Inspect</option><option>Unreviewed</option><option>Unreadable</option></select></label>
+</div>
+<output id="count" aria-live="polite"></output>
+<table><thead><tr><th style="width:32%">Recording</th><th style="width:17%">Result</th><th>Observation &amp; peak times</th></tr></thead>
+<tbody>@@ROWS@@</tbody></table>
+<footer><a href="#top">Back to top</a><a href="Video-review.json">Full results and SHA-256</a></footer>
+</main>
+<script>
+const find=document.getElementById('find'),group=document.getElementById('group'),result=document.getElementById('result'),rows=[...document.querySelectorAll('tbody tr')]
+function update(){let n=0;const term=find.value.trim().toLowerCase()
+ for (const row of rows){row.hidden=Boolean(group.value && group.value!==row.dataset.group || result.value && result.value!==row.dataset.state || term && !row.textContent.toLowerCase().includes(term))
+ if(!row.hidden)n++}
+ document.getElementById('count').textContent=n+' of '+rows.length+' recordings'
+}
+for(const el of [find,group,result])el.addEventListener('input',update)
+update()
+</script>
+</body>
+</html>

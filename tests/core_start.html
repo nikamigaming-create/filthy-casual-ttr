@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Filthy Casuals Core | TTWVR 1.3.1</title>
+<style>
+:root{color-scheme:dark;--paper:#e8efe6;--fg:#c2d0c6;--green:#a5ef96;--orange:#ffc778;--rule:#405047;--panel:#14211d;--mono:Consolas,'Courier New',monospace}
+*{box-sizing:border-box}
+body{margin:0;background:#0a120f;color:var(--fg);font:17px/1.53 system-ui,Segoe UI,sans-serif}
+main,header{width:min(1176px,92%);margin:auto}
+header{padding:1.35rem 0;border-bottom:2px solid var(--rule);display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;color:var(--green);letter-spacing:.12em;font:700 15px var(--mono)}
+.logo{display:flex;align-items:center;gap:14px}
+.logo i{background:var(--green);color:#101c13;border-radius:4px 9px 4px 9px;padding:7px;font:900 23px var(--mono);letter-spacing:-.09em}
+header span{color:#bccbc1}
+section{margin:2.6rem 0 3.6rem}
+.hero{display:grid;gap:5%;align-items:center;grid-template-columns:43% 52%}
+.kicker,b,small,nav button,footer{font:700 14px/1.4 var(--mono)}
+.kicker{color:var(--orange);letter-spacing:.13em;text-transform:uppercase}
+h1,h2,h3,summary,strong{color:var(--paper)}
+h1{font:900 clamp(57px,6.6vw,95px)/1.02 system-ui,sans-serif;letter-spacing:-.06em;margin:.4rem 0 1.25rem}
+h2{font-size:clamp(28px,3vw,39px);line-height:1.15;letter-spacing:-.04em;margin:.6rem 0 1.4rem}
+h3{font-size:21px;margin:0}
+p{margin:.7rem 0}
+a{color:var(--green);text-underline-offset:.2em;text-decoration-thickness:1px}
+a:hover{text-decoration-thickness:2px}
+a:focus-visible,button:focus-visible,summary:focus-visible{outline:3px solid var(--orange);outline-offset:4px}
+.primary{display:inline-flex;align-items:center;gap:16px;background:var(--green);color:#142318;border-radius:5px;padding:15px 21px;text-decoration:none;font-weight:750;margin:1.1rem 0 .55rem;max-width:100%}
+.primary:hover{background:#cafbbd}
+.meta{color:#b3c1b8;font:14px/1.6 var(--mono)}
+.frame{padding:12px;background:#24312a;border:2px solid #48584d;border-radius:13px;box-shadow:0 18px 22px #0004}
+.frame img{display:block;max-width:100%;width:100%;aspect-ratio:1.606;object-fit:contain;background:#111815;border:2px solid #121914;border-radius:3px}
+figure{margin:0;min-width:0}
+figcaption{margin-top:12px;color:#aabeb0;font:14px/1.45 var(--mono)}
+nav{margin-top:15px;display:flex;gap:8px;flex-wrap:wrap}
+button{cursor:pointer;background:#17251d;color:var(--fg);border:1px solid var(--rule);padding:7px 10px;border-radius:3px;min-height:38px}
+button[aria-pressed=true],button:hover{border-color:var(--green);color:var(--green);background:#203124}
+.steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0;border-block:1px solid var(--rule);background:var(--panel);padding:24px 0}
+article{padding:3px 24px;min-width:0}
+article+article{border-left:1px solid var(--rule)}
+article h3{display:flex;gap:.65rem;align-items:center}
+article b{font-size:20px;color:var(--orange)}
+article p{font-size:16px}
+.split{display:grid;gap:6%;grid-template-columns:39% 55%}
+ul{padding:0;list-style:none;margin:.7rem 0}
+li{display:flex;justify-content:space-between;gap:10px;border-bottom:1px solid #2a3931;align-items:center;padding:.69rem 0;font-size:16px}
+li:last-child{border-bottom:none}
+li b{flex-shrink:0;color:#b8c5bd}
+.Checked{color:var(--green)}
+.Retested{color:#e2ce8c}
+.Hold{color:#ff9471}
+details{margin-top:12px;padding:0 16px;background:var(--panel);border:1px solid var(--rule);border-radius:5px}
+summary{padding:16px 0;cursor:pointer;font-weight:650;font-size:18px}
+summary small{float:right;background:#23362b;padding:2px 8px;border-radius:4px;color:#d0efcc}
+details p{font-size:15px}
+aside{border-left:4px solid var(--orange);padding:0 1rem;font-size:16px;margin:1.7rem 0}
+footer{color:#a2b8aa;border-top:2px solid var(--rule);padding:20px 0 44px;overflow-wrap:anywhere}
+footer div{margin:10px 0;color:var(--paper)}
+footer a{display:inline-block;margin:.4rem 1.2rem .4rem 0}
+@media(max-width:840px){.hero,.steps,.split{grid-template-columns:1fr;gap:24px}article+article{border:0;border-top:1px solid var(--rule);padding-top:20px}h1{font-size:65px}section{margin:2rem 0 2.8rem}li{align-items:baseline;flex-wrap:wrap}.frame{padding:7px}details{padding-inline:12px}}
+@media(max-width:400px){h1{font-size:51px}.primary{padding-inline:14px}summary{font-size:16px}summary small{padding-inline:5px}header{font-size:13px}}
+</style>
+<header><div class="logo"><i>FC</i> FILTHY CASUALS</div><span>VR &nbsp;/&nbsp; TTWVR 1.3.1</span></header>
+<main>
+<section class="hero">
+<div>
+<div class="kicker">VR playtest &nbsp;/&nbsp; Requires TTWVR 1.3.1</div>
+<h1>Core</h1>
+<p>Carry a light on your glove or head. Reach for a holstered weapon, open a wheel, or change your bindings from either Pip-Boy.</p>
+<p><strong>Quick start</strong> installs eight options. <strong>Expanded</strong> adds eating and drinking by hand, a reload switch and reload guides. Choose individual modules for seated height, grip pressure, walking response or empty bottles.</p>
+<a class="primary" href="@@PACKAGE@@" download>Get the Core ZIP <span aria-hidden="true">&#8595;</span></a>
+<div class="meta">19.7 MiB &nbsp;&middot;&nbsp; MO2 &nbsp;&middot;&nbsp; 15 options &nbsp;&middot;&nbsp; 0 ESPs</div>
+</div>
+<figure>
+<div class="frame"><a id="zoom" href="mo2-quick-1.png"><img id="screen" src="mo2-quick-1.png" alt="Quick start in Mod Organizer 2"></a></div>
+<nav aria-label="Browse actual installer pages">@@GALLERY@@</nav>
+<figcaption>MO2 installer preview. Pick a page, then open the image for a closer look.</figcaption>
+</figure>
+</section>
+<section>
+<div class="kicker">Installation</div><h2>Start with a separate profile</h2>
+<div class="steps">
+<article><h3><b>01</b> Prepare MO2</h3><p>Use working TTWVR 1.3.1 with local settings and a test save. Disable older Filthy Casuals, Seated Controls and standalone lamp copies in that profile.</p></article>
+<article><h3><b>02</b> Pick a loadout</h3><p>Install the ZIP in MO2. Choose Quick start and enable it on the left. To change options, reinstall with Replace so old modules cannot carry over.</p></article>
+<article><h3><b>03</b> Raise your wrist</h3><p>Launch TTWVR. Bring your right hand near the screen, hold right trigger and tap right grip to FILTHY. Release the trigger. X changes tabs. Use the right stick and A to select.</p></article>
+</div>
+<p><a href="../../docs/CORE-131.md">Full install guide and rollback</a></p>
+<aside><strong>Scope</strong> &nbsp;Core runs on the VR host. The QA terminal, pool, travel, settlement and other local playtest modules are separate. Keep this install off your main save.</aside>
+</section>
+<section class="split">
+<div>
+<div class="kicker">Installer &nbsp;/&nbsp; 7 of 7</div><h2>Files checked in MO2</h2>
+<p>Every installed file matched its archive entry. The wizard also passed @@PREVIEWS@@ hover checks. The separate offline test covered all 32,768 custom selections.</p>
+<ul>@@INSTALLS@@</ul>
+</div>
+<div>
+<div class="kicker">Fallout NV &nbsp;/&nbsp; XR simulator</div><h2>@@COUNT@@ actions completed</h2>
+<p>Open each run for the individual checks, including setup and recovery. Each run uses files selected from this ZIP. Retested means a successful run and an interrupted or failed attempt are both on record.</p>
+@@SECTIONS@@
+<aside>Physical headset fit, reach and vibration strength remain open. If a wheel loses its previews after a pause, cancel it and reopen it with your hands tracked and clear of holsters.</aside>
+</div>
+</section>
+<footer>CORE ZIP &nbsp;/&nbsp; SHA-256<div>@@SHA@@</div>
+<a href="SHA256.txt">Checksum</a><a href="Manifest.json">Archive details</a><a href="mo2-receipt.json">MO2 results</a><a href="Runtime.json">Simulator results</a></footer>
+</main>
+<script>
+const preview = document.querySelector('#screen');
+document.querySelectorAll('button[data-src]').forEach(button=>button.addEventListener('click',()=>{
+  document.querySelector('[aria-pressed="true"]').setAttribute('aria-pressed','false');
+  button.setAttribute('aria-pressed','true');
+  preview.src=button.dataset.src;
+  preview.alt=button.textContent+' in Mod Organizer 2';
+  document.querySelector('#zoom').href=button.dataset.src;
+}));
+</script></html>

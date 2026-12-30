@@ -1,0 +1,18 @@
+ref resident
+int info
+ref post
+begin function {resident,info}
+    SetFunctionValue -1
+    if eval resident && (IsFormValid resident) && (resident.GetDead == 0) && (resident.GetDisabled == 0)
+        let post := resident.AuxVarGetRef "_FCCompanyPost"
+        if eval post && (IsFormValid post)
+            if info == 0
+                SetFunctionValue (resident.GetDistance post)
+            elseif info == 1
+                SetFunctionValue (resident.GetPos X)
+            elseif info == 2
+                SetFunctionValue (resident.GetPos Y)
+            endif
+        endif
+    endif
+end

@@ -1,0 +1,85 @@
+number|stop|cell|region|reference|name|level|prize|availability
+1|gs|GSProspectorSaloonInterior|NV|104E85|Sunny Smiles|1|Sunny's Regular Cue|local
+2|gs|GSProspectorSaloonInterior|NV|104C80|Easy Pete|2|Slow Fuse Cue|visitor
+3|gs|GSProspectorSaloonInterior|NV|104C79|Chet|1|Store Credit Cue|visitor
+4|gs|GSProspectorSaloonInterior|NV|104C6D|Trudy|1|Last Call Cue|story
+5|king|FreesideKingsHouse|NV|10D8E0|The King|2|Blue Suede Cue|local
+6|king|FreesideKingsHouse|NV|10E0CE|Pacer|2|Fast Lane Cue|local
+7|king|FreesideKingsHouse|NV|15977E|Sergio|0|Razor Fade Cue|local
+8|gom|Gomorrah01|NV|11267A|Big Sal|2|House Cut Cue|local
+9|gom|Gomorrah01|NV|160801|Gomorrah Floor Manager|1|Pit Boss Cue|local
+10|gom|Gomorrah01|NV|11118D|Cachino|2|Little Black Book Cue|story
+11|jac|JacobstownLodge|NV|13395C|Doctor Henry|1|Clinical Trial Cue|conditional
+12|jac|JacobstownLodge|NV|13D832|Calamity|2|Snowblind Cue|conditional
+13|nel|NellisHangar2|NV|0FF268|Jack|0|High Flier Cue|local
+14|nel|NellisHangar2|NV|0FF26A|Loyal|2|Heavy Bomber Cue|local
+15|camp|CampMCTermInt01|NV|0E8F64|Pvt. Christina Morales|1|Last Watch Cue|local
+16|camp|CampMCTermInt01|NV|0E8F68|Cpl. William Farber|0|Chow Line Cue|local
+17|camp|CampMCTermInt01|NV|0F3BD5|Dr. Kemp|1|Bedside Manner Cue|local
+18|ncr|2ENCREmbassy01|NV|117E7A|Liza O'Malley|0|Diplomatic Pouch Cue|local
+19|ncr|2ENCREmbassy01|NV|11683A|Private Jake Erwin|1|Honor Guard Cue|local
+20|ncr|2ENCREmbassy01|NV|116840|Ambassador Dennis Crocker|2|Treaty Breaker Cue|local
+21|vault|2EOVault21|NV|11F87A|Carlitos|1|Two Hearts Cue|local
+22|vault|2EOVault21|NV|11E497|Martina Groesbeck|1|Loose Ends Cue|story
+23|meg|MegatonMoriartysSaloon|DC|003B3D|Gob|0|Under the Bar Cue|local
+24|meg|MegatonMoriartysSaloon|DC|003B3F|Nova|1|After Hours Cue|local
+25|meg|MegatonMoriartysSaloon|DC|003B3C|Colin Moriarty|2|The Tab Cue|local
+26|nine|Underworld9thCircle|DC|02B8E1|Charon|2|Contract Breaker Cue|local
+27|nine|Underworld9thCircle|DC|02B8E2|Ahzrukhal|2|Soul Collector Cue|local
+28|ten|Tenpenny01|DC|017A04|Anthony Ling|0|Fine Cut Cue|local
+29|ten|Tenpenny01|DC|017A05|Lydia Montenegro|1|Premium Stock Cue|local
+30|ten|Tenpenny01|DC|017A06|Doctor Banfield|1|House Call Cue|local
+31|ten|Tenpenny01|DC|017A07|Margaret Primrose|0|Tea Time Cue|local
+32|duke|DukovsPlace01|DC|02AE1F|Dukov|2|Double Pour Cue|local
+33|duke|DukovsPlace01|DC|02AE22|Cherry|1|Cherry Bomb Cue|local
+34|duke|DukovsPlace01|DC|02AE23|Fantasia|1|Velvet Rope Cue|local
+35|rudder|RCLowerDeck|DC|01E75B|Belle Bonny|2|Broadside Cue|local
+36|rudder|RCLowerDeck|DC|01E75C|Brock|1|Dockside Cue|local
+37|rudder|RCLowerDeck|DC|01E75D|Trinnie|0|High Tide Cue|local
+38|wrangler|FreesideAtomicWrangler|NV|10D8E6|James Garret|1|Neon Cowboy Cue|local
+39|wrangler|FreesideAtomicWrangler|NV|10D8E8|Francine Garret|2|The House Edge Cue|local
+40|wrangler|FreesideAtomicWrangler|NV|11F9C1|Hadrian|0|Punch Line Cue|local
+41|wrangler|FreesideAtomicWrangler|NV|10D8EA|Caleb McCaffery|2|Debt Collector Cue|local
+42|tops|TOPSCasino|NV|101CA0|Benny|2|Checkmate Cue|local
+43|tops|TOPSCasino|NV|115F07|Swank|1|High Roller Cue|local
+44|tops|TOPSCasino|NV|151EE0|The Tops Floor Manager|1|Table Limit Cue|local
+45|vance|VikkiAndVance|NV|0E2882|Johnson Nash|1|Special Delivery Cue|local
+46|vance|VikkiAndVance|NV|0E2883|Ruby Nash|0|Stinger Cue|local
+47|vance|VikkiAndVance|NV|162C1C|Vikki And Vance Floor Manager|1|Getaway Cue|conditional
+48|carol|UnderworldCarolsPlace|DC|02B8DD|Carol|0|Home Cooking Cue|local
+49|carol|UnderworldCarolsPlace|DC|02B8DE|Greta|1|Hot Plate Cue|local
+50|carol|UnderworldCarolsPlace|DC|02B8DF|Quinn|1|Long Haul Cue|local
+51|carol|UnderworldCarolsPlace|DC|02B8E0|Mister Crowley|2|Grave Marker Cue|local
+52|conc|UnderworldConcourse|DC|026004|Winthrop|1|Mr. Fix-It Cue|local
+53|conc|UnderworldConcourse|DC|02B8E9|Patchwork|0|Spare Parts Cue|local
+54|conc|UnderworldConcourse|DC|054E92|Snowflake|1|Close Shave Cue|local
+55|conc|UnderworldConcourse|DC|0B7622|Tulip|1|Barter Stick Cue|local
+56|brass|MegatonTheBrassLantern|DC|003B53|Jenny Stahl|0|Morning Shift Cue|local
+57|brass|MegatonTheBrassLantern|DC|003B54|Leo Stahl|1|Clean Break Cue|local
+58|brass|MegatonTheBrassLantern|DC|003B55|Andy Stahl|1|Lantern Light Cue|local
+59|big|BigTownCommonHouse2|DC|027F12|Bittercup|1|Black Coffee Cue|local
+60|big|BigTownCommonHouse2|DC|027F3D|Kimba|0|Second Chance Cue|local
+61|big|BigTownCommonHouse2|DC|027FAA|Pappy|2|Old Guard Cue|local
+62|ace|TOPSAcesTheater|NV|16616E|Tommy Torini|1|Curtain Call Cue|local
+63|novac|NovacMotelLobby|NV|08D74C|Jeannie May Crawford|1|No Vacancy Cue|local
+64|klam|WestsideLiquorStoreInterior|NV|0F83AA|Klamath Bob|1|Bottom Shelf Cue|local
+65|suites|Tenpenny02|DC|017A0E|Millicent Wellington|1|Silver Spoon Cue|local
+66|suites|Tenpenny02|DC|017A0F|Edgar Wellington II|2|Trust Fund Cue|local
+67|suites|Tenpenny02|DC|017A10|Susan Lancaster|1|Private Affair Cue|local
+68|suites|Tenpenny02|DC|017A11|Herbert "Daring" Dashwood|2|Last Adventure Cue|local
+69|suites|Tenpenny02|DC|017A12|Michael Hawthorne|1|Top Floor Cue|local
+70|riv|RCHangarDeckMid|DC|01E74C|Paulie Cantelli|0|Loose Change Cue|local
+71|riv|RCHangarDeckMid|DC|01E74D|Cindy Cantelli|1|Counting House Cue|local
+72|riv|RCHangarDeckMid|DC|01E74E|Gary Staley|1|Galley Special Cue|local
+73|riv|RCHangarDeckMid|DC|01E74F|Angela Staley|0|Sweet Roll Cue|local
+74|riv|RCHangarDeckMid|DC|01E750|Seagrave Holmes|2|Dry Dock Cue|local
+75|riv|RCHangarDeckMid|DC|01E757|Ted Strayer|1|Key Keeper Cue|local
+76|riv|RCHangarDeckMid|DC|01E758|Mei Wong|1|New Horizons Cue|local
+77|riv|RCHangarDeckMid|DC|01E767|Father Clifford|1|Sunday Best Cue|local
+78|riv|RCHangarDeckMid|DC|01E768|Diego|0|Promises Cue|local
+79|riv|RCHangarDeckMid|DC|01E769|Abraham Washington|2|Declaration Cue|local
+80|riv|RCHangarDeckMid|DC|0278AA|Tammy Hargrave|1|Anchor Watch Cue|local
+81|falls|PFallsEulogysPad|DC|026010|Eulogy Jones|2|Bad Business Cue|local
+82|falls|PFallsEulogysPad|DC|030D0A|Forty|2|Forty Fathoms Cue|local
+83|falls|PFallsEulogysPad|DC|034226|Crimson|1|Red Velvet Cue|local
+84|falls|PFallsEulogysPad|DC|0384D8|Clover|1|Wild Card Cue|local

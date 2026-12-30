@@ -35,8 +35,8 @@ Settings categories: Seated height, Sprint, Wrist flashlight, Feature selection,
 and Controller mapping. There are no separate grip/Y/stick-click shortcuts for
 editing individual settings.
 
-Default height means normal play on foot. Height offsets
-are stored separately for on-foot play and driving.
+Default height means normal play outside a vehicle or creature mount. Height offsets
+are stored separately for default, car, Vertibird, Bighorner and Deathclaw.
 Open Seated height while in the relevant seat to adjust only that seat.
 
 Sprint: enabled, speed multiplier, AP drain per second, stick position needed
@@ -45,6 +45,14 @@ the forward edge. Changing speed does not change AP cost or the activation point
 
 Wrist flashlight: enabled, brightness, beam width, reach, colour and lamp position.
 Position has separate forward/upward rows. TTR's normal flashlight toggle remains.
+
+The full settings menus apply to TTR 1.1.7. The 1.1.8 and 1.1.9 wrist-light candidate
+uses TTR's normal Pip-Boy light control and native **Ray Tracing** setting.
+Set `WristLight=1` under `[Features]` in `SeatedControls.ini.features.ini`.
+`SeatedControls.ini` supplies `[WristLight]` brightness, reach and RGB tint.
+The lens follows the left knuckles. The cord plugs into the worn Wrist-Boy.
+`BeamDegrees` sets the full cone angle, which defaults to 32°. See
+[current compatibility](STATUS.md) for the live stereo test results.
 
 World Shadows and Volumetric Lighting are temporarily withdrawn after outdoor strobing. Their settings are hidden, and existing INI enable flags are ignored without overwriting your preferences. The wrist flashlight remains independent. The experimental implementation is preserved for further work.
 

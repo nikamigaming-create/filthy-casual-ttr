@@ -1,0 +1,309 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Filthy Casuals • TTWVR 1.3.1 field report</title>
+<style>
+:root{--ink:#edf5e6;--soft:#abbeb5;--mint:#96f3bc;--green:#52daa0;--gold:#f6c675;--edge:#2c493f;--panel:#0c1917;--black:#071210;--mono:Consolas,"Lucida Console",monospace}
+*{box-sizing:border-box}body{margin:0;background:var(--black);color:var(--ink);font:16px/1.5 "Segoe UI",system-ui,sans-serif}a{color:var(--mint);text-decoration-thickness:1px;text-underline-offset:4px}button,input,select{font:inherit;color:inherit}button,select,.button{display:inline-flex;align-items:center;justify-content:center;line-height:1.25;min-height:42px;border:1px solid var(--edge);border-radius:6px;background:#0c211d;color:var(--ink);cursor:pointer;font-weight:600;padding:9px 16px;text-decoration:none}button:hover,select:hover,.button:hover{border-color:var(--mint)}:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
+button[aria-pressed=true],.cta{background:var(--mint);border-color:var(--mint);color:#0a2b1b}header{border-bottom:1px solid var(--edge)}.wrap{max-width:1220px;margin:auto;padding:0 38px}nav,.row,.actions,.top{display:flex;align-items:center;flex-wrap:wrap;gap:12px}.top{justify-content:space-between;padding:18px 0}.sig,.eyebrow,.tag,code,.kicker,.metric b,.badge{font-family:var(--mono)}.sig{font-weight:700;font-size:18px;letter-spacing:.055em;color:var(--mint)}.sig span{display:inline-block;background:var(--mint);color:#0a231b;padding:1px 6px;margin-right:10px;border-radius:3px}nav{gap:24px}nav a{color:var(--soft);font-size:14px;text-decoration:none}nav a:hover{color:var(--mint)}.eyebrow,.kicker,.tag,.badge{letter-spacing:.1em;text-transform:uppercase;font-size:13px;font-weight:bold;color:var(--mint)}.kicker{color:var(--gold)}h1,h2,h3,p{margin:0}h1{font-size:clamp(42px,5.5vw,74px);line-height:1.01;letter-spacing:-.052em;margin:14px 0 20px;max-width:740px;font-weight:670}h2{font-size:clamp(29px,3.6vw,44px);line-height:1.12;letter-spacing:-.038em;font-weight:650}h3{font-size:20px;font-weight:620;line-height:1.26;letter-spacing:-.01em}p{max-width:75ch;color:var(--soft)}strong{color:var(--ink)}.hero{display:grid;grid-template-columns:1.4fr 1fr;gap:50px;align-items:center;padding:58px 0 44px}.hero .intro{font-size:19px;max-width:54ch}.hero .actions{margin-top:23px}.module-art{position:relative;padding:14px;background:linear-gradient(140deg,#173c31,#122821);border-radius:18px;border:1px solid #416959;box-shadow:0 16px 80px #09251b}.module-art img{display:block;width:100%;height:auto;image-rendering:auto;border-radius:8px}.module-art div{display:flex;align-items:center;justify-content:space-between;margin-top:12px;padding:1px 6px}.led{width:8px;height:8px;border-radius:100%;background:var(--green);box-shadow:0 0 9px #34df86}.tiny{font-size:13px;color:var(--soft)}.mono{font-family:var(--mono)}.metrics{display:grid;grid-template-columns:repeat(4,1fr);border:1px solid var(--edge);border-radius:10px;background:var(--panel)}.metric{padding:18px 24px;border-right:1px solid var(--edge)}.metric:last-child{border-right:0}.metric b{display:block;font-size:31px;line-height:1.18;color:var(--mint)}.metric span{display:block;margin-top:5px;color:var(--soft);font-size:14px}section{margin-top:56px;border-top:1px solid var(--edge);padding-top:32px;scroll-margin-top:16px}.heading{display:flex;align-items:end;justify-content:space-between;gap:24px;flex-wrap:wrap;margin-bottom:23px}.heading h2{margin-top:6px}.heading p{max-width:54ch}.panel{border:1px solid var(--edge);border-radius:10px;background:var(--panel);overflow:hidden;padding:22px}.stack>*+*{margin-top:14px}.twocol{display:grid;grid-template-columns:1.25fr 1fr;gap:20px;align-items:start}.note{margin-top:18px;border-left:3px solid var(--gold);padding:10px 18px;background:#262219;color:#e9d8b6}.note strong{color:var(--gold)}.tag{padding:4px 9px;border-radius:4px;background:#103a2b;font-size:12px;white-space:nowrap}.tag.amber,.tag.Menu{color:var(--gold);background:#392c18}.tag.Installed,.tag.Loaded{color:#b8c8d9;background:#1a2d35}video{display:block;max-height:570px;width:100%;background:#030807;object-fit:contain}video:focus{outline-offset:-4px}#cinema[hidden],section[hidden]{display:none}.film{background:black;border:1px solid var(--edge);border-radius:9px;overflow:hidden}.filmfooter{padding:17px 20px;display:flex;flex-wrap:wrap;gap:6px 22px;background:var(--panel);justify-content:space-between;align-items:center}.playlist{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px}.jump{margin-top:14px;gap:8px}.jump button{font-size:14px;min-height:36px;padding:7px 11px}.two{display:grid;grid-template-columns:1fr 1fr;gap:20px}.fit{display:block;width:100%;height:auto}.controls{display:grid;gap:16px}.controls input{width:100%;accent-color:var(--mint);cursor:pointer}.control-label{display:flex;align-items:center;justify-content:space-between;gap:10px}.actions{gap:8px}.instruction{display:grid;grid-template-columns:34px 1fr;gap:14px;margin-top:19px}.instruction b{font-family:var(--mono);font-weight:500;color:var(--mint)}.instruction strong{display:block;margin-bottom:4px}.instruction p{font-size:15px}.key{color:var(--mint)}.dims{font-size:14px;line-height:1.6}.legend{display:flex;gap:12px;align-items:center;flex-wrap:wrap}.tools{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:20px 0}.tools input{min-width:0;max-width:100%;border-radius:6px;border:1px solid var(--edge);background:var(--panel);padding:9px 12px;height:44px;flex:1}.filters{display:flex;gap:6px;flex-wrap:wrap}.filters button{font-size:14px}.mods{border-top:1px solid var(--edge)}details{border-bottom:1px solid var(--edge)}summary{cursor:pointer;padding:16px 6px;list-style:none}summary::-webkit-details-marker{display:none}summary::before{content:'+';color:var(--mint);font:20px var(--mono)}details[open]>summary::before{content:'−'}summary:hover{background:#10201b}details[open]{background:#0c1c18}summary.mod{display:grid;align-items:start;grid-template-columns:20px minmax(0,1fr) 109px minmax(0,1.65fr);column-gap:14px;row-gap:6px}summary .tag{justify-self:start}summary .description{color:var(--soft);font-size:15px}summary strong{line-height:1.3;font-weight:610}summary .default{display:block;font-size:11px;margin-top:5px;font-family:var(--mono);letter-spacing:.09em;color:var(--mint)}.more{padding:0 30px 19px 40px;color:var(--soft);overflow-wrap:anywhere;font-size:15px}.more>*+*{margin-top:10px}.thumb{background:#0c1f1b;border-radius:8px;padding:10px;display:block}.thumb img{border-radius:3px}.details{border-top:1px solid var(--edge);margin-top:14px}.details summary{display:flex;gap:15px}.table{overflow:auto}table{width:100%;border-collapse:collapse;font-size:14px;text-align:left}td,th{text-align:left;color:var(--soft);padding:9px;border-bottom:1px solid var(--edge);vertical-align:top}th{font-weight:600;color:var(--mint)}th.num,td.num{text-align:right;font-variant-numeric:tabular-nums}tr:last-child td{border:0}pre{white-space:pre-wrap;word-break:break-word;color:var(--soft);font:13px/1.5 var(--mono);max-height:340px;overflow-y:auto;margin:0}footer{padding:28px 0 60px}.hash{font:13px/1.5 var(--mono);overflow-wrap:anywhere;color:var(--soft)}#tableView{font-family:var(--mono)}#tableView text{letter-spacing:.03em}.value{font:18px var(--mono);color:var(--mint)}
+@media(max-width:840px){.hero,.twocol,.two{grid-template-columns:1fr}.wrap{padding:0 22px}.hero{gap:26px;padding-top:35px}.module-art{max-width:480px}.heading{gap:12px}.metrics{grid-template-columns:repeat(2,1fr)}.metric{padding:15px}.metric:nth-child(2){border-right:none}.metric:nth-child(-n+2){border-bottom:1px solid var(--edge)}.metric b{font-size:26px}.panel{padding:16px}section{margin-top:38px}.tools input{flex-basis:100%}summary.mod{grid-template-columns:15px 1fr auto;column-gap:9px}.description{grid-column:2/-1}.more{padding:0 18px 16px 30px}.filters button{padding:7px 11px}h1{font-size:47px}.hero .intro{font-size:17px}.sig{font-size:16px}.top{gap:16px}nav{gap:18px}.twocol>*,.two>*,.hero>*{min-width:0}}
+@media(max-width:390px){.wrap{padding:0 15px}h1{font-size:40px}nav{gap:12px}.actions button{padding:8px 11px}summary.mod{grid-template-columns:12px minmax(0,1fr) auto}.tag{font-size:11px}.metric span{font-size:12px}}
+#venuePick{display:block;width:100%;max-width:100%;font:inherit;color:var(--ink);background:var(--black);border:1px solid var(--edge);border-radius:6px;padding:.7em}
+#venues label{display:block;margin:.1em 0 .6em}#venues .stack{min-width:0}
+#laneList button{color:var(--soft);background:none;text-align:left;padding:4px 0;min-height:0;font:inherit;white-space:normal;border:0;border-radius:0}
+#laneList button:hover,#laneList button[aria-pressed=true]{color:var(--mint);text-decoration:underline;text-underline-offset:3px}#venues .panel{align-self:start}#roomMap{max-height:320px}
+</style>
+<header><div class="wrap"><div class="top"><div class="sig"><span>FC</span>FILTHY CASUALS</div>
+<nav aria-label="Review sections"><a href="#cinema" id="footageLink">Footage</a><a href="#cue">Pool</a><a href="#venues" id="venueLink">Rooms</a><a href="#modules">Modules</a><a href="#setup">Installer</a><a href="#records">Tests</a></nav></div></div></header>
+<main class="wrap">
+<div class="hero">
+<div><div class="kicker">Private playtest &nbsp; / &nbsp; Requires TTWVR 1.3.1</div>
+<h1>Filthy Casuals<br>in the field</h1>
+<p class="intro">Start with <strong>Quick start</strong> for everyday controls. For pool, use <strong>Choose my modules</strong> with the table mod active. Try the larger set in a separate MO2 test profile.</p>
+<div class="actions"><a class="button cta" href="#modules">What works?</a><a id="zip" class="button" href="#">Open the test ZIP</a></div>
+</div>
+<div class="module-art"><img src="pool-panel.png" alt="The Prospector Saloon pool module card from the Terminal installer"><div><span class="eyebrow">VR &nbsp;/&nbsp; Simulator run</span><i class="led"></i></div></div>
+</div>
+<div class="metrics" id="headline"></div>
+<p class="note"><strong>Read this first.</strong> This is the owned game running with simulated OpenXR controllers. The measurements cover game behaviour. Controller feel, readability in the headset and comfort still need a person. The known crash on exit also occurred without the add-ons. It is tracked separately.</p>
+<section id="cinema" hidden>
+<div class="heading"><div><div class="eyebrow">01 &nbsp; / &nbsp; Inside the game</div><h2>See the run</h2></div>
+<p>Silent, full-frame captures of the simulator’s final eye feed. Use the chapter buttons to jump to the interaction. Side-by-side captures show both eyes.</p></div>
+<div id="playlist" class="playlist"></div>
+<div class="film"><video id="player" preload="metadata" playsinline controls muted aria-label="Selected gameplay evidence"></video>
+<div class="filmfooter"><strong id="caption"></strong><div class="tiny" id="format"></div><a id="cliplink" href="#">Open MP4</a></div></div>
+<div class="actions jump" id="chapters"></div>
+<p id="filmnote" style="margin-top:12px"></p>
+</section>
+<section id="cue">
+<div class="heading"><div><div class="eyebrow">02 &nbsp; / &nbsp; Two-hand pool</div><h2>Plant. Aim. Squeeze.</h2></div><p>Physical is the default for a fresh setup. Your left hand is the bridge. Your right hand supplies the stroke. Existing choices are preserved.</p></div>
+<div class="twocol">
+<div class="panel controls" id="diagram">
+<div class="row"><span class="tag">Interactive diagram</span><span class="tiny">Top view &nbsp; / &nbsp; Illustrative geometry</span></div>
+<svg id="tableView" class="fit" viewBox="0 0 680 238" role="img" aria-label="Cue rotating around the front hand in free aim. Locking fixes its direction.">
+<defs><radialGradient id="felt"><stop stop-color="#1e6447"/><stop offset="1" stop-color="#0d402d"/></radialGradient><radialGradient id="ball" cx=".35" cy=".29" r=".75"><stop stop-color="#fff"/><stop offset=".7" stop-color="#efe8cf"/><stop offset="1" stop-color="#acbaa5"/></radialGradient></defs>
+<rect x="2" y="2" width="676" height="234" rx="18" fill="#604837" stroke="#946f4c"/><rect x="12" y="12" width="656" height="214" rx="12" fill="#0a291f" stroke="#ae9464"/><rect x="18" y="18" width="644" height="202" rx="12" fill="url(#felt)"/>
+<g fill="#061510" stroke="#846d49" stroke-width="2"><circle cx="24" cy="24" r="14"/><circle cx="656" cy="24" r="14"/><circle cx="24" cy="214" r="14"/><circle cx="656" cy="214" r="14"/></g>
+<path d="M48 119H628" stroke="#96ccb0" stroke-dasharray="6 7" opacity=".6"/>
+<g id="beam"><path d="M390 119H636" stroke="#d5ffd2" stroke-width="2" stroke-dasharray="7 5"/>
+<path d="M46 113L510 116V122L46 125Z" fill="#dfbd83" stroke="#f5ddb2"/><path d="M46 113H219L241 119L219 125H46Z" fill="#342923"/><rect x="50" y="113" width="6" height="12" fill="#caa879"/><rect x="505" y="115" width="6" height="8" fill="#a6e5d2"/></g>
+<circle cx="539" cy="122" r="12" fill="#092119"/><circle cx="539" cy="119" r="12" fill="url(#ball)"/>
+<g fill="none" stroke-width="2"><circle id="rear" cx="124" cy="119" r="17" stroke="#ffd482"/><circle cx="390" cy="119" r="17" stroke="#bffdd8"/><path id="rearPin" stroke="#ffd482" d="M124 139V161"/><path stroke="#bffdd8" d="M390 99V77"/></g>
+<g font-size="17" text-anchor="middle" font-weight="bold"><text fill="#ffdc95" x="124" y="186">R · STROKE</text><text fill="#c4ffda" x="390" y="64">L · BRIDGE</text></g><text id="aim" x="621" y="187" fill="#effaeb" text-anchor="end" font-size="19">0°</text>
+</svg>
+<div class="control-label"><label for="move">Move the rear hand sideways</label><output class="value" id="amount" for="move">0 mm</output></div>
+<input id="move" type="range" min="-38" max="38" value="0" step="1">
+<div class="actions"><button id="angle" type="button" aria-pressed="false">Lock angle</button><button id="center" type="button">Reset</button></div>
+<p id="guide" class="dims" aria-live="polite">Move the slider, lock the angle, then move the slider again. The rear controller can move while the shot line stays fixed.</p></div>
+<div>
+<h3>How to play</h3>
+<div class="instruction"><b>01</b><div><strong>Light left trigger</strong><p>Keep the left hand forward. Moving the rear hand sideways steers the shaft around the bridge.</p></div></div>
+<div class="instruction"><b>02</b><div><strong>Full left squeeze</strong><p>Hold that line. Pull the right hand back and stroke through the white. A right-trigger tap or right-stick click can also lock.</p></div></div>
+<div class="instruction"><b>03</b><div><strong>B to unlock</strong><p>Ease off before squeezing again. Release the left trigger completely to reposition. Switch off <em>Front trigger lock</em> for free steering at full pressure.</p></div></div>
+<div class="instruction"><b>04</b><div><strong>Prefer Easy?</strong><p>Open FILTHY → WORLD → Pool match. Hold the left trigger, pull back with the right trigger and release it to shoot.</p></div></div>
+</div></div>
+<div class="panel stack" style="margin-top:20px" id="cueproof"></div>
+</section>
+<section id="venues" hidden>
+<div class="heading"><div><div class="eyebrow">02B &nbsp; / &nbsp; Pool venues</div><h2>Where could we play?</h2></div><p><strong>Goodsprings is the only enabled VR venue.</strong> Use the table inside the Prospector Saloon. Saloon Nine adds guest games at that table. Every other room below is a location survey.</p></div>
+<div class="twocol">
+<div class="panel stack">
+<span class="eyebrow">Clearance at the rail</span>
+<label for="venuePick">Choose a table</label>
+<select id="venuePick"></select>
+<svg class="fit" id="roomMap" viewBox="0 0 500 282" role="img" aria-labelledby="mapTitle">
+<title id="mapTitle">Sampled spots around the pool table</title>
+<rect x="92" y="56" width="316" height="170" rx="16" fill="#78543b" stroke="#b58f69"/>
+<rect x="101" y="65" width="298" height="152" rx="10" fill="#1b5039"/>
+<g fill="#091c15" stroke="#eca"><circle cx="101" cy="65" r="10"/><circle cx="399" cy="65" r="10"/><circle cx="101" cy="217" r="10"/><circle cx="399" cy="217" r="10"/><circle cx="250" cy="65" r="9"/><circle cx="250" cy="217" r="9"/></g>
+<g fill="#e7f8ec" text-anchor="middle" style="font-family:Consolas,monospace"><text id="roomScore" x="250" y="146" font-size="39"></text><text x="250" y="170" font-size="13">CLEAR SAMPLES</text></g>
+<g id="laneDots"></g>
+</svg>
+<p class="tiny"><span style="color:var(--mint)">● Clear sample</span> &nbsp; <span style="color:var(--gold)">× Obstruction or uneven floor</span></p>
+<p id="venueStatus" aria-live="polite"></p>
+</div>
+<div class="stack"><h3>Where the cue has room</h3>
+<p>Each number comes from the running game. Select a room for its best sampled table. Use the table selector to see the others. The room layout can change with the quest state.</p>
+<div class="table" id="laneList"></div>
+<details><summary>How to read the numbers</summary><div class="more">
+<p>At each of 16 points around a table, the test checks three rays outward from just past the rail over 124 game units, and two floor samples. The floor must be within 8 units of the expected height at the near point and the far point must match it within 8. Separately, five vertical rays check for the height of the felt.</p>
+<p>Fixtures use the game's cell commands. This tests geometry only. It cannot guarantee space for every cue angle, a walking route, quest access, guest behaviour or a playable rack. The diagram is aligned to each table’s own axes.</p></div></details>
+</div></div>
+</section>
+<section id="modules">
+<div class="heading"><div><div class="eyebrow">03 &nbsp; / &nbsp; Evidence by feature</div><h2>Module checklist</h2></div>
+<p>Open a row for the remaining checks and requirements. A successful action is one specific test in the simulator. A menu test only covers the controls described.</p></div>
+<div class="tools"><div class="filters" id="filters" aria-label="Filter modules"></div>
+<input type="search" id="search" aria-label="Find a module or requirement" placeholder="Find a feature or dependency…"></div>
+<div id="found" class="tiny mono" role="status" style="margin-bottom:9px"></div>
+<div class="mods" id="inventory"></div>
+</section>
+<section id="setup">
+<div class="heading"><div><div class="eyebrow">04 &nbsp; / &nbsp; Terminal installer</div><h2>Choose your setup</h2></div>
+<p>The descriptions and illustrations run inside MO2’s standard FOMOD window. MO2 owns the outer controls. Click either screenshot for the full view.</p></div>
+<div class="two">
+<div class="stack"><a class="thumb" href="mo2-quick-1.png"><img src="mo2-quick-1.png" alt="Actual Quick start installer in MO2" class="fit" loading="lazy"></a>
+<h3>One screen for the basics</h3><p>Quick start selects the lamp, both wheels, holster previews, fingers, settings, remapping and reference. It adds three DLLs and no ESPs. Expanded checks the active prerequisites and adds compatible options.</p></div>
+<div class="stack"><a class="thumb" href="mo2-optional-5.png"><img src="mo2-optional-5.png" alt="MO2 with the saloon and archery selections" class="fit" loading="lazy"></a>
+<h3>Add pool separately</h3><p>Activate <strong>Pool Table Minigame.esp</strong> from Pool Tables Of The Mojave first. In Choose my modules, open Goodsprings and archery. The guest bundle includes pool. Enable the resulting plugins in your test profile and use a fresh test save.</p></div>
+</div>
+<div class="details">
+<details><summary>MO2 routes and installed files</summary><div class="more"><p>Each route used the real FOMOD installer in an isolated portable copy. Minimal plugin headers simulated the presence of dependencies. The game checks used the installed mods separately.</p><div class="table" id="routes"></div></div></details>
+<details><summary>Package identity</summary><div class="more"><div class="hash" id="identity"></div><p><a href="verified.json">Read the machine-readable results</a> · <a href="../../docs/QA-131.md">Repeat the tests</a></p></div></details>
+</div>
+</section>
+<section id="records">
+<div class="heading"><div><div class="eyebrow">05 &nbsp; / &nbsp; Verification log</div><h2>What ran</h2></div><p>Counts include repeats. Earlier attempts stay visible even if a later run passed. Select a test to inspect its measurements. No physical headset was used.</p></div>
+<div class="details" id="recordsList"></div>
+</section>
+<footer><p class="tiny">FILTHY CASUALS &nbsp; / &nbsp; TTWVR 1.3.1 &nbsp; / &nbsp; Private evaluation. No public release or change to the everyday profile.</p></footer>
+</main>
+<noscript>This local report needs JavaScript to show measured results. Open verified.json for the raw data.</noscript>
+<script>
+'use strict';
+const report=/* EVIDENCE */;
+const $=id=>document.getElementById(id);
+function tag(parent,name,txt,cls) {
+ const el=document.createElement(name); if(txt!=null)el.textContent=txt;if(cls)el.className=cls;parent.append(el);return el;
+}
+function line(parent,head,body){const p=tag(parent,'p');tag(p,'strong',head+' ');p.append(body);return p;}
+function table(parent,rows) {
+ const target=tag(parent,'table');
+ rows.forEach((row,n)=>{const tr=tag(target,'tr');row.forEach((text,i)=>tag(tr,n===0?'th':'td',text,i?'num':''))});
+}
+const list=Object.entries(report.cases),videos=Object.entries(report.takes),all=list.concat(videos);
+const active=all.filter(([n,x])=>x.passed),unsuccessful=all.filter(([n,x])=>!x.passed);
+const test=(name)=>active.find(([n,x])=>x.case===name||x.case.startsWith(name+' '))?.[1];
+const event=(x,label)=>x?.events.find(m=>m.label===label);
+$('zip').href='../'+encodeURIComponent(report.filename);
+const metric=(n,s)=>{const div=tag($('headline'),'div',null,'metric');tag(div,'b',n);tag(div,'span',s)};
+metric(Object.keys(report.mo2.tests).length+'/10','MO2 routes matched');
+metric(report.modules.length,'Selectable modules');
+const actionCases=all.filter(([,t])=>!['stocked','venue','frame_clock'].includes(t.case.split(' ')[0]));
+metric(actionCases.filter(([,t])=>t.passed).length+'/'+actionCases.length,'Gameplay attempts passed');
+metric(videos.length,'Final-eye recordings');
+let locked=false,lockAt=0;
+const front=test('pool_hands front 330')||test('pool_hands front');
+const pivot=event(front,'steering'),hold=event(front,'lock check'),strike=event(front,'through contact');
+function draw(){
+ const mm=Number($('move').value),turn=(pivot?.sideAngle??-2.35)*mm/38;
+ const chosen=locked?lockAt:turn;
+ const rearY=119-266*Math.tan(turn*Math.PI/180);
+ $('amount').textContent=mm+' mm';
+ $('beam').setAttribute('transform','rotate('+chosen+' 390 119)');
+ $('rear').setAttribute('cy',rearY);
+ $('rearPin').setAttribute('d','M124 '+(rearY+18)+'V161');
+ $('aim').textContent=(locked?'LOCKED  ':'FREE  ')+chosen.toFixed(2)+'°';
+ $('angle').textContent=locked?'Unlock angle':'Lock angle';
+ $('angle').setAttribute('aria-pressed',String(locked));
+ return turn;
+}
+$('move').addEventListener('input',draw);
+$('angle').addEventListener('click',()=>{if(!locked)lockAt=draw();locked=!locked;draw()});
+$('center').addEventListener('click',()=>{$('move').value=0;locked=false;draw()});
+draw();
+const proof=$('cueproof');
+tag(proof,'h3','What the measurements show');
+if(pivot&&hold&&strike)line(proof,'Aim and lock.', 'A 38 mm move at the rear steered the cue '+pivot.turn+'° in free aim. With the angle locked, the same move shifted the tip '+hold.tipDriftMm+' mm sideways. Peak deviation through impact was '+strike.tipDriftMm+' mm over '+strike.poses+' sampled poses. The diagram interpolates the free angle from this run.');
+const rack=active.map(([n,x])=>event(x,'match')).find(m=>m&&!m.partial&&m.game==='nine'&&m.input!=='easy');
+if(rack)line(proof,'Nine-ball.',rack.result.shots+' shots, '+Object.entries(rack.played).map(([who,n])=>who+' '+n).join(' / ')+'. Winner was '+rack.winner+'. The game recorded '+rack.miscues+' turns without a shot. A script positioned the player between shots. Tracked controller motion drove the cue.');
+line(proof,'Feedback.', 'The left tap signals lock. The optional right tap scales with stroke speed and yields to other game vibrations. The simulator recorded overlaps. Headset vibration strength and timing remain unverified.');
+for(const d of Object.values(report.traces)){
+ line(proof,'Open-source comparison.',d.matched+'/'+d.total+' recorded strokes made contact in a normalized, level, centre-hit replay with PoolVR. Maximum launch-speed difference among contacts was '+d.worstPct+'%. The test uses actual grip motion and a stationary bridge. It does not measure how the commercial game feels.');
+ if(d.substeps)line(proof,'Timing check.',d.substeps.matched+'/'+d.substeps.total+' contacts after subdividing the same hand movement into intervals of at most 1/240 s. This diagnostic keeps the recorded timestamps at the ends of each interval. The original count above is unchanged.');
+ const details=tag(proof,'details');tag(details,'summary','Individual controller replays');
+ table(tag(details,'div',null,'table'),[['Grip m/s','Our ball m/s','Reference m/s','Difference'],...d.samples.map(s=>[s.handMps,s.gameBallMps,s.referenceBallMps??'Miss',s.errorPct==null?'—':s.errorPct+'%'])]);
+}
+for(const d of Object.values(report.physics)){
+ const worst=(k)=>Number(Math.max(...d.runs.map(r=>Math.abs(r[k]))).toFixed(4));
+ line(proof,'Physics script.',d.runs.length+' shots across two table scales ran through the packaged game script on isolated test balls. The largest final-position error was '+worst('units')+' table units and the largest stop-time error was '+worst('stopMs')+' ms.');
+ const details=tag(proof,'details');tag(details,'summary','Benchmark errors by shot');
+ table(tag(details,'div',null,'table'),[['Table / shot','Position','Stop ms','First ms','Angle °'],...d.runs.map(s=>[s.table+' / '+s.shot,s.units,s.stopMs,s.firstMs,s.degrees])]);
+}
+const source=tag(proof,'a','PoolVR source and revision');
+source.href='https://github.com/jzitelli/poolvr.py/tree/af1b7415daadc21a227372f3ca403244a3ab4e74';
+const sites=active.flatMap(([,r])=>{
+ const room=event(r,'survey room');
+ return !room?[]:r.events.filter(e=>e.label==='rail survey'&&e.spots?.length===16).map(e=>({...e,name:room.name,region:room.cell.startsWith('06')?'DC':'NV'}));
+}).sort((a,b)=>a.region.localeCompare(b.region)||b.levelSpots-a.levelSpots||a.name.localeCompare(b.name)||a.table.localeCompare(b.table));
+if(sites.length){
+ $('venues').hidden=false;
+ const select=$('venuePick'),summary=new Map();
+ for(const [i,e] of sites.entries()){
+  const site=e.region+' / '+e.name;
+  const option=tag(select,'option',site+' · '+e.table);option.value=i;
+  const row=summary.get(site)||[];row.push(e.levelSpots);summary.set(site,row);
+ }
+ const rows=[...summary].map(([name,scores])=>[name,scores.length,Math.max(...scores)+'/16']);
+ table($('laneList'),[['Room','Tables','Best'],...rows]);
+ const picks=[...$('laneList').querySelectorAll('tr')].slice(1).map(row=>{
+  const cell=row.firstElementChild,name=cell.textContent;
+  cell.replaceChildren();
+  const selectRoom=tag(cell,'button',name);
+  selectRoom.onclick=()=>{select.selectedIndex=sites.findIndex(e=>e.region+' / '+e.name===name);showVenue()};
+  return selectRoom;
+ });
+ function showVenue(){
+  const e=sites[select.selectedIndex];$('roomScore').textContent=e.levelSpots+' / 16';
+  $('venueStatus').textContent=e.name+' · '+e.table+' · '+(e.scale*100).toFixed(0)+'% scale. '+e.tableHits+'/5 surface samples at felt height. '+(e.tableHits<5?'Some readings differ. Check for objects on the table. ':'')+(e.room==='saloon'?'Enabled for VR pool.':'Survey only.');
+  for(const b of picks)b.setAttribute('aria-pressed',String(b.textContent===e.region+' / '+e.name));
+  const group=$('laneDots');group.replaceChildren();
+  e.spots.forEach((isFree,i)=>{
+   const side=i<10,a=side?i%5:(i-10)%3,sign=side?(i<5?1:-1):(i<13?-1:1);
+   const x=side?250+(a-2)*58:250+sign*201;
+   const y=side?141+sign*113:141+(1-a)*46;
+   const dot=document.createElementNS('http://www.w3.org/2000/svg',isFree?'circle':'path');
+   const attr=isFree?{cx:x,cy:y,r:10,fill:'#96f3bc'}:{d:'M'+(x-8)+' '+(y-8)+'l16 16m0 -16l-16 16',stroke:'#f6c675','stroke-width':5,'stroke-linecap':'round'};
+   for(const [k,v] of Object.entries(attr))dot.setAttribute(k,v);
+   group.append(dot);
+  });
+ }
+ select.onchange=showVenue;
+ select.selectedIndex=Math.max(0,sites.findIndex(e=>e.room==='saloon'));
+ showVenue();
+}else $('venueLink').hidden=true;
+const filters=['All','Quick start','Action','Menu','Installed','Loaded'];
+let current='All';
+function render(){
+ const query=$('search').value.trim().toLowerCase();
+ $('inventory').replaceChildren();
+ for(const b of $('filters').children)b.setAttribute('aria-pressed',String(b.textContent===current));
+ for(const m of report.modules){
+  if((current==='Quick start'?!m.quick:current!=='All'&&current!==m.rank)||![m.title,m.key,...m.masters].join(' ').toLowerCase().includes(query))continue;
+  const row=tag($('inventory'),'details'),head=tag(row,'summary',null,'mod');
+  const title=tag(head,'strong',m.title);
+  if(m.quick)tag(title,'span','Quick start','default');
+  tag(head,'span',m.rank,'tag '+m.rank);
+  tag(head,'span',m.statement,'description');
+  const more=tag(row,'div',null,'more');
+  line(more,'Still to check.',m.todo);
+  if(m.masters.length)line(more,'Requires active plugins.',m.masters.join(', '));
+  if(m.cases.length)tag(more,'div',m.cases.join('   •   '),'tiny mono');
+ }
+ const n=$('inventory').childElementCount;
+ $('found').textContent=n+' of '+report.modules.length+' modules';
+ if(!n)tag($('inventory'),'p','No matches. Clear the search or choose All.');
+}
+for(const f of filters){const b=tag($('filters'),'button',f);b.onclick=()=>{current=f;render()}}
+$('search').oninput=render;render();
+const routes={quick:'Quick start',limited:'Expanded, no optional masters',poolonly:'Expanded, table mod active',extended:'Expanded, all masters',custom:'Choose modules and go Back',optional:'Optional add-ons',guide:'Guide only',bundles:'Shared dependencies',preview:'Preview with locked rows',all:'All modules'};
+table($('routes'),[['MO2 route','Pages','Files','Differences'],...Object.entries(report.mo2.tests).map(([name,s])=>[routes[name],s.pages,s.files,s.extra.length+s.missing.length+s.changed.length])]);
+const session=Object.values(report.sessions)[0];
+for(const [title,hash] of [['Installer',report.archive],['TTWVR.dll',session.hostSha],['FalloutNV.exe',session.exe],['MO2',report.mo2.organizer],['FOMOD plugin',report.mo2.fomod]]){
+ const p=tag($('identity'),'p');tag(p,'strong',title+' · ');p.append(hash);
+}
+const earlier=unsuccessful.filter(([,t])=>active.some(([,s])=>s.case===t.case));
+const groups=[['Needs review',unsuccessful.filter(t=>!earlier.includes(t))],['Unsuccessful attempts with a passing run of the same case',earlier],['Successful cases',active]];
+for(const [name,rows] of groups){
+ if(!rows.length)continue;
+ const group=tag($('recordsList'),'details');tag(group,'summary',name+' ('+rows.length+')');
+ const body=tag(group,'div',null,'more');
+ for(const [label,r] of rows){
+  const row=tag(body,'details');
+  tag(row,'summary',r.case+'  ·  '+report.sessions[r.session].route+(r.reason?'  ·  '+r.reason:''));
+  const result=tag(row,'div',null,'more');
+  tag(result,'p','Session '+r.session+'   /   '+label,'tiny mono');
+  tag(result,'pre',r.events.map(e=>{const {label,t,frame,...values}=e;return t.toFixed(2)+' s    '+label+'   '+(Object.keys(values).length?JSON.stringify(values):'')}).join('\n'));
+ }
+}
+const names={pool_game:'Full rack',pool_hands:'Two hands',pool_menu:'Pool settings',lamp:'Lamp',navigate:'Pip-Boy',wheels:'Wheels',bot:'Eyebot',field:'Field test',parity:'Menu comparison'};
+const chapters=new Set(['bridge','steering','locked','unlocked','backstroke','stroke','released','wrist down','wrist raised','head forward','head turned','return to wrist','library','launched','photo','saved','stow','entry','opened','listening','parent','back','first page','placement review','pilot seat','lift','airborne','landed','porch dialogue','drink','mount','driving']);
+function clock(t){return Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0')}
+const player=$('player');
+function film(i){
+ const [slug,t]=videos[i];
+ const what=t.case.split(' ')[0],file=encodeURIComponent(t.file);
+ Array.from($('playlist').children).forEach((b,n)=>b.setAttribute('aria-pressed',String(n===i)));
+ player.pause();
+ player.src=file;
+ $('cliplink').href=file;
+ $('caption').textContent=slug.split('-').join(' ').replace(/^./,s=>s.toUpperCase());
+ $('format').textContent=(t.eye==='stereo'?'Both eyes':'Right eye')+'  ·  '+t.width+' × '+t.height+'  ·  '+t.fps+' fps  ·  '+t.frames+' video frames';
+ $('filmnote').textContent=what==='pool_game'?'The test script moves between stances. The player swings with tracked hands. Chapters start just before each observed shot.':what==='pool_hands'?'The test moves the rear hand left and right, checks the fixed line and takes one shot.':t.case.includes('record')?'The camera monitor is inside the eye view. The saved Eyebot picture is a separate point of view.':'Setup commands are included. These are continuous simulator captures at reduced resolution.';
+ if(t.camera){
+  const a=tag($('filmnote'),'a','Open Eyebot camera view ('+t.camera.frames+' frames)');
+  a.href=t.camera.file;a.target='_blank';a.rel='noopener';a.style.display='block';
+ }
+ $('chapters').replaceChildren();
+ const jumps=t.chapters?.length?t.chapters:t.events.filter(e=>chapters.has(e.label));
+ const shown=new Set();
+ for(const e of [{label:'Start',t:0},...jumps]){
+  if(shown.has(e.label))continue;shown.add(e.label);
+  const time=Math.max(0,e.t-(t.chapters?3:.7));
+  const jump=tag($('chapters'),'button',clock(time)+'  '+e.label);
+  jump.onclick=()=>{player.currentTime=time;player.play().catch(()=>{})};
+ }
+}
+if(videos.length){
+ $('cinema').hidden=false;
+ videos.forEach(([slug,t],i)=>{
+  const [c,a,b]=t.case.split(' ');
+  const title=(c==='navigate'&&b==='record'?'Eyebot':c==='field'?a:names[c]||slug)+(c==='pool_game'?' · '+a:c==='pool_hands'?' · '+t.eye:c==='navigate'&&b!=='record'?' · '+a:'');
+  tag($('playlist'),'button',title).onclick=()=>film(i)
+ });
+ film(0);
+}else $('footageLink').hidden=true;
+</script>
+</html>

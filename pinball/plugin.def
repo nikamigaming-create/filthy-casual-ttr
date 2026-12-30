@@ -1,0 +1,5 @@
+LIBRARY FCPinball
+EXPORTS
+ NVSEPlugin_Query
+ NVSEPlugin_Load
+ FC_InteractionProviderV1

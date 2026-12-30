@@ -1,0 +1,46 @@
+int fcBalls
+int fcVoices
+int fcZoom
+string_var fcBest
+begin function {fcBalls,fcVoices,fcZoom,fcBest}
+ ; Our page in The Mod Configuration Menu. Called while the pause menu is open.
+ ; Returns what the player asked for: 1000 x the option, plus its new value. 4000 is the button "Defaults".
+ int fcOption
+ int fcValue
+ if (GetUIFloat "StartMenu/MCM/_ActiveMod") != (GetModIndex "FCPinball.esp")
+  return
+ endif
+ if GetUIFloat "StartMenu/MCM/_Default"
+  SetUIFloat "StartMenu/MCM/_Default" 0
+  SetUIFloat "StartMenu/MCM/_Reset" 1
+  SetFunctionValue 4000
+  return
+ endif
+ if GetUIFloat "StartMenu/MCM/_NewValue"
+  SetUIFloat "StartMenu/MCM/_NewValue" 0
+  let fcOption := GetUIFloat "StartMenu/MCM/_ActiveOption"
+  let fcValue := GetUIFloat "StartMenu/MCM/_Value"
+  SetUIFloat "StartMenu/MCM/_Reset" 1
+  SetFunctionValue (1000 * fcOption + fcValue)
+  return
+ endif
+ if (GetUIFloat "StartMenu/MCM/_Reset") == 0
+  return
+ endif
+ SetUIFloat "StartMenu/MCM/_Reset" 0
+ SetUIFloat "StartMenu/MCM/MCM_Options/_columns" 1
+ SetUIFloat "StartMenu/MCM/MCM_Options/Option1/_enable" 1
+ SetUIFloat "StartMenu/MCM/MCM_Options/Option1/_type" 5
+ SetUIFloat "StartMenu/MCM/MCM_Options/Option1/_value" fcBalls
+ SetUIStringEx "StartMenu/MCM/MCM_Options/Option1/_title" "Five balls a game instead of three"
+ SetUIFloat "StartMenu/MCM/MCM_Options/Option2/_enable" 1
+ SetUIFloat "StartMenu/MCM/MCM_Options/Option2/_type" 5
+ SetUIFloat "StartMenu/MCM/MCM_Options/Option2/_value" fcVoices
+ SetUIStringEx "StartMenu/MCM/MCM_Options/Option2/_title" "The table talks"
+ SetUIFloat "StartMenu/MCM/MCM_Options/Option3/_enable" 1
+ SetUIFloat "StartMenu/MCM/MCM_Options/Option3/_type" 5
+ SetUIFloat "StartMenu/MCM/MCM_Options/Option3/_value" fcZoom
+ SetUIStringEx "StartMenu/MCM/MCM_Options/Option3/_title" "Look closer while playing"
+ SetUIFloat "StartMenu/MCM/MCM_Info/visible" 1
+ SetUIStringEx "StartMenu/MCM/MCM_Info/string" "%z" fcBest
+end

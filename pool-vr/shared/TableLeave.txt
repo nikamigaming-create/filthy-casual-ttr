@@ -1,0 +1,31 @@
+array_var aLP
+ref timerFn
+ref coolingFn
+int role
+int rack
+begin function {aLP}
+    let role := aLP["linkSeat"]
+    let rack := aLP["linkRack"]
+    ; Even a peer that was replaced or cancelled must not immediately
+    ; overwrite a ticket, vote or challenge from its preceding game.
+    if eval rack > 0 && (PlayerRef.AuxVarGetFlt "*_FC_PoolLinkRest") <= 0
+        let timerFn := aLP["linkTimer"]
+        let coolingFn := aLP["linkCooling"]
+        PlayerRef.AuxVarSetFlt "*_FC_PoolLinkRest" 36
+        CallWhile timerFn coolingFn 3
+    endif
+    if eval rack < 1 || rack != FCProspectorTableRack
+        return
+    endif
+    ; each side
+    if eval FCLink@usRack == rack
+        if eval aLP["finished"]
+            let FCLink@usClosed := 0 - rack
+        else
+            let FCLink@usClosed := rack
+        endif
+    endif
+    ; end sides
+    ; The rack-specific closure is the release. Do not reset the
+    ; session mode and publish a redundant update on a quick rematch.
+end

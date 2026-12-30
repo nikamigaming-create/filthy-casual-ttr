@@ -1,0 +1,5 @@
+int request
+begin function {}
+    let request := PlayerRef.AuxVarGetFlt "*_FC_PoolRequest"
+    SetFunctionValue request
+end

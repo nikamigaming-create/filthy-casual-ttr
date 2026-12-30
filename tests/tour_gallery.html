@@ -1,0 +1,230 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Saloon Nine · The Table Tour | Filthy Casuals</title>
+<style>
+:root{--felt:#12312e;--ink:#091916;--line:#344944;--paper:#f6efd8;--amber:#ffd184;--mint:#89e2c8;--hot:#ff8f6b;--dim:#afc3b8;--mono:Consolas,'Courier New',monospace}
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(ellipse at 50% -400px,#265d4a,transparent 890px),var(--ink);color:var(--paper);font:16px/1.5 'Segoe UI',Arial,sans-serif}
+a{color:var(--amber);text-underline-offset:4px}
+button,a,input,select{touch-action:manipulation}
+button,input,select,.button{font:inherit;color:inherit;background:#102824;border:1px solid #496059;border-radius:6px;padding:9px 13px}
+button,.button{cursor:pointer;text-decoration:none}
+button:hover,.button:hover,button[aria-pressed=true]{border-color:var(--amber);color:var(--amber);background:#25352b}
+:focus-visible{outline:3px solid var(--amber);outline-offset:4px}
+h1,h2,h3,h4,p{margin:0}
+.belt{max-width:1330px;padding:0 clamp(16px,4.4vw,58px);margin:auto}
+.bar,header,.tools,.row,.kpis,.stats,.action,.head,footer,.between{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.bar,.head,.between,footer{justify-content:space-between}
+.bar{padding:19px 0;border-bottom:1px solid var(--line)}
+.tag,.over,.stat small,.head p,figcaption,.kicker{font:700 12px/1.4 var(--mono);letter-spacing:.11em;text-transform:uppercase}
+.tag{color:var(--amber)}
+.bar .row{gap:20px;font-size:14px}
+.logo{font:bold italic 21px Georgia,serif;color:var(--paper);letter-spacing:-.6px}
+.ball{position:relative;display:inline-grid;place-items:center;width:39px;height:39px;isolation:isolate;overflow:hidden;border-radius:50%;vertical-align:middle;margin-right:6px;color:#152925;background:linear-gradient(#ffecbd 17%,#e6a334 18% 78%,#ffecbd 79%);box-shadow:inset -4px -5px 5px #3d230b77}
+.ball b{font:bold 22px/25px Georgia,serif;text-align:center;width:25px;height:25px;background:var(--paper);border-radius:50%}
+header{gap:34px;padding:38px 0 32px;justify-content:space-between}
+header>div:first-child{flex:1 1 450px;max-width:685px}
+h1{font:clamp(62px,8.5vw,114px)/1 Impact,'Arial Narrow',sans-serif;text-transform:uppercase;letter-spacing:.015em;transform:skewX(-5deg);margin:7px 0 15px;text-shadow:4px 5px 0 #051816}
+h1 i{font-style:normal;color:var(--amber)}
+header p{max-width:600px;color:#d0dfd4}
+.stats{gap:22px}
+.stat b{display:block;font:normal 46px/1.06 Impact,'Arial Narrow',sans-serif}
+.stat small,.kicker,figcaption{color:var(--dim)}
+.over{color:var(--mint)}
+.action{margin:19px 0 0}
+.go{font-weight:700;background:var(--amber);color:var(--ink);border-color:var(--amber)}
+.shell{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.36fr);border:1px solid #52695f;box-shadow:0 14px 30px #0003;background:linear-gradient(116deg,#133c35,#112923);border-radius:14px;overflow:hidden}
+figure{position:relative;margin:0;align-self:start}
+#lens{background:#071310;aspect-ratio:774/828;position:relative;display:grid;place-items:center}
+#lens video,#lens img{width:100%;height:100%;position:absolute;inset:0;object-fit:contain}
+#lens .empty{max-width:17rem;text-align:center;padding:20px}
+figcaption{background:#061513;padding:11px 15px;display:flex;gap:12px;justify-content:space-between;align-items:center;flex-wrap:wrap}
+figcaption a{color:var(--mint)}
+.target{padding:clamp(16px,3vw,34px)}
+#place{font:clamp(30px,3.7vw,52px)/1.12 Georgia,serif;margin:9px 0 13px;letter-spacing:-1px}
+#description{color:#d1dfd2;max-width:530px}
+#takes{display:flex;flex-direction:column;gap:7px;max-height:400px;overflow-y:auto;padding:6px;margin:16px -6px 0}
+#takes button,.muted{display:flex;align-items:center;gap:11px;width:100%;text-align:left;padding:7px 12px;min-height:52px}
+#takes button[aria-pressed=true]{border-left:5px solid var(--amber);padding-left:8px}
+.muted{color:var(--dim);background:#0c241f33;border-radius:6px}
+#takes img{width:41px;height:44px;flex:none;object-fit:contain}
+#takes b{display:block;line-height:1.2}
+#takes small{display:block;color:#bfd2c7;line-height:1.35;margin-top:3px}
+#takes span:last-child{margin-left:auto;color:var(--amber);font:12px var(--mono);white-space:nowrap}
+#takes .muted span:last-child{color:var(--dim)}
+.head{padding-top:42px;margin-bottom:16px}
+h2{font:normal clamp(31px,4vw,48px)/1.1 Georgia,serif;letter-spacing:-1.2px}
+.tools{margin:22px 0 14px;gap:8px}
+input::placeholder{color:#aec0b5}
+input{flex:2;min-width:220px}
+select{max-width:100%}
+
+#counts,.legend,aside,footer,.more{color:var(--dim);font-size:14px}
+.legend{margin:8px 0 0;max-width:960px}
+.legend strong{color:var(--paper)}
+.rule{margin-top:29px;border-top:1px solid var(--line)}
+.loc{border-top:1px solid var(--line);padding:19px 0 27px}
+.loc h3{font:bold 21px/1.25 'Segoe UI',sans-serif;letter-spacing:-.4px}
+.loc .between{margin:0 0 12px}
+.loc .between button{padding:6px 12px;font-size:14px}
+.person{display:grid;grid-template-columns:minmax(152px,.97fr) minmax(226px,1.72fr) minmax(139px,.8fr);gap:10px 16px;border-top:1px solid #263e36;padding:13px 0;align-items:start}
+.person h4{font-size:17px}
+.person .who small,.more{display:block;font-weight:400}
+.code{font:12px var(--mono);opacity:.76;margin-right:7px}
+.prizes{display:grid;grid-column:2/-1;gap:5px}
+.prize{display:grid;grid-template-columns:minmax(205px,1.72fr) minmax(139px,.8fr);gap:4px 16px;align-items:center}
+.money{color:var(--amber);white-space:nowrap}
+.prize small{color:var(--dim);display:block}
+.evidence{font:13px/1.55 var(--mono);color:var(--dim)}
+.ok{color:var(--mint)}
+.watch{font-weight:bold;color:var(--amber);background:none;border:0;padding:0;font-size:14px;margin-top:5px}
+.num{font:14px var(--mono);color:var(--amber)}
+aside{padding:18px 21px;background:#102722;border-left:3px solid var(--amber);margin:0 0 34px}
+aside b{color:var(--paper)}
+footer{padding:22px 0 32px;border-top:1px solid var(--line)}
+dialog{background:#091916;border:1px solid #67877b;width:min(1170px,97vw);padding:12px;border-radius:10px}
+dialog::backdrop{background:#020909e6}
+dialog video{width:100%;max-height:74vh;display:block;margin:10px auto}
+@media(max-width:880px){.shell{grid-template-columns:1fr}figure{width:min(100%,510px);margin:auto}.target{padding-top:20px}#takes{max-height:none}.stats{gap:24px}.stat b{font-size:34px}.bar{gap:14px}.bar .row{gap:13px}header{gap:20px;padding-top:24px}.person{grid-template-columns:1fr 1.5fr}.prize{grid-template-columns:1fr}.tools{align-items:stretch}.prizes{gap:14px}.evidence br{display:none}.evidence span{display:inline-block;margin-right:8px}}
+@media(max-width:570px){.bar{align-items:flex-start}.bar .row{width:100%;justify-content:space-between}select{flex:1 1 130px}input{width:100%;flex-basis:100%}.person,.prizes{display:block}.prizes{margin:8px 0 0 0}.prize+.prize{padding-top:8px}.target{padding:16px}.stats{gap:16px}.stat b{font-size:31px}.stat small{font-size:10px}.loc{padding:14px 0}.loc h3{font-size:19px}#takes img{width:34px;height:37px}.evidence{font-size:12px}}
+@media print{body{background:white;color:black;font-size:11pt}.bar,.shell,.tools,.action,.watch,button,aside,footer,dialog{display:none!important}header{padding:0}h1{font-size:32pt;text-shadow:none}h1 i,.money,.ok,.legend,.legend strong,.evidence,.more,.prize small,.kicker,header p,#counts,.code{color:black}.person,.head,.between{break-inside:avoid}.head,.between{break-after:avoid}.person{padding:6px;display:grid;grid-template-columns:1fr 2fr}.prize{grid-template-columns:1fr 1fr}.belt{padding:0}}
+</style></head>
+<body>
+<main class="belt">
+<div class="bar"><div class="logo"><span class="ball" aria-hidden="true"><b>9</b></span> Filthy Casuals</div>
+<nav class="row"><a href="#board">Find a player</a><a href="opponents.csv" download>Prize list ↓</a><a href="#notes">Test notes</a></nav></div>
+<header><div><div class="over">Saloon Nine &nbsp; / &nbsp; TTWVR 1.3.1 &nbsp; / &nbsp; Preview</div>
+<h1>Table <i>Tour</i></h1>
+<p>Follow the neon from the Mojave to the Capital Wasteland. Pick a room, meet the regulars and see what’s on the line.</p>
+<div class="action"><button id="playall" class="go">Play this stop ▶</button><button id="trailer" hidden>Watch the trailer</button></div>
+</div>
+<div class="stats" id="stats"></div></header>
+<div id="view" class="shell">
+<figure><div id="lens"></div><figcaption id="capt"></figcaption></figure>
+<div class="target">
+<div class="between"><label class="kicker" for="venue">Choose a stop</label><div class="row"><button id="prev" aria-label="Previous venue">←</button><button id="next" aria-label="Next venue">→</button></div></div>
+<select id="venue" style="width:100%;margin-top:12px"></select>
+<div id="place"></div><p id="description"></p><div id="takes"></div>
+</div></div>
+<div id="board" class="head"><h2>Players &amp; prizes</h2><p class="tag">First win per challenge</p></div>
+<p class="legend">Each first win pays caps and awards a named pool cue if you don’t already own it. Sunny has a prize for each level. The damage numbers are base weapon values. A rematch pays nothing extra.</p>
+<div class="tools"><input type="search" id="query" placeholder="Player, town, prize or room" aria-label="Search">
+<select id="region" aria-label="Region"><option value="">Both regions</option><option>Mojave</option><option>Capital Wasteland</option></select>
+<select id="tier" aria-label="Level"><option value="">All levels</option><option>Rookie</option><option>Regular</option><option>Shark</option></select>
+<select id="show" aria-label="Evidence"><option value="">All players</option><option value="filmed">Filmed breaks</option><option value="paid">Award tested</option><option value="won">Played wins</option><option value="todo">Missing footage</option></select>
+<button id="clear">Clear</button></div>
+<div class="between"><div role="status" id="counts"></div><a href="proof.json">Payout records</a></div>
+<p class="legend" id="legend"></p>
+<div class="rule" id="results"></div>
+
+<aside id="notes"><p><b>Reading the results</b></p>
+<p>Filmed breaks use the composed right eye from the local XR simulator. Each selected shot has a matching actor, table and cue contact in the game. Exterior shots and interiors are separate takes. The camera and time of day were set in a private test profile. Availability in a save depends on schedules, story progress and conversations. A name on the list alone says nothing about whether that person played.</p>
+<p style="margin-top:8px">An <b>award test</b> calls the payout script in the game and checks inventory, repeat claims and a wrong opponent. A <b>played win</b> requires a finished rack, controller strokes and settlement. Those are separate checks. Recordings span test builds of the optional tour on TTWVR 1.3.1. Open a clip’s receipt for the exact build. Physical headset feel and network play need separate tests.</p>
+<p style="margin-top:8px" id="extras"></p></aside>
+<footer><span>Filthy Casuals &nbsp; / &nbsp; Saloon Nine</span><span><a href="tour.json">Shot index</a> &nbsp; · &nbsp; <a href="#board">Find a player ↑</a></span></footer>
+</main>
+<dialog id="theater"><div class="between"><b>Table Tour</b><form method="dialog"><button>Close</button></form></div>
+<video controls playsinline></video></dialog>
+<script>
+"use strict";
+const data=/*TABLE_TOUR_DATA*/;
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
+const venues=data.roster, s=data.stats;
+const badge=(a,b)=>'<div class="stat"><b>'+a+'</b><small>'+b+'</small></div>';
+$('stats').innerHTML=badge(s.tables,'Tables')+badge(s.opponents,'Players')+badge(s.prizes,'Prizes');
+$('legend').innerHTML='<strong>'+s.filmed+' of '+s.opponents+' players filmed</strong> · '+s.approaches+' of '+s.halls+' player venues with an exterior · '+s.paid+' of '+s.prizes+' awards tested directly · '+s.won+' prizes won in play.';
+$('extras').textContent='Rooms without a named challenge include '+venues.filter(v=>!v.players.length).map(v=>v.title).join(', ')+'. The Brass Lantern in Megaton stays off the tour because the table would block the room.';
+$('venue').innerHTML=venues.map(v=>'<option value="'+v.stop+'">'+esc(v.title)+'</option>').join('');
+let focusStop, sequence=[];
+const available=(p)=>p.availability==='visitor'?'Guest':p.availability==='story'?'Story dependent':p.availability==='conditional'?'Conditional':'Local';
+function play(i,chain,autoplay){
+ const cur=sequence[i], a=cur.media;
+ $('takes').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',Number(b.dataset.take)===i?'true':'false'));
+ $('lens').replaceChildren();
+ if(!a){
+  $('lens').innerHTML='<div class="empty"><b>'+esc(cur.title)+'</b><p>Footage pending</p></div>';
+  $('capt').textContent=focusStop.region;
+  return;
+ }
+ const video=document.createElement('video');
+ video.controls=true;video.preload='none';video.playsInline=true;video.muted=true;
+ video.setAttribute('aria-label',cur.title);
+ video.poster='film/'+a.poster;video.src='film/'+a.file;
+ $('lens').append(video);
+ $('capt').innerHTML='<span>'+esc(cur.title)+'</span><span><a href="film/'+a.poster+'" target="_blank" rel="noopener">Photo</a> · <a href="film/'+a.file+'" target="_blank" rel="noopener">Clip</a> · <a href="film/'+a.file.replace('.mp4','.json')+'" target="_blank" rel="noopener">Receipt</a></span>';
+ video.onended=()=>{const j=sequence.findIndex((k,num)=>num>i&&k.media);if(chain&&j>=0)play(j,true,true)};
+ if(autoplay)video.play().catch(()=>{});
+}
+function room(stop,person=0,scroll=false){
+ const v=venues.find(y=>y.stop===stop)||venues[0];
+ focusStop=v;
+ $('venue').value=v.stop;
+ $('place').textContent=v.title.split(' / ').at(-1);
+ $('description').textContent=v.region+'  ·  '+v.tables+' table'+(v.tables===1?'':'s')+'  ·  '+(v.players.length?v.players.length+' challenger'+(v.players.length===1?'':'s'):'No local challenges');
+ sequence=v.steps.map((m,i)=>({media:m,title:i?'Inside · '+(m?m.inside:'Next door'):'Outside · '+v.title.split(' / ')[0],
+              sub:m?(i?'From '+m.approach:'Approach from '+m.approach):'Entrance pending'}));
+ if(v.practice)sequence.push({media:v.practice,title:'Practice rack',sub:'At the table · '+v.practice.balls+' balls'});
+ for(const a of v.players){
+  if(a.menu)sequence.push({media:a.menu,title:a.name+' · Terms',sub:'At the table'});
+  sequence.push({media:a.shot,n:a.number,title:a.name,sub:a.prizes.length>1?'Three difficulty levels':a.prizes[0].cue+' · '+a.prizes[0].caps+' caps'});
+  if(a.alternate)sequence.push({media:a.alternate,title:a.name+' · Rail view',sub:'Separate break · pathfinding retest'});
+  for(const p of a.prizes){
+   if(p.victory)sequence.push({media:p.victory,title:a.name+' · Win',sub:p.victory.shots+' shots · '+p.caps+' caps'});
+   if(p.shot)sequence.push({media:p.shot,title:p.cue,sub:'Equipped outside the match'});
+  }
+ }
+ $('playall').disabled=!sequence[0].media;
+ $('playall').textContent=sequence[0].media?'Play this stop ▶':'Exterior pending';
+ $('takes').innerHTML=sequence.map((q,i)=>{
+  const m=q.media,t='<div><b>'+esc(q.title)+'</b><small>'+esc(q.sub)+'</small></div>';
+  return m?'<button data-take="'+i+'"><img src="film/'+m.poster+'" alt="">'+t+'<span>▶ '+(m.frames/m.fps).toFixed(1)+'s</span></button>':
+  '<div class="muted">'+t+'<span>Pending</span></div>';
+ }).join('');
+ $('takes').scrollTop=0;
+ $('takes').querySelectorAll('button').forEach(b=>b.onclick=()=>play(Number(b.dataset.take),false,true));
+ let idx=person?sequence.findIndex(x=>x.n===person&&x.media):0;
+ play(Math.max(0,idx),false,false);
+ if(scroll)$('view').scrollIntoView({block:'start'});
+}
+$('prev').onclick=()=>room(venues.at(venues.indexOf(focusStop)-1).stop);
+$('next').onclick=()=>room(venues[(venues.indexOf(focusStop)+1)%venues.length].stop);
+$('venue').onchange=()=>room($('venue').value);
+$('playall').onclick=()=>{$('view').scrollIntoView();play(0,true,true)};
+if(data.trailer){
+ $('trailer').hidden=false;
+ const el=$('theater'),t=el.querySelector('video');
+ $('trailer').onclick=()=>{const view=$('lens').querySelector('video');if(view)view.pause();el.showModal();t.src='Table-Tour.mp4';t.play().catch(()=>{})};
+ el.onclose=()=>t.pause();
+}
+
+function filter(){
+ const q=$('query').value.trim().toLocaleLowerCase(),scope=$('region').value,tier=$('tier').value,show=$('show').value;
+ let count=0,num=0,prizes=0;
+ const ev=(ok,hit,pending)=>'<span class="'+(ok?'ok':'')+'">'+(ok?'✓ '+hit:'· '+pending)+'</span>';
+ $('results').innerHTML=venues.map(v=>{
+  if(scope&&scope!==v.region)return '';
+  const rows=v.players.map(a=>{
+   const ps=a.prizes.filter(p=>(!tier||tier===p.skill)&&
+    (!q||[v.title,a.name,p.cue,p.skill,p.caps,v.region].join(' ').toLocaleLowerCase().includes(q))&&
+    (!show||(show==='filmed'&&a.shot)||(show==='todo'&&!a.shot)||(show==='paid'&&p.paid)||(show==='won'&&p.won)));
+   if(!ps.length)return '';
+   count++;prizes+=ps.length;
+   return '<article class="person"><div class="who"><h4><span class="code">'+String(a.number).padStart(2,'0')+'</span>'+esc(a.name)+'</h4>'+
+    (a.shot?'<button class="watch" data-room="'+v.stop+'" data-n="'+a.number+'">View break ▶</button>':'<small class="more">'+available(a)+' · Shot pending</small>')+
+    '</div><div class="prizes">'+ps.map(p=>'<div class="prize"><div><b>'+esc(p.cue)+'</b> &nbsp; <span class="money">+'+p.caps+' caps</span><small>'+esc(p.skill)+' · '+p.damage+' base damage</small></div><div class="evidence">'+ev(p.paid,'Award tested','Award untested')+'<br>'+ev(p.won,'Played win','Win pending')+'</div></div>').join('')+'</div></article>';
+  }).join('');
+  if(!rows)return '';
+  num++;
+  return '<section class="loc"><div class="between"><div><div class="kicker">'+v.region+'</div><h3>'+esc(v.title)+'</h3></div><button data-room="'+v.stop+'">'+(v.steps[0]?'View from outside ↗':'See venue ↗')+'</button></div>'+rows+'</section>';
+ }).join('');
+ $('counts').textContent=count+' player'+(count===1?'':'s')+' · '+prizes+' prize'+(prizes===1?'':'s')+' · '+num+' venue'+(num===1?'':'s');
+ if(!num)$('results').innerHTML='<p style="margin:34px 0">No matches. Try a different name or clear the filters.</p>';
+ $('results').querySelectorAll('button').forEach(b=>b.onclick=()=>room(b.dataset.room,Number(b.dataset.n||0),true));
+}
+['query','region','tier','show'].forEach(k=>$(k).oninput=filter);
+$('clear').onclick=()=>{['query','region','tier','show'].forEach(k=>$(k).value='');filter()};
+room(venues.find(v=>v.stop==='meg'&&v.steps[0])?.stop||venues.find(v=>v.steps[0])?.stop||'meg');filter();
+</script></body></html>

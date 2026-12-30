@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Filthy Casuals object gallery</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="gallery.css">
+<script type="importmap">{"imports":{"three":"./three/build/three.module.js","three/addons/":"./three/jsm/"}}</script>
+</head>
+<body>
+<main id="wall">
+  <header>
+    <h1>Filthy Casuals object gallery</h1>
+    <p id="totals"></p>
+    <div class="tools">
+      <input id="search" type="search" placeholder="Find an object" aria-label="Find an object">
+      <div class="seg" id="made" role="group" aria-label="Filter by origin">
+        <button data-made="" aria-pressed="true">Everything</button><button data-made="scratch" aria-pressed="false">Made from scratch</button><button data-made="derived" aria-pressed="false">Modified models</button>
+      </div>
+    </div>
+  </header>
+  <div id="groups"></div>
+</main>
+<section id="viewer" hidden aria-label="Object viewer">
+  <canvas id="canvas" tabindex="0" aria-label="3D view. Drag to turn, scroll to zoom, right-drag to pan."></canvas>
+  <div id="part"></div>
+  <div id="loading" role="status">Loading</div>
+  <nav class="top">
+    <button id="back">All objects</button>
+    <span class="step"><button id="prev" aria-label="Previous object">&#8592;</button><button id="next" aria-label="Next object">&#8594;</button></span>
+  </nav>
+  <aside>
+    <h2 id="title"></h2>
+    <p id="origin"></p>
+    <p id="blurb"></p>
+    <label id="variantRow">Version<select id="variant"></select></label>
+    <dl id="facts"></dl>
+    <div class="field"><span>Surface</span><div class="seg wrap" id="modes" role="group" aria-label="Surface">
+      <button data-mode="finished" aria-pressed="true">Finished</button><button data-mode="clay" aria-pressed="false">Clay</button><button data-mode="wire" aria-pressed="false">Wireframe</button><button data-mode="paint" aria-pressed="false">Paint only</button><button data-mode="normals" aria-pressed="false">Normals</button></div></div>
+    <label class="field" id="explodeRow">Take apart<input id="explode" type="range" min="0" max="1.6" step="0.01" value="0"></label>
+    <label class="field">Light direction<input id="light" type="range" min="-180" max="180" step="1" value="-52"></label>
+    <div class="field"><span>Backdrop</span><div class="seg" id="drops" role="group" aria-label="Backdrop"><button data-drop="dusk" aria-pressed="true">Dusk</button><button data-drop="day" aria-pressed="false">Day</button><button data-drop="black" aria-pressed="false">Black</button></div></div>
+    <div class="actions"><button id="spin" aria-pressed="false">Spin</button><button id="reset">Reset view</button><button id="shot">Save 4K picture</button></div>
+    <p class="hint">Double-click any spot to zoom to it.</p>
+  </aside>
+</section>
+<script type="module" src="gallery.js"></script>
+</body>
+</html>

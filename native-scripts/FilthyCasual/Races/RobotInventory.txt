@@ -1,0 +1,28 @@
+ref fcItem
+ref fcStack
+short fcAllowed
+int fcHotkey
+ref fcPipBoy
+begin function {fcItem,fcStack,fcAllowed,fcHotkey}
+ let fcPipBoy := GetFormFromMod "FalloutNV.esm" "015038"
+ if eval !fcAllowed || !fcItem
+  return
+ endif
+ if eval !(player.HasPerk (GetFormFromMod "FCPlayableRaces.esp" "000852"))
+  return
+ endif
+ if eval (GetType fcItem) == (GetType fcPipBoy)
+  if eval fcItem != fcPipBoy && !(player.GetEquipped fcItem)
+   SetFunctionValue 0
+   MessageExAlt 2 "FACTORY ARMOR  -  Chassis sealed. No apparel."
+  endif
+ elseif eval fcItem == (GetFormFromMod "FalloutNV.esm" "015169") || fcItem == (GetFormFromMod "FalloutNV.esm" "0CCEF2") || fcItem == (GetFormFromMod "LonesomeRoad.esm" "00917C") || fcItem == (GetFormFromMod "LonesomeRoad.esm" "00917D")
+  SetFunctionValue 0
+  if player.AuxVarGetFlt "*_FCFlatRaces"
+   ; The flat game repairs from here, with the next power cell.
+   player.AuxVarSetFlt "*_FCRepairAsked" 1
+  else
+   MessageExAlt 2 "ROBOT REPAIR  -  Grip at your Live-Stim spot or use Aid."
+  endif
+ endif
+end

@@ -1,0 +1,53 @@
+int fcFamily
+int fcFullSize
+int fcHasKit
+int fcCells
+int fcKey
+string_var fcStatus
+begin function {fcFamily,fcFullSize,fcHasKit,fcCells,fcKey,fcStatus}
+ ; Our page in The Mod Configuration Menu. Called while the pause menu is open.
+ ; Returns what the player asked for: 1000 x the option, plus its new value.
+ int fcOption
+ int fcValue
+ if (GetUIFloat "StartMenu/MCM/_ActiveMod") != (GetModIndex "FCPlayableRaces.esp")
+  return
+ endif
+ if GetUIFloat "StartMenu/MCM/_NewValue"
+  SetUIFloat "StartMenu/MCM/_NewValue" 0
+  let fcOption := GetUIFloat "StartMenu/MCM/_ActiveOption"
+  let fcValue := GetUIFloat "StartMenu/MCM/_Value"
+  SetUIFloat "StartMenu/MCM/_Reset" 1
+  SetFunctionValue (1000 * fcOption + fcValue)
+  return
+ endif
+ if (GetUIFloat "StartMenu/MCM/_Reset") == 0
+  return
+ endif
+ SetUIFloat "StartMenu/MCM/_Reset" 0
+ SetUIFloat "StartMenu/MCM/MCM_Options/_columns" 1
+ SetUIFloat "StartMenu/MCM/MCM_Options/Option1/_enable" 1
+ SetUIFloat "StartMenu/MCM/MCM_Options/Option1/_type" 3
+ SetUIStringEx "StartMenu/MCM/MCM_Options/Option1/_title" "Key for the race menu"
+ SetUIStringEx "StartMenu/MCM/MCM_Options/Option1/value/text/string" "%k" fcKey
+ SetUIFloat "StartMenu/MCM/MCM_Options/Option2/_enable" 0
+ SetUIFloat "StartMenu/MCM/MCM_Options/Option3/_enable" 0
+ if fcFamily == 2
+  SetUIFloat "StartMenu/MCM/MCM_Options/Option2/_enable" 1
+  SetUIFloat "StartMenu/MCM/MCM_Options/Option2/_type" 5
+  SetUIFloat "StartMenu/MCM/MCM_Options/Option2/_value" fcFullSize
+  SetUIStringEx "StartMenu/MCM/MCM_Options/Option2/_title" "Full mutant height"
+  if fcHasKit == 0
+   SetUIFloat "StartMenu/MCM/MCM_Options/Option3/_enable" 1
+   SetUIFloat "StartMenu/MCM/MCM_Options/Option3/_type" 4
+   SetUIStringEx "StartMenu/MCM/MCM_Options/Option3/_title" "Mutant starter armor"
+   SetUIStringEx "StartMenu/MCM/MCM_Options/Option3/_textOff" "TAKE"
+  endif
+ elseif fcFamily == 3
+  SetUIFloat "StartMenu/MCM/MCM_Options/Option3/_enable" 1
+  SetUIFloat "StartMenu/MCM/MCM_Options/Option3/_type" 4
+  SetUIStringEx "StartMenu/MCM/MCM_Options/Option3/_title" "Repair chassis, power cells: %.0f" fcCells
+  SetUIStringEx "StartMenu/MCM/MCM_Options/Option3/_textOff" "REPAIR"
+ endif
+ SetUIFloat "StartMenu/MCM/MCM_Info/visible" 1
+ SetUIStringEx "StartMenu/MCM/MCM_Info/string" "%z" fcStatus
+end

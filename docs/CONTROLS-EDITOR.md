@@ -6,9 +6,23 @@ by MGS5VR, with live button/touch highlights, on an original RobCo-style termina
 The controllers turn to expose a selected grip or trigger. No game/vendor model
 is extracted from the user's game for this panel.
 
+## Menu shortcuts (local update, 14 November 2026)
+
+- One Menu click: manual/automatic reload.
+- Two Menu clicks: weapon tutorial on/off.
+- Three Menu clicks: height/settings. Click the left stick there for mapping.
+
+No grip or thumb-rest requirement. Single and double clicks resolve after a
+450 ms gap; the triple resolves on its third release. Only one action fires per
+sequence. Plain long holds do nothing. Focus loss cancels unfinished sequences.
+Wheel gestures and native TTR both-trigger calibration are unchanged.
+The runtime must forward Menu; headset system UI cannot be intercepted here.
+Native-game simulator checks pass; physical seated-start proportion verification
+remains outstanding and is recorded separately in STATUS.md.
+
 ## Open and operate
 
-- Hold left Menu for the existing Height/settings panel, then click the left stick.
+- Triple-click Menu for Height/settings, then click the left stick.
 - Fixed recovery shortcut: hold physical left Menu + right stick click for one second.
   It works independently of the selected profile, including in native menus.
 - Point either controller at a row and pull its trigger, or use right stick up/down
@@ -99,7 +113,7 @@ every INI setting can currently be changed live from this panel.
 
 1. Run the game once with your installed addons. It exports `catalog.json` into
    `%LOCALAPPDATA%\FilthyCasualTTR\Controls` even while you are on foot.
-2. Open [the desktop editor](../source/tools/controls-editor.html) locally in a browser.
+2. Open [the desktop editor](../tools/controls-editor.html) locally in a browser.
    Load that catalog and your `profile-N.fcp`. All rows are populated.
 3. Choose any mode, input, modifier, gesture and delay; download the profile.
 4. Quit the game, back up the old slot and copy the downloaded file into Controls.
@@ -150,7 +164,7 @@ profile. In-game edits work for the current session. Remove an override or use
 No INI means existing profiles and controls remain unchanged.
 
 Binding syntax: `Input`, or `Input+Modifier,Hold,1000`. Gestures: Direct, Press,
-Tap, Hold, DoubleTap. Delay: 200–2000 ms. Names ignore spaces, case and underscores.
+Tap, Hold, DoubleTap. Delay: 200ï¿½2000 ms. Names ignore spaces, case and underscores.
 Invalid bindings reject the whole INI override transaction and retain the saved
 profile; the editor reports the error. Restart after editing the INI.
 

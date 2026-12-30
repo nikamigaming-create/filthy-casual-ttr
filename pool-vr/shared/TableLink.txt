@@ -1,0 +1,122 @@
+; The host waits for an echo before issuing its next challenge.
+; Two changes to a given global per minute are safe on TTWVR 1.3.1.
+; Scorecard actions have separate fields and acknowledgments.
+array_var aLP
+array_var times
+float dt
+int role
+int rack
+int live
+int own
+int beat
+int partner
+int closed
+int firstPulse
+int serial
+int received
+int slot
+int ticket
+begin function {aLP,dt}
+    let role := aLP["linkSeat"]
+    let rack := aLP["linkRack"]
+    let serial := aLP["linkSerial"]
+    let aLP["linkCanAct"] := 0
+    if eval rack <= 0 || rack > 8191 || FCProspectorTableMode != 4 || rack != FCProspectorTableRack
+        let aLP["vrEnd"] := 1
+        return
+    endif
+    let aLP["linkClock"] += dt
+    let aLP["linkSilent"] += dt
+    let own := aLP["linkChallenge"]
+    ; each side
+    if eval FCLink@usRack != rack || FCLink@usSite != (aLP["linkSite"])
+        let aLP["vrEnd"] := 1
+        return
+    endif
+    let partner := FCLink@themRack
+    if eval partner == rack && FCLink@themSite == (aLP["linkSite"])
+        let live := 1
+        let beat := FCLink@themBeat
+        let closed := FCLink@themClosed
+    endif
+    ; end sides
+    if eval (aLP["linkSilent"]) > 67 || (live && closed == rack)
+        let aLP["vrEnd"] := 1
+        MessageEx "TTWVR: partner left or did not answer. Table released."
+        return
+    endif
+    if eval live == 0
+        if eval aLP["linkReady"]
+            let aLP["vrEnd"] := 1
+        endif
+        return
+    endif
+    ; Negative Closed is a normal finish. Keep consuming the final
+    ; impulse even when this engine was behind at the end of the rack.
+    if eval closed == (0 - rack)
+        let aLP["linkFinishing"] := 1
+    endif
+    let firstPulse := 1024 * rack + 1
+    if eval role == 1
+        if eval own == 0
+            let FCLinkHostBeat := firstPulse
+            let aLP["linkChallenge"] := firstPulse
+            let aLP["linkClock"] := 0
+        elseif eval beat == own && own >= firstPulse
+            if eval beat != (aLP["linkLast"])
+                let received := 1
+            endif
+            if eval (aLP["linkClock"]) >= 36
+                let FCLinkHostBeat := own + 1
+                let aLP["linkChallenge"] := own + 1
+                let aLP["linkClock"] := 0
+            endif
+        endif
+    elseif eval (own == 0 && beat == firstPulse) || (own >= firstPulse && beat == (own + 1))
+        let FCLinkGuestBeat := beat
+        let aLP["linkChallenge"] := beat
+        let received := 1
+    endif
+    if eval received
+        if eval (aLP["linkReady"]) == 0
+            let aLP["linkReady"] := 1
+            MessageEx "TTWVR: two players seated. Host breaks."
+        endif
+        let aLP["linkLast"] := beat
+        let aLP["linkSilent"] := 0
+    endif
+    if eval (aLP["linkAck"]) < serial
+        let slot := (serial - 1) % @lanes
+        let ticket := rack * 2048 + serial
+        Call (aLP["linkRead"]) aLP slot 2
+        if eval ticket == (aLP["linkSeen"])
+            let aLP["linkAck"] := serial
+        endif
+    endif
+    ; A healthy peer cannot mask a damaged or missing shot indefinitely.
+    if eval ((aLP["linkAck"]) < serial || (aLP["linkPending"]) || (aLP["linkFinishing"])) && (aLP["moving"]) == 0 && (aLP["shotPending"]) == 0
+        let aLP["linkWait"] += dt
+        if eval (aLP["linkWait"]) > 22
+            let aLP["vrEnd"] := 1
+            MessageEx "TTWVR: shot did not sync. Reopen the table."
+            return
+        endif
+    else
+        let aLP["linkWait"] := 0
+    endif
+    if eval serial >= 2047
+        if eval (aLP["linkAck"]) == serial && (aLP["moving"]) == 0 && (aLP["shotPending"]) == 0 && (aLP["finished"]) == 0
+            MessageEx "TTWVR: scorecard full. Reopen the table."
+            let aLP["vrEnd"] := 1
+        endif
+        return
+    endif
+    if eval (aLP["moving"]) || (aLP["shotPending"]) || (aLP["finished"])
+        return
+    endif
+    let times := aLP["linkUntil"]
+    let slot := serial % @lanes
+    if eval (aLP["linkFinishing"]) == 0 && (aLP["linkReady"]) && (aLP["linkSilent"]) < 49 && (aLP["linkAck"]) == serial && (aLP["turn"]) + 1 == role && (aLP["age"]) >= (times[slot])
+        let aLP["linkCanAct"] := 1
+    endif
+end

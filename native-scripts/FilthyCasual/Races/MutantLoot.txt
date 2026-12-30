@@ -1,0 +1,63 @@
+ref fcCorpse
+ref fcKiller
+begin function {fcCorpse,fcKiller}
+ ref fcBase
+ ref fcSalvage
+ array_var fcModels
+ array_var fcEntry
+ string_var fcPart
+ int fcRank
+ int fcRoll
+ if eval !fcCorpse
+  return
+ endif
+ let fcBase := fcCorpse.GetLeveledActorBase
+ if eval (GetCreatureType fcBase) != 4
+  return
+ endif
+ if fcCorpse.AuxVarGetFlt "_FCMutantLoot"
+  return
+ endif
+ ; Choose the family from the actor's own outfit, in either wasteland.
+ let fcModels := GetCreatureModels fcBase
+ foreach fcEntry <- fcModels
+  let fcPart := fcEntry["value"]
+  if eval (sv_Find "night" fcPart) >= 0
+   let fcRank := 3
+   break
+  elseif eval (sv_Find "heavy" fcPart) >= 0 || (sv_Find "captain" fcPart) >= 0 || (sv_Find "behemoth" fcPart) >= 0
+   let fcRank := 2
+  elseif eval (sv_Find "medium" fcPart) >= 0 && fcRank < 1
+   let fcRank := 1
+  endif
+ loop
+ sv_Destruct fcPart
+ let fcRoll := GetRandomPercent
+ if fcRank == 3
+  if fcRoll < 50
+   let fcSalvage := GetFormFromMod "FCPlayableRaces.esp" "000A04"
+  else
+   let fcSalvage := GetFormFromMod "FCPlayableRaces.esp" "000A08"
+  endif
+ elseif fcRank == 2
+  if fcRoll < 34
+   let fcSalvage := GetFormFromMod "FCPlayableRaces.esp" "000A02"
+  elseif fcRoll < 67
+   let fcSalvage := GetFormFromMod "FCPlayableRaces.esp" "000A05"
+  else
+   let fcSalvage := GetFormFromMod "FCPlayableRaces.esp" "000A07"
+  endif
+ elseif fcRank == 1
+  let fcSalvage := GetFormFromMod "FCPlayableRaces.esp" "000A01"
+ elseif fcRoll < 34
+  let fcSalvage := GetFormFromMod "FCPlayableRaces.esp" "000A00"
+ elseif fcRoll < 67
+  let fcSalvage := GetFormFromMod "FCPlayableRaces.esp" "000A03"
+ else
+  let fcSalvage := GetFormFromMod "FCPlayableRaces.esp" "000A06"
+ endif
+ if eval fcSalvage
+  fcCorpse.AddItem fcSalvage 1 1
+  fcCorpse.AuxVarSetFlt "_FCMutantLoot" 1
+ endif
+end

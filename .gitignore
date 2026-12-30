@@ -23,6 +23,16 @@
 __pycache__/
 *.pyc
 /local-runtime/
-/source/build/
-/source/work/
-/source/outputs/
+
+# Only the shared scope header belongs to the add-on build.
+!/local-runtime/
+/local-runtime/*
+!/local-runtime/scope_surface_adapter.hpp
+
+# Local binary exports and backups. Keep the authored inputs and generators.
+/assets/**/*.nif
+/assets/**/*.dds
+/assets/**/geometry.json
+/assets/**/*.blend1
+/assets/controls-book/fonts/*.ttf
+/docs/assets/*.mp4

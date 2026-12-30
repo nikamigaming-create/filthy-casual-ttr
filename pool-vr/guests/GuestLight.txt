@@ -1,0 +1,46 @@
+int enableLight
+ref board
+ref lantern
+ref glow
+ref source
+begin function {enableLight}
+    let board := StringToRef "00107D7B"
+    let lantern := board.AuxVarGetRef "_FC_NineLantern"
+    let glow := board.AuxVarGetRef "_FC_NineGlow"
+    if eval enableLight
+        if eval lantern == 0
+            let source := GetFormFromMod "FCSaloonNine.esp" "000803"
+            if eval source == 0
+                return
+            endif
+            let lantern := board.PlaceAtMe source 1
+            if eval lantern == 0
+                return
+            endif
+            board.AuxVarSetRef "_FC_NineLantern" lantern
+        endif
+        lantern.MoveTo board 36 0 118
+        lantern.Enable
+        if eval glow == 0
+            let source := GetFormFromMod "FCSaloonNine.esp" "000804"
+            if eval source
+                let glow := board.PlaceAtMe source 1
+                if eval glow
+                    board.AuxVarSetRef "_FC_NineGlow" glow
+                endif
+            endif
+        endif
+        if eval glow
+            glow.MoveTo board 75 176 116
+            glow.Enable
+        endif
+    else
+        if eval lantern
+            lantern.Disable
+        endif
+        if eval glow
+            glow.Disable
+        endif
+    endif
+    SetFunctionValue 1
+end

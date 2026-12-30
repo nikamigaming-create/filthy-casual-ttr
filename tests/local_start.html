@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Filthy Casuals • Local VR playtest</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0b1816;color:#e3efe1;font:17px/1.55 system-ui,sans-serif;--green:#aef0ad;--line:#456357;--amber:#ffd283}
+main{max-width:1090px;margin:auto;padding:20px clamp(15px,4vw,44px) 48px}
+header,nav,.actions{display:flex;gap:12px 22px;flex-wrap:wrap;align-items:center;justify-content:space-between}
+header,small,code,nav,summary,.tag,b,.button{font:700 14px/1.45 Consolas,monospace}
+header,.tag,nav{letter-spacing:.09em;text-transform:uppercase}header{color:var(--green);border-bottom:1px solid var(--line);padding-bottom:17px}header span{display:flex;align-items:center;gap:11px}
+svg{width:52px;height:38px;fill:none;stroke:currentColor;stroke-width:3.5;stroke-linecap:round;stroke-linejoin:round}
+.tag,header strong{color:var(--amber)}h1,h2{line-height:1.08;letter-spacing:-.035em;text-wrap:balance}
+h1{font-size:clamp(38px,5.5vw,68px);margin:12px 0 15px}h2{font-size:clamp(24px,3vw,31px);margin:8px 0 15px}
+section{border-top:1px solid var(--line);padding:25px 0}p{margin:8px 0 18px;max-width:68ch}
+.intro{padding:32px 0;border:none;display:grid;grid-template-columns:1.2fr 1fr;align-items:center;gap:30px}
+.actions{justify-content:start}.button{display:inline-block;padding:13px 18px;text-decoration:none;color:#0a2118;background:var(--green);border-radius:4px;font-size:16px}
+a,b,summary{color:var(--green)}a{font-weight:600;text-underline-offset:4px}a:hover{color:white}.button:hover{background:white;color:#0a2118}
+summary{padding:12px 0;cursor:pointer;font-size:16px}details{border-top:1px solid var(--line);overflow-wrap:anywhere}
+a:focus-visible,summary:focus-visible,video:focus-visible{outline:3px solid var(--amber);outline-offset:4px}
+figure{margin:0;padding:10px;background:#142823;border:1px solid var(--line);border-radius:12px}
+video{display:block;width:100%;max-height:302px;background:#06100e;border-radius:6px}figcaption,small{display:block;color:#c4d8ca;margin-top:9px;font-size:14px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:15px 34px}.grid>*{min-width:0}
+ol,ul{padding-left:22px;margin:6px 0 17px}li{margin:0 0 10px;padding-left:4px}li::marker{font:700 16px Consolas,monospace;color:var(--green)}
+details li,code{font:15px/1.55 Consolas,monospace;margin:0}code{display:block;overflow-wrap:anywhere;color:var(--green)}
+.note{border-left:3px solid var(--amber);padding:14px 18px;background:#232a21;margin:0 0 17px}
+nav{justify-content:start}strong{color:#faf8e6}b{font-size:1em}
+@media(max-width:780px){.grid,.intro{grid-template-columns:100%}.intro{gap:18px;padding:20px 0}.grid{gap:5px}.grid .col+.col{margin-top:10px}body{font-size:16px}nav{display:grid}header{gap:6px}}
+</style>
+<main>
+<header><span><svg viewBox="0 0 60 44" aria-hidden="true"><rect x="2" y="2" width="56" height="39" rx="7"/><rect x="8" y="8" width="34" height="26" rx="4"/><path d="M15 15l6 6-6 6m12 0h8M49 11h2m-2 7h2m-2 13h2"/></svg>Filthy Casuals</span><strong>Local only &nbsp;/&nbsp; Do not upload</strong></header>
+<section class="intro">
+<div><div class="tag">VR &nbsp;•&nbsp; Requires TTWVR 1.3.1</div>
+<h1>Field kit</h1>
+<p>One MO2 install for the full private playtest. Includes the Powered Table Tour, Roadside motorcycles and the RobCo Filthy QA Terminal.</p>
+<div class="actions"><a class="button" href="@kit@" download>Get ZIP ↓ &nbsp; @size@ MiB</a><a href="#install">Set up in MO2</a></div>
+<small>Uses files from this PC. Keep the kit private.</small></div>
+<figure><video controls playsinline preload="metadata" aria-label="Operating the QA Terminal in the simulated right eye" src="Terminal-controls.mp4"></video>
+<figcaption><a href="Terminal-controls.mp4">Watch the controls</a> · Silent simulator footage, right eye</figcaption></figure>
+</section>
+<section id="install">
+<div class="tag">01 / Before you load a save</div><h2>Start with a separate profile</h2>
+<div class="grid"><div><ol>
+<li>Duplicate a working <strong>TTWVR 1.3.1</strong> profile in MO2. Enable profile-specific settings and local saves. Use a disposable test save.</li>
+<li>In the copy, disable earlier Filthy Casuals packages, Core, Seated Controls and duplicate add-ons. Keep TTWVR and the required mods enabled.</li>
+<li>Use <strong>Install a new mod from an archive</strong>. Select this ZIP, give it a new name and enable it. All options are already selected. Decline any merge or replace prompt.</li>
+<li>Check the plugins on the right. Enable all 13 in the order shown after their masters. Resolve any missing masters before launching through the usual TTWVR entry.</li>
+</ol></div><div>
+<p class="note">Private test content includes adult dialogue and the support logger. Review logs before sharing. Switching profiles leaves the terminal’s per-user checklist in place.</p>
+<details><summary>25 required master files</summary><p>Check for these by name. Keep your existing master order.</p><ul>@masters@</ul></details>
+<details><summary>13 included plugins in load order</summary><ol>@order@</ol></details>
+<details><summary>Return to your normal game</summary><p>Exit the test session and switch back to the original profile. Keep its saves separate. Leave the test ZIP and add-ons disabled there.</p></details>
+</div></div></section>
+<section><div class="tag">02 / In the headset</div><h2>Try one check, then recall it</h2>
+<div class="grid">
+<div><ol>
+<li>Stand or sit clear of nearby objects. Bring both controllers together near your chest, hold both grips for about a second and release. You can also equip <strong>RobCo Filthy QA Terminal</strong> under Weapons.</li>
+<li>Grip a side rail. Move and rotate it until the screen is comfortable with a straight wrist. Release to park it. Try the other hand.</li>
+<li>Use <b>PARTS</b> for one test at a time. Scroll with the stick. Press a raised key from the front and lift, or point and tap the trigger.</li>
+</ol></div>
+<div><p>Raise your left wrist. Hold the right trigger and tap the right grip to reach <b>FILTHY</b>. Release the trigger. Keep your free hand by the bezel while tapping <b>X</b> through the tabs. Use <b>B</b> before lowering your arm.</p>
+<p>Mark that individual check with <b>PASS</b> or <b>FLAG</b>. Use <b>STOW</b> and summon the terminal again. Look for the saved mark.</p>
+<p class="note"><strong>Watch the selected view.</strong> PASS on a round marks every remaining check in it. HELP, then UP opens the report.</p>
+</div></div>
+</section>
+<section><div class="tag">03 / Game verification</div><h2>What was checked</h2>
+<p>All @total@ files matched the staged mod while game process @pid@ advanced from frame @first@ to @last@. The 13 plugins loaded in order. The simulator loaded files extracted directly from this ZIP into an isolated profile. Four diagnostic scripts and one temporary display setting file stayed in the simulator.</p>
+<p>Comfort, fingertip contact and haptic strength still need a headset. Use the current results below to see open issues before playing.</p>
+<details><summary>Build and file checks</summary>Local ZIP · SHA-256<code>@identity@</code>TTWVR.dll · SHA-256<code>@host@</code>
+<p><a href="Local-install.json">Package inventory</a> · <a href="Local-match.json">Running game comparison</a> · <a href="Loadout.json">Source packages</a></p></details>
+</section>
+<nav aria-label="Playtest results"><a href="Start.html">QA results</a><a href="PoolVR.html">PoolVR comparison</a><a href="Wall-cues.html">Wall cues</a><a href="../FC-Core-1.3.1/Start.html">Core installer</a></nav>
+</main></html>

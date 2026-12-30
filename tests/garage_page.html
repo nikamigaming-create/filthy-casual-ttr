@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Roadside motorcycles · Filthy Casuals</title>
+<style>
+:root{color-scheme:dark;--paper:#f5efd6;--dull:#b9cbbd;--rule:#38504c;--sand:#ffcc70;--mint:#b8f0a0;--red:#ff9973;--back:#0b1616;--card:#122321;--key:#1a302d;color:var(--paper);background:var(--back);font:16px/1.5 system-ui,sans-serif}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 85% 0%,#223733,transparent 690px)}main{width:min(1160px,92%);margin:auto;padding:26px 0 52px}
+h1,h2,h3,p{margin:0}h1,h2{font-family:"Bahnschrift","Arial Narrow",sans-serif;line-height:1.04;letter-spacing:-.045em}h1{font-size:clamp(2.65rem,6vw,5.6rem);text-transform:uppercase}h2{font-size:clamp(2rem,4.2vw,3rem)}h3{font-size:1.03rem}p{color:var(--dull);margin-top:.58rem;max-width:80ch}
+a{color:var(--mint);text-underline-offset:4px}a:hover{color:var(--sand)}
+.kicker,small,code,th,.num{font:600 13px/1.5 Consolas,ui-monospace,monospace;letter-spacing:.04em}.kicker,th{letter-spacing:.11em;text-transform:uppercase;color:var(--sand)}
+header{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin:0 0 1.4rem;border-bottom:2px solid var(--sand);padding-bottom:1rem}header span{display:flex;align-items:center;gap:.9rem}
+header svg{width:47px;fill:none;stroke:currentColor;stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
+.hero{display:grid;gap:1.5rem;align-items:center;grid-template-columns:minmax(0,1.45fr) minmax(265px,1fr);margin-top:24px}
+video{width:100%;display:block;aspect-ratio:16/9;border:1px solid var(--rule);border-radius:6px;background:#090e0f}
+section{margin-top:28px;border-top:1px solid var(--rule);padding-top:29px}
+nav,.row,.split,.filters{display:flex;gap:9px;flex-wrap:wrap;align-items:center}nav{gap:12px 24px;margin-top:20px}.split{justify-content:space-between;gap:18px}
+.panel{background:var(--card);border:1px solid var(--rule);border-radius:6px;padding:clamp(14px,2.35vw,28px);margin-top:18px}
+button,select,input{font:inherit;color:inherit;min-height:43px;max-width:100%;min-width:0;padding:8px 13px;border:1px solid #537069;border-radius:4px;background:var(--key)}select,button{cursor:pointer}button:hover,select:hover{border-color:var(--sand)}
+button[aria-pressed=true]{background:var(--sand);border-color:var(--sand);color:#17201c;font-weight:bold}
+:focus-visible{outline:3px solid var(--mint);outline-offset:3px}.accent{color:var(--mint)}.warn{color:var(--sand)}
+ol{margin:10px 0 0;padding-left:1.3em}li{padding:3px 0 7px}li::marker{color:var(--sand);font:bold 1em Consolas,monospace}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}.stats>div{border-left:3px solid var(--rule);padding-left:12px}.stats span{color:var(--dull);font-size:.93rem}.stats strong{font:bold clamp(20px,2.3vw,32px)/1.3 "Bahnschrift",system-ui;display:block;letter-spacing:-.02em;color:var(--paper)}
+#plot{display:block;width:100%;height:154px;touch-action:pan-y;background:#0c1b19;cursor:crosshair;border-radius:3px}
+#slider{display:block;width:100%;margin:0;accent-color:var(--sand);padding:0;cursor:pointer}
+.legend{margin:19px 0 10px;display:grid;grid-template-columns:repeat(3,1fr);gap:9px}.legend p{margin:0;color:var(--mint);display:flex;flex-wrap:wrap;gap:2px 10px}.legend p:nth-child(2){color:var(--sand)}.legend p:nth-child(3){color:var(--red)}
+aside,#phase,.quiet{font-size:.91rem;color:var(--dull)}aside{margin-top:12px}#phase{font:600 16px Consolas,monospace;color:var(--paper);margin-bottom:8px}
+.filters{margin:18px 0 12px}.filters input{flex:2 1 260px}.filters select{flex:1 0 126px}
+table{border-collapse:collapse;width:100%;text-align:left;font-size:.94rem;font-variant-numeric:tabular-nums}td,th{padding:12px 10px 12px 0;border-bottom:1px solid var(--rule);vertical-align:top}td:last-child{padding-right:0}td span{display:block}small{display:block;color:var(--dull);font-weight:400;overflow-wrap:anywhere}details{margin:1.2rem 0}summary{cursor:pointer;color:var(--sand)}#chapters{width:100%;margin-top:10px}#legend{margin-bottom:12px}#tally{margin-top:14px}footer{margin-top:24px;border-top:1px solid var(--rule);padding-top:14px}
+@media(max-width:850px){.hero{grid-template-columns:1fr}.stats{grid-template-columns:1fr 1fr}}
+@media(max-width:610px){header small{font-size:12px}.kicker{font-size:12px}button{padding:7px 10px;font-size:15px}.legend{font-size:14px}.legend b{width:100%}thead{display:none}td,tbody,table{display:block}tr{display:grid;grid-template-columns:1fr 1.5fr;gap:6px 12px;border-bottom:1px solid var(--rule);padding:14px 0}td{padding:0;border:0;overflow-wrap:anywhere}td:nth-child(2),td:nth-child(3){grid-column:span 2;grid-row:2}td:nth-child(3){grid-row:3}td:last-child{text-align:right}.stats>div{padding-left:7px}.stats strong{font-size:19px}.stats span{font-size:13px}}
+</style></head>
+<body><main>
+<header><span class="kicker"><svg viewBox="0 0 80 45" aria-hidden="true"><circle cx="15" cy="31" r="11"/><circle cx="65" cy="31" r="11"/><path d="M15 31l12-16h19l9-6 10 22M11 11h12l11 20H15m19 0h7l12-20-4-7h-7M36 19h9l-4 7h-5Z"/></svg>Filthy Casuals</span><small>VR SIMULATOR &nbsp;/&nbsp; TTWVR 1.3.1 &nbsp;/&nbsp; LOCAL 8B</small></header>
+<h1>Roadside motorcycles</h1>
+<p>Start in Goodsprings. Take the bars, change gears and see what comes back after a reload.</p>
+<div class="hero"><div>
+<video id="movie" controls playsinline preload="metadata" src="Road-Test.mp4" aria-label="Silent in-game road test with text captions"></video>
+<select id="chapters" aria-label="Jump to a chapter"></select>
+</div><div>
+<div class="kicker">First ride &nbsp; / &nbsp; Prospector Saloon</div>
+<ol><li>Carry an 8b gas can. Crouch by the bike, look at the body and hold <b>X</b>. Move down from Leave it and press <b>A</b>.</li>
+<li>Stand, aim at the seat and press <b>A</b>. Tap <b>X</b> to fit the saddle. Use the left stick to position it and the right to change height. Save with <b>A</b>.</li>
+<li>Take both grips and roll the right wrist back gently. Push one bar forward to steer. Brake to a stop before pressing <b>B</b> to dismount.</li></ol>
+</div></div>
+<nav><a href="Road-Test.mp4">Open the film</a><a href="Road-test-stereo.mp4">Both eyes</a><a href="../../docs/ROADSIDE.md">Setup and controls</a><a href="Road-Test.json">Measurements</a></nav>
+<section><div class="split"><h2>Through the turns</h2>
+<div class="row" id="tabs" role="group" aria-label="Motorcycle frames"></div></div>
+<p>Compare one filmed run on each frame. Select a bike, then slide through the measured turn or jump to the chapter. The speeds and angles come from the game running on the simulator.</p>
+<div class="panel"><div class="stats" id="metrics"></div>
+<div class="legend"><p>Speed <b id="velocity"></b></p><p>Front fork <b id="fork"></b></p><p>Lean <b id="bank"></b></p></div>
+<svg viewBox="0 0 900 154" preserveAspectRatio="none" id="plot" role="img" aria-label="Recorded speed, front fork angle and chassis lean over time"></svg>
+<input id="slider" type="range" aria-label="Recorded riding sample" min="0" value="0" step="1">
+<div class="split"><div><div id="phase"></div><div class="quiet" id="wheels"></div></div><button id="watch" type="button">Jump to ride</button></div>
+<p class="quiet" id="travel"></p><aside>Each line uses its own range. The centre line marks zero. Wheel angles wrap once per revolution. Palm gap measures the distance from the solved palm to the target on the bar. It cannot establish fit or comfort for a person wearing the headset.</aside>
+</div>
+<details><summary>How to change drive modes</summary><p>Stop with both grips held, let the throttle and levers return to neutral, then hold the left stick click for a second. Release before repeating. Auto starts each mount. In Manual, use the left trigger for the clutch. In Trigger mode, accelerate with the right trigger and use the left to brake.</p></details>
+<div class="panel"><h3>Recovered after the save</h3><p id="return"></p><p id="scope" class="quiet"></p></div>
+</section>
+<section id="map"><div class="split"><h2>Where to look</h2><a href="Parking.csv">Open the location list</a></div>
+<p id="counts"></p>
+<p class="quiet">A named landmark is a search aid. The bike can be some distance away. An offer records that the live game allowed repair at that moment. Obstructions, combat and changes to the location can affect the result.</p>
+<div class="filters"><input type="search" id="query" aria-label="Search by landmark, world, or parked bike ID" placeholder="Landmark, world or bike ID">
+<select id="area" aria-label="Region"><option value="">Both regions</option><option>Mojave</option><option>Capital</option></select>
+<select id="ready" aria-label="Site result"><option value="">All visits</option><option value="yes">Repair offered</option><option value="no">No confirmed offer</option></select>
+<button id="clear" type="button">Reset</button></div>
+<div id="tally" class="kicker" role="status"></div>
+<table aria-label="Parked bikes"><thead><tr><th>Region</th><th>Nearest landmark</th><th>Observed</th><th>Reference</th></tr></thead><tbody id="rows"></tbody></table>
+</section>
+<footer><small>Local QA · Controller and head poses were simulated. This report covers a private test save and your installed vehicle files. Keep locally fitted models out of distribution packages.</small>
+<nav><a href="Parking.json">Survey data</a><a href="Road-Test-manifest.json">Film notes</a><a href="Field-report.html">QA terminal</a><a href="Prizes.html">Prize cues</a></nav></footer>
+</main>
+<script type="application/json" id="data"><!--REPORT--></script>
+<script>
+"use strict";
+const el=id=>document.getElementById(id),data=JSON.parse(el("data").textContent);
+const models=["Standard","Classic","Chopper"];
+function make(tag,parent,val,cls) {
+  const child=document.createElement(tag);
+  if(val!==undefined)child.textContent=val;
+  if(cls)child.className=cls;
+  parent.append(child);
+  return child;
+}
+function chapter(t){
+  const v=el("movie");
+  if(!v.hasAttribute("src"))return;
+  v.currentTime=t;
+  v.play().catch(()=>{v.focus()});
+}
+for(const scene of data.chapters){
+  const s=Math.floor(scene.at),stamp=Math.floor(s/60)+":"+String(s%60).padStart(2,"0");
+  const o=make("option",el("chapters"),stamp+"  /  "+scene.title);
+  o.value=scene.at;
+}
+el("chapters").disabled=!el("movie").hasAttribute("src");
+el("chapters").onchange=()=>chapter(+el("chapters").value);
+el("movie").ontimeupdate=()=>{
+  let i=0;
+  for(let s of data.chapters)if(s.at<=el("movie").currentTime+.001)i++;
+  if(document.activeElement!==el("chapters"))el("chapters").selectedIndex=Math.max(0,i-1);
+};
+function line(tag,attributes){
+  const x=document.createElementNS("http://www.w3.org/2000/svg",tag);
+  Object.entries(attributes).forEach(([k,v])=>x.setAttribute(k,v));
+  el("plot").append(x);
+  return x;
+}
+let current,bar;
+const range=el("slider"),radians=v=>v*180/Math.PI;
+function xcoord(row){return row[0]*900/current.trace.at(-1)[0]}
+function sample(){
+  const p=current.trace[Number(range.value)];
+  bar.setAttribute("x1",xcoord(p));
+  bar.setAttribute("x2",xcoord(p));
+  el("phase").textContent=(p[0]/1000).toFixed(2)+" s  /  "+p[1].toUpperCase();
+  el("velocity").textContent=p[2].toFixed(2)+" m/s";
+  el("fork").textContent=radians(p[3]).toFixed(2)+"°";
+  el("bank").textContent=radians(p[4]).toFixed(2)+"°";
+  el("wheels").textContent="Front "+Math.round(radians(p[6]))+"°  ·  Rear "+Math.round(radians(p[7]))+"°  ·  Pitch "+radians(p[5]).toFixed(2)+"°  ·  Brake "+Math.round(100*p[9])+"%";
+  range.setAttribute("aria-valuetext",el("phase").textContent+" · "+el("velocity").textContent);
+}
+function choose(n) {
+  const r=data.rides[n];
+  current=r;
+  Array.from(el("tabs").children).forEach((b,i)=>b.setAttribute("aria-pressed",i===n));
+  el("watch").textContent="Watch "+models[n];
+  el("watch").onclick=()=>{el("movie").scrollIntoView({block:"center"});chapter(r.at)};
+  const [front,rear]=r.wheelTravel;
+  el("travel").textContent="Rolling distance from the measured wheel angles was "+front.metres.toFixed(2)+" m at the front and "+rear.metres.toFixed(2)+" m at the rear. The position trace measured "+r.metres.toFixed(2)+" m.";
+  const metrics=el("metrics");
+  metrics.replaceChildren();
+  const stats=[["Distance",r.metres.toFixed(2)+" m"],["To stop",r.stopSampleMetres.toFixed(2)+" m"],
+    ["Max palm gap",Math.max(...r.palmMM).toFixed(1)+" mm"],["Rider HP",r.hp[0]+" → "+r.hp[1]]];
+  for(const [label,value] of stats){const unit=make("div",metrics);make("span",unit,label);make("strong",unit,value)}
+  el("plot").replaceChildren();
+  for(let j=0;j<=8;j++)line("path",{d:"M"+(j*112.5)+" 0v154",stroke:"#244139"});
+  line("path",{d:"M0 77H900",stroke:"#58806e"});
+  for(const [k,c] of [[2,"#b8f0a0"],[3,"#ffcc70"],[4,"#ff9973"]]){
+    const scale=64/Math.max(.0001,...r.trace.map(p=>Math.abs(p[k])));
+    const points=r.trace.map(p=>xcoord(p)+","+(77-p[k]*scale)).join(" ");
+    line("polyline",{points,fill:"none",stroke:c,"stroke-width":2,"vector-effect":"non-scaling-stroke"});
+  }
+  bar=line("line",{y1:0,y2:154,stroke:"#fff8df","stroke-width":1.6,"vector-effect":"non-scaling-stroke"});
+  range.max=r.trace.length-1;
+  range.value=r.trace.findIndex(p=>p[2]===r.speed[1]);
+  sample();
+}
+range.oninput=sample;
+function point(e){
+  const bounds=el("plot").getBoundingClientRect();
+  const target=(e.clientX-bounds.left)/bounds.width*900;
+  let best=0;
+  current.trace.forEach((p,i)=>{if(Math.abs(xcoord(p)-target)<Math.abs(xcoord(current.trace[best])-target))best=i});
+  range.value=best;
+  sample();
+}
+el("plot").onpointerdown=point;
+el("plot").onpointermove=e=>{if(e.buttons===1)point(e)};
+models.forEach((n,i)=>{const b=make("button",el("tabs"),n);b.onclick=()=>choose(i)});
+choose(0);
+const g=data.garage;
+el("return").textContent="One can supplied "+g.initialFuel.toLocaleString("en-US")+" units of fuel. Bike "+g.bike+" returned with "+g.fuel+" fuel, "+g.cargo+" test caps and a saddle "+g.seat[2]+" cm higher and "+g.seat[1]+" cm forward. Remounting kept the setting.";
+el("scope").textContent="The simulator used controller input for both mounts and all four menu choices. The garage test used the parked bike in Goodsprings. The riding tests used separate bikes placed on the road with known fuel. "+data.errors.length+" incomplete test runs are listed in the measurements.";
+const offered=r=>r.status==="repair offered",sites=data.sites;
+el("counts").textContent=sites.filter(offered).length+" of "+sites.length+" parked motorcycles offered a repair during the survey. One full conversion was checked in Goodsprings.";
+function refresh(){
+  const needle=el("query").value.trim().toLowerCase(),region=el("area").value,kind=el("ready").value;
+  const list=sites.filter(s=>(!region||region===s.region)&&(!kind||offered(s)===(kind==="yes"))&&[s.nearest,s.ref,s.world].join(" ").toLowerCase().includes(needle));
+  el("tally").textContent=list.length?list.length+" of "+sites.length+" sites":"No matches. Try another name or reset.";
+  const rows=el("rows");
+  rows.replaceChildren();
+  for(const s of list){
+    const tr=make("tr",rows);
+    make("td",tr,s.region);
+    const near=make("td",tr);
+    make("b",near,s.nearest||s.world);
+    make("small",near,s.world+(typeof s.distance==="number"?" · "+Math.round(s.distance).toLocaleString("en-US")+" game units":""));
+    const check=make("td",tr);
+    make("span",check,s.status[0].toUpperCase()+s.status.slice(1),offered(s)?"accent":"warn");
+    if(s.detail&&s.detail!=="Offer shown")make("small",check,s.detail);
+    make("td",tr,s.ref,"num");
+  }
+}
+el("query").oninput=el("area").onchange=el("ready").onchange=refresh;
+el("clear").onclick=()=>{for(let id of ["query","area","ready"])el(id).value="";refresh()};
+refresh();
+</script></body></html>

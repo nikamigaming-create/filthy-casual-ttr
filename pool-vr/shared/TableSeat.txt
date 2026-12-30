@@ -1,0 +1,13 @@
+int button
+begin function {button}
+    if eval (PlayerRef.AuxVarGetFlt "*_FC_PoolActive") || player.IsInCombat || player.GetDead
+        return
+    endif
+    if eval button == 0
+        PlayerRef.AuxVarSetFlt "*_FC_PoolRequest" 4
+    elseif eval button == 1
+        PlayerRef.AuxVarSetFlt "*_FC_PoolRequest" 16
+    elseif eval button == 2
+        PlayerRef.AuxVarSetFlt "*_FC_PoolRequest" 17
+    endif
+end

@@ -1,0 +1,22 @@
+// 8b CREA forms by actual body, including variants with accessories.
+// Used by the local fitter, x86 boarding gate and the variant tests.
+// Family, file, original SHA-256, local form(s). Zero means no sibling.
+FC_BIKE_BODY(1,"Motorcycle.nif","d5ff0b88ac8af9ed308ab5826a796b33454e459e52404a7854e28330540363e5",0x00ABE5,0x000000)
+FC_BIKE_BODY(3,"MotorcycleChopperBlack.nif","07b5e1aa88db5356a6fa836d0d90573189cc1a28d31a36047b5c12e09d8e8654",0x00D4D8,0x00D4D9)
+FC_BIKE_BODY(3,"MotorcycleChopperBlue.nif","a82d797f60556f08bedd3431c35c62ca87a5cc1a30b3543b3d59dbf2a703b918",0x00D4DA,0x00D4E1)
+FC_BIKE_BODY(3,"MotorcycleChopperBlueR.nif","581bde1f962d2258d1fcd694b2af925490fa9bbcfc55df6aee1fbaeab7489d69",0x00D4DB,0x00D4E2)
+FC_BIKE_BODY(3,"MotorcycleChopperFlag.nif","d45a26b28c2bfa9c1fdf4cd5684c30f1e88b52a9e700c0b84d2c1a443781c0a9",0x00D4DC,0x00D4E3)
+FC_BIKE_BODY(3,"MotorcycleChopperGreen.nif","b92872b06e828fb289b62cf2c1357d370caac0fa1f570b724b07897f7a410fc9",0x00D4DD,0x00D4E4)
+FC_BIKE_BODY(3,"MotorcycleChopperKahns.nif","3834a98a44c0eda83b822146b316330bb71712d5ca4b75faf2d597654ecd465a",0x00D4DE,0x000000)
+FC_BIKE_BODY(3,"MotorcycleChopperKahnsR.nif","c4a443bc0de04d6c1acabd77533fd4b02f0168b710da107ddd38b712ea6f19b4",0x00D4E5,0x000000)
+FC_BIKE_BODY(3,"MotorcycleChopperRed.nif","46790274bbd43f752d49e4bf4eaae54016fddcbf2cc35c331df3eb807ce9953f",0x00D4DF,0x00D4E6)
+FC_BIKE_BODY(3,"MotorcycleChopperSkull.nif","70ceb39df1fad5892e07c780d408b44052a9d308dc2d46795c802c59949611f8",0x00D4E0,0x00D4E7)
+FC_BIKE_BODY(2,"MotorcycleClassicArmyOD.nif","921326a478fc3b7a4c18762ba212911bc601a9488420140adf3a894a341a478c",0x01E222,0x000000)
+FC_BIKE_BODY(2,"MotorcycleClassicArmyTan.nif","d4a7e08d87161d7b1c3b7f893a071b3c25ae2c8c3317a5e9836a8ce979a9de20",0x01E223,0x000000)
+FC_BIKE_BODY(2,"MotorcycleClassicBlack.nif","b40c619c4d482a2e795b451c3bc466600737e961b92f1e546fc7b395b22859ce",0x00D1D7,0x00D1DB)
+FC_BIKE_BODY(2,"MotorcycleClassicBlue.nif","d85361cd67f0bf008faaa51909ddc799bed02ad0a32d7c059655ef591175773f",0x00D1D8,0x00D1DC)
+FC_BIKE_BODY(2,"MotorcycleClassicBlueR.nif","6bdaa96fa4e70d292dfe5f3e5c1630a00ffa12ac6ca1158cbe1ebf616b0d9866",0x00D1DD,0x00B482)
+FC_BIKE_BODY(2,"MotorcycleClassicBusted.nif","1f138629e86776752350b4b18a036d9f121350a5c8de8d6ddfe985777d60bd6d",0x00D1DE,0x00D1D6)
+FC_BIKE_BODY(2,"MotorcycleClassicGreen.nif","81220f692b2f8d569170ce6b61787e4e62f6d330111823000e5c8c0cce861b74",0x00D1DF,0x00D1D9)
+FC_BIKE_BODY(2,"MotorcycleClassicPoliceR.nif","f29759d48e774b116276261992fedb95669a83f4d35b08919e358f6477f9a18d",0x00D1E1,0x000000)
+FC_BIKE_BODY(2,"MotorcycleClassicRed.nif","e5ff5dc3727a71842b042d787e964b6a409b39c85974beb0d5879464d5ee12f1",0x00D1E0,0x00D1DA)

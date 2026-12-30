@@ -1,0 +1,11 @@
+ref target
+ref who
+begin function {target,who}
+    if eval who == player && target == (StringToRef "00107D7B") && (PlayerRef.AuxVarGetFlt "*_FC_PoolActive") == 0
+        if eval (PlayerRef.AuxVarGetFlt "*_FC_SaloonSeats") == 1
+            MessageBoxExAlt (CompileScript "FilthyCasualPool/GuestMenu.txt") "PROSPECTOR SALOON|Practice|Trick shots|Two players|Play Sunny Smiles|Play Easy Pete|Play Chet|Watch Pete vs Sunny|Cancel"
+        else
+            MessageBoxExAlt (CompileScript "FilthyCasualPool/ChooseMode.txt") "POOL TABLE|Normal practice|Solo trick shots|Two players|Play vs Sunny|Cancel"
+        endif
+    endif
+end

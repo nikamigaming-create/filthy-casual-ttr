@@ -1,0 +1,4 @@
+LIBRARY FCEasyPeasy
+EXPORTS
+ NVSEPlugin_Query
+ NVSEPlugin_Load

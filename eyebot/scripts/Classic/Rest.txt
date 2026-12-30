@@ -1,0 +1,13 @@
+float hours
+float hurt
+begin function {hours}
+set GameHour to GameHour + hours
+let hurt := (player.GetPermanentActorValue Health) - (player.GetAV Health)
+if hurt > 0
+if hurt > hours * 12
+let hurt := hours * 12
+endif
+player.RestoreAV Health hurt
+endif
+SetFunctionValue 1
+end

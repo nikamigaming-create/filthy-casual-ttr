@@ -1,0 +1,235 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Filthy Casuals • 1.3 headset checklist</title>
+<style>
+:root{color-scheme:dark;--back:#111719;--paper:#1c2527;--rule:#384446;--ink:#f5efdf;--dim:#b3c0bd;--warm:#ffb266;--ochre:#f98b4a;--yes:#8cdec2;--no:#ff938b;--tag:#b9cdf8}
+*{box-sizing:border-box}html{scroll-padding-top:95px}body{margin:0;font:16px/1.47 "Segoe UI",sans-serif;background:var(--back);color:var(--ink)}button,input,select,textarea{font:inherit;color:inherit;border:1px solid #506064;background:#151e20;padding:8px 12px;border-radius:6px}button,select,label[for=read],summary{cursor:pointer}button:hover,select:hover{border-color:var(--warm);background:#263334}*:focus-visible{outline:3px solid var(--warm);outline-offset:3px}a{color:var(--warm);text-underline-offset:4px}h1,h2,h3,p{margin:0}h1,h2,h3,.head{font-family:Bahnschrift,"Segoe UI",sans-serif;font-weight:650;line-height:1.15}h1{font-size:clamp(34px,5.2vw,66px);letter-spacing:-2px}h2{font-size:31px;letter-spacing:-.7px}h3{font-size:21px;letter-spacing:-.22px;line-height:1.24}.wrap{max-width:1250px;margin:auto;padding:0 32px}
+header{background:#1b2729;position:relative;overflow:hidden;border-top:5px solid var(--ochre);isolation:isolate}header svg{position:absolute;z-index:-1;right:0;height:100%;width:69%;top:0}header:after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,#172225 0%,#172225 32%,transparent 75%);z-index:-1}header .wrap{padding-top:37px;padding-bottom:36px}.caps{font:700 12px/1.3 Consolas,monospace;letter-spacing:1.55px;text-transform:uppercase;color:var(--warm)}header h1{margin:12px 0 4px}header p{color:#dfdfce;font-weight:500}.start{margin:25px auto 18px}.lanes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}.lane.core{border-left-color:var(--tag)}.lane.core code,.lane.core a{color:var(--tag)}.lane code{overflow-wrap:anywhere}@media(max-width:910px){.lanes{grid-template-columns:1fr;gap:10px}}.lane{padding:17px 21px;background:var(--paper);border:1px solid var(--rule);border-left:3px solid var(--yes);border-radius:6px}.lane.road{border-left-color:var(--warm)}.lane b{display:block;font-size:19px;margin-bottom:4px}.lane code{color:var(--yes);font-size:15px}.road code{color:var(--warm)}.lane p{font-size:15px;margin-top:6px;color:#ccd5d1}.guide{margin-top:12px;font-size:14px;color:var(--dim)}.guide strong{color:var(--ink)}
+#tools{position:sticky;top:0;z-index:3;background:#111719fa;border-bottom:1px solid var(--rule);box-shadow:0 10px 20px #0001}#tools .wrap{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding-top:12px;padding-bottom:12px}#tools select,#tools input,#tools button{font-size:14px;min-height:40px}#search{width:202px;flex:1;min-width:136px}.stats{flex:1;min-width:264px;font-size:13px}#stat{display:flex;justify-content:space-between;gap:8px}.bar{display:flex;height:5px;border-radius:3px;background:var(--rule);margin:8px 0 0;overflow:hidden}.yes,#stat .yes{color:var(--yes)}.no{color:var(--no)}.again{color:var(--warm)}.bar i{background:currentColor}
+main.wrap{display:grid;grid-template-columns:232px 1fr;gap:30px;padding-top:26px;padding-bottom:54px}aside{position:sticky;top:92px;align-self:start;max-height:calc(100vh - 110px);overflow:auto;scrollbar-width:thin}nav{margin-top:12px}nav a{display:flex;gap:8px;align-items:baseline;justify-content:space-between;text-decoration:none;border-bottom:1px solid #303c3e;padding:10px 6px;color:#dbe2db;font-size:15px}nav a:hover,nav a.active{color:var(--warm);background:#252b28}nav span{font:13px Consolas,monospace;color:var(--dim)}aside p{color:var(--dim);font-size:13px;margin:12px 0}.actions{display:flex;flex-wrap:wrap;gap:8px;margin:18px 0 10px}.actions button{font-size:14px}.primary{background:var(--warm);color:#241c16;border-color:var(--warm);font-weight:700}.primary:hover{background:#ffd19c;color:#1a1917}#store{color:var(--yes)}.warn{color:var(--no)!important}
+section{margin-bottom:45px}section h2{margin:7px 0 8px}section>p{color:var(--dim);margin-bottom:18px;max-width:75ch}article{border:1px solid var(--rule);background:var(--paper);border-radius:9px;padding:20px 22px;margin:12px 0;break-inside:avoid;position:relative}article[data-choice=pass]{border-left:4px solid var(--yes)}article[data-choice=fail]{border-left:4px solid var(--no)}article[data-choice=retest]{border-left:4px solid var(--warm)}.title{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}.sequence{font:600 14px Consolas,monospace;color:#a2b4b1;white-space:nowrap}.star{color:var(--warm)}.mods{font-size:12.5px;color:var(--tag);margin-top:4px}.how{margin-top:12px;color:#e4e7dc;max-width:84ch}.expect{margin:9px 0 14px;color:#c7d5cf;font-size:15px}.expect b{color:var(--yes);margin-right:7px}.choices{display:flex;gap:7px;align-items:center;flex-wrap:wrap}.choices button{font-size:14px;line-height:1.25;min-width:78px;min-height:37px;color:var(--dim)}.choices button:last-child{margin-left:auto}.choices .pass[aria-pressed=true]{background:var(--yes);color:#0f2926}.choices .fail[aria-pressed=true]{background:var(--no);color:#351312}.choices .retest[aria-pressed=true]{background:var(--warm);color:#2f210e}textarea{display:block;width:100%;margin-top:10px;resize:vertical;min-height:76px;font-size:15px}details{margin-bottom:12px;padding:7px 10px;background:#11181980;border-radius:5px;font-size:14px;color:var(--dim)}summary{color:var(--warm)}.stop{color:var(--warm);font:600 16px/1.4 Consolas,monospace;margin:26px 0 8px}.paper,.mobile{display:none}#none{padding:30px 0;color:var(--dim)}footer{color:var(--dim);font-size:14px}footer a{display:inline-block;margin:5px 18px 5px 0}[hidden]{display:none!important}
+@media(max-width:960px){main.wrap{display:block}aside{position:static;max-height:none;margin-bottom:21px}.mobile{display:block}nav,aside>.caps,aside .desk{display:none}#tools .wrap{gap:7px}#tools .stats{min-width:100%}#tools .wrap{padding-top:8px;padding-bottom:8px}.wrap{padding:0 20px}html{scroll-padding-top:130px}.actions{margin-top:0}header svg{width:82%}header:after{background:linear-gradient(90deg,#172225 5%,#172225cb 54%,transparent)}}
+@media(max-width:650px){.wrap{padding:0 14px}.lanes{grid-template-columns:1fr;gap:9px}.lane{padding:12px 14px}.lane b{font-size:17px}.lane code{font-size:14px}header .wrap{padding:26px 14px 68px}header svg{width:100%;height:120px;top:auto;bottom:0}header:after{background:linear-gradient(180deg,#172225 25%,#172225c0 61%,transparent)}h1{letter-spacing:-.9px}header p{font-size:14px}#tools .wrap{display:grid;grid-template-columns:1fr 1fr}#tools .stats{grid-column:span 2}#tools input,#tools select{min-width:0;width:100%}#tools button{display:none}#tools input{grid-column:span 2}html{scroll-padding-top:150px}main.wrap{padding-top:16px}article{padding:16px 13px}h2{font-size:26px}h3{font-size:19px}.choices button{min-width:0;flex:1;padding:8px 4px}.actions button{font-size:13px;padding:8px}.stop{font-size:14px}.start{margin-top:13px}}
+@media print{@page{margin:13mm}*{color:black!important;background:white!important;box-shadow:none!important}html,body{font:10pt/1.25 "Segoe UI",sans-serif}#tools,aside,.choices,details,header svg,header:after,footer,.mobile,textarea,#none{display:none!important}.paper{display:block;white-space:pre-wrap;overflow-wrap:anywhere;margin-top:5px}.wrap,header .wrap,main.wrap{padding:0;display:block}header{border:0}h1{font-size:25pt}h2{font-size:17pt}h3{font-size:12pt}.start{margin:8px 0}section[hidden],article[hidden],.stop[hidden]{display:block!important}section{margin-bottom:12px}h2,.stop,section>p,.caps{break-after:avoid}.lane,article,article[data-choice]{border:1px solid #aaa;border-radius:0;padding:7px;margin:6px 0}.lane b,.lane code,.lane p,.how,.guide,.expect{font-size:10pt;margin:3px 0}.mods{font-size:8pt}.stop{font-size:12pt;margin-top:10px}.sequence{font-size:10pt}}
+</style>
+<header>
+<svg viewBox="0 0 860 230" aria-hidden="true" preserveAspectRatio="xMidYMid slice">
+ <defs><linearGradient id="sky" x2="0" y2="1"><stop stop-color="#5e6370"/><stop offset=".65" stop-color="#f19259"/><stop offset="1" stop-color="#fbc475"/></linearGradient>
+ <g id="pole" stroke="currentColor" stroke-width="3" fill="none"><path d="M0 0V-93 M-15-82H15 M-15-78H15 M-12-87V-82 M12-87V-82"/></g>
+ <g id="bush" fill="none" stroke="#192326" stroke-width="2"><path d="M0 0l-2-18 3 12 5-9-3 10 11-3-12 6 6 1M0 0l-11-10 4 7-8 1z"/></g></defs>
+ <path fill="url(#sky)" d="M0 0H860V230H0z"/><circle fill="#ffe2a1" cx="585" cy="109" r="70"/>
+ <path d="M360 57h145l-36 3-136 1zm180 22 162-3 65 2-129 3H553zm134-43 142 2-49 3-117-2zm-240 61 204-3-88 4z" fill="#ffdda2" opacity=".55"/>
+ <path fill="#bb6c4b" d="M0 174l212-63 157 8 30 9 105 2 35 9 39 4 24-8 64-17 22 4 27-16 9-29 60-1 15 29 19-3 26 11 50-2v119H0z"/>
+ <path fill="#855143" d="M0 133l310-4 85-54 18 2 9 59 41 4 11 10 50 1 32 5 24-6h47l33-14 21-3 21-17 25-3 29-4 10-15 34 1 39 16 40 3v118H0z"/>
+ <path fill="#553d37" d="M121 157l177-50 23 11 50 19 42 4 36 9 36 4 43 9h36l130-21 28-16 58-11 34-5 53 4v120H121z"/>
+ <g fill="#332e2c"><path d="M783 80l3-6 74-15v16l-63 13zm-29 7-37 17-89 10 2 6 92-8 38-17zm39 1 13-3 1 76h-13zm-60 15-1 48h10l1-52zm-43 9v38h7v-39zm-37 4v41h6v-41z"/><path d="M808 90l-20-16 20 10m-70 21 25-23-14 19"/><path d="M777 75l3-4 12-3 5-5 12-3 11 6z"/></g>
+ <path fill="#392e2e" d="M0 159l303-12 115 13 86 3 37 3 42-4 56-6 102-12 42-2 77-23v111H0z"/>
+ <path fill="#cc8650" d="M539 165h20l211 65H314z"/><path fill="#222a2a" d="M543 165h11l166 65H360z"/>
+ <path fill="#ffc577" d="M548 165h1l-2 5h-2zm-6 9h3l-4 8h-5zm-10 16h7l-8 17h-11zm-20 30h13l-6 10h-15z"/>
+ <g color="#192326"><use href="#pole" transform="translate(393 181)scale(1.55)"/><use href="#pole" transform="translate(463 170)scale(.82)"/><use href="#pole" transform="translate(496 166)scale(.41)"/><use href="#pole" transform="translate(515 165)scale(.25)"/><path stroke="currentColor" fill="none" d="M117 4Q215 137 373 54Q414 113 453 103Q473 134 492 132Q503 145 515 145M161 2Q262 133 411 54Q450 103 470 102Q478 133 501 132"/></g>
+ <g transform="translate(725 156)rotate(-6)" stroke="#162123" stroke-width="4" fill="#233033"><path d="M12 23v40m62-42v42M0 0h90v32H0Z"/><path d="M16 16h55m-9-8 10 8-10 9" stroke="#ebb570" stroke-width="3" fill="none"/></g>
+ <path fill="#172225" d="M0 192l336-25 77 6-69 24-49 33H0zm860-24-18 7-21-3-12 15-80 8-31 15 40 20h122z"/><use href="#bush" transform="translate(369 195)scale(1.8)"/><use href="#bush" transform="translate(682 198)scale(.9)"/><use href="#bush" transform="translate(825 190)scale(2)"/>
+</svg>
+<div class="wrap"><div class="caps">Filthy Casuals &nbsp; / &nbsp; Tale of Two Realities 1.3</div><h1>Headset checklist</h1><p id="subtitle">Goodsprings to Washington, D.C.</p></div>
+</header>
+<div class="wrap start">
+<div class="lanes"><div class="lane core"><b>01 &nbsp; <a href="#core-plus" id="rides-link">Rides &amp; bodies</a></b><code>Play FC Core Plus 1.3.cmd</code><p>Load <strong>FC_Stocked</strong> in FC Core Plus 1.3. Use a fresh slot for the nine checks. <a href="FC-Riding-Guide.pdf">Illustrated riding guide</a></p></div>
+<div class="lane"><b>02 &nbsp; Base game checks</b><code>Play FC Core Plus 1.3.cmd</code><p>Load <strong>FC_Stocked</strong> in FC Core Plus 1.3. Start with the wrist, both wheels and a walk outside.</p></div>
+<div class="lane road"><b>03 &nbsp; Take The Long Haul</b><code>Locked in the current build</code><p>Load <strong>FC_The_Waste</strong> in FC The Waste Test 1.3. At West Pass rent a roadster for 75 caps or use the radio to walk.</p></div></div>
+<p class="guide"><strong>First run</strong> &nbsp; Start Steam and Virtual Desktop. Run one launcher at a time from the project folder. Use Load and save in a fresh slot. Keep road saves in the road profile. All results below are yours. Select a result again to clear it.</p>
+</div>
+<div id="tools"><div class="wrap">
+<div class="stats" aria-live="polite"><div id="stat"></div><div class="bar" aria-hidden="true"><i class="yes"></i><i class="no"></i><i class="again"></i></div></div>
+<input type="search" id="search" aria-label="Search checks" placeholder="Find a feature, town or quest">
+<select id="jump" class="mobile" aria-label="Go to section"><option>Go to section</option></select>
+<select id="show" aria-label="Filter checks"><option value="all">All checks</option><option value="quick">★ First run</option><option value="rides">Rides &amp; bodies</option><option value="open">Untested</option><option value="issues">Failed or retest</option><option value="pass">Passed</option><option value="notes">With notes</option></select>
+<button id="next" type="button">Next untested ↓</button></div></div>
+<main class="wrap">
+<aside><div class="caps">Test route</div><nav aria-label="Sections"></nav>
+<div class="actions"><button id="backup" class="primary">Save results</button><button id="restore">Import</button><input id="read" hidden type="file" accept=".json,application/json"><button id="bugs">Copy issues</button><button id="print">Print all</button></div>
+<p id="store" role="status"></p><p class="desk">Save results for a portable backup. For problems, include the profile, location, hand, eye and what happened after reload. Nothing is sent anywhere.</p>
+</aside>
+<div id="content"><noscript>Open this local page in a browser with JavaScript enabled to use the checklist.</noscript>
+<div id="none" hidden>No checks match this view. <button id="clear">Show everything</button></div>
+<footer>Local playtest • TTWVR 1.3h4 • Host 06987f46<br>
+<a href="../docs/wastes/The-Long-Haul.txt">Road guide</a><a href="The-Long-Haul-Atlas.html">Route atlas</a><a href="#tools">Back to filters</a>
+<p>To leave the expansion, switch back to the base launcher and a save made without the road. Leave both original starter saves intact.</p></footer></div>
+</main>
+<script type="application/json" id="data">@@DATA@@</script>
+<script>
+'use strict';
+const el=id=>document.getElementById(id), groups=JSON.parse(el('data').textContent);
+const list=groups.flatMap(g=>g.rows), key='fc-playtest-ttwvr-1.3-v1';
+const names={pass:'Pass',fail:'Fail',retest:'Retest'}, state=el('store'), root=el('content');
+const filter=el('show'), search=el('search'), jump=el('jump');
+let answers={}, writable=true;
+const warn=t=>{state.textContent=t;state.classList.add('warn')};
+function read(value){
+ const x=JSON.parse(value);
+ if(!x || x.key!==key || !x.answers || Array.isArray(x.answers) || typeof x.answers!=='object')throw Error('Wrong file');
+ const data={};
+ for(const [id,r] of Object.entries(x.answers)){
+  if(!list.some(q=>q.id===id)||!r||typeof r.note!=='string'||r.note.length>3000||
+     !['pass','fail','retest',''].includes(r.status))throw Error('Unknown result');
+  data[id]={status:r.status,note:r.note};
+ }
+ return data;
+}
+try{
+ const value=localStorage.getItem(key);
+ if(value)answers=read(value);
+ localStorage.setItem(key+'-check','ok');localStorage.removeItem(key+'-check');
+ state.textContent='Saved in this browser';
+}catch{writable=false;warn('Browser storage unavailable. Save results before closing.')}
+const serial=()=>JSON.stringify({key,saved:new Date().toISOString(),answers},null,2);
+function save(){
+ if(!writable){warn('Use Save results before closing.');return}
+ try{localStorage.setItem(key,serial());state.classList.remove('warn');state.textContent='Saved in this browser'}
+ catch{writable=false;warn('Save results before closing.')}
+}
+function make(t,container,cls,content){
+ const x=document.createElement(t);if(cls)x.className=cls;
+ if(content!=null)x.textContent=content;container.append(x);return x;
+}
+const rows=new Map(), sections=[];
+function result(id){return answers[id]||{status:'',note:''}}
+function set(id,value){if(value.note||value.status)answers[id]=value;else delete answers[id];save()}
+function paint(q){
+ const {a,paper,buttons,field,toggle}=rows.get(q.id), r=result(q.id);
+ a.dataset.choice=r.status;
+ for(const b of buttons)b.setAttribute('aria-pressed',String(b.className===r.status));
+ toggle.textContent=field.hidden?(r.note?'Note •':'+ Note'):'Close note';
+ toggle.setAttribute('aria-expanded',String(!field.hidden));
+ paper.textContent=(names[r.status]||'□ Pass     □ Fail     □ Retest')+'      '+(r.note||'Notes _______________________________________');
+}
+const rideIds=new Set(['mount','horse','pocket','fawkes','mounted-vendor','drums','wild-mutant','reflectron','cell-repair']);
+function match(q,term,view){
+ const r=result(q.id);
+ return (!term||(q.lookup+' '+r.note.toLowerCase()).includes(term)) &&
+  (view==='all'||(view==='rides'&&rideIds.has(q.id))||(view==='quick'&&q.star)||(view==='open'&&!r.status)||
+   (view==='issues'&&['fail','retest'].includes(r.status))||
+   (view==='notes'&&r.note.trim())||view===r.status);
+}
+function update(){
+ let shown=0;const values=Object.values(answers);
+ const stats=Object.keys(names).map(k=>values.filter(r=>r.status===k).length);
+ const total=list.length,done=stats.reduce((a,b)=>a+b,0);
+ el('stat').replaceChildren();
+ make('b',el('stat'),'',done+' / '+total+' tested');
+ stats.forEach((n,i)=>{
+  make('span',el('stat'),['yes','no','again'][i],n+' '+['pass','fail','retest'][i]);
+  document.querySelectorAll('.bar i')[i].style.width=(100*n/total)+'%';
+ });
+ for(const s of sections){
+  let count=0,n=0;
+  for(const h of s.stops)h.hidden=true;
+  for(const q of s.g.rows){
+   const {a,stop}=rows.get(q.id);
+   if(result(q.id).status)count++;
+   a.hidden=!match(q,search.value.trim().toLowerCase(),filter.value);
+   if(!a.hidden){n++;if(stop)stop.hidden=false}
+  }
+  s.counter.textContent=count+'/'+s.g.rows.length;
+  s.section.hidden=!n;s.link.hidden=!n;s.option.disabled=!n;shown+=n;
+ }
+ el('none').hidden=shown>0;
+}
+let number=0;
+for(const [i,g] of groups.entries()){
+ const section=document.createElement('section');section.id='section-'+i;
+ root.insertBefore(section,root.querySelector('footer'));
+ const link=make('a',document.querySelector('nav'),'',g.title);
+ const counter=make('span',link);link.href='#'+section.id;
+ const option=make('option',jump,'',g.title);option.value=section.id;
+ const stops=[];sections.push({section,g,counter,link,option,stops});
+ make('div',section,'caps','0'+(i+1)+'   /   '+g.rows.length+' checks');
+ make('h2',section,'',g.title);make('p',section,'',g.lead);
+ let town='',stop;
+ for(const q of g.rows){
+  if(q.town&&town!==q.town){town=q.town;stop=make('div',section,'stop',town);stops.push(stop)}
+  q.lookup=[q.title,q.do,q.expect,q.town,g.title,...q.modules].join(' ').toLowerCase();
+  const a=make('article',section);a.id='check-'+q.id;
+  const heading=make('div',a,'title'), title=make('h3',heading,'',q.title);
+  title.id='title-'+q.id;a.setAttribute('aria-labelledby',title.id);
+  const index=make('span',heading,'sequence',String(++number).padStart(2,'0'));
+  if(q.star)make('span',index,'star',' ★');
+  if(q.modules.length)make('div',a,'mods',q.modules.join('  /  '));
+  make('p',a,'how',q.do);
+  const expected=make('p',a,'expect');make('b',expected,'','Look for');expected.append(q.expect);
+  if(q.hint){const d=make('details',a);make('summary',d,'','Quest hint');d.append(q.hint)}
+  const choices=make('div',a,'choices');choices.setAttribute('role','group');choices.setAttribute('aria-label',q.title);
+  const buttons=Object.entries(names).map(([status,label])=>make('button',choices,status,label));
+  const toggle=make('button',choices);
+  const field=make('textarea',a);field.maxLength=3000;field.id='note-'+q.id;
+  field.setAttribute('aria-label','Test notes for '+q.title);field.placeholder='Location, hand, eye, steps and what changed after reload…';
+  field.value=result(q.id).note;field.hidden=!field.value;
+  toggle.setAttribute('aria-controls',field.id);
+  const paper=make('div',a,'paper');
+  rows.set(q.id,{a,stop,paper,buttons,field,toggle});paint(q);
+  for(const b of buttons)b.onclick=()=>{
+   const old=result(q.id), status=old.status===b.className?'':b.className;
+   set(q.id,{...old,status});if(['fail','retest'].includes(status))field.hidden=false;
+   paint(q);update();
+   if(a.hidden && ['fail','retest'].includes(status)){
+     filter.value='all';update();a.scrollIntoView({block:'center'});
+   }else if(!a.hidden && filter.value==='issues')a.scrollIntoView({block:'nearest'});
+  };
+  toggle.onclick=()=>{field.hidden=!field.hidden;paint(q);if(!field.hidden)field.focus()};
+  field.oninput=()=>{set(q.id,{...result(q.id),note:field.value});paint(q)};
+  field.onchange=()=>update();
+ }
+}
+el('subtitle').textContent='9 rides & bodies checks   •   '+list.filter(q=>q.star).length+' first-run checks';
+function resetView(){search.value='';filter.value='all';jump.selectedIndex=0;update()}
+jump.onchange=()=>{if(jump.selectedIndex)el(jump.value).scrollIntoView();jump.selectedIndex=0};
+filter.onchange=()=>{update();el('content').scrollIntoView()};search.oninput=update;el('clear').onclick=resetView;
+el('next').onclick=()=>{
+ const remain=list.filter(q=>!rows.get(q.id).a.hidden&&!result(q.id).status).map(q=>rows.get(q.id).a);
+ const target=remain.find(a=>a.getBoundingClientRect().top>el('tools').getBoundingClientRect().bottom+35)||remain[0];
+ if(target){target.scrollIntoView();target.querySelector('button').focus({preventScroll:true})}
+ else state.textContent='No untested checks in this view.';
+};
+el('print').onclick=()=>window.print();
+function download(text,mime,name){
+ const url=URL.createObjectURL(new Blob([text],{type:mime}));const a=make('a',document.body);
+ a.href=url;a.download=name;a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),2000);
+}
+el('backup').onclick=()=>download(serial(),'application/json','Filthy-Casuals-1.3-results.json');
+el('restore').onclick=()=>el('read').click();
+el('read').onchange=async e=>{
+ const f=e.target.files[0];if(!f)return;
+ try{
+  if(f.size>1800000)throw Error('Large file');
+  const incoming=read(await f.text());
+  if(!Object.keys(incoming).length)throw Error('No results');
+  if(Object.keys(incoming).some(id=>answers[id]&&JSON.stringify(answers[id])!==JSON.stringify(incoming[id]))&&
+     !confirm('Replace overlapping results with those from this backup? Other results will stay as they are.'))return;
+  Object.assign(answers,incoming);save();
+  for(const q of list){const f=rows.get(q.id).field;f.value=result(q.id).note;f.hidden=!f.value;paint(q)}
+  resetView();
+ }catch{warn('Use a 1.3 results file. Nothing was imported.')}
+ finally{e.target.value=''}
+};
+el('bugs').onclick=async()=>{
+ const issues=list.filter(q=>['fail','retest'].includes(result(q.id).status));
+ if(!issues.length){state.textContent='No failures or retests to copy.';return}
+ const text='Filthy Casuals / TTWVR 1.3\n\n'+issues.map(q=>[names[result(q.id).status].toUpperCase()+' • '+q.title,q.town,q.do,'Expected — '+q.expect,result(q.id).note].filter(Boolean).join('\n')).join('\n\n');
+ try{await navigator.clipboard.writeText(text);state.textContent='Copied '+issues.length+' issues.'}
+ catch{download(text,'text/plain','FC-1.3-issues.txt');state.textContent='Saved issues as text.'}
+};
+function markSection(){
+ const top=el('tools').getBoundingClientRect().bottom+90;
+ let current=sections.filter(s=>!s.section.hidden&&s.section.getBoundingClientRect().top<=top).pop();
+ for(const s of sections)s.link.classList.toggle('active',s===current);
+}
+function rides(){
+ search.value='';filter.value='rides';update();
+ el('content').scrollIntoView();
+}
+el('rides-link').onclick=()=>{rides()};
+window.addEventListener('hashchange',()=>{if(location.hash==='#core-plus')rides()});
+window.addEventListener('scroll',markSection,{passive:true});update();markSection();
+if(location.hash==='#core-plus')rides();
+</script>
+</html>

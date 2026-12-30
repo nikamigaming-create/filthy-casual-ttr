@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Filthy Casuals • Playtest 1.3.1</title>
+<style>
+*{box-sizing:border-box}body{background:#071614;color:#faefd7;margin:0;font:17px/1.5 'Segoe UI',sans-serif}main{max-width:1020px;margin:0 auto;padding:30px 4vw 60px}
+a{color:#88ead0;text-underline-offset:4px}b,strong{color:#ffcc76}header,.line,nav,.toolbar{display:flex;align-items:center;gap:12px;flex-wrap:wrap}header{justify-content:space-between;border-bottom:1px solid #445249;padding-bottom:18px}nav{font-size:15px}
+h1,h2,.logo{font-family:'Bahnschrift','Segoe UI',sans-serif;text-transform:uppercase;line-height:1.05}
+.logo{letter-spacing:2px;color:#ffcc76;font-weight:700}h1{font-size:clamp(42px,7vw,75px);margin:30px 0 7px;letter-spacing:-2px}h1 i{color:#86e2c6;font-style:normal}h2{margin-top:35px;font-size:25px;letter-spacing:1px}
+li{margin:9px 0}ol{padding-left:22px}pre,code{overflow-wrap:anywhere;white-space:pre-wrap;font:14px/1.5 Consolas,monospace}
+details,article,.note{border:1px solid #34564e;border-radius:8px;background:#0c211f;padding:15px 18px;margin:10px 0}summary{cursor:pointer;font-weight:600;color:#86e2c6}
+.note{border-left:5px solid #ffa44c}.toolbar{position:sticky;top:0;background:#071614f7;padding:16px 0;border-bottom:1px solid #445249;z-index:2}.toolbar strong{margin-right:auto}button,select,input{font:inherit;border:1px solid #49766a;background:#102c27;color:#faefd7;border-radius:5px;min-width:0;padding:8px}button{cursor:pointer;background:#8ee8cc;font-weight:650;color:#071614}button:hover{background:#bdfce7}
+.line{justify-content:space-between}.line label{font-weight:700;flex:1 1 320px}p{margin:8px 0 13px}article p,small{font-size:15px;color:#c1d4cc}input{width:100%;font-size:15px}article[data-result="Pass"]{border-left:5px solid #8ee8cc}article[data-result="Issue"]{border-left:5px solid #ff8d64}article[data-result="Blocked"]{border-left:5px solid #ffcc76}section:has(article):not(:has(article:not([hidden]))){display:none}
+@media(max-width:560px){main{padding:18px 15px}.toolbar{position:static}article{padding:12px}.line label{flex:1 1 154px}button,select{font-size:15px}nav{gap:14px}}
+@media print{body,main,article,.toolbar,.note,details{color:#111!important;background:white!important}*{color:#111!important}.toolbar{position:static}article{break-inside:avoid}button,nav,details{display:none}select,input{background:white}}
+</style>
+<main>
+<header><div class="logo">Filthy Casuals</div><nav><a href="../FC-1.3.1-Review/index.html">Simulator results</a><a href="index.html">Pool roster</a><a href="Table-Tour.mp4">Trailer</a></nav></header>
+<h1>VR <i>playtest</i></h1>
+<p>TTWVR 1.3.1 &nbsp; / &nbsp; MO2 &nbsp; / &nbsp; Local testing only</p>
+<div class="note"><b>First run</b> &nbsp; Try the wrist menu, both wheels, lamp, Eyebot and a practice rack. Stop if a menu traps input, a cue hurts someone during play, or a save changes unexpectedly. Record the room, hand and last button below.</div>
+<h2>Set up a clean profile</h2>
+<ol>
+<li>Clone your working TTWVR 1.3.1 profile in MO2. Use local saves and settings and a disposable character. Disable older copies of FC, Seated Controls and the separate flashlight in the clone.</li>
+<li>Install <a href="../Filthy Casuals TTWVR 1.3.1 - Terminal.zip">Terminal.zip</a> with MO2. Choose <b>Expanded with active mods</b> or <b>Choose my modules</b> for individual options. Quick start omits most modules. Install missing dependencies first, then reinstall using Replace. Enable the included plugins. Resolve every missing master before launching.</li>
+<li>For pool, install <b>Pool Tables Of The Mojave</b> and enable Pool Table Minigame.esp before selecting <b>Saloon Nine guests</b>. Check the three pool plugins and FCSaloonNine.esp. Test Goodsprings before adding the tour.</li>
+<li>For the separate <a href="FC Table Tour - QA.zip">Table Tour QA overlay</a>, use a second clone with Fallout3.esm and the above pool setup enabled. Put this overlay below Terminal in the MO2 left pane so its pool DLL and scripts win conflicts. Enable <b>FC Table Tour.esp</b> after the other pool plugins. Start a fresh throwaway save. Keep these saves separate.</li>
+<li>Launch through the working TTWVR entry in that profile. To return to normal, switch back to your regular profile and its saves.</li>
+</ol>
+<details><summary>Required mods and plugins for each option</summary><pre>@@MANUAL@@</pre></details>
+<details><summary>Controls, shot lock and input recovery</summary><pre>@@CONTROLS@@</pre></details>
+<details><summary>Which files were tested?</summary><p>Installer SHA-256</p><code>@@BASE@@</code><p>Table Tour SHA-256</p><code>@@TOUR@@</code><p><a href="playtest.json">Local build checks</a> · <a href="proof.json">Award checks</a> · <a href="../FC-1.3.1-Review/verified.json">Installer checks</a></p></details>
+<h2>What still needs a player</h2>
+<p><strong>Simulator result</strong> &nbsp; Colin reached the table and broke in Megaton. The direct checks for Gob, Nova and Colin paid once each. Outside a rack, the game credited the player with a hit from Gob’s exact cue. Target health fell from 170 to 157.2. See <a href="playtest.json">the local checks</a> for the item and attacker IDs.</p>
+<p>All rows start open. Earlier simulator results are linked above. Check fit, input, both eyes and stability on hardware. A feature that is absent from your install can be marked Skipped.</p>
+<div class="note"><b>Watch closely</b> &nbsp; Physical aiming stalled after seven shots in Megaton. Check blood effects, damage, cue clearance, waiting turns and opponent paths there. The first-win routine was tested directly. A complete tour win, repeat visit, loaded save and network play still need confirmation. Crafting and the archery transition need a fresh test. Dialogue placement is experimental.</div>
+<div class="toolbar"><strong id="progress" aria-live="polite"></strong><select aria-label="Filter results" id="filter"><option value="">All checks</option><option>Open</option><option>Pass</option><option>Issue</option><option>Blocked</option><option>Skipped</option></select><button id="report">Save report ↓</button><button onclick="window.print()">Print</button></div>
+<small id="save">Save a report before you close this page. Your entries stay on this device.</small>
+<div id="checks"></div></main>
+<script>
+const groups=@@OPTIONS@@, extra=[
+['01 / First five minutes',[
+ ['Wrist and full Pip-Boy','Raise the wrist, bring the right hand near it and hold right trigger while tapping right grip to FILTHY. Release trigger. X cycles tabs, the stick moves, A opens and B backs out. Tap left trigger looking at the wrist for full view. Check legibility and input return after closing both.'],
+ ['Core controls','Check an empty hand, holster, weapon and aid. Change the lamp from hand to head. Move, stop, turn and draw. Confirm your reach and height feel right.'],
+ ['Eyebot','Open WORLD, launch, fly, look, climb, descend, take a photo and park. Start and stop recording, save, play back on wrist, cancel a delete prompt and stow. Check normal controls return.'],
+ ['Goodsprings practice','Use a standard Pool Cue at the Prospector Saloon. Half-pull left trigger for the bridge. Aim and make one free stroke, then one full-trigger lock. B unlocks. Release and replant after a slip. Check impact, vibration and a clean exit.']]],
+['Table Tour / Separate test profile',[
+ ['Megaton and Underworld','Start outside Moriarty’s Saloon or the Museum of History. Find a table, check the local opponent list and cancel. Compare names, cue and caps to the roster. Check clipping, paths and conversation schedules.'],
+ ['Shot modes and rules','Try physical, locked and Easy in WORLD → Pool match. Check scratches and ball in hand. Test nine-ball, eight-ball, six-red snooker, trick shots and B to leave. Watch for a lost cue or damage while playing.'],
+ ['First win and rematch','Record the cap and cue count. Beat a named opponent, check the reward, rematch and reload. Only the first win should pay. Check that a loss or departure pays nothing.'],
+ ['Cue as a weapon','After leaving the table, equip the prize in a safe practice area. Check damage against a disposable target, stow the cue and return to the table.']]],
+['Two clients / Pending',[
+ ['Private TTWVR session','Use matching builds and load order on both sides. Confirm a password and voice off before hosting. Leave if privacy cannot be confirmed. Check both players appear and track. Two players here means local play.'],
+ ['Shared actions','Repeat the module checks with both clients. Record what each can see. Compare positions, equipment, shots, turns, scores, rewards and ownership. Test reconnect, leave and stop. Keep separate results for local-only controls.']]]];
+groups.unshift(extra[0]);groups.push(...extra.slice(1));
+const $=s=>document.getElementById(s),rows=[],key='filthy-131-playtest-@@TOUR@@';
+let prior={};try{prior=JSON.parse(localStorage.getItem(key)||localStorage.getItem(key.replace('filthy-', 'feelthy-'))||'{}')||{}}catch{}
+function snapshot(){return Object.fromEntries(rows.map(r=>[r.name,[r.s.value,r.notes.value]]))}
+function refresh(save){
+ let complete=0,issues=0,passed=0;
+ for(const r of rows){
+  const v=r.s.value;
+  r.box.hidden=!!$('filter').value&&v!==$('filter').value;
+  r.box.dataset.result=v;
+  complete+=v!=='Open';issues+=v==='Issue'||v==='Blocked';passed+=v==='Pass'
+ }
+ $('progress').textContent=complete+' / '+rows.length+' reviewed · '+passed+' passed · '+issues+' flagged';
+ if(save)try{localStorage.setItem(key,JSON.stringify(snapshot()))}catch{$('save').textContent='Save a report before closing. Local storage is unavailable.'}
+}
+function node(p,t,str){let a=document.createElement(t);p.append(a);a.textContent=str||'';return a}
+for(const [group,items] of groups){
+ const section=node($('checks'),'section');node(section,'h2',group);
+ for(const [name,desc] of items){
+  const box=node(section,'article'),line=node(box,'div');line.className='line';
+  const label=node(line,'label',name),s=node(line,'select');s.id='test'+rows.length;label.htmlFor=s.id;
+  for(const v of ['Open','Pass','Issue','Blocked','Skipped'])node(s,'option',v);
+  node(box,'p',desc);const notes=node(box,'input');notes.placeholder='Optional notes';notes.setAttribute('aria-label',name+' notes');
+  if(prior[name]){s.value=prior[name][0];if(!s.value)s.value='Open';notes.value=prior[name][1]}
+  s.onchange=notes.oninput=()=>refresh(true);rows.push({group,name,box,s,notes})
+ }
+}
+$('filter').onchange=()=>refresh(false);refresh(false);
+$('report').onclick=()=>{
+ const data={host:'1.3.1',installer:'@@BASE@@',tour:'@@TOUR@@',time:new Date().toISOString(),
+ tests:rows.map(r=>({group:r.group,test:r.name,result:r.s.value,notes:r.notes.value}))};
+ const a=document.createElement('a');a.download='Filthy-Casuals-Playtest.json';
+ a.href=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000)
+}
+</script></html>

@@ -1,0 +1,24 @@
+int code
+begin function {code}
+    if eval code == 1
+        MessageEx "Easy Pete is heading to the table."
+    elseif eval code == 2
+        MessageEx "Chet is stepping up to the table."
+    elseif eval code == 3
+        MessageEx "Easy Pete vs. Sunny Smiles. Give 'em room."
+    elseif eval code == 4
+        MessageEx "Sunny Smiles takes the rack."
+    elseif eval code == 5
+        MessageEx "Easy Pete takes the rack."
+    elseif eval code == 6
+        MessageEx "Chet takes the rack."
+    elseif eval code == 7
+        MessageEx "You take the rack."
+    elseif eval code == 8
+        MessageEx "Your shot."
+    elseif eval code == 9
+        MessageEx "They're tied up right now."
+    elseif eval code == 10
+        MessageEx "Clear the rail so they can line up."
+    endif
+end

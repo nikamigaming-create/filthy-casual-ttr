@@ -1,0 +1,28 @@
+{
+  "revision": "af1b7415daadc21a227372f3ca403244a3ab4e74",
+  "metresPerUnit": 0.0031746031746031746,
+  "inputs": [
+    ["soft", 200, 175, 100, 0, null, null],
+    ["medium", 200, 175, 200, 0, null, null],
+    ["firm", 200, 175, 300, 0, null, null],
+    ["straight", 200, 175, 430, 0, 420, 175],
+    ["cut15", 200, 175, 430, 0, 420, 181.2116570824605],
+    ["cut30", 200, 175, 430, 0, 420, 187],
+    ["cut45", 200, 175, 430, 0, 420, 191.97056274847714],
+    ["short rail", 810, 175, 450, 0, null, null],
+    ["long rail", 300, 150, 360, -90, null, null],
+    ["bank", 300, 150, 430, -45, null, null]
+  ],
+  "runs": [
+    {"name": "soft", "seconds": 1.4887, "final": [[255.37, 175.0]], "events": []},
+    {"name": "medium", "seconds": 2.9774, "final": [[421.479, 175.0]], "events": []},
+    {"name": "firm", "seconds": 4.4661, "final": [[698.327, 175.0]], "events": []},
+    {"name": "straight", "seconds": 4.8315, "final": [[416.038, 175.0], [864.211, 175.0]], "events": [[0.61485, "SimpleBallCollisionEvent"]], "depart": 0.0},
+    {"name": "cut15", "seconds": 4.6887, "final": [[449.991, 118.956], [819.937, 288.374]], "events": [[0.61771, "SimpleBallCollisionEvent"]], "depart": 15.0},
+    {"name": "cut30", "seconds": 4.2707, "final": [[558.353, 12.147], [707.403, 352.932]], "events": [[0.6261, "SimpleBallCollisionEvent"]], "depart": 30.0},
+    {"name": "cut45", "seconds": 4.5017, "final": [[732.166, 60.617], [575.719, 347.689]], "events": [[0.63947, "SimpleBallCollisionEvent"], [2.29917, "SegmentCollisionEvent"]], "depart": 45.0},
+    {"name": "short rail", "seconds": 4.2284, "final": [[648.435, 175.0]], "events": [[0.52223, "SegmentCollisionEvent"]]},
+    {"name": "long rail", "seconds": 3.4226, "final": [[300.0, 220.653]], "events": [[0.51735, "SegmentCollisionEvent"]]},
+    {"name": "bank", "seconds": 5.3861, "final": [[921.166, 301.9]], "events": [[0.61192, "SegmentCollisionEvent"]]}
+  ]
+}

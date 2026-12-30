@@ -1,3 +1,37 @@
+# Stocked base fixture / final layout - 2026-11-14
+
+Private save FC_Base_Fleet_Ready: stock reload PID27920 passed all 25 native
+vehicle fuel/health checks, six aircraft ammo counters, reserve supplies, troop
+guard order and player carry weight 17.1/210. Layout pass uses model floor
+heights rather than model origins; workbench/lockers face the courtyard.
+Original headquarters furnished interior and native return door passed in
+PID8380, then again after fresh final save load in PID21392. All eight manifest
+building references retain position/enabled state; supplies and guard order
+persist. Four local ants disabled only in the private test fixture.
+
+Both FOS/NVSE files installed with matching SHA256 into the personal Field Kit
+Headset Test save directory. No other saves replaced; any prior same-name pair
+backed up. All requested graphics enabled, personal QA helpers disabled. Owned
+test processes closed; native shared calibration restored byte-for-byte.
+No claim of new physical-headset performance, arcade handling/audio completion,
+or bespoke VR driving support for all 25 models. Three motorcycle families are
+excluded following an unresolved crash in the larger preparation batch.
+
+---
+
+# Private simulator tracking isolation - 2026-11-14
+
+TTR 1.1.5 SHA256 E14567BC1C7D183130F902F9489B8CFFE6269DE06EEA0D79BF8D1D3098C595B1.
+Private runtime mapping-string guard RVA 0xA9BD18, exact UTF-16
+VirtualDesktop.BodyState; SC_TEST_ISOLATE_BODY=1 redirects only this lookup.
+Applied in PID28416 with protection restored. Full-addon matched before/after
+pixels and bone transforms confirm the simulator-only deformation repair;
+user confirmed the visual fix. Personal calibration and profile restored.
+Evidence: evidence/sim-body-isolation.json and both-eye before/after PNGs.
+No native hand skeleton changes. No physical VD runtime/service changes.
+
+---
+
 # TTR 1.1.5 / Filthy Casuals 1.8.0-beta.2 - 2026-11-14
 
 Installed and hash-verified locally; five personal INIs preserved, game closed.
@@ -57,7 +91,7 @@ ground restoration, driving, takeoff/climb/landing, Bighorner body hold/run/idle
 Core SHA-256: 1F2C930882B28DAA9C08015B7BBB60DFACEF58F7EF255BEC50C2B0204988509C.
 See [current beta coverage and limits](CURRENT-BETA.md). Earlier entries below are historical.
 
-# Controller profiles and typed INI access — 2026-11-13
+# Controller profiles and typed INI access ï¿½ 2026-11-13
 
 - Adds typed INI overrides, configurable direct editor access, startup fallback,
   desktop Configure Controls.cmd, and settings-preserving INI download.

@@ -1,0 +1,3 @@
+begin function {}
+    SetFunctionValue ((PlayerRef.AuxVarGetFlt "*_FC_PoolLinkRest") > 0)
+end

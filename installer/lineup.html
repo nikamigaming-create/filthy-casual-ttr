@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Filthy Casuals lineup</title>
+<style>
+:root{--lit:#6dffa0;--mid:#3fbf72;--dim:#2b7f4d;--faint:#17452b;--ink:#041009;--glass:#06170d}
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%;background:#020604}
+body{color:var(--lit);font:16px/1.45 Consolas,"Lucida Console","DejaVu Sans Mono",monospace;padding:clamp(8px,2vw,28px)}
+main{max-width:1180px;margin:auto;padding:clamp(16px,3vw,36px);border:2px solid var(--faint);border-radius:22px;
+ background:radial-gradient(ellipse at 50% 35%,#0a2817 0,var(--glass) 55%,#030b06 100%);position:relative;overflow:hidden;text-shadow:0 0 7px rgba(70,255,140,.35)}
+main:after{content:"";position:absolute;inset:0;pointer-events:none;background:repeating-linear-gradient(0deg,rgba(0,0,0,.20) 0 1px,transparent 1px 3px)}
+header p,h1,h2{margin:0;font-weight:400}
+header p{color:var(--mid)}
+h1{font-size:clamp(28px,5.2vw,52px);line-height:1.05;letter-spacing:.04em;margin:.15em 0 .2em;font-weight:700}
+.cols{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:clamp(18px,3vw,40px);margin-top:20px}
+h2{font-size:16px;color:var(--mid);border-bottom:1px solid var(--dim);padding-bottom:3px;margin:18px 0 4px;display:flex;justify-content:space-between;gap:12px}
+section:first-child h2{margin-top:0}
+.row{display:grid;grid-template-columns:3.2ch minmax(0,1fr) auto;gap:1ch;width:100%;border:0;background:none;color:inherit;font:inherit;text-shadow:inherit;text-align:left;padding:3px 8px;cursor:pointer}
+.row:focus{outline:none}
+.row.here{background:var(--lit);color:var(--ink);text-shadow:none}
+.row .tag{color:var(--mid)}
+.row.here .tag{color:var(--ink)}
+.row.no{color:#3a9a62}
+.row.no .name{text-decoration:line-through;text-decoration-thickness:1px}
+.row.no .tag{color:#3a9a62}
+.row.no.here{background:var(--dim);color:var(--ink)}
+.row.no.here .tag{color:var(--ink)}
+aside{border:1px solid var(--dim);padding:18px;align-self:start;position:sticky;top:16px;min-height:290px;background:rgba(0,0,0,.25)}
+aside h3{margin:0 0 2px;font-size:24px;line-height:1.15;font-weight:700}
+aside .state{color:var(--mid);margin:0 0 14px}
+aside p{margin:0 0 12px}
+aside dl{margin:0;color:var(--mid)}
+aside dt{color:var(--dim);margin-top:10px}
+aside dd{margin:0}
+footer{margin-top:22px;border-top:1px solid var(--dim);padding-top:14px;display:flex;flex-wrap:wrap;gap:10px 22px;align-items:center;color:var(--mid)}
+footer button{font:inherit;color:var(--lit);background:none;border:1px solid var(--dim);padding:5px 12px;cursor:pointer;text-shadow:inherit}
+footer button:hover,footer button:focus-visible{background:var(--lit);color:var(--ink);text-shadow:none;outline:none}
+footer .grow{flex:1 1 200px}
+.nope{animation:nope .22s steps(3) 2}
+@keyframes nope{50%{transform:translateX(5px)}}
+@media(max-width:800px){.cols{grid-template-columns:minmax(0,1fr)}aside{position:static;order:-1;min-height:250px}}
+@media(prefers-reduced-motion:reduce){.nope{animation:none}}
+</style>
+<main>
+<header>
+<p>UNIFIED INSTALLER // TALE OF TWO WASTELANDS VR</p>
+<h1>FILTHY CASUALS</h1>
+<p>Pick what you want. Leave the rest.</p>
+</header>
+<div class="cols"><div id="list"></div><aside aria-live="polite"><h3 id="name"></h3><p class="state" id="state"></p><p id="text"></p><dl id="more"></dl></aside></div>
+<footer><span class="grow" id="count"></span><button id="all">Select all</button><button id="base">Originals only</button><button id="notes" aria-pressed="false">Show test notes</button></footer>
+</main>
+<script>
+// [name, on by default, what it is, needs, what to check in the headset]
+const LIVE=[["THE ORIGINALS",[
+["Filthy Flashlight",1,"A real lamp on your knuckles with a visible beam and moving shadows. Wear it on your head instead and the cord runs down to your wrist.","","Beam on, open and close the Pip-Boy, then switch from wrist to head on the LIGHT page. Look around and watch the cord."],
+["Weapon and aid wheels",1,"Touch a gun to draw it. Touch a Stimpak to hold it. Save your own layouts.","","Draw three guns, put one Stimpak back, and check the count didn't change."],
+["Holsters and saved slots",1,"See what's in a holster as you reach for it, and save the loadout you like.","","Draw and stow with each hand."],
+["Fingers that move",1,"Empty hands point, curl and grab the way yours do.","","Point, make a fist, pick something up, let go."],
+["Seated play",1,"Sit down and still stand tall. Easier grips and a calmer walking stick.","","Sit, set your height, walk, then sprint."],
+["FILTHY page on the Pip-Boy",1,"Every setting on your wrist, on both Pip-Boys.","","Open both and change one setting on each."],
+["Reloads your way",1,"Reload by hand or let it reload for you. A guide can show you how for each gun.","","Switch modes and reload the same gun twice."],
+["Drink it, keep the empty",1,"Lift a bottle to your mouth to drink. Keep the empty and craft with it at the saloon.","","Drink one of each and look for a jump in the bottle."],
+["Kupo's Controls book",1,"Every control, in a book you hold and page through.","","Turn pages both ways, then set it down."]]],
+["OUT AND ABOUT",[
+["Cars you can drive",1,"Hands on the wheel, foot down, 28 cars.","Uhmatt Drivable Cars 8b","Drive, brake, get out, get back in. Check your view after each exit."],
+["Ride the wildlife",1,"Bighorners, Brahmin, Deathclaws, Giddyup Buttercup, and Fawkes, who you can play like a set of bongos.","","Unfold Buttercup and ride. Then ride a mutant and check your legs."],
+["Pool at the saloon",1,"Shoot pool with Sunny, Pete or Chet at the Prospector Saloon.","Pool Tables Of The Mojave","Play Sunny a full rack. Is lining up a shot comfortable?"],
+["EZ-PZ, the robot Pete",1,"Easy Pete was a robot this whole time.","","Talk to him on the porch."],
+["Bows and crossbows",1,"Draw, hold, let go. Five weapons, a practice range and arrows for sale in both wastelands.","","Shoot ten arrows with each hand."],
+["Playable races",1,"Be a ghoul, a super mutant, a Nightkin or a Protectron. 18 looks, with stats to match.","","Turn mutant, check your height and hands, then turn back."],
+["Eyebot cameraman",1,"Your own floating camera. It takes pictures and records video.","","Film ten seconds and play it back."],
+["Settlements",0,"Build your own place, piece by piece.","Wasteland Forts","Place one piece, save, reload."],
+["Squad command",0,"Recruit people, post guards and give orders from your wrist.","Enclave Commander","Recruit one person and send them somewhere."],
+["Fly a Vertibird",0,"A working cockpit, and you at the stick.","Vertibird Player Home 4.18","Take off, land, get out twice. Does your view jump?"]]]];
+const LOCKED=["LOCKED UNTIL FURTHER NOTICE",[
+["Dead Ringers","Climb into power armor, get bolted in, and fight a raider with your own two fists. Except it's another raider doing the bleeding. Two rigs enter. Nobody leaves."],
+["Dead Ringers: open the gates","The pit has gates. Something is behind them."],
+["Dead Ringers: two players","You in one rig. Your friend in the other."],
+["The Long Haul","The long road between Vegas and D.C. It changes every time you take it. You'll break down. You'll make it. Probably."],
+["Fallout 1, in VR","The whole first game, from the ground. You bring your own copy."],
+["Fallout 2, in VR","The whole second game too. You bring your own copy."],
+["Tale of Four Wastelands","Mojave, Capital, and both of the originals. One character. One road joining them all."],
+["The old Pip-Boy","The original look and the original pages, on your wrist."],
+["Cutscenes: ours, theirs or off","New ones made from scratch, the 1997 ones from your own copy, or none at all."]]];
+const $=id=>document.getElementById(id),rows=[];let here=0,notes=false;
+function add(title,note,items,locked){
+ const s=document.createElement('section');s.innerHTML='<h2><span></span><span></span></h2>';s.querySelectorAll('span')[0].textContent=title;s.querySelectorAll('span')[1].textContent=note;
+ for(const i of items){const b=document.createElement('button');b.className='row'+(locked?' no':'');b.innerHTML='<span></span><span class="name"></span><span class="tag"></span>';
+  const r=locked?{b,locked,name:i[0],text:i[1]}:{b,name:i[0],on:!!i[1],start:!!i[1],text:i[2],needs:i[3],test:i[4],original:title==='THE ORIGINALS'};
+  const n=rows.push(r)-1;b.children[1].textContent=r.name;b.children[2].textContent=locked?'LOCKED':r.start?'':'BETA';
+  b.onmouseenter=()=>{here=n;draw()};b.onfocus=()=>{here=n;draw()};b.onclick=()=>{here=n;if(r.locked){b.classList.remove('nope');void b.offsetWidth;b.classList.add('nope')}else r.on=!r.on;draw()};s.append(b)}
+ $('list').append(s)}
+function draw(){
+ rows.forEach((r,n)=>{r.b.classList.toggle('here',n===here);r.b.children[0].textContent=r.locked?'[X]':r.on?'[■]':'[ ]';if(r.locked)r.b.setAttribute('aria-disabled','true');else r.b.setAttribute('aria-pressed',r.on)});
+ const r=rows[here];$('name').textContent=r.name;$('state').textContent=r.locked?'ACCESS DENIED. NOT YET.':r.on?'SELECTED':'NOT SELECTED';$('text').textContent=r.text;$('more').textContent='';
+ const row=(a,b)=>{const t=document.createElement('dt'),d=document.createElement('dd');t.textContent=a;d.textContent=b;$('more').append(t,d)};
+ if(r.needs)row('YOU ALSO NEED',r.needs);if(notes&&r.test)row('HEADSET CHECK',r.test);
+ const live=rows.filter(r=>!r.locked);$('count').textContent=live.filter(r=>r.on).length+' of '+live.length+' selected, '+(rows.length-live.length)+' locked'}
+for(const [t,i] of LIVE)add(t,'',i);add(LOCKED[0],'',LOCKED[1],true);
+$('all').onclick=()=>{rows.forEach(r=>{if(!r.locked)r.on=true});draw()};
+$('base').onclick=()=>{rows.forEach(r=>{if(!r.locked)r.on=r.original});draw()};
+$('notes').onclick=e=>{notes=!notes;e.target.textContent=notes?'Hide test notes':'Show test notes';e.target.setAttribute('aria-pressed',notes);draw()};
+addEventListener('keydown',e=>{const d={ArrowDown:1,ArrowUp:-1}[e.key];if(d){e.preventDefault();rows[(here+d+rows.length)%rows.length].b.focus()}});
+draw();
+</script>
+</html>

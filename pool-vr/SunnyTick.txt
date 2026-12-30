@@ -1,0 +1,164 @@
+array_var aLP
+ref rActor
+ref rMarker
+ref rIdle
+ref rTravel
+ref rActive
+float gap
+float dx
+float dy
+begin function {aLP}
+    if eval aLP["actorRetryRequested"]
+        let aLP["actorRetryRequested"] := 0
+        let rActor := aLP["opponentRef"]
+        let rIdle := aLP["actorIdle"]
+        if eval rActor && rIdle && (rActor.IsIdlePlayingEx rIdle)
+            rActor.ForceStopIdle
+        endif
+        let aLP["actorMisses"] += 1
+        let aLP["actorApproachExtra"] := 10 * (aLP["actorMisses"])
+        let aLP["actorStarted"] := 0
+        let aLP["actorFollow"] := 0
+        let aLP["actorIdleChosen"] := 0
+        let aLP["actorPositioned"] := 0
+        let aLP["actorSettled"] := 0
+        let aLP["actorAligned"] := 0
+        let aLP["actorAimTime"] := 0
+        let aLP["actorOwnIdle"] := 0
+        let aLP["actorSettleTime"] := 0
+        return
+    endif
+    if eval aLP["actorStarted"]
+        return
+    endif
+    let rActor := aLP["opponentRef"]
+    let rMarker := aLP["actorMarker"]
+    if eval (aLP["mode"]) == 4 && (aLP["aiWait"]) > 45
+        MessageEx "Pool: They cannot reach this shot. Game ended."
+        let aLP["vrEnd"] := 1
+        return
+    endif
+    if eval (aLP["mode"]) == 2 && ((aLP["actorPass"]) || (aLP["aiWait"]) > 60)
+        ; Never end somebody's game over a blocked rail. The turn passes.
+        MessageEx "Pool: Sunny has no shot from there. Your turn."
+        let aLP["actorPass"] := 0
+        let aLP["actorMisses"] := 0
+        let aLP["actorStanceRetries"] := 0
+        let aLP["actorApproachExtra"] := 0
+        let aLP["actorPositioned"] := 0
+        let aLP["actorSettled"] := 0
+        let aLP["actorIdleChosen"] := 0
+        let aLP["actorAligned"] := 0
+        let aLP["actorMove"] := 0
+        let aLP["aiPlanned"] := 0
+        let aLP["aiAttempted"] := 0
+        let aLP["aiPlanning"] := 0
+        let aLP["aiWait"] := 0
+        let aLP["turn"] := 0
+        return
+    endif
+    if eval (aLP["aiPlanned"]) == 0 || (aLP["actorPositioned"]) == 0 || rActor == 0 || rMarker == 0
+        return
+    endif
+    if eval aLP["actorMove"]
+        rMarker.SetPosEx (aLP["actorX"]) (aLP["actorY"]) (aLP["actorZ"])
+        rActor.EvaluatePackage
+        let aLP["actorMove"] := 0
+        let aLP["nearMarkerTime"] := 0
+        ; The marker reports its old place until the next frame, and that is
+        ; often right under her feet. Nothing is measured until it has moved.
+        let aLP["routeGap"] := 100000
+        let aLP["routeStall"] := 0
+        return
+    endif
+    ; A blocked rail can leave the travel package standing still. Ask
+    ; the native pathfinder for another point along the same shot line.
+    ; Do not move the actor or replace a quest, combat or dialogue package.
+    ; Measure to the spot itself. The marker reference can still lag behind.
+    let dx := (rActor.GetPos X) - (aLP["actorX"])
+    let dy := (rActor.GetPos Y) - (aLP["actorY"])
+    let gap := sqrt (dx * dx + dy * dy)
+    if eval gap >= 29 && (aLP["actorSettled"]) == 0
+        if eval gap < (aLP["routeGap"]) - 4
+            let aLP["routeGap"] := gap
+            let aLP["routeStall"] := 0
+        else
+            let aLP["routeStall"] += aLP["dt"]
+        endif
+        if eval (aLP["routeStall"]) > 3
+            let aLP["routeStall"] := 0
+            let rTravel := aLP["actorPackage"]
+            let rActive := rActor.GetCurrentStablePackage
+            if eval rTravel && rActive == rTravel && (rActor.IsInCombat == 0) && (rActor.GetDialogueTarget == 0)
+                let aLP["actorApproachExtra"] += 5
+                if eval (aLP["actorApproachExtra"]) > 20
+                    let aLP["actorApproachExtra"] := 0
+                endif
+                let aLP["actorPositioned"] := 0
+                return
+            endif
+        endif
+    endif
+    ; Travel may stop at the edge of the package radius. Allow the native
+    ; pose solver to evaluate those feet after a short dwell. It still
+    ; checks reach, side, height and cue contact before a shot can count.
+    if eval gap < 29
+        let aLP["nearMarkerTime"] += aLP["dt"]
+    else
+        let aLP["nearMarkerTime"] := 0
+    endif
+    if eval gap < 24 || (aLP["nearMarkerTime"]) >= 0.45 || (aLP["actorSettled"])
+        if eval (aLP["actorSettled"]) == 0
+            ; MoveTo would unload the marker's model and load it again in the middle of a game.
+            rMarker.SetPosEx (rActor.GetPos X) (rActor.GetPos Y) (rActor.GetPos Z)
+            rActor.EvaluatePackage
+            let aLP["actorSettled"] := 1
+        endif
+        if eval (aLP["actorIdleChosen"]) == 0
+            return
+        endif
+        if eval (aLP["actorAligned"]) == 0
+            ; <=3.54 units of XY correction at the already reached approach,
+            ; before planting feet. Preserve the native floor height.
+            ; Keep the package destination on the same mark. MoveTo can
+            ; sample the previous frame while the actor is still settling.
+            rMarker.SetPosEx (aLP["actorAlignX"]) (aLP["actorAlignY"]) (rActor.GetPos Z)
+            rActor.SetPosEx (aLP["actorAlignX"]) (aLP["actorAlignY"]) (rActor.GetPos Z)
+            let aLP["actorAligned"] := 1
+            let aLP["actorSettleTime"] := 0
+            return
+        endif
+        let aLP["actorSettleTime"] += aLP["dt"]
+        if eval (aLP["actorSettleTime"]) < 0.35
+            return
+        endif
+        if eval (aLP["actorAlignmentOK"]) == 0
+            ; If collision pushes the feet off the chosen grid, move back
+            ; one stance increment along the shot before solving again.
+            let aLP["alignFails"] += 1
+            if eval (aLP["alignFails"]) >= 2
+                let aLP["alignFails"] := 0
+                let aLP["actorSettled"] := 0
+                let aLP["actorPositioned"] := 0
+                let aLP["actorApproachExtra"] += 5
+            endif
+            ; Recompute from the actual feet before playing the idle. The
+            ; existing 45-second approach limit still bounds recovery.
+            let aLP["actorAligned"] := 0
+            let aLP["actorIdleChosen"] := 0
+            let aLP["actorSettleTime"] := 0
+            rActor.EvaluatePackage
+            return
+        endif
+        rActor.SetAngle Z (aLP["actorYaw"])
+        let rIdle := aLP["actorIdle"]
+        PlayerRef.AuxVarSetRef "*_FC_PoolIdle" rIdle
+        let aLP["alignFails"] := 0
+        let aLP["actorApproachExtra"] := 0
+        let aLP["actorIdleResult"] := rActor.ForcePlayIdle rIdle
+        let aLP["actorStarted"] := 1
+        let aLP["actorAimTime"] := 0
+        let aLP["actorClockStall"] := 0
+    let aLP["actorClockWait"] := 0
+    endif
+end

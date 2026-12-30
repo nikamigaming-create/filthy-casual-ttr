@@ -1,0 +1,26 @@
+ref kind
+ref found
+ref nearest
+float targetX
+float targetY
+float dx
+float dy
+float distance2
+float best
+begin function {kind,targetX,targetY}
+    let best := 99999999
+    let found := GetFirstRef 0 1 1
+    while found
+        if eval (found.GetBaseObject) == kind && found != aaaObjectPlaceingQuest.ActiveMarker && (found.GetDisabled) == 0 && (found.GetContainer) == 0
+            let dx := (found.GetPos X) - targetX
+            let dy := (found.GetPos Y) - targetY
+            let distance2 := (dx * dx) + (dy * dy)
+            if distance2 < best
+                let best := distance2
+                let nearest := found
+            endif
+        endif
+        let found := GetNextRef
+    loop
+    SetFunctionValue nearest
+end
