@@ -82,6 +82,55 @@ bounds, scaling, channel order, process identity, stable headers and
 advancing frames. The flat source path is unchanged. The actual mirror
 and framing in the simulator are not proven.
 
+## December 29 | A gallery round and a game in the saloon
+
+A private round on the original table hit its 200-second time limit without
+a final score. The cause of that particular timeout is unknown. Across 60
+simulated rounds with the same skilled player, 27 lasted longer than 200
+seconds. All scored and ended. The median was 185.7 seconds and the longest
+was 555.4 seconds.
+
+The optional `--plunger-only` input leaves both flippers at rest and serves
+each ball. It changes no game rules. All 60 simulated rounds finished, with
+a median of 60.4 seconds and a maximum of 83.7 seconds. Sixteen client
+checks passed.
+
+In one disposable flat New Vegas session, a script put the gallery in the
+open yard of the stop. The machine built in 1 ms. Its test player hit all
+twenty targets in 15.0 seconds and scored 8,400 points. The purse went from
+10 caps to 17 after the entry fee and the eight-cap prize. The game recorded
+a high score and the script left the machine. That score survived travel to
+the Prospector Saloon.
+
+The original saloon table needed no repair. It took 774 ms to assemble and
+its longest subsequent preload took 134 ms. The plunger-only test counted
+seven launches, three drains and 73,100 points in 57.7 seconds. The game
+recorded the score, took the cap and paid no prize. The script left with
+16 caps. Both machines reported no missing models.
+
+The launcher closed the private game, removed the disposable profile and
+reported the original input desktop still active. The preflight returned
+idle and ready. No save was made. The trial did not use the repair room.
+
+## December 29 | Bottle Row test build
+
+Bottle Row has three moving chains, fifteen hinged targets and twenty shots.
+Use form `000808` in `FCPinball.esp`. The three repair placements keep their
+previous numbers and the gallery has no permanent placement.
+
+* The x86 plugin built with warnings treated as errors. Ten native tests and
+  ten client tests passed. The gallery tests played one hundred simulated
+  rounds across five frame rates and checked the payouts for every hit count.
+* The model check read back the gallery, found 63 required moving nodes and
+  checked the collision bounds against the activator. The synthetic player
+  view showed all fifteen targets and twenty lights.
+* The scripted flat round is described above. Physical controls, the view
+  in the game, audible sound, score persistence after reloading and headset
+  aiming are not proven.
+
+See [controls and scoring](../pinball/README.md#bottle-row) and the
+[private overlay](../tests/pinball-game/README.md#bottle-row-test-overlay).
+
 ## December 29 | Repairing the Long Haul arcade
 
 The optional arcade patch uses three persistent placements. Each begins dark,

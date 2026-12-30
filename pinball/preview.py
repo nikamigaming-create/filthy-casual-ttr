@@ -1,6 +1,6 @@
 """Looks at a machine without New Vegas: our models, with the game's own miniatures read from the installed game.
 
-python preview.py <machine's folder> <picture> <view>...      views: player, above, left, strip, cabinet, bottom, ring, faces
+python preview.py <machine's folder> <picture> <view>...      views: player, above, left, strip, cabinet, bottom, ring, faces, gallery
 """
 import sys
 from math import cos, radians, sin
@@ -9,12 +9,12 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
-import game_models
 import kit
 import models
 import paint
 
 VIEWS = {  # eye, what it looks at (metres, standing upright: x right, y away, z up), how wide in degrees
+    'gallery': ((0, -.614, 1.56), (0, 4.12, 1.395), 57),
     'player': ((0, -.62, 1.70), (0, .68, .93), 62), 'above': ((0, .55, 2.75), (0, .7601, .88), 46), 'left': ((-.75, .25, 1.55), (-.05, .95, 1.0), 55),
     'strip': ((.10, .62, 1.42), (-.02, 1.45, 1.08), 52), 'cabinet': ((-1.75, -1.35, 1.55), (0, .75, 1.05), 50), 'bottom': ((0, -.12, 1.32), (0, .30, .82), 60),
     'islands': ((0, .42, 1.22), (0, 1.0, .95), 50), 'ring': ((0, -.62, 1.70), (0, .43, 1.05), 45), 'faces': ((-.42, -.05, 1.30), (0, .43, .98), 40)}
@@ -27,7 +27,7 @@ def placed(part, junk, shown=(), turn=np.eye(3), at=np.zeros(3)):
         return
     at = at + turn @ np.array(part.at, 'f8')
     turn = turn @ part.turn * part.size              # grown parts keep their turn: only its length changes
-    if part.keeps:
+    if part.keeps and part.name.startswith("Miniature"):
         yield from miniature(junk[int(part.name[-2:])], turn, at)
     for s in part.shapes:
         yield s.v @ turn.T + at, s.n @ turn.T / np.linalg.norm(turn[0]), s.uv, s.c, s.t, s.look
@@ -36,6 +36,7 @@ def placed(part, junk, shown=(), turn=np.eye(3), at=np.zeros(3)):
 
 
 def miniature(m, turn, at):
+    import game_models
     a = radians(m.turn)
     own = np.array([[cos(a), -sin(a), 0], [sin(a), cos(a), 0], [0, 0, 1]])
     for v, t, uv, tint, picture, bright in game_models.shapes(m.model):
@@ -49,6 +50,7 @@ def miniature(m, turn, at):
 
 def sheet(look, own):
     if isinstance(look, tuple):
+        import game_models
         file = game_models.picture(look[0])
         return np.asarray(Image.open(file).convert('RGBA'), 'f4') / 255 if file else np.ones((1, 1, 4), 'f4') * .6
     return np.asarray(own[look.picture][0].convert('RGBA'), 'f4') / 255

@@ -24,7 +24,13 @@ GAME = Path('D:/SteamLibrary/steamapps/common/Fallout New Vegas/Data/FalloutNV.e
 PLUGIN, NAME = 'FCPinball.esp', "Astr0's Funhouse"
 OWN = 1 << 24                                   # the plugin has one master
 IN_SALOON, MCM_LIST, LAMP = (OWN | k for k in (0x801, 0x802, 0x803))       # the lamp is hung over each machine by plugin.cpp
-MACHINES = dict(Funhouse=(OWN | 0x800, 'FCPinballTable'), NightHaul=(OWN | 0x806, 'FCPinballNightHaul'), ScrapBoxers=(OWN | 0x807, 'FCPinballScrapBoxers'))      # by the names of their models: form and editor id
+# By model name. The numbers of older placements, sounds and high scores stay fixed.
+MACHINES = {
+    'Funhouse': (OWN | 0x800, 'FCPinballTable'),
+    'NightHaul': (OWN | 0x806, 'FCPinballNightHaul'),
+    'ScrapBoxers': (OWN | 0x807, 'FCPinballScrapBoxers'),
+    'BottleRow': (OWN | 0x808, 'FCPinballBottleRow'),
+}
 FIRST_SOUND, FIRST_VOICE = OWN | 0x900, OWN | 0xA00
 SALOON = 0x106185                               # GSProspectorSaloonInterior
 PLACE, TURN = (52.0, -17.0, 3456.0), 0.0        # the free corner beside the pool table; the player looks north

@@ -13,6 +13,7 @@
 #include "funhouse/machine.hpp"
 #include "night_haul/machine.hpp"
 #include "scrap_boxers/machine.hpp"
+#include "bottle_row/machine.hpp"
 #include "trial.hpp"
 
 namespace {
@@ -243,6 +244,7 @@ constexpr Kind Kinds[] = {
     {pinball::forms::Funhouse, "Astr0's Funhouse", "_FCPinball", make<pinball::funhouse::Machine>},
     {pinball::forms::NightHaul, "Night Haul", "_FCPinballHaul", make<pinball::night_haul::Machine>},
     {pinball::forms::ScrapBoxers, "Scrap Boxers", "_FCPinballBox", make<pinball::scrap_boxers::Machine>},
+    {pinball::forms::BottleRow, "Bottle Row", "_FCPinballBottle", make<pinball::bottle_row::Machine>},
 };
 
 struct Place { scene::Vec at; float yaw; };

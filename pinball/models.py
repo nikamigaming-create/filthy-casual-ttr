@@ -13,7 +13,7 @@ import paint
 import solids
 
 HERE = Path(__file__).resolve().parent
-FOLDERS = (*kit.TABLES, 'scrap_boxers')          # plugin.cpp and build.py go by the same order
+FOLDERS = (*kit.TABLES, 'scrap_boxers', 'bottle_row')          # plugin.cpp and build.py go by the same order
 
 
 def machine_in(folder):
@@ -47,7 +47,8 @@ def write_pictures(folder, pictures):
 def write_machine(folder, mod):
     """One machine with all its pictures. Each runs in a process of its own: drawing takes most of the time."""
     made = machine_in(folder)
-    (HERE / folder / 'miniatures.hpp').write_text(miniatures_header(made), encoding='utf-8')
+    if made.layout.MINIATURES:
+        (HERE / folder / 'miniatures.hpp').write_text(miniatures_header(made), encoding='utf-8')
     write_pictures(mod / 'textures' / solids.FOLDER / made.name, made.pictures.everything())
     raw = solids.write(made.name, made.parts(), made.body())
     (mod / 'meshes' / solids.FOLDER / f'{made.name}.nif').write_bytes(raw)

@@ -1,10 +1,11 @@
 # Astr0's Funhouse
 
-Arcade machines for Fallout: New Vegas, flat and in VR. There are two pinball tables and a boxing ring so far, and `MACHINES.md` lists the games that will fill the room below the Long Haul's roadside stop.
+Arcade machines for Fallout: New Vegas, flat and in VR. There are two pinball tables, a boxing ring and a shooting gallery, and `MACHINES.md` lists the games that will fill the room below the Long Haul's roadside stop.
 
 - **Astr0's Funhouse:** the Mojave in miniature, with a roller coaster above it. It stands in the Prospector Saloon in Goodsprings.
 - **Night Haul:** loads from the Mojave to the Capital on a tank that runs dry. The optional arcade patch places it below the Long Haul stop.
 - **Scrap Boxers:** two small robots in a ring, a lever for each fist, until a head pops off its spring. The arcade patch places it in the same room.
+- **Bottle Row** is a twenty-shot gallery with moving targets. It has its own activator and no permanent placement.
 
 **State: playable, not released.** See "What has been seen in the game" below for what is proven and what is not.
 
@@ -30,6 +31,30 @@ Scrap Boxers:
 | Leave | E | B | B or Y, or walk away |
 
 A game takes one bottle cap, or nothing if you have none. The prizes are paid out in caps.
+
+## Bottle Row
+
+Start with Enter, Space or the gamepad's A button. Aim with the normal
+first-person look controls or use WASD or the arrows. Click the left mouse
+button, press F or squeeze the right trigger to fire. Release between shots.
+E or the gamepad's B button leaves.
+
+Each round gives you twenty shots. The brass lights count the remaining shots.
+Cans score 100 points, bottles 150 and tin bandits 250. The fourth consecutive
+hit doubles the target value and the seventh triples it. A miss ends the streak.
+The three chains speed up every five shots. A struck target folds down until
+its spring brings it back upright.
+
+| Hits | Caps won |
+|---|---|
+| 0 through 7 | 0 |
+| 8 through 13 | 1 |
+| 14 through 17 | 3 |
+| 18 or 19 | 5 |
+| 20 | 8 |
+
+The gallery remembers five high scores in a separate list. Leaving partway
+through a game keeps the remaining shots in that machine for this session.
 
 ## Repairing the arcade
 
@@ -96,6 +121,11 @@ It works with New Vegas alone and with Tale of Two Wastelands. The headset part 
     build/scrap-boxers-test.exe 1500 1  plays 1500 games of Scrap Boxers, badly, fairly and well
     build/hands-test.exe             the hands of a headset
     build/repair-test.exe            placement, missing parts, payment and rollback
+    build/bottle-row-test.exe        target contours, trigger, prizes and simulated rounds
+    build/replay-time-test.exe       compare game durations with and without automatic flippers
+    python -m bottle_row.layout      refresh the gallery dimensions after a layout change
+    python -B ../tests/pinball-bottle-model.py    verify its geometry without a game
+    python -B preview.py bottle_row picture.png gallery    inspect sight lines and target positions
     python preview.py night_haul picture.png player     draws a machine without the game
 
 The [private flat checks](../tests/pinball-game/README.md) play one cabinet
@@ -125,7 +155,17 @@ Needs xNVSE, JIP LN NVSE and JohnnyGuitar NVSE. The menu page needs The Mod Conf
 
 ## What has been seen in the game
 
-Seen on December 27 and 28, always by test scripts, never by a person at the controls.
+**Bottle Row**, on December 29 in flat New Vegas, played a full scripted
+round in the stop yard. Twenty hits in twenty shots scored 8,400 points. The
+game took one cap, paid eight and kept the record when the player travelled
+to the saloon. The test never saved. The in-game view, sound, physical input,
+score after a reload, headset play and Tale of Two Wastelands are not proven.
+
+**Astr0's Funhouse** in the saloon ran in the same session. With the flippers
+at rest it completed three balls, scored 73,100 points, charged one cap and
+paid no prize. The game kept that score when the player left the cabinet.
+
+The older machines were seen on December 27 and 28, always by test scripts, never by a person at the controls.
 
 **Night Haul**, in New Vegas alone and flat, placed by a script beside Astr0's Funhouse in the Atomic Wrangler: it is found and lit, a game costs its cap, plays to its end with 306,400 points and pays 3 caps, the high score stays, and a save loaded in the same room shows both tables clean. 47 to 75 pictures a second there, with both tables. Not seen: the headset, Tale of Two Wastelands, the convoy and the Long Haul itself (only the tests outside the game reach them), a person playing.
 
