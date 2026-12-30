@@ -2,7 +2,11 @@
 
 **1.3.1 VR playtest** · [Controls](docs/CONTROLS-131.md) · [Build and test](docs/DEVELOPMENT.md) · [What works](docs/STATUS.md)
 
-Build the MO2 package with `python -B tools/current.py candidate`. Install `outputs/Filthy Casuals TTWVR 1.3.1 - Terminal.zip` in a separate profile with local saves. Keep only one copy of Filthy Casuals active. The public 1.2 downloads below are for the older host.
+**[Download Filthy Casuals Core for TTWVR 1.3.1, playtest 2](https://github.com/nikamigaming-create/filthy-casual-ttr/releases/tag/core-1.3.1-playtest.2)**. Install the ZIP in MO2 in a separate profile with local saves. Keep only one copy of Filthy Casuals active.
+
+**[Download the flashlight alone for TTWVR 1.3.1](https://github.com/nikamigaming-create/filthy-casual-ttr/releases/tag/filthy-flashlight-v1.1.1)**. Both are playtests. The older downloads below are for the older hosts.
+
+To build the package yourself, run `python -B tools/current.py candidate`.
 
 * **Quick start** installs the flashlight, both wheels, holster previews, finger posing, FILTHY, saved controls and the guide. This is the default. Controllers without thumbrests need custom wheel bindings on the CONTROLS tab.
 * **Expanded with active mods** detects active masters. Enable the included plugins for your selection.
@@ -26,7 +30,7 @@ The local MO2 package adds separate checkboxes for the weapon wheel, aid wheel, 
 
 A comfort and controls add-on for **Tale of Two Realities 1.1.7**. Set up seated play, pick weapons or consumables from VR wheels, and save controller profiles for on-foot play and vehicles.
 
-**[Download Filthy Casual TTR](https://github.com/nikamigaming-create/filthy-casual-ttr/releases)** · [Install guide](docs/INSTALL.md) · [Release notes](RELEASE-NOTES.md)
+**[Download the RC24 MO2 ZIP](https://github.com/nikamigaming-create/filthy-casual-ttr/releases/tag/v1.8.0-beta.4-rc.24)** · [Install guide](docs/INSTALL.md) · [Release notes](RELEASE-NOTES.md)
 
 ## Install
 
