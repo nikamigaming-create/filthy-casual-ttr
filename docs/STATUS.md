@@ -8,8 +8,13 @@ Reproduced with the public ZIP in flat Tale of Two Wastelands: without TTWVR, an
 * **Why playtest 2 still had it:** the fix of December 27 covered only a missing TTWVR, and `FilthyFieldComfort.dll` in the
   ZIP was built before it. `build.cmd core-release` now builds that plugin too.
 * **Fix:** a headset plugin that cannot work stays off and still says it loaded.
-* **Filthy Flashlight 1.1.1 has it too.** There the game closes without any message.
+* **Filthy Flashlight 1.1.1 has it too.** A player got the same message. Here the game closed without any.
 * **Check:** `tests/check-headset-parts-flat.py --play --unknown-host --mod FOLDER` starts the game with an unpacked ZIP.
+  Both new ZIPs start without TTWVR and beside an unknown one, no faults.
+* **All Core checks on `3c7c1c6254`, TTWVR 1.3.1, simulator:** 29 quick, 14 expanded and 13 custom passed. All three sessions still
+  ended without a clean exit. The flashlight ZIP was not run in VR by itself; it has the same plugin.
+* **Releases:** `core-1.3.1-playtest.3` (`3c7c1c6254`) and `filthy-flashlight-v1.1.2` (`02fe47ead9`).
+* **Not checked:** whether the older downloads for TTR 1.2 and 1.1.7 have the same fault.
 
 ## December 29 | Flashlight indoors with ray tracing on
 

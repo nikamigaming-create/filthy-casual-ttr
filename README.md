@@ -2,9 +2,9 @@
 
 **1.3.1 VR playtest** · [Controls](docs/CONTROLS-131.md) · [Build and test](docs/DEVELOPMENT.md) · [What works](docs/STATUS.md)
 
-**[Download Filthy Casuals Core for TTWVR 1.3.1, playtest 2](https://github.com/nikamigaming-create/filthy-casual-ttr/releases/tag/core-1.3.1-playtest.2)**. Install the ZIP in MO2 in a separate profile with local saves. Keep only one copy of Filthy Casuals active.
+**[Download Filthy Casuals Core for TTWVR 1.3.1, playtest 3](https://github.com/nikamigaming-create/filthy-casual-ttr/releases/tag/core-1.3.1-playtest.3)**. Install the ZIP in MO2 in a separate profile with local saves. Keep only one copy of Filthy Casuals active.
 
-**[Download the flashlight alone for TTWVR 1.3.1](https://github.com/nikamigaming-create/filthy-casual-ttr/releases/tag/filthy-flashlight-v1.1.1)**. Both are playtests. The older downloads below are for the older hosts.
+**[Download the flashlight alone for TTWVR 1.3.1](https://github.com/nikamigaming-create/filthy-casual-ttr/releases/tag/filthy-flashlight-v1.1.2)**. Both are playtests. The older downloads below are for the older hosts.
 
 To build the package yourself, run `python -B tools/current.py candidate`.
 
