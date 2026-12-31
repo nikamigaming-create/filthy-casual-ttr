@@ -285,10 +285,11 @@ void __cdecl message(Message* m){
 }
 }
 extern "C" bool __cdecl NVSEPlugin_Query(const NVSE* n,PluginInfo* i){*i={1,"FC Dead Ringers",1};return !n->isEditor&&n->runtime==0x040020D0&&n->version>=6;}
-extern "C" bool __cdecl NVSEPlugin_Load(const NVSE* n){
+static bool setUp(const NVSE* n){
  using namespace ringers;scripts=static_cast<Scripts*>(n->queryInterface(6));auto msgs=static_cast<Messaging*>(n->queryInterface(2));if(!scripts||!msgs)return false;
  std::string dir=n->runtimeDirectory();file=_fsopen((dir+"Data\\NVSE\\Plugins\\FCDeadRingers.log").c_str(),"w",_SH_DENYWR);char t[MAX_PATH]{};auto k=GetEnvironmentVariableA("SEATED_TEST_DIR",t,MAX_PATH);if(k&&k<MAX_PATH)testDir=t;
  // Only the exact TTWVR builds the pose hook was verified on.
  auto host=GetModuleHandleW(L"TTWVR.dll");if(!host||!build_adapter::enableInventory120(host)){log("unknown TTWVR build");return false;}
  return msgs->listen(n->getPluginHandle(),"NVSE",message);
 }
+extern "C" bool __cdecl NVSEPlugin_Load(const NVSE* n){setUp(n);return true;} // never refuse: see build_adapter.hpp

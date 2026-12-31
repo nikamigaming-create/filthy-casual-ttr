@@ -3738,7 +3738,7 @@ extern "C" __declspec(dllexport) u32 __cdecl SC_Input(const char* name,int hand,
  return suppress?1:lootHorizontal?3:0;
 }
 extern "C" __declspec(dllexport) bool __cdecl NVSEPlugin_Query(const NVSE* nvse,PluginInfo* info){info->infoVersion=1;info->name="SeatedControls";info->version=2;return !nvse->isEditor&&nvse->runtime==0x040020D0&&nvse->version>=6;}
-extern "C" __declspec(dllexport) bool __cdecl NVSEPlugin_Load(const NVSE* nvse){
+static bool setUp(const NVSE* nvse){
  gameDirectory=nvse->runtimeDirectory();std::string path=gameDirectory+"SeatedControls.log";logfile=_fsopen(path.c_str(),"w",_SH_DENYNO);
  // A flat start leaves the log of the last headset session alone.
  if(build_adapter::headsetLoaded()&&!GetEnvironmentVariableA("SEATED_TEST_DIR",nullptr,0)&&!GetEnvironmentVariableA("BVR_XRSIM_DIR",nullptr,0))
@@ -3843,6 +3843,7 @@ extern "C" __declspec(dllexport) bool __cdecl NVSEPlugin_Load(const NVSE* nvse){
  log("WORLD MAG RECOVERY %s",native_worldmag_recovery::install({worldmagPlayer,worldmagInventory}));
  return true;
 }
+extern "C" __declspec(dllexport) bool __cdecl NVSEPlugin_Load(const NVSE* nvse){setUp(nvse);return true;} // never refuse: see build_adapter.hpp
 extern "C" __declspec(dllexport) u32 __cdecl SC_UI(char* text,u32 capacity){
  if(!text||capacity<2||!enabled.load())return 0;
  std::lock_guard<std::mutex> lock(displayMutex);

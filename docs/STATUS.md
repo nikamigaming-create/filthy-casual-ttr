@@ -1,3 +1,16 @@
+## December 31 | Core and the flashlight no longer stop the game from starting
+
+Two players of playtest 2 got JohnnyGuitar's "Failed to get JIP LN plugin info!" with the right JIP LN 57.30.
+Reproduced with the public ZIP in flat Tale of Two Wastelands: without TTWVR, and beside a stand-in TTWVR it does not know. After OK the game closes.
+
+* **Cause:** `FilthyFieldComfort` and `SeatedControls` refused to load when TTWVR was missing or not a build they know. xNVSE has
+  counted them by then, so its plugin numbers are wrong for everyone after them. JIP LN is not at fault.
+* **Why playtest 2 still had it:** the fix of December 27 covered only a missing TTWVR, and `FilthyFieldComfort.dll` in the
+  ZIP was built before it. `build.cmd core-release` now builds that plugin too.
+* **Fix:** a headset plugin that cannot work stays off and still says it loaded.
+* **Filthy Flashlight 1.1.1 has it too.** There the game closes without any message.
+* **Check:** `tests/check-headset-parts-flat.py --play --unknown-host --mod FOLDER` starts the game with an unpacked ZIP.
+
 ## December 29 | Flashlight indoors with ray tracing on
 
 A player reported that the flashlight does nothing indoors. Reproduced with the public Filthy

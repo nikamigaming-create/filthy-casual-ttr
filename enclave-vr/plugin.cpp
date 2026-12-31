@@ -633,7 +633,7 @@ extern "C" __declspec(dllexport) const fc_provider::Provider* __cdecl FC_Control
  static const fc_provider::Provider p={sizeof(p),1,3,modes,+[]()->uint32_t{return available?((fortIndex<255?4u:0u)|(modIndex<255?3u:0u)):0u;},+[]()->int{return gameplay?(buildingMode?2:selected?(markerMode?1:0):-1):-1;}};return &p;
 }
 extern "C" __declspec(dllexport) bool __cdecl NVSEPlugin_Query(const NVSE* n,PluginInfo* i){i->infoVersion=1;i->name="FilthyCasualEnclave";i->version=1;return !n->isEditor&&n->runtime==0x040020D0;}
-extern "C" __declspec(dllexport) bool __cdecl NVSEPlugin_Load(const NVSE* n){
+static bool setUp(const NVSE* n){
  if(!build_adapter::headsetLoaded())return true;
  logFile=_fsopen((std::string(n->runtimeDirectory())+"FilthyCasualEnclave.log").c_str(),"w",_SH_DENYNO);
  scripts=static_cast<Scripts*>(n->queryInterface(6));table=static_cast<Table*>(n->queryInterface(3));auto msgs=static_cast<Messaging*>(n->queryInterface(2));
@@ -645,6 +645,7 @@ extern "C" __declspec(dllexport) bool __cdecl NVSEPlugin_Load(const NVSE* n){
  fort_messages::save::arrays=static_cast<Arrays*>(n->queryInterface(5));
  return msgs->listen(n->getPluginHandle(),"NVSE",message);
 }
+extern "C" __declspec(dllexport) bool __cdecl NVSEPlugin_Load(const NVSE* n){setUp(n);return true;} // never refuse: see build_adapter.hpp
 
 extern "C" __declspec(dllexport) bool __cdecl FC_NativePoseOwner(){return native_pose_dispatch::original!=nullptr;}
 extern "C" __declspec(dllexport) bool __cdecl FC_NativePoseSubscribe(native_pose_dispatch::Callback before,native_pose_dispatch::Completed after){return native_pose_dispatch::local(before,after);}

@@ -1,7 +1,7 @@
 // Loads each headset plugin the way xNVSE does, without the game.
 //   headset-parts-flat.exe <plugin.dll>... with an empty TTWVR.dll beside the program
-// Without the headset program a plugin has to load and leave everything alone. With one that it does not know, it has to
-// refuse. xNVSE 6.4.9 miscounts its plugins after a refusal, and JIP LN and JohnnyGuitar then stop a flat start.
+// Without the headset program, and with one that it does not know, a plugin has to load and leave everything alone.
+// xNVSE 6.4.9 miscounts its plugins after a refusal, and JIP LN and JohnnyGuitar then stop the start.
 #define NOMINMAX
 #include <windows.h>
 #include <cstddef>
@@ -39,21 +39,21 @@ int main(int count,char** names){
  nvse.runtimeDirectory=runtimeDirectory;
 
  int faults=0;
- const auto check=[&](const char* name,const char* host,bool expected){
+ const auto check=[&](const char* name,const char* host){
   const auto plugin=LoadLibraryExA(name,nullptr,LOAD_WITH_ALTERED_SEARCH_PATH);
   const auto query=reinterpret_cast<bool(__cdecl*)(const NVSE*,PluginInfo*)>(GetProcAddress(plugin,"NVSEPlugin_Query"));
   const auto load=reinterpret_cast<bool(__cdecl*)(const NVSE*)>(GetProcAddress(plugin,"NVSEPlugin_Load"));
   PluginInfo info{};
   listeners=0;
-  const bool right=query&&load&&query(&nvse,&info)&&load(&nvse)==expected&&!listeners;
+  const bool right=query&&load&&query(&nvse,&info)&&load(&nvse)&&!listeners;
   printf("%s %s, %s\n",right?"PASS":"FAIL",info.name?info.name:name,host);
   faults+=!right;
  };
- for(int i=1;i<count;++i)check(names[i],"flat: loads and stays quiet",true);
+ for(int i=1;i<count;++i)check(names[i],"flat: loads and stays quiet");
  if(!LoadLibraryA((home+"TTWVR.dll").c_str())){
   puts("FAIL no TTWVR.dll beside this program");
   return 1;
  }
- for(int i=1;i<count;++i)check(names[i],"unknown headset program: refuses",false);
+ for(int i=1;i<count;++i)check(names[i],"unknown headset program: loads and stays quiet");
  return faults!=0;
 }

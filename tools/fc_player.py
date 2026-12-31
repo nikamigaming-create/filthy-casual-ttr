@@ -29,7 +29,7 @@ GUIDE = 'Readme/docs/Filthy-field-install.txt'
 MANUAL = 'Reference/docs/Filthy-Casuals-1.3.1.md'
 NORMAL = 'GameCore/textures/FilthyCasual/Book/flat_n.dds'
 LICENSE = 'Readme/licenses/Filthy-Casuals-LICENSE.txt'
-HOST = 'Standard/NVSE/Plugins/SeatedControls.dll'
+PLUGINS = ('Standard/NVSE/Plugins/SeatedControls.dll', 'FieldRuntime/NVSE/Plugins/FilthyFieldComfort.dll')
 SHARDS = tuple(f'Shards-{name}.nif' for name in ('NukaCola', 'Sunset', 'Whiskey', 'Scotch'))
 
 
@@ -57,14 +57,16 @@ def choose(mode, checked=(), active=()):
 
 
 def newer():
-    """What is newer here than in the reviewed archive: the headset plugin and the glass of broken bottles.
-    ``build.cmd core-release`` makes both, from sources that must not have changed since."""
-    host = ROOT/'build/core-release/SeatedControls.dll'
-    require(host.is_file(), 'Run build.cmd core-release first')
-    sources = [p for p in ROOT.iterdir() if p.suffix.lower() in {'.cpp', '.hpp', '.inl', '.def'}]
-    late = [p.name for p in sources if p.stat().st_mtime > host.stat().st_mtime]
+    """What is newer here than in the reviewed archive: the two headset plugins and the glass of broken bottles.
+    ``build.cmd core-release`` makes them, from sources that must not have changed since."""
+    built = {path: ROOT/'build/core-release'/PurePosixPath(path).name for path in PLUGINS}
+    require(all(p.is_file() for p in built.values()), 'Run build.cmd core-release first')
+    oldest = min(p.stat().st_mtime for p in built.values())
+    sources = [p for folder in (ROOT, ROOT/'comfort-vr') for p in folder.iterdir()
+               if p.suffix.lower() in {'.cpp', '.hpp', '.inl', '.def'}]
+    late = [p.name for p in sources if p.stat().st_mtime > oldest]
     require(not late, 'Run build.cmd core-release again. Newer: ' + ', '.join(late[:6]))
-    files = {HOST: host.read_bytes()}
+    files = {path: p.read_bytes() for path, p in built.items()}
     for name in SHARDS:
         files['Bottles/meshes/FilthyCasual/Glass/'+name] = (ROOT/'build/bottle-shards/meshes/FilthyCasual/Glass'/name).read_bytes()
     return files
@@ -80,7 +82,7 @@ def assemble():
         with ZipFile(source) as z:
             info = ET.fromstring(z.read(INFO))
             data = {n: z.read(n) for n in z.namelist() if n.partition('/')[0] in allowed}
-    require(NORMAL not in data and LICENSE not in data and HOST in data, 'Unexpected shared file')
+    require(NORMAL not in data and LICENSE not in data and all(path in data for path in PLUGINS), 'Unexpected shared file')
     data.update(newer())
     data[NORMAL] = data['WeaponTutorial/textures/FilthyCasual/Tutorial/flat_n.dds']
     data[LICENSE] = data['Flashlight/LICENSE']

@@ -209,7 +209,7 @@ extern "C" __declspec(dllexport) const fc_provider::Provider* __cdecl FC_Control
  static const fc_provider::Provider provider={sizeof(fc_provider::Provider),1,1,modes,+[]()->uint32_t{return available?1u:0u;},+[]()->int{return mode?0:-1;}};return &provider;
 }
 extern "C" __declspec(dllexport) bool __cdecl NVSEPlugin_Query(const NVSE* n,PluginInfo* i){i->infoVersion=1;i->name="FilthyCasualSettlements";i->version=1;return !n->isEditor&&n->runtime==0x040020D0;}
-extern "C" __declspec(dllexport) bool __cdecl NVSEPlugin_Load(const NVSE* n){
+static bool setUp(const NVSE* n){
  if(!build_adapter::headsetLoaded())return true;
  logFile=_fsopen((std::string(n->runtimeDirectory())+"FilthyCasualSettlements.log").c_str(),"w",_SH_DENYNO);
  crewArrays=static_cast<Arrays*>(n->queryInterface(5));
@@ -218,5 +218,6 @@ extern "C" __declspec(dllexport) bool __cdecl NVSEPlugin_Load(const NVSE* n){
  if(!scripts||!table||!messaging||(build!=build_adapter::TtrBuild::V117&&!build_adapter::fieldBuild(build)))return false;
  return messaging->listen(n->getPluginHandle(),"NVSE",message);
 }
+extern "C" __declspec(dllexport) bool __cdecl NVSEPlugin_Load(const NVSE* n){setUp(n);return true;} // never refuse: see build_adapter.hpp
 
 extern "C" __declspec(dllexport) unsigned __cdecl FC_FeatureGateVersion(){return 1;}

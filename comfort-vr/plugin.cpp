@@ -180,7 +180,7 @@ void __cdecl message(Message* m){
 extern "C" bool __cdecl NVSEPlugin_Query(const NVSE* nvse,PluginInfo* info){
     *info={1,"FilthyFieldComfort",1};return !nvse->isEditor&&nvse->runtime==0x040020D0&&nvse->version>=6;
 }
-extern "C" bool __cdecl NVSEPlugin_Load(const NVSE* nvse){
+static bool setUp(const NVSE* nvse){
     if(!build_adapter::headsetLoaded())return true;
     if(!build_adapter::fieldBuild(build_adapter::identifyTTWVR(GetModuleHandleW(L"TTWVR.dll"))))return false;
     // MO2's virtual Data path composes independently selected option files.
@@ -212,6 +212,7 @@ extern "C" bool __cdecl NVSEPlugin_Load(const NVSE* nvse){
     activeBuild=layer_discovery::append(L"XR_API_LAYER_PATH",installed.wstring())&&layer_discovery::append(L"XR_ENABLE_API_LAYERS",L"XR_APILAYER_FILTHY_field_comfort");
     return activeBuild;
 }
+extern "C" bool __cdecl NVSEPlugin_Load(const NVSE* nvse){setUp(nvse);return true;} // never refuse: see build_adapter.hpp
 extern "C" bool __cdecl FC_FieldComfortRead(fc_field_comfort::State* out,uint32_t size){
     if(!out||size!=sizeof(*out))return false;
     std::lock_guard<std::mutex> lock(inputLock);
