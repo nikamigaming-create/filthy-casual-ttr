@@ -1336,7 +1336,7 @@ extern "C" __declspec(dllexport) unsigned __cdecl FC_VehicleInput(const char* na
  bool consume=vehicleOwns||inputDrain[hand][control];if(!pressed)inputDrain[hand][control]=false;return consume?1:0;
 }
 extern "C" __declspec(dllexport) bool __cdecl NVSEPlugin_Query(const NVSE* n,PluginInfo* i){i->infoVersion=1;i->name="FilthyCasualVehicles";i->version=1;return !n->isEditor&&n->runtime==0x040020D0;}
-extern "C" __declspec(dllexport) bool __cdecl NVSEPlugin_Load(const NVSE* n){
+static bool setUp(const NVSE* n){
  if(!build_adapter::headsetLoaded())return true;
  vehicle_glazing::events=static_cast<vehicle_glazing::Events*>(n->queryInterface(8));
  file=_fsopen((std::string(n->runtimeDirectory())+"FilthyCasualVehicles.log").c_str(),"w",_SH_DENYNO);
@@ -1372,6 +1372,7 @@ extern "C" __declspec(dllexport) bool __cdecl NVSEPlugin_Load(const NVSE* n){
  char dirTest[MAX_PATH]{};GetEnvironmentVariableA("SEATED_TEST_DIR",dirTest,MAX_PATH);testDir=dirTest;
  return msgs->listen(n->getPluginHandle(),"NVSE",message);
 }
+extern "C" __declspec(dllexport) bool __cdecl NVSEPlugin_Load(const NVSE* n){setUp(n);return true;} // never refuse: see build_adapter.hpp
 
 extern "C" __declspec(dllexport) bool __cdecl FC_NativePoseOwner(){return native_pose_dispatch::original!=nullptr;}
 extern "C" __declspec(dllexport) bool __cdecl FC_NativePoseSubscribe(native_pose_dispatch::Callback before,native_pose_dispatch::Completed after){return native_pose_dispatch::local(before,after);}

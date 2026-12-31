@@ -2,14 +2,18 @@
 
     python tests/check-headset-parts-flat.py            builds them and loads each one without the game
     python tests/check-headset-parts-flat.py --play     starts flat Tale of Two Wastelands with the ones built before
+      --unknown-host     with a TTWVR.dll beside them that no plugin knows, as after an update of TTWVR
+      --mod FOLDER       with this unpacked mod instead, such as a published ZIP
 
 A plugin that refuses to load leaves xNVSE's plugin numbers wrong, and JohnnyGuitar stops the start with a message. The
 builds have a folder of their own, so the ones for the headset stay as they were tested. Run ``--play`` through the lane.
 """
 import argparse
+import shutil
 import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 import flat_game as flat
 import flat_steps as steps
 from flat_steps import compile_cpp
@@ -37,7 +41,9 @@ def build():
     PLUGINS.mkdir(parents=True, exist_ok=True)
     WORK.mkdir(exist_ok=True)
     unknown = WORK/'unknown-host.cpp'
-    unknown.write_text('extern "C" __declspec(dllexport) void host(){}\n')
+    unknown.write_text('extern "C" __declspec(dllexport) bool NVSEPlugin_Query(const void*,void* info){\n'
+                       ' static_cast<unsigned*>(info)[0]=1;static_cast<const char**>(info)[1]="TTWVR";static_cast<unsigned*>(info)[2]=1;return true;}\n'
+                       'extern "C" __declspec(dllexport) bool NVSEPlugin_Load(const void*){return true;}\n')
     with ThreadPoolExecutor(3) as pool:              # a few at a time: other work runs on this PC
         jobs = [pool.submit(plugin, name) for name in PARTS]
         jobs.append(pool.submit(compile_cpp, 'loader', WORK, ['tests/headset-parts-flat.cpp'], f'/Fe:{WORK/"loader.exe"}'))
@@ -45,19 +51,25 @@ def build():
         return all([job.result() for job in jobs])
 
 
-def play(minutes, keep):
+def play(minutes, keep, mod, unknown_host):
     flat.HOME = flat.ROOT/'work/flat-headset-parts'
     script = steps.Script('Play', steps.MENU)
     script.do('coc GSProspectorSaloonInterior', wait=steps.JOURNEY)
     script.shot('in the saloon')
     script.finish()
-    mods = {'Headset Parts': BUILD, OWNERS_PARTS: flat.REAL/'mods'/OWNERS_PARTS}
+    mods = {'Core': mod} if mod else {'Headset Parts': BUILD, OWNERS_PARTS: flat.REAL/'mods'/OWNERS_PARTS}
+    parts = [path.stem for path in (mod/'NVSE/Plugins').glob('*.dll')] if mod else PARTS
+    if unknown_host:
+        host = WORK/'host/NVSE/Plugins'
+        host.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(WORK/'TTWVR.dll', host/'TTWVR.dll')
+        mods = {'Unknown host': WORK/'host', **mods}
     _, faults = steps.play('ttw', mods, [], [script], minutes, keep)
     said = (flat.GAME/'nvse.log').read_text(errors='replace')
     faults += [f'nvse.log: {line}' for line in said.splitlines() if any(wrong in line for wrong in WRONG)]
-    faults += [f'{name} did not load' for name in PARTS
+    faults += [f'{name} did not load' for name in parts
                if not any(f'{name}.dll (' in line and 'loaded correctly' in line for line in said.splitlines())]
-    print('\n'.join(line for line in said.splitlines() if 'loaded correctly' in line or 'incompatible' in line))
+    print('\n'.join(line for line in said.splitlines() if 'loaded correctly' in line or 'incompatible' in line or 'disabled' in line))
     print('faults:', faults or 'none')
     return not faults
 
@@ -67,9 +79,11 @@ def main():
     a.add_argument('--play', action='store_true')
     a.add_argument('--minutes', type=float, default=3)
     a.add_argument('--keep', action='store_true', help='leave the picture and the test folder')
+    a.add_argument('--mod', type=Path)
+    a.add_argument('--unknown-host', action='store_true')
     a = a.parse_args()
     if a.play:
-        return play(a.minutes, a.keep)
+        return play(a.minutes, a.keep, a.mod and a.mod.resolve(), a.unknown_host)
     return build() and subprocess.run([WORK/'loader.exe', *(PLUGINS/f'{name}.dll' for name in PARTS)]).returncode == 0
 
 

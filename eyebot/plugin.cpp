@@ -2806,7 +2806,7 @@ extern "C" __declspec(dllexport) bool __cdecl NVSEPlugin_Query(const NVSE* nvse,
     return !nvse->isEditor && nvse->runtime == 0x040020D0;
 }
 
-extern "C" __declspec(dllexport) bool __cdecl NVSEPlugin_Load(const NVSE* nvse) {
+static bool setUp(const NVSE* nvse){
     scripts = static_cast<Scripts*>(nvse->queryInterface(6));
     arrays = static_cast<Arrays*>(nvse->queryInterface(5));
     gameConsole = static_cast<Console*>(nvse->queryInterface(1));
@@ -2846,3 +2846,4 @@ extern "C" __declspec(dllexport) bool __cdecl NVSEPlugin_Load(const NVSE* nvse) 
     return events->listen("OnActivate", nativeActivate) &&
            messages->listen(nvse->getPluginHandle(), "NVSE", message);
 }
+extern "C" __declspec(dllexport) bool __cdecl NVSEPlugin_Load(const NVSE* nvse) {setUp(nvse);return true;} // never refuse: see build_adapter.hpp
