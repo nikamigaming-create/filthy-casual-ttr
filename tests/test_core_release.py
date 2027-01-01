@@ -21,6 +21,7 @@ class ArchiveChecks(TestCase):
                 def read(self,key):return z.read(key)
                 def namelist(self):return [k for k in z.namelist() if k != remove]+extra
             for remove,extra in (
+                ('Bottles/meshes/FilthyCasual/Glass/Shards-NukaCola.nif',[]),
                 ('GameCore/textures/FilthyCasual/Book/flat_n.dds',[]),
                 ('Readme/licenses/Filthy-Casuals-LICENSE.txt',[]),
                 ('Standard/NVSE/Plugins/SeatedControls.dll',[]),

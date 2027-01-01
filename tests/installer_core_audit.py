@@ -19,6 +19,20 @@ OPTIONS = EXPANDED | COMFORT
 NATIVE = {x for x in LIBRARIES if x.partition('/')[0] in {'Standard', 'FilthyMenu', 'FieldRuntime'}}
 PIP = {'textures/pipboy3000/xbox/english/pipboyarm01.dds', 'textures/pipboy3000/xbox/pipboyarm01_n.dds',
        'textures/pipboy3000/pipboybtnglow01.dds'}
+# The shard meshes reference these paths in Fallout - Textures and
+# Fallout - Textures2. Never distribute copies of the game textures.
+SHARD_TEXTURES = {
+    'nukacola': ('junk/sodabottle01', 'junk/sodabottle01_n', 'junk/sodabottle01_m'),
+    'sunset': ('junk/ssbottle_d', 'junk/ssbottle_n', 'junk/ssbottle_m'),
+    'whiskey': ('liquorbottles/whiskeybottle01', 'liquorbottles/whiskeybottle01_n'),
+    'scotch': ('liquorbottles/whiskeybottle02', 'liquorbottles/whiskeybottle01_n'),
+}
+SHARDS = {
+    'meshes/filthycasual/glass/shards-' + bottle + '.nif':
+    {'textures/clutter/' + path + '.dds' for path in paths} |
+    {'textures/effects/shinybright_e.dds' if len(paths)==3 else 'textures/effects/shinydull_e.dds'}
+    for bottle,paths in SHARD_TEXTURES.items()
+}
 
 
 def payload(z):
@@ -54,7 +68,13 @@ def payload(z):
             names = {s.decode().replace('\\','/').casefold() for s in
                      re.findall(rb'textures[\\/][a-zA-Z0-9_\\/. -]+\.dds', blob, re.I)}
             require(names, 'Missing texture references ' + name)
-            deps[group].update(names - PIP)
+            if group=='Bottles' and loc in SHARDS:
+                require(names==SHARDS[loc], 'Unexpected glass textures ' + name)
+            else:
+                deps[group].update(names - PIP)
+    require(SHARDS.keys() <= members['Bottles'].keys(), 'Missing bottle mesh')
+    retail=set().union(*SHARDS.values())
+    require(all(retail.isdisjoint(files) for files in members.values()), 'Bundled game texture')
     require(libraries == NATIVE, 'Unexpected DLL set ' + str(libraries ^ NATIVE))
     require(set(members) == expected(OPTIONS) | {'fomod'}, 'Missing payload folder')
     for k in OPTIONS - {'Reference'}:
