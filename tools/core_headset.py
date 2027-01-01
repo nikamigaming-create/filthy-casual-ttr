@@ -18,7 +18,7 @@ from fc_player import OPTIONS, OUT
 from regular_flashlight import mo, require
 
 NAME = 'FC Core Playtest 1.3.1'
-CANDIDATE = 'ce5e66514f54f143071fab8d0c278996aca0c52a8a5ad8a82cf1643ca11efcc6'     # public as playtest 4
+CANDIDATE = '99825db688e077e4e64c19cd2b0891064a530bc3d53104cde834023eb198d0bd'     # public as playtest 5
 MOD, PROFILE = mo/'mods'/NAME, mo/'profiles'/NAME
 SAVES = ('FC_Core_Day', 'FC_Core_Night')
 MADE_BY_ORGANIZER = {'meta.ini'}

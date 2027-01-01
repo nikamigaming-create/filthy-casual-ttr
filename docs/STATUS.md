@@ -1,3 +1,20 @@
+## January 1, 2027 | Core playtest 5 uses the normal FILTHY controls
+
+On the full Pip-Boy, point at FILTHY and pull the right trigger. On the
+Wrist-Boy, hold the right trigger and tap the right grip to advance from
+Data into FILTHY. The previous playtest's extra shortcut has been removed.
+X still cycles pages inside FILTHY.
+
+* The rebuilt ZIP starts with SHA-256 `99825db688e0`. Its NativeSettings DLL
+  matched the x86 build. The installer audit checked two presets and 32,768
+  custom selections. All 11 release tests passed.
+* Native input checks covered stock X handling, both wrist directions,
+  single-click selection with and without a resting grip and page cycling.
+  For in-game checks, run `tests/installer_checks.py` with
+  `"navigate full tabs point"`, `"navigate full tabs resting"`,
+  `"navigate arm tabs grip"` or `"navigate arm tabs together"` from gameplay.
+  Each case leaves the display up for inspection. Headset testing is pending.
+
 ## January 1, 2027 | Core playtest 4 fixes FILTHY selection on both displays
 
 Reproduced two failures with the public playtest 3 ZIP on TTWVR 1.3.1.
@@ -8,16 +25,13 @@ Data could turn a page instead of opening FILTHY.
 * An already held grip now allows the pointed FILTHY tab to open. A fresh
   squeeze keeps priority. The wrist recognizes a trigger press that arrives
   in the same sample as a grip. A grip alone still changes pages.
-* From Stats, Items or Data, hold the right trigger and tap X to jump to
-  FILTHY. Keep the right hand near the raised wrist, or aim clear of buttons
-  on the full display. Release the trigger. X then cycles FILTHY pages.
 * Build with `build.cmd core-release` and `python -B tools/fc_player.py`.
   Core now packages the freshly built NativeSettings DLL. The tested
   playtest 4 ZIP starts with SHA-256 `ce5e66514f54`.
 * In the isolated Quick start simulator session, run `tests/installer_checks.py`
   with `"navigate full tabs resting"` or `"navigate arm tabs together"` to
-  repeat each case. Both opened FILTHY / QUICK. The two `direct` cases
-  also passed. Checked both eyes, leaving and re-entering FILTHY, all six
+  repeat each case. Both opened FILTHY / QUICK. Checked both eyes,
+  leaving and re-entering FILTHY, all six
   pages on each display and return to gameplay. Installed hashes matched.
 * Both playtests exited with 0xC0000005 on quit after gameplay. Physical
   controller and headset testing remains open.

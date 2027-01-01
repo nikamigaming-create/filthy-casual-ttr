@@ -111,7 +111,6 @@ std::atomic_bool categoryTriggerHeld{},compactSettings{};
 std::atomic<uint64_t> visibleButtons{};
 std::atomic<unsigned> activeSubTabCount{};
 constexpr unsigned PreviousFullPage=2048,NextFullPage=4096;
-constexpr unsigned SelectWornFilthy=8192;
 constexpr unsigned SelectFilthyTab=16, SelectGeneral=32, SelectEyebot=64, SelectVoice=128, SelectPool=256, SelectWorkshop=512, SelectEquipment=1024;
 constexpr unsigned SelectFilthyPages=SelectGeneral|SelectEyebot|SelectVoice|SelectPool|SelectWorkshop|SelectEquipment;
 std::atomic_bool liveWristOpen = false;
@@ -1992,16 +1991,6 @@ void tickWrist() {
          (tabRequest==eyebot::native_tabs::enterFull&&fullPipboyReady)))
         dispatchWrist(Button::Tab);
     if ((edges & SelectFilthyTab) && fullPipboyReady && !wrist.open) dispatchWrist(Button::Tab);
-    if ((edges & SelectWornFilthy) && !tabRequest && onArm && wrist.available && !wrist.open &&
-        eyebot::native_tabs::wornPipboyActive() && eyebot::native_tabs::wornNavigationActive()) {
-        using namespace eyebot::native_tabs;
-        const int current = wornCategory();
-        if (indexOf(wornCategories, current) >= 0) {
-            previousWornCategory = current;
-            setWornCategory(filthyWornCategory);
-            dispatchWrist(Button::Tab);
-        }
-    }
     if(fullPipboyReady&&wrist.open&&!onArm){
         const auto picked=pointedButton.exchange(0);
         if(picked)dispatchWrist(static_cast<Button::Button>(picked));
@@ -2755,19 +2744,6 @@ uint32_t __cdecl wristInput(const char* name, int hand, int kind, float x, float
         }
         if (down && !(held & bit)) {
             held |= bit;
-            // Right trigger + X jumps from stock to FILTHY. Keep the press
-            // consumed until release so it cannot also cycle the new page.
-            if (settingsOnly && bit == 8 && !open && categoryTriggerHeld &&
-                eyebot::native_tabs::installed && eyebot::native_tabs::wornAvailable &&
-                eyebot::native_tabs::selection == eyebot::native_tabs::Selection::Stock &&
-                !eyebot::native_tabs::request) {
-                const bool full = fullPipboyReady.load();
-                if (full || (eyebot::native_tabs::wornPipboyActive() && eyebot::native_tabs::wornNavigationActive())) {
-                    consumed |= bit;
-                    wristInputEdges.fetch_or(full ? SelectFilthyTab : SelectWornFilthy);
-                    return 1;
-                }
-            }
             if(!qaDirectory.empty()&&eyebot::native_tabs::selection!=eyebot::native_tabs::Selection::Stock){
                 std::ofstream trace(qaDirectory+"\\filthy-input.csv",std::ios::app);
                 trace<<GetCurrentProcessId()<<','<<GetTickCount64()<<','<<name<<','<<hand<<','<<owns<<','<<open<<'\n';

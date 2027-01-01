@@ -18,7 +18,9 @@ For automatic drinking, choose Expanded or enable **Eat and drink by hand** in C
 
 Raise the left wrist. Keep your right hand near the screen to navigate it. Moving that hand away returns the buttons to the game, even if the wrist still shows the last page. To open the full Pip-Boy, tap the left trigger while looking at the raised wrist.
 
-In Core builds with the direct shortcut, hold the right trigger and tap X from Stats, Items or Data on either display. On the full Pip-Boy, aim away from buttons first. Alternatively, hold the right trigger and tap the right grip until **FILTHY / QUICK** appears. Release the trigger. X cycles the installed tabs. Move the right stick up or down to highlight a row. A opens it. B backs up from a submenu. Lower your wrist when you want to control the game again.
+On the full Pip-Boy, point at the **FILTHY** tab and pull the right trigger. On either display, hold the right trigger and tap the right grip to advance through Stats, Items and Data to **FILTHY / QUICK**. The left grip goes back. Release the trigger.
+
+Inside FILTHY, tap a grip to change pages or tap X to cycle forward. Move the right stick up or down to highlight a row. A opens it. B backs up from a submenu. Lower your wrist when you want to control the game again.
 
 With **Saved controls**, open **QUICK → Controller mapping** or **CONTROLS → Controller bindings**.
 

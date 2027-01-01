@@ -366,7 +366,7 @@ def select_filthy(q,view,gesture):
     """Exercise the actual inputs. Leave the page up for stereo inspection."""
     import field_parity
     arm=view=='arm'
-    if gesture not in ('direct','together' if arm else 'resting'):
+    if gesture not in (('together','grip') if arm else ('point','resting')):
         raise ValueError((view,gesture))
     ready(q)
     q.neutral()
@@ -378,26 +378,29 @@ def select_filthy(q,view,gesture):
         return int(fields[2])
     if arm:
         field_parity.raise_wrist(q.xr)
-        if gesture=='together':
+        if owner()!=1:
             # Establish Data one step back from FILTHY, independently of
             # which category the loaded fixture started on.
-            if owner()!=1:
-                path.unlink(missing_ok=True)
-                field_parity.enter_quick(q.xr,q.state,q.pid,True)
-            q.pose('trigger r 1',delay=.35)
-            try:q.pose('grip l squeeze 180',delay=.9)
-            finally:q.pose('trigger r 0',delay=.4)
+            path.unlink(missing_ok=True)
+            field_parity.enter_quick(q.xr,q.state,q.pid,True)
+        q.pose('trigger r 1',delay=.35)
+        try:q.pose('grip l squeeze 180',delay=.9)
+        finally:q.pose('trigger r 0',delay=.4)
     else:
         motion=runpy.run_path(str(q.root/'tests/qa_terminal_motion.py'))
         motion['run'](q,mark,{},'wrist','open')
     if owner()!=0:raise RuntimeError('Expected a stock category before entry')
     path.unlink(missing_ok=True)
     try:
-        if gesture=='resting':
-            # Fixed starting pose from the tracked full open. Hold the
-            # opposite grip across a fresh trigger press on the last tab.
+        if gesture in ('point','grip'):
+            # X on a stock category must not be intercepted to open FILTHY.
+            q.pose('trigger r 1',delay=.35)
+            q.pose('btn x press 180',delay=.6)
+            q.pose('trigger r 0',delay=.4)
+            if owner()!=0 or path.exists():raise RuntimeError('Hijacked stock X input')
+        if not arm:
             q.pose('hand r grip pose .21 .78 -.26 -33 28 0',delay=.4)
-            q.pose('grip l .72',delay=.7)
+            if gesture=='resting':q.pose('grip l .72',delay=.7)
             if owner()!=0:raise RuntimeError('Grip alone opened FILTHY')
             q.pose('trigger r pull 176',delay=1.1)
         elif gesture=='together':
@@ -406,7 +409,7 @@ def select_filthy(q,view,gesture):
         else:
             q.pose('trigger r 1',delay=.35)
             if path.exists():raise RuntimeError('Trigger alone opened FILTHY')
-            q.pose('btn x press 350',delay=.96)
+            q.pose('grip r squeeze 180',delay=.9)
     finally:q.pose('trigger r 0','grip r 0','grip l 0',delay=.6)
     page=q.state(path.name)
     if not (owner()==(1 if arm else 2) and page.get('pid')==q.pid and page.get('onArm')==int(arm)
@@ -419,7 +422,7 @@ def navigate(q,view='full',mode='tabs',option=''):
     """No injected widget IDs. Use only OpenXR controls after positioning."""
     if view not in ('arm','full') or mode not in ('tabs','pool','editor','bot','record','adjust','gear'):
         raise ValueError((view,mode))
-    if mode=='tabs' and option in ('direct','resting','together'):return select_filthy(q,view,option)
+    if mode=='tabs' and option in ('point','grip','resting','together'):return select_filthy(q,view,option)
     arm=view=='arm'
     before=q.expr('PlayerRef.AuxVarGetFlt "*_FC_PoolActive"')
     if mode=='pool' and not before:raise RuntimeError('Start a rack first')

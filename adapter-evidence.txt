@@ -1234,3 +1234,11 @@ The 1.3.1 wrist page callback routes a simultaneous trigger and grip to
 the existing directional category selector. The full display allows a
 pointed FILTHY click with a resting grip. Both failed on playtest 3 and
 passed on playtest 4 in the isolated XR simulator. No headset sign-off.
+
+Core playtest 5, normal FILTHY controls
+TTWVR 1.3.1 SHA-256 08d04824c55be265f0cc062180d0e3121e2d312826588b35711b3c58deff7908
+Core playtest 5 ZIP SHA-256 99825db688e077e4e64c19cd2b0891064a530bc3d53104cde834023eb198d0bd
+FilthyCasualNativeSettings.dll x86 SHA-256 3eb32637bfe2be23853c08a782c06388e8a49c8a4d1b2845b8b3ceaf35c687b6
+Removed the extra X binding and its worn entry path. The 1.3.1 native
+category selector, click handling and compatibility guards are unchanged
+from playtest 4. Rechecked x86 ABI and input handling. No headset sign-off.

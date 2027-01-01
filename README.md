@@ -2,9 +2,9 @@
 
 **1.3.1 VR playtest** · [Controls](docs/CONTROLS-131.md) · [Build and test](docs/DEVELOPMENT.md) · [What works](docs/STATUS.md)
 
-**[Download Filthy Casuals Core for TTWVR 1.3.1, playtest 4](https://github.com/nikamigaming-create/filthy-casual-ttr/releases/tag/core-1.3.1-playtest.4)**. Install the ZIP in MO2 in a separate profile with local saves. Choose **Replace** when updating and keep only one copy of Filthy Casuals active.
+**[Download Filthy Casuals Core for TTWVR 1.3.1, playtest 5](https://github.com/nikamigaming-create/filthy-casual-ttr/releases/tag/core-1.3.1-playtest.5)**. Install the ZIP in MO2 in a separate profile with local saves. Choose **Replace** when updating and keep only one copy of Filthy Casuals active.
 
-On the full Pip-Boy, aim at **FILTHY** and pull the right trigger, even with a grip already held. On the Wrist-Boy, keep your right hand near the screen and press the right trigger and right grip together to advance a category. Grip alone changes pages. For a shortcut on either display, aim clear of buttons, hold the right trigger and tap **X** from Stats, Items or Data.
+On the full Pip-Boy, aim at **FILTHY** and pull the right trigger. On the Wrist-Boy, keep your right hand near the raised screen. Hold the right trigger and tap the right grip to advance from Data to **FILTHY**. Release the trigger and tap either grip to change pages.
 
 **[Download the flashlight alone for TTWVR 1.3.1](https://github.com/nikamigaming-create/filthy-casual-ttr/releases/tag/filthy-flashlight-v1.1.2)**. Both are playtests. The older downloads below are for the older hosts.
 
