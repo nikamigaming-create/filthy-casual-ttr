@@ -1,4 +1,5 @@
 #pragma once
+#include "pipboy_gesture.hpp"
 
 namespace eyebot::native_tabs {
 
@@ -13,6 +14,7 @@ constexpr int enterWorn=1,changeWornPage=2,enterFull=3,previousWornPage=4,exitWo
 enum class Selection { Stock, WornFilthy, FullFilthy };
 inline std::atomic<Selection> selection{Selection::Stock};
 inline std::atomic_bool wornAvailable{};
+inline PipboyGesture gesture;
 // Keep the request published while the main loop opens or closes the page.
 struct PendingTransition {
     const int value=request.load();
@@ -234,7 +236,20 @@ inline bool __cdecl inlineLast(){
     return lastVisiblePipboyCategory(tabs_130::lastCategory);
 }
 inline bool __cdecl consumePage(int direction){
-    if(!wornPipboyActive() || !ownsWornInput())return false;
+    if(!wornPipboyActive())return false;
+    // 1.3.1 can still classify a grip as a page turn when the trigger
+    // first crosses its threshold in the same sample. Use the same category
+    // selector as a trigger held first. No grip event is synthesized.
+    if(offsets==&tabs131 && wornAvailable && wornNavigationActive() &&
+       gesture.newTrigger(GetTickCount64()) && !request && (direction==1 || direction==-1)){
+        const int current=wornCategory();
+        const int from=current==filthyWornCategory?0:indexOf(wornCategories,current);
+        if(from>=0){
+            switchWorn(wornCategories[(from+direction+3)%3]);
+            return true;
+        }
+    }
+    if(!ownsWornInput())return false;
     switchWornPage(direction);
     return true;
 }

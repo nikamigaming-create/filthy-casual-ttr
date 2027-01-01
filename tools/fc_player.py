@@ -29,7 +29,7 @@ GUIDE = 'Readme/docs/Filthy-field-install.txt'
 MANUAL = 'Reference/docs/Filthy-Casuals-1.3.1.md'
 NORMAL = 'GameCore/textures/FilthyCasual/Book/flat_n.dds'
 LICENSE = 'Readme/licenses/Filthy-Casuals-LICENSE.txt'
-PLUGINS = ('Standard/NVSE/Plugins/SeatedControls.dll', 'FieldRuntime/NVSE/Plugins/FilthyFieldComfort.dll')
+PLUGINS = ('FilthyMenu/NVSE/Plugins/FilthyCasualNativeSettings.dll', 'Standard/NVSE/Plugins/SeatedControls.dll', 'FieldRuntime/NVSE/Plugins/FilthyFieldComfort.dll')
 SHARDS = tuple(f'Shards-{name}.nif' for name in ('NukaCola', 'Sunset', 'Whiskey', 'Scotch'))
 
 
@@ -57,12 +57,12 @@ def choose(mode, checked=(), active=()):
 
 
 def newer():
-    """What is newer here than in the reviewed archive: the two headset plugins and the glass of broken bottles.
+    """What is newer here than in the reviewed archive: the three headset plugins and the glass of broken bottles.
     ``build.cmd core-release`` makes them, from sources that must not have changed since."""
     built = {path: ROOT/'build/core-release'/PurePosixPath(path).name for path in PLUGINS}
     require(all(p.is_file() for p in built.values()), 'Run build.cmd core-release first')
     oldest = min(p.stat().st_mtime for p in built.values())
-    sources = [p for folder in (ROOT, ROOT/'comfort-vr') for p in folder.iterdir()
+    sources = [p for folder in (ROOT, ROOT/'comfort-vr', ROOT/'eyebot') for p in folder.iterdir()
                if p.suffix.lower() in {'.cpp', '.hpp', '.inl', '.def'}]
     late = [p.name for p in sources if p.stat().st_mtime > oldest]
     require(not late, 'Run build.cmd core-release again. Newer: ' + ', '.join(late[:6]))
@@ -98,6 +98,9 @@ def assemble():
     controls = data[MANUAL].decode('utf-8').replace('\r\n', '\n')
     require('### Giving a squad an order' in controls, 'Review the new controls manual')
     first = controls.split('## First five minutes', 1)[1].split('### Giving a squad an order')[0]
+    heading = '## Getting around FILTHY'
+    current = (ROOT/'docs/CONTROLS-131.md').read_text('utf-8')
+    first = first.split(heading, 1)[0] + heading + current.split(heading, 1)[1].split('### Giving a squad an order', 1)[0]
     reload_tip, = [line for line in controls.splitlines() if line.startswith('- **Reload guides**')]
     data[MANUAL] = ('# Filthy Casuals Core for TTWVR 1.3.1\n\n[Install guide](Filthy-field-install.txt)\n\n'
                     '## First five minutes' + first + '## Expanded or custom reloads\n\n' + reload_tip + '\n').encode('utf-8')

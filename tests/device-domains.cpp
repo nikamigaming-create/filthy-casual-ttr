@@ -2,12 +2,36 @@
 #define NOMINMAX
 #include "../interaction_registry.hpp"
 #include "../eyebot/lift_control.hpp"
+#include "../eyebot/pipboy_gesture.hpp"
 #include "../eyebot/wrist_frame.hpp"
 #include "../settings_pages.hpp"
 #include <cassert>
 #include <limits>
 
 namespace {
+void checkPipboyGesture() {
+    eyebot::PipboyGesture g;
+    assert(!g.newTrigger(50));
+    g.trigger(true,.25f,1000);
+    assert(!g.newTrigger(1000));
+    g.trigger(true,.95f,1020);
+    assert(g.newTrigger(1020) && g.newTrigger(1100));
+    g.trigger(true,.95f,1140);
+    assert(!g.newTrigger(1140)); // a held trigger cannot become a second press
+    g.trigger(true,0.f,1160);
+    g.trigger(true,.7f,1180);
+    assert(g.newTrigger(1180));
+    g.trigger(false,.7f,1181);
+    assert(!g.newTrigger(1182));
+    g.gripStart=1300;
+    assert(g.blockPointer(true,true,1300));
+    assert(!g.blockPointer(false,true,1300));
+    assert(!g.blockPointer(true,true,1510)); // wrist hand at rest
+    assert(g.blockPointer(true,false,1510)); // leave setting rows alone
+    g.trigger(true,1.f,1600);
+    g.reset();
+    assert(!g.newTrigger(1600) && !g.gripStart);
+}
 unsigned calls, rays;
 float observed;
 uint32_t __cdecl take(const char*, int, int, float amount, float) {
@@ -121,6 +145,7 @@ void checkPages() {
 }
 }
 int main() {
+    checkPipboyGesture();
     checkProviders();
     checkLift();
     checkPages();

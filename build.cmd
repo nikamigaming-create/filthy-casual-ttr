@@ -91,10 +91,12 @@ build\pete-expression.exe
 exit /b %errorlevel%
 
 :core_release
-rem What tools\fc_player.py puts into the public Core ZIP: its two headset plugins and the glass of broken bottles.
+rem Build all three Core NVSE plugins and the glass of broken bottles.
 call tests\build-bottle-impact.cmd
 if errorlevel 1 exit /b 1
 if not exist build\core-release mkdir build\core-release
+cl /nologo /std:c++17 /EHsc /W4 /O2 /MD /LD /DFC_SETTINGS_ONLY eyebot\plugin.cpp /Fo:build\core-release\native-settings.obj /Fe:build\core-release\FilthyCasualNativeSettings.dll /link mfplat.lib mfreadwrite.lib mfuuid.lib ole32.lib shell32.lib gdi32.lib user32.lib msimg32.lib winmm.lib
+if errorlevel 1 exit /b 1
 cl /nologo /std:c++17 /EHsc /W4 /O2 /MD /LD plugin.cpp /Fo:build\core-release\plugin.obj /Fe:build\core-release\SeatedControls.dll /link /DEF:plugin.def /IMPLIB:build\core-release\SeatedControls.lib
 if errorlevel 1 exit /b 1
 cl /nologo /std:c++17 /EHsc /W4 /O2 /MD /LD /I"third_party\openxr\include\openxr" comfort-vr\plugin.cpp /Fo:build\core-release\comfort.obj /Fe:build\core-release\FilthyFieldComfort.dll /link /DEF:comfort-vr\plugin.def /IMPLIB:build\core-release\comfort.lib

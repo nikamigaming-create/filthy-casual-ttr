@@ -8,7 +8,7 @@ Install the base game and TTWVR first. This add-on targets the 32-bit Fallout Ne
 1. Make a separate MO2 profile with local saves and settings. Use a spare save. Leave your main profile intact.
 2. In that profile, uncheck older Filthy Casuals, Seated Controls and standalone Filthy Flashlight installs. Use one copy of each module. Keep the stock TTWVR base enabled.
 3. Use Install a new mod from an archive. Pick the Core ZIP, keep Quick start selected and click Install. Enable the mod in the left pane. Core has no ESP, ESM or BSA to enable.
-4. Launch your usual TTWVR entry through MO2. Raise the left wrist, keep your right hand near the display, hold right trigger and tap right grip until FILTHY appears. Release the trigger. X cycles tabs. Use the right stick and A to choose a row.
+4. Launch your usual TTWVR entry through MO2. Raise the left wrist and keep your right hand near the display, or open the full Pip-Boy. On a stock category, hold the right trigger and tap X to open FILTHY directly. You can also hold the right trigger and tap the right grip to cycle categories. Release the trigger. X cycles tabs. Use the right stick and A to choose a row.
 5. To change options, reinstall Core in this test profile and use Replace for the previous Core installation. Merging can leave unwanted modules behind. To roll back, disable Core and return to your original profile and save.
 
 ## Which options should I use?

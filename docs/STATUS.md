@@ -1,3 +1,27 @@
+## January 1, 2027 | Core playtest 4 fixes FILTHY selection on both displays
+
+Reproduced two failures with the public playtest 3 ZIP on TTWVR 1.3.1.
+On the full Pip-Boy, a resting grip could block a right trigger click on
+FILTHY. On the Wrist-Boy, pressing the right trigger and grip together on
+Data could turn a page instead of opening FILTHY.
+
+* An already held grip now allows the pointed FILTHY tab to open. A fresh
+  squeeze keeps priority. The wrist recognizes a trigger press that arrives
+  in the same sample as a grip. A grip alone still changes pages.
+* From Stats, Items or Data, hold the right trigger and tap X to jump to
+  FILTHY. Keep the right hand near the raised wrist, or aim clear of buttons
+  on the full display. Release the trigger. X then cycles FILTHY pages.
+* Build with `build.cmd core-release` and `python -B tools/fc_player.py`.
+  Core now packages the freshly built NativeSettings DLL. The tested
+  playtest 4 ZIP starts with SHA-256 `ce5e66514f54`.
+* In the isolated Quick start simulator session, run `tests/installer_checks.py`
+  with `"navigate full tabs resting"` or `"navigate arm tabs together"` to
+  repeat each case. Both opened FILTHY / QUICK. The two `direct` cases
+  also passed. Checked both eyes, leaving and re-entering FILTHY, all six
+  pages on each display and return to gameplay. Installed hashes matched.
+* Both playtests exited with 0xC0000005 on quit after gameplay. Physical
+  controller and headset testing remains open.
+
 ## December 31 | Core and the flashlight no longer stop the game from starting
 
 Two players of playtest 2 got JohnnyGuitar's "Failed to get JIP LN plugin info!" with the right JIP LN 57.30.

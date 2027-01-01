@@ -1220,3 +1220,17 @@ FalloutNV.exe 518c87f58a6c4d9826e9ef8fbb7f4213882fa70822675610d45aea2464502a57
   game alone, and passengers stay outside.
 - Read in the game's own code, and run in Tale of Two Wastelands on
   2026-12-28. With TTWVR.dll loaded the plugin installs nothing.
+
+Core playtest 4, FILTHY selection on Wrist-Boy and full Pip-Boy
+TTWVR 1.3.1 SHA-256 08d04824c55be265f0cc062180d0e3121e2d312826588b35711b3c58deff7908
+Core playtest 3 public ZIP SHA-256 3c7c1c62546c686a41105ba76dfb1a783da4939d7ef84ffa49c5f42fe43cc698
+Core playtest 4 ZIP SHA-256 ce5e66514f54f143071fab8d0c278996aca0c52a8a5ad8a82cf1643ca11efcc6
+FilthyCasualNativeSettings.dll x86 SHA-256 70a624527259b6a7eced66d0e772d4261e62e6e45fd59d814d99a60c70293c1d
+Checked the hash and x86 caller cleanup with tests/check-ttr13-abi.py and
+disassembly. The worn setter takes one cdecl int. The getter takes no
+arguments. Native category order is 1, 0, 2 on the wrist and 1003, 1002,
+1023 on the full display. No offsets or calling conventions changed.
+The 1.3.1 wrist page callback routes a simultaneous trigger and grip to
+the existing directional category selector. The full display allows a
+pointed FILTHY click with a resting grip. Both failed on playtest 3 and
+passed on playtest 4 in the isolated XR simulator. No headset sign-off.

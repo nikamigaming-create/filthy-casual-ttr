@@ -2,15 +2,17 @@
 
 **1.3.1 VR playtest** · [Controls](docs/CONTROLS-131.md) · [Build and test](docs/DEVELOPMENT.md) · [What works](docs/STATUS.md)
 
-**[Download Filthy Casuals Core for TTWVR 1.3.1, playtest 3](https://github.com/nikamigaming-create/filthy-casual-ttr/releases/tag/core-1.3.1-playtest.3)**. Install the ZIP in MO2 in a separate profile with local saves. Keep only one copy of Filthy Casuals active.
+**[Download Filthy Casuals Core for TTWVR 1.3.1, playtest 4](https://github.com/nikamigaming-create/filthy-casual-ttr/releases/tag/core-1.3.1-playtest.4)**. Install the ZIP in MO2 in a separate profile with local saves. Choose **Replace** when updating and keep only one copy of Filthy Casuals active.
+
+On the full Pip-Boy, aim at **FILTHY** and pull the right trigger, even with a grip already held. On the Wrist-Boy, keep your right hand near the screen and press the right trigger and right grip together to advance a category. Grip alone changes pages. For a shortcut on either display, aim clear of buttons, hold the right trigger and tap **X** from Stats, Items or Data.
 
 **[Download the flashlight alone for TTWVR 1.3.1](https://github.com/nikamigaming-create/filthy-casual-ttr/releases/tag/filthy-flashlight-v1.1.2)**. Both are playtests. The older downloads below are for the older hosts.
 
-To build the package yourself, run `python -B tools/current.py candidate`.
+For the Core build and test steps, see [the playtest notes](docs/STATUS.md).
 
 * **Quick start** installs the flashlight, both wheels, holster previews, finger posing, FILTHY, saved controls and the guide. This is the default. Controllers without thumbrests need custom wheel bindings on the CONTROLS tab.
-* **Expanded with active mods** detects active masters. Enable the included plugins for your selection.
-* **Choose my modules** has six pages. A bundle includes the shared components it needs even when the individual checkbox is empty.
+* **Expanded** adds hand-to-mouth use, the reload switch and manual reload guides.
+* **Choose my modules** has three pages. The installer includes shared components automatically.
 
 For two-hand pool, [start at the saloon](docs/CONTROLS-131.md#at-the-saloon). The [pool regression tests](tests/pool_physics/README.md) and [private simulator checks](docs/QA-131.md) cover different parts of the experience. Headset comfort and live tracking still need a player.
 
